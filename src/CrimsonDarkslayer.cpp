@@ -429,8 +429,18 @@ void UpdateFade(PlayerActorData& actorData, DarkslayerState& state, float deltaT
     }
 }
 
-void UpdateStyleFlash(DarkslayerState& state, float deltaTime) {
+void UpdateStyleFlash(PlayerActorData& actorData, DarkslayerState& state, float deltaTime) {
     if (!state.styleFlashActive) {
+        return;
+    }
+    // Moving, attacking or getting hit cuts the switch anim, and the sword goes with it.
+    if (!CrimsonAnimation::IsPlaying(reinterpret_cast<byte8*>(&actorData))) {
+        state.styleFlashActive = false;
+        bool moveLive = actorData.eventData[0].event == ACTOR_EVENT::ATTACK &&
+            (IsDarkslayerAction(actorData.action) || state.engineMove);
+        if (state.currentMove == 0 && !moveLive) {
+            HideYamato(state);
+        }
         return;
     }
     if (state.yamatoState == DARKSLAYER_YAMATO_STATE::FADING_IN) {
@@ -681,12 +691,17 @@ void Enter(byte8* actorBaseAddr) {
         return;
     }
     auto& state = GetState(actorData);
+    // StyleSwitch only plays the switch anim from idle
+    const bool wasIdle = actorData.eventData[0].event == ACTOR_EVENT::IDLE;
     if (!StyleSwitch(actorBaseAddr, STYLE::SWORDMASTER, true)) {
         return;
     }
     state.active     = true;
     state.engineMove = false;
 
+    if (!wasIdle || !CrimsonAnimation::IsPlaying(actorBaseAddr)) {
+        return;
+    }
     if (ValidateYamato(actorData, state)) {
         ShowYamato(actorData, state, true);
     }
@@ -744,20 +759,22 @@ void Update(byte8* actorBaseAddr) {
     }
 
     UpdateFade(actorData, state, deltaTime);
-    UpdateStyleFlash(state, deltaTime);
+    UpdateStyleFlash(actorData, state, deltaTime);
     if (state.yamato) {
         SyncQuicksilverMatrix(actorData, state);
     }
 
     if (!IsActive(actorData)) {
-        // Keep the instance hidden for the next switch back.
-        if (state.yamatoState != DARKSLAYER_YAMATO_STATE::HIDDEN) {
-            HideYamato(state);
+        state.styleFlashActive = false;
+        // A move started in Darkslayer keeps the sword until it ends, the tracking below hides it then.
+        if (state.currentMove == 0) {
+            if (state.yamatoState != DARKSLAYER_YAMATO_STATE::HIDDEN) {
+                HideYamato(state);
+            }
+            CrimsonFX::StopEfkEffect(state.moveEfk);
+            state.engineMove = false;
+            return;
         }
-        CrimsonFX::StopEfkEffect(state.moveEfk);
-        state.currentMove = 0;
-        state.engineMove  = false;
-        return;
     }
 
     if (state.engineMove) {
