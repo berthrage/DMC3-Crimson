@@ -220,6 +220,12 @@ file(GLOB MAIN_SRC
     CrimsonFastcallDetours.hpp
     CrimsonAnimation.cpp
     CrimsonAnimation.hpp
+    CrimsonCDraw.cpp
+    CrimsonCDraw.hpp
+    CrimsonMotionGraft.cpp
+    CrimsonMotionGraft.hpp
+    CrimsonDarkslayer.cpp
+    CrimsonDarkslayer.hpp
     CrimsonFileHandling.cpp
     CrimsonFileHandling.hpp	
     CrimsonFX.cpp

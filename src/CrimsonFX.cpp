@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <thread>
 #include <chrono>
+#include <cstring>
 #include <math.h>
 #include "../ThirdParty/glm/glm.hpp"
 #include "../ThirdParty/ImGui/imgui.h"
@@ -34,6 +35,8 @@
 #include <deque>
 #include "Training.hpp"
 #include "CrimsonUtil.hpp"
+#include "CrimsonCDraw.hpp"
+#include "CrimsonReversedCalls.hpp"
 #include "CrimsonEfk.hpp"
 #include "CrimsonEfkPreload.hpp"
 #include "CrimsonSplitscreen.hpp"
@@ -893,6 +896,14 @@ void SetStyleSwitchDrawTextTime(int style, byte8* actorBaseAddr) {
 
 
     if (actorData.character == CHARACTER::DANTE) {
+        // Darkslayer has no world-space style name yet, so it shows the HUD name only.
+        if (style == STYLE_DISPLAY::DANTE_DARKSLAYER) {
+            for (int i = 0; i < 6; i++) {
+                *drawTextTimes[i] = 0;
+                *drawTextAlphas[i] = activeCrimsonConfig.StyleSwitchFX.Text.maxAlpha;
+            }
+            return;
+        }
         for (int i = 0; i < 6; i++) {
             if (i == style) {
                 *drawTextTimes[i] = crimsonPlayer[playerIndex].styleSwitchText.duration;
@@ -934,7 +945,8 @@ void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex) {
 	const auto& tint = activeCrimsonConfig.StyleSwitchFX.Overlay;
 	if (!tint.enable || !activeConfig.Actor.enable || actorData.character != CHARACTER::DANTE ||
 		actorData.newEntityIndex != ENTITY::MAIN || actorData.newPlayerIndex >= PLAYER_COUNT ||
-		actorData.newCharacterIndex >= CHARACTER_COUNT || styleColorIndex < 0 || styleColorIndex > 5) {
+		actorData.newCharacterIndex >= CHARACTER_COUNT || styleColorIndex < 0 ||
+		styleColorIndex >= STYLE_DISPLAY::MAX) {
 		return;
 	}
 	// A vanilla model effect (cutscene colour, clone overlay) owns the blocks, leave it alone.
@@ -965,7 +977,7 @@ void UpdateStyleSwitchOverlay(PlayerActorData& actorData) {
 	const bool finished  = seconds >= attack + release;
 	const bool takenOver = actorData.modelEffectMode != kModelEffectModeIdle;
 	if (finished || takenOver) {
-		ClearActorModelOverlay(actorData, state.rgba);
+		CrimsonCDraw::ClearActorOverlay(actorData, state.rgba);
 		state.active = false;
 		return;
 	}
@@ -977,9 +989,74 @@ void UpdateStyleSwitchOverlay(PlayerActorData& actorData) {
 		float remaining = 1.0f - (seconds - attack) / release;
 		blend           = remaining * remaining;
 	}
-	SetActorModelOverlay(actorData, state.rgba, blend * std::clamp(tint.intensity, 0.0f, 1.0f));
+	CrimsonCDraw::SetActorOverlay(actorData, state.rgba, blend * std::clamp(tint.intensity, 0.0f, 1.0f));
 }
 
 #pragma endregion
+
+static float s_identityMatrix[16] = {
+    1.0f, 0.0f, 0.0f, 0.0f,
+    0.0f, 1.0f, 0.0f, 0.0f,
+    0.0f, 0.0f, 1.0f, 0.0f,
+    0.0f, 0.0f, 0.0f, 1.0f,
+};
+
+float* IdentityMatrix() {
+    return s_identityMatrix;
+}
+
+void StopEfkEffect(EffekseerHandle& handle) {
+    if (handle) {
+        CrimsonEfk::StopEffect(handle);
+        handle = 0;
+    }
+}
+
+void PlayVanillaEffect(uint32 id, float* matrix, PlayerActorData& actorData) {
+    if (matrix) {
+        CrimsonReversedCalls::PlayVFX2_sub_14008BF30(id, (uintptr_t)matrix, (uintptr_t)&actorData);
+    }
+}
+
+void* GetActorEffectMatrix(PlayerActorData& actorData) {
+    auto& draw      = actorData.newModelData[actorData.activeModelIndexMirror];
+    auto boneMatrix = reinterpret_cast<Matrix44Ptr*>(draw.bonesMatrixesPtr);
+    return boneMatrix ? boneMatrix->matrix3 : nullptr;
+}
+
+float* GetModelPhysicsMatrix(PlayerActorData& actorData) {
+    const bool newPool = activeConfig.Actor.enable;
+    auto index         = CrimsonReversedCalls::CPlGetActiveModelIndex_sub_1401FAA50((uintptr_t)&actorData);
+    auto* pool         = newPool ? &actorData.newModelPhysicsMetadataPool[0][0]
+                                 : &actorData.modelPhysicsMetadataPool[0][0];
+    if (index >= (newPool ? 7u * 24u : 4u * 24u)) {
+        return nullptr;
+    }
+    auto metadata = pool[index];
+    return metadata && metadata->physicsData ? reinterpret_cast<float*>(metadata->physicsData) : nullptr;
+}
+
+float* StartYawEffectMatrix(PlayerActorData& actorData) {
+    actorData.effectMatrixIndex = (actorData.effectMatrixIndex - 1) & 1;
+    auto matrix                 = actorData.effectMatrices[actorData.effectMatrixIndex];
+    auto source                 = GetModelPhysicsMatrix(actorData);
+    if (source) {
+        std::memcpy(matrix, source, sizeof(float) * 16);
+    }
+    actorData.effectAnchor[0] = matrix[12];
+    actorData.effectAnchor[1] = matrix[13];
+    actorData.effectAnchor[2] = matrix[14];
+    return matrix;
+}
+
+void UpdateYawEffectMatrix(PlayerActorData& actorData) {
+    auto matrix = actorData.effectMatrices[actorData.effectMatrixIndex];
+    std::memcpy(matrix, s_identityMatrix, sizeof(float) * 16);
+    CrimsonReversedCalls::MatrixRotateY_sub_140030FC0(
+        matrix, matrix, (float)(int16)actorData.rotation * (1.0f / 65536.0f) * 6.283185f);
+    matrix[12] = actorData.effectAnchor[0];
+    matrix[13] = actorData.effectAnchor[1];
+    matrix[14] = actorData.effectAnchor[2];
+}
 
 }

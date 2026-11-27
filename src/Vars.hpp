@@ -510,6 +510,15 @@ enum {
 };
 };
 
+// The style Crimson shows for a display style. Never written to actor.style, Darkslayer keeps the game's
+// Swordmaster (0) so every engine table indexed by style stays in range.
+namespace STYLE_DISPLAY {
+enum {
+    DANTE_DARKSLAYER = 6,
+    MAX              = 7,
+};
+};
+
 namespace STYLE_LEVEL {
     enum {
         LEVEL_ONE,
@@ -627,6 +636,9 @@ enum {
     ROYALGUARD,
     QUICKSILVER,
     DOPPELGANGER,
+    // Crimson-owned bank. 27..33 are unused by the game and match no weapon motion group, so the melee weapon
+    // keeps its default pose while these clips play.
+    DARKSLAYER = 27,
 };
 };
 
@@ -823,6 +835,16 @@ enum {
     ROYAL_BLOCK,
     ROYAL_AIR_BLOCK,
     REBELLION_QUICK_DRIVE,
+    DARKSLAYER_COMBO_PART_1,
+    DARKSLAYER_COMBO_PART_2,
+    DARKSLAYER_COMBO_PART_3,
+    DARKSLAYER_AERIAL_RAVE_PART_1,
+    DARKSLAYER_AERIAL_RAVE_PART_2,
+    DARKSLAYER_UPPER_SLASH,
+    DARKSLAYER_STINGER,
+    DARKSLAYER_DIMENSION_SLASH,
+    DARKSLAYER_AIR_DIMENSION_SLASH,
+    DARKSLAYER_HELM_BREAKER,
 };
 };
 
@@ -2707,12 +2729,29 @@ static_assert(offsetof(CollisionDataMetadata, dmgDataAddr) == 0x310);
 
 // $CollisionDataStart
 
+// Entry of a player pac's subfile 6. The u8 index in a motion spawn chunk picks one; shape indexes the 0x50-byte
+// records of subfile 7, and bit 0 of mask makes it an attack that gets the selected DamageData.
+struct CollisionRecord {
+    uint8 mask;   // 0
+    uint8 joint;  // 1
+    uint16 shape; // 2
+};
+
+static_assert(sizeof(CollisionRecord) == 4);
+static_assert(offsetof(CollisionRecord, joint) == 1);
+static_assert(offsetof(CollisionRecord, shape) == 2);
+
 struct CollisionData {
     _(4);
     uint32 group; // 4
     _(128);
     CollisionDataMetadata* metadataAddr; // 0x88
-    _(160);
+    _(120);
+    CollisionRecord* recordTable; // 0x108
+    byte8* shapeTable;            // 0x110
+    byte8* damageTable;           // 0x118, 0x50-byte DamageData entries picked by motion chunk 6/7
+    byte8* currentDamage;         // 0x120
+    _(8);
     byte8* baseAddr; // 0x130
     _(8);
     byte32 flags; // 0x140
@@ -2724,6 +2763,10 @@ struct CollisionData {
 
 static_assert(offsetof(CollisionData, group) == 4);
 static_assert(offsetof(CollisionData, metadataAddr) == 0x88);
+static_assert(offsetof(CollisionData, recordTable) == 0x108);
+static_assert(offsetof(CollisionData, shapeTable) == 0x110);
+static_assert(offsetof(CollisionData, damageTable) == 0x118);
+static_assert(offsetof(CollisionData, currentDamage) == 0x120);
 static_assert(offsetof(CollisionData, baseAddr) == 0x130);
 static_assert(offsetof(CollisionData, flags) == 0x140);
 static_assert(offsetof(CollisionData, data) == 0x210);
@@ -2734,7 +2777,12 @@ struct CollisionDataActor {
 	uint32 group; // 4
 	_(128);
 	CollisionDataMetadata* metadataAddr; // 0x88
-	_(160);
+	_(120);
+	CollisionRecord* recordTable; // 0x108
+	byte8* shapeTable;            // 0x110
+	byte8* damageTable;           // 0x118
+	byte8* currentDamage;         // 0x120
+	_(8);
 	byte8* baseAddr; // 0x130
 	_(8);
 	byte32 flags; // 0x140
@@ -2742,6 +2790,10 @@ struct CollisionDataActor {
 	vec4 data[8]; // 0x210
 };
 
+static_assert(offsetof(CollisionDataActor, recordTable) == 0x108);
+static_assert(offsetof(CollisionDataActor, shapeTable) == 0x110);
+static_assert(offsetof(CollisionDataActor, damageTable) == 0x118);
+static_assert(offsetof(CollisionDataActor, currentDamage) == 0x120);
 static_assert(sizeof(CollisionDataActor) == 656);
 
 // $CollisionDataEnd
@@ -3140,7 +3192,8 @@ struct BodyPartData {
     _(32);
     byte8* chunkArchive;      // 0x20 motion chunk table, u16 offsets by group then index
     byte8* chunkStream;       // 0x28 current chunk, re-parsed by ParseMotionChunks_sub_140058FE0 at chunk ends
-    _(32);
+    byte8* skeletonTable;     // 0x30 skeleton chunks look their (group, index) up here for the layer / motion id records
+    _(24);
     float frame;              // 0x50
     float duration;           // 0x54
     uint32 group;             // 0x58
@@ -3167,6 +3220,7 @@ struct BodyPartData {
 
 static_assert(offsetof(BodyPartData, chunkArchive) == 0x20);
 static_assert(offsetof(BodyPartData, chunkStream) == 0x28);
+static_assert(offsetof(BodyPartData, skeletonTable) == 0x30);
 static_assert(offsetof(BodyPartData, frame) == 0x50);
 static_assert(offsetof(BodyPartData, duration) == 0x54);
 static_assert(offsetof(BodyPartData, group) == 0x58);
@@ -3281,6 +3335,17 @@ static_assert(offsetof(PlayerWeaponAttachDef, offset) == 0x10);
 static_assert(offsetof(PlayerWeaponAttachDef, rotation) == 0x20);
 static_assert(sizeof(PlayerWeaponAttachDef) == 0x30);
 
+struct YamatoAttachDef;
+
+// CPlWpNewVergilSword_GetAnchor_sub_140231E90 (vtable +0x38) hands out WeaponData::anchors[n].
+struct WeaponAnchor {
+    _(0x108);
+    float* parentMatrix; // 0x108
+    float* matrix;       // 0x110
+};
+static_assert(offsetof(WeaponAnchor, parentMatrix) == 0x108);
+static_assert(offsetof(WeaponAnchor, matrix) == 0x110);
+
 struct WeaponData {
     _(20);
     float speed;           // 0x14
@@ -3296,10 +3361,19 @@ struct WeaponData {
     uint8 attachState; // 0x118 indexed into PlayerWeaponAttachTable_14058DAE0
     _(7);
     byte8* actorBaseAddr; // 0x120
-	_(8);
+	YamatoAttachDef** attachTable; // 0x128 Yamato: pose -> attach def
 	ModelData* weaponCDraw; // 0x130
-	_(3384);
+	_(0x1B0);
+	WeaponAnchor* anchors[3]; // 0x2E8 blade joints hang from these
+	_(0xB70);
 	bool hideYamatoTip; // 0xE70
+	_(0xF);
+	byte8 bladeCDraw[0x780];      // 0xE80 embedded CDraw, vtable first (blade)
+	byte8 sheathCDraw[0x8A0];     // 0x1600 embedded CDraw (sheath)
+	float bladeAttachMatrix[16];  // 0x1EA0 from CPlayerWeapon_BuildAttachMatrix2_sub_1401FD8F0
+	float sheathAttachMatrix[16]; // 0x1EE0
+	float bladeWorldMatrix[16];   // 0x1F20 handed to the blade draw
+	float sheathWorldMatrix[16];  // 0x1F60
 };
 
 static_assert(offsetof(WeaponData, speed) == 0x14);
@@ -3310,12 +3384,113 @@ static_assert(offsetof(WeaponData, playerBoneAttachment) == 0x114);
 static_assert(offsetof(WeaponData, sheathPlayerBoneAttachment) == 0x115);
 static_assert(offsetof(WeaponData, attachState) == 0x118);
 static_assert(offsetof(WeaponData, actorBaseAddr) == 0x120);
+static_assert(offsetof(WeaponData, attachTable) == 0x128);
 static_assert(offsetof(WeaponData, weaponCDraw) == 0x130);
+static_assert(offsetof(WeaponData, anchors) == 0x2E8);
 static_assert(offsetof(WeaponData, hideYamatoTip) == 0xE70);
+static_assert(offsetof(WeaponData, bladeCDraw) == 0xE80);
+static_assert(offsetof(WeaponData, sheathCDraw) == 0x1600);
+static_assert(offsetof(WeaponData, bladeAttachMatrix) == 0x1EA0);
+static_assert(offsetof(WeaponData, sheathAttachMatrix) == 0x1EE0);
+static_assert(offsetof(WeaponData, bladeWorldMatrix) == 0x1F20);
+static_assert(offsetof(WeaponData, sheathWorldMatrix) == 0x1F60);
 
 using Sword = WeaponData;
 
 // $WeaponDataEnd
+
+// One entry of the table the Yamato weapon keeps at +0x128; index is the pose byte the actor writes to
+// +0x39C7 (blade) and +0x39C8 (sheath).
+struct YamatoAttachDef {
+	uint8 followBone0; // 0x00 -> weapon+0x11A
+	uint8 followBone1; // 0x01 -> weapon+0x11B
+	uint8 bladeExtra;  // 0x02 -> weapon+0x116
+	uint8 bladeBone;   // 0x03 -> weapon+0x114, 0 leaves the blade undrawn
+	_(12);
+	vec4 bladeOffset;   // 0x10
+	vec4 bladeRotation; // 0x20
+	uint8 sheathExtra;  // 0x30 -> weapon+0x117
+	uint8 sheathBone;   // 0x31 -> weapon+0x115, 0 leaves the sheath undrawn
+	_(14);
+	vec4 sheathOffset;   // 0x40
+	vec4 sheathRotation; // 0x50
+};
+
+static_assert(offsetof(YamatoAttachDef, bladeBone) == 0x03);
+static_assert(offsetof(YamatoAttachDef, bladeOffset) == 0x10);
+static_assert(offsetof(YamatoAttachDef, bladeRotation) == 0x20);
+static_assert(offsetof(YamatoAttachDef, sheathBone) == 0x31);
+static_assert(offsetof(YamatoAttachDef, sheathOffset) == 0x40);
+static_assert(offsetof(YamatoAttachDef, sheathRotation) == 0x50);
+static_assert(sizeof(YamatoAttachDef) == 0x60);
+
+// Pose bytes Vergil's Yamato moves write to weaponMotionState[7] (they match the clip ids); also indices into
+// YamatoAttachTable_14058F770. The weapon update adds 0x32 to the pose byte in Devil Trigger.
+namespace YAMATO_POSE {
+enum {
+	SHEATHED    = 1,    // blade in the sheath at the hip
+	HAND        = 2,    // blade in the right hand, sheath at the hip
+	COMBO_3     = 5,
+	RAVE_2      = 7,
+	UPPER_SLASH = 0xB,
+	SLASH_TAIL  = 0x10,
+	TABLE_SIZE  = 0x40,
+	DT_OFFSET   = 0x32,
+};
+};
+
+// One record of a character's move table (actionData[2]), walked by CPlTriggerMoves_sub_1401E5B90. The table
+// ends with a record of kind END.
+namespace MOVE_RECORD {
+enum {
+	KIND_MELEE   = 0,
+	KIND_SHOOT   = 1,
+	KIND_COMMAND = 2,
+	KIND_STYLE   = 3,
+	KIND_END     = 5,
+	FLAG_FROM_NEUTRAL = 0x100, // can start while the actor is not busy
+	FLAG_CHAIN        = 0x200, // can cancel a busy move
+	FLAG_CONDITION    = 0x400, // runs CPlMoveTriggerCondition_sub_1401E5FB0 with triggerCondition
+	INPUT_COMMAND     = 1,     // command is a bit of the stick-command bitset
+	AIR_GROUND = 1,
+	AIR_AIR    = 2,
+	CONDITION_POLICY   = 0x80000000, // | index: nextActionRequestPolicy[index] must be 1 (buffer) or 2 (open)
+	CONDITION_OVERRIDE = 0x00800000, // with CONDITION_POLICY: an open policy satisfies the whole record
+	CONDITION_ACTION   = 0x40000000, // | action: one of these must be the running action
+	ANY_WEAPON = 0xFF,
+	ANY_STATE  = -1,
+};
+};
+
+struct MoveRecord {
+	uint8 kind;             // 0x00
+	_(3);
+	int32 state;            // 0x04 // -1 any
+	uint8 action;           // 0x08
+	uint8 chainLevel;       // 0x09 // a busy move only chains into a higher level of the same kind
+	_(2);
+	byte32 flags;           // 0x0C
+	uint8 inputSource;      // 0x10
+	uint8 command;          // 0x11
+	uint8 var_12;           // 0x12
+	uint8 weapon;           // 0x13
+	uint8 weaponCondition;  // 0x14
+	uint8 style;            // 0x15
+	uint8 triggerCondition; // 0x16
+	uint8 var_17;           // 0x17
+	byte32 airState;        // 0x18
+	byte32 conditions[5];   // 0x1C
+};
+
+static_assert(offsetof(MoveRecord, state) == 0x04);
+static_assert(offsetof(MoveRecord, action) == 0x08);
+static_assert(offsetof(MoveRecord, flags) == 0x0C);
+static_assert(offsetof(MoveRecord, inputSource) == 0x10);
+static_assert(offsetof(MoveRecord, weapon) == 0x13);
+static_assert(offsetof(MoveRecord, style) == 0x15);
+static_assert(offsetof(MoveRecord, airState) == 0x18);
+static_assert(offsetof(MoveRecord, conditions) == 0x1C);
+static_assert(sizeof(MoveRecord) == 0x30);
 
 struct SummonedSwordsData {
     _(1376);
@@ -3360,7 +3535,9 @@ struct LockOnData {
     byte8* var_1018; // 0x1018
     _(4136);
     uint32 targetCount; // 0x2048
-    _(42);
+    _(29);
+    uint8 targetState; // 0x2069 0 = no lock-on target, 1 = locked on
+    _(12);
     uint16 rotationTowardsTarget; // 0x2076
     _(200);
     vec4 targetPosition; // 0x2140
@@ -3374,6 +3551,7 @@ static_assert(offsetof(LockOnData, var_1008) == 0x1008);
 static_assert(offsetof(LockOnData, var_1010) == 0x1010);
 static_assert(offsetof(LockOnData, var_1018) == 0x1018);
 static_assert(offsetof(LockOnData, targetCount) == 0x2048);
+static_assert(offsetof(LockOnData, targetState) == 0x2069);
 static_assert(offsetof(LockOnData, rotationTowardsTarget) == 0x2076);
 static_assert(offsetof(LockOnData, targetPosition) == 0x2140);
 static_assert(offsetof(LockOnData, targetBaseAddr60) == 0x2168);
@@ -3627,7 +3805,7 @@ struct PlayerActorDataBase : ActorDataBase {
     uint8 id; // 0x118
     _(3);
     bool32 isClone;    // 0x11C // vanilla clone flag, CPlIsClone_sub_1401F78B0; ~60 engine functions branch on it
-    uint32 visibility; // 0x120 // 0 hidden (vanilla clone), 1 shown
+    uint32 visibility; // 0x120 // 0 hidden (vanilla clone), 1 shown, 2 quicksilver colour (CPlayer_SetVisibility_sub_1401FCA20)
     _(44);
     vec4 scale; // 0x150 // (1, 1, 1, 1), scales the rows of the actor matrix at 0x180
     _(96);
@@ -3655,7 +3833,7 @@ struct PlayerActorDataBase : ActorDataBase {
     uint8 lastWeaponMotionState4;       // 0x3A12
     _(1);
     uint8 weaponMotionState4Latched;    // 0x3A14 // last weaponMotionState[4] key with bit 0x40 set
-    _(1);
+    uint8 effectMatrixIndex;            // 0x3A15 // which effectMatrices slot the next air-rave effect follows
     uint8 lastWeaponMotionState7;       // 0x3A16
     uint8 lastWeaponMotionState8;       // 0x3A17
     uint32 shadow;                      // 0x3A18 // 0 off, 1 on, 2 shadow object at 0x100, 3 locked
@@ -3666,7 +3844,8 @@ struct PlayerActorDataBase : ActorDataBase {
     _(212);
     RecoveryData recoveryData[3]; // 0x3B00
     byte8 var_3C50[2];            // 0x3C50
-    _(382);
+    _(254);
+    float effectMatrices[2][16]; // 0x3D50 // yaw-only matrices Vergil's air raves hand to PlayVFX2_sub_14008BF30
     byte8* actionData[6];        // 0x3DD0 // All Character Settings,
 	//CharSettings1 is 0x3DE8 which is index 2, CharSettings2 is 0x3DF8 which is index 4
     ActorEventData eventData[2]; // 0x3E00
@@ -3734,7 +3913,9 @@ struct PlayerActorDataBase : ActorDataBase {
     uint8 sumAttackCount; // 0x3FAE
     _(1);
     uint16 rotationOffset; // 0x3FB0
-    _(58);
+    _(26);
+    float effectAnchor[3]; // 0x3FCC // position the effectMatrices are rebuilt around every frame
+    _(20);
     byte32 activeExpertise[8]; // 0x3FEC
     _(32);
     byte32 queuedExpertise[8]; // 0x402C
@@ -3824,8 +4005,7 @@ struct PlayerActorDataBase : ActorDataBase {
     operator byte8*() { return reinterpret_cast<byte8*>(this); }
 };
 
-static_assert(offsetof(PlayerActorDataBase, isClone) == 0x11C);
-static_assert(offsetof(PlayerActorDataBase, visibility) == 0x120);
+static_assert(offsetof(PlayerActorDataBase, isClone) == 0x11C);static_assert(offsetof(PlayerActorDataBase, visibility) == 0x120);
 static_assert(offsetof(PlayerActorDataBase, horizontalPull) == 0x1C0);
 static_assert(offsetof(PlayerActorDataBase, horizontalPullMultiplier) == 0x1C4);
 static_assert(offsetof(PlayerActorDataBase, modelData) == 0x200);
@@ -3843,6 +4023,7 @@ static_assert(offsetof(PlayerActorDataBase, nextActionRequestPolicy) == 0x39D0);
 static_assert(offsetof(PlayerActorDataBase, weaponEffect) == 0x3A10);
 static_assert(offsetof(PlayerActorDataBase, lastWeaponMotionState3) == 0x3A11);
 static_assert(offsetof(PlayerActorDataBase, weaponMotionState4Latched) == 0x3A14);
+static_assert(offsetof(PlayerActorDataBase, effectMatrixIndex) == 0x3A15);
 static_assert(offsetof(PlayerActorDataBase, lastWeaponMotionState8) == 0x3A17);
 static_assert(offsetof(PlayerActorDataBase, shadow) == 0x3A18);
 static_assert(offsetof(PlayerActorDataBase, lastShadow) == 0x3A1C);
@@ -3853,6 +4034,7 @@ static_assert(offsetof(PlayerActorDataBase, scale) == 0x150);
 static_assert(offsetof(PlayerActorDataBase, color) == 0x3A28);
 static_assert(offsetof(PlayerActorDataBase, recoveryData) == 0x3B00);
 static_assert(offsetof(PlayerActorDataBase, var_3C50) == 0x3C50);
+static_assert(offsetof(PlayerActorDataBase, effectMatrices) == 0x3D50);
 static_assert(offsetof(PlayerActorDataBase, actionData) == 0x3DD0);
 static_assert(offsetof(PlayerActorDataBase, eventData) == 0x3E00);
 static_assert(offsetof(PlayerActorDataBase, recoverState) == 0x3E10);
@@ -3897,6 +4079,7 @@ static_assert(offsetof(PlayerActorDataBase, airGunAttackCount) == 0x3FAB);
 static_assert(offsetof(PlayerActorDataBase, airSwordAttackCount) == 0x3FAC);
 static_assert(offsetof(PlayerActorDataBase, sumAttackCount) == 0x3FAE);
 static_assert(offsetof(PlayerActorDataBase, rotationOffset) == 0x3FB0);
+static_assert(offsetof(PlayerActorDataBase, effectAnchor) == 0x3FCC);
 static_assert(offsetof(PlayerActorDataBase, activeExpertise) == 0x3FEC);
 static_assert(offsetof(PlayerActorDataBase, queuedExpertise) == 0x402C);
 static_assert(offsetof(PlayerActorDataBase, maxHitPoints) == 0x40EC);
@@ -5754,10 +5937,13 @@ struct DoubleTap {
 
 extern DoubleTap quickDoubleTap[PLAYER_COUNT];
 extern DoubleTap doppDoubleTap[PLAYER_COUNT];
+extern DoubleTap darkDoubleTap[PLAYER_COUNT];
+extern DoubleTap darkDoubleTapClone[PLAYER_COUNT];
 extern DoubleTap charSwitchDoubleTap[PLAYER_COUNT];
 
 struct CharSwitchStyleState {
     int preSwitchStyle = -1;                                       // style before D-pad Up was pressed
+    bool preSwitchDarkslayer = false;                              // Dante was in Darkslayer before D-pad Up
     std::chrono::steady_clock::time_point styleChangeTime = {};   // when D-pad Up changed the style
     bool revertPending = false;                                    // restore preSwitchStyle on next activation
 };
@@ -6197,6 +6383,41 @@ struct CharSwitchPendingHide {
 };
 
 
+namespace DARKSLAYER_YAMATO_STATE {
+enum {
+    HIDDEN,
+    FADING_IN,
+    SHOWN,
+    FADING_OUT,
+};
+};
+
+// Darkslayer, Dante's Yamato style. Stored per entity, next to the existing x / xClone pairs.
+struct DarkslayerState {
+    bool active = false;       // mode on for this entity; main and clone each keep their own
+    byte8* yamato = nullptr;   // our CPlWpNewVergilSword instance, never in the actor's weapon slots
+    uintptr_t yamatoOwner = 0; // actor the instance was created for
+    uint8 yamatoState = DARKSLAYER_YAMATO_STATE::HIDDEN;
+    float fadeElapsed = 0;     // seconds into the current fade
+    float fadeDuration = 0;    // 0 when not fading
+    float holdTimer = 0;       // style-flash hold, seconds left
+    uint8 currentMove = 0;     // running Darkslayer action, 0 when idle
+    uint8 bladePose = YAMATO_POSE::HAND; // weaponMotionState[7] the running move asks for
+    uint8 sheathJointFlag = 0; // Vergil's recoverState[0x1A]: 1 while the clip has the blade near the sheath
+    uint8 ownerPlayerIndex = 0;
+    uint8 ownerCharacterIndex = 0;
+    uint8 ownerEntityIndex = 0;
+    bool styleFlashActive = false;
+    bool engineMove = false;   // a game action (the Stinger placeholder) runs instead of one of ours
+    bool quicksilverMatrix = false; // blade and sheath CDraws are in the quicksilver colour mode
+    EffekseerHandle fadeInEfk = 0;
+    EffekseerHandle moveEfk = 0;
+    // Actor bytes the weapon update detour overrides around the original call, weaponMotionState[6..8] and
+    // lastWeaponMotionState7/8, which the update compares the pose against.
+    uint8 savedWeaponMotionState[5] = {};
+    uint32 savedActiveMeleeWeaponIndex = 0;
+};
+
 struct CrimsonPlayerData {
     uintptr_t playerPtr;
     uint8 action     = 0;
@@ -6287,6 +6508,7 @@ struct CrimsonPlayerData {
     MoveGravityTweak airTauntRisingSunTweak;
     bool inRisingStar = false;
     bool inYamatoHighTime = false;
+    DarkslayerState darkslayer;
     bool inAirTauntRose = false;
     bool roseSpawnPending = false;
     float roseSpawnTimer = 0;
@@ -6374,6 +6596,7 @@ struct CrimsonPlayerData {
     MoveGravityTweak airTauntRisingSunTweakClone;
     bool inRisingStarClone = false;
 	bool inYamatoHighTimeClone = false;
+    DarkslayerState darkslayerClone;
     bool inAirTauntRoseClone = false;
     bool roseSpawnPendingClone = false;
     float roseSpawnTimerClone = 0;

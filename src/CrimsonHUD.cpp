@@ -53,6 +53,7 @@
 #include "CrimsonHUD.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonFX.hpp"
+#include "CrimsonDarkslayer.hpp"
 #include "CrimsonSplitscreen.hpp"
 #include "DebugDrawDX11.hpp"
 #define DEBUG_DRAW_EXPLICIT_CONTEXT
@@ -253,6 +254,9 @@ static Texture2DD3D11* swordmasterText{ nullptr };
 static Texture2DD3D11* swordmasterTextBlur{ nullptr };
 static Texture2DD3D11* tricksterText{ nullptr };
 static Texture2DD3D11* tricksterTextBlur{ nullptr };
+// Darkslayer's name art isn't shipped yet, so these stay null and the Swordmaster art gets used
+static Texture2DD3D11* darkslayerText{ nullptr };
+static Texture2DD3D11* darkslayerTextBlur{ nullptr };
 
 static Texture2DD3D11* styleExpBarBorder{ nullptr };
 static Texture2DD3D11* styleExpBarBorderVergil{ nullptr };
@@ -504,14 +508,30 @@ void InitStyleNameTextures(ID3D11Device* pd3dDevice) {
 	assert(swordmasterTextBlur);
 	assert(tricksterText);
 	assert(tricksterTextBlur);
+
+	// No assert, the Darkslayer art comes later and a missing file only costs the name texture
+	darkslayerText = new Texture2DD3D11(((std::string)styleNamesPath + "\\darkslayer.png").c_str(), pd3dDevice);
+	darkslayerTextBlur = new Texture2DD3D11(((std::string)styleNamesPath + "\\darkslayer_blur.png").c_str(), pd3dDevice);
+	if (!darkslayerTextBlur->IsValid()) {
+		darkslayerTextBlur =
+			new Texture2DD3D11(((std::string)styleNamesPath + "\\darkslayer-blur.png").c_str(), pd3dDevice);
+	}
+	if (!darkslayerText->IsValid()) {
+		darkslayerText = nullptr;
+	}
+	if (!darkslayerTextBlur->IsValid()) {
+		darkslayerTextBlur = nullptr;
+	}
 }
 
 // Crimson HUD 2.0's Crimson theme, [STYLE][text, blur]. Loaded on first use; a missing file falls back to the selected set.
 static std::unique_ptr<Texture2DD3D11> s_StyleNamesHUD2Crimson[STYLE::MAX][2];
+// Darkslayer is display style 6, its own pair, spelled out because the art uses an underscore
+static std::unique_ptr<Texture2DD3D11> s_StyleNameHUD2CrimsonDarkslayer[2];
 static bool s_StyleNamesHUD2CrimsonLoaded = false;
 
 static ID3D11ShaderResourceView* StyleNameHUD2CrimsonTexture(int style, bool blur) {
-	if (style < 0 || style >= STYLE::MAX || !g_hudDevice) {
+	if (style < 0 || style >= STYLE_DISPLAY::MAX || !g_hudDevice) {
 		return nullptr;
 	}
 	if (!s_StyleNamesHUD2CrimsonLoaded) {
@@ -524,8 +544,17 @@ static ID3D11ShaderResourceView* StyleNameHUD2CrimsonTexture(int style, bool blu
 			s_StyleNamesHUD2Crimson[i][0] = std::make_unique<Texture2DD3D11>((path + names[i] + ".png").c_str(), g_hudDevice);
 			s_StyleNamesHUD2Crimson[i][1] = std::make_unique<Texture2DD3D11>((path + names[i] + "-blur.png").c_str(), g_hudDevice);
 		}
+		s_StyleNameHUD2CrimsonDarkslayer[0] =
+			std::make_unique<Texture2DD3D11>((path + "darkslayer.png").c_str(), g_hudDevice);
+		s_StyleNameHUD2CrimsonDarkslayer[1] =
+			std::make_unique<Texture2DD3D11>((path + "darkslayer_blur.png").c_str(), g_hudDevice);
+		if (!s_StyleNameHUD2CrimsonDarkslayer[1] || !s_StyleNameHUD2CrimsonDarkslayer[1]->IsValid()) {
+			s_StyleNameHUD2CrimsonDarkslayer[1] =
+				std::make_unique<Texture2DD3D11>((path + "darkslayer-blur.png").c_str(), g_hudDevice);
+		}
 	}
-	const auto& texture = s_StyleNamesHUD2Crimson[style][blur ? 1 : 0];
+	const auto& texture = (style >= STYLE::MAX) ? s_StyleNameHUD2CrimsonDarkslayer[blur ? 1 : 0]
+	                                            : s_StyleNamesHUD2Crimson[style][blur ? 1 : 0];
 	return texture && texture->IsValid() ? texture->GetTexture() : nullptr;
 }
 
@@ -3878,7 +3907,7 @@ static void StyleTextDisplayWindowView(int view) {
 			return;
 		}
 	}
-	int currentStyle = mainActorPtr ? mainActorPtr->style : -1;
+	int currentStyle = mainActorPtr ? CrimsonDarkslayer::GetDisplayStyle(*mainActorPtr) : -1;
 	int currentCharacter = hud2Active ? CHARACTER::DANTE : mainActorPtr->character;
 	if (!activeCrimsonConfig.CrimsonHudAddons.displayStyleNames || currentCharacter != CHARACTER::DANTE) return;
 
@@ -4000,6 +4029,12 @@ static void StyleTextDisplayWindowView(int view) {
 			case (STYLE::QUICKSILVER):
 				usedActiveTextTexture = quicksilverText->GetTexture();
 				usedActiveTextBlurTexture = quicksilverTextBlur->GetTexture();
+				break;
+			case (STYLE_DISPLAY::DANTE_DARKSLAYER):
+				if (darkslayerText && darkslayerTextBlur) {
+					usedActiveTextTexture = darkslayerText->GetTexture();
+					usedActiveTextBlurTexture = darkslayerTextBlur->GetTexture();
+				}
 				break;
 			default:
 				usedActiveTextTexture = tricksterText->GetTexture();
@@ -5263,6 +5298,7 @@ static HUD::Dante::Style_t MapGameStyleToHUD(int style) {
 	case STYLE::ROYALGUARD:   return HUD::Dante::Style_t::Royalguard;
 	case STYLE::QUICKSILVER:  return HUD::Dante::Style_t::Quicksilver;
 	case STYLE::DOPPELGANGER: return HUD::Dante::Style_t::Doppleganger;
+	case STYLE_DISPLAY::DANTE_DARKSLAYER: return HUD::Dante::Style_t::Darkslayer;
 	default:                  return HUD::Dante::Style_t::Trickster;
 	}
 }
@@ -5275,7 +5311,7 @@ static glm::vec4 DanteHUD2StyleColor(int style) {
 	case STYLE::GUNSLINGER:  colorIndex = 2; break;
 	case STYLE::TRICKSTER:   colorIndex = 0; break;
 	}
-	if (colorIndex < 0 || colorIndex > 5) {
+	if (colorIndex < 0 || colorIndex >= STYLE_DISPLAY::MAX) {
 		colorIndex = 0;
 	}
 	const auto& color = activeCrimsonConfig.StyleSwitchFX.Flux.fluxColor[colorIndex];
@@ -5379,8 +5415,7 @@ static void CreateDanteHUD2(DanteHUD2Instance& instance, ID3D11Device* pD3D11Dev
 	instance.hud = std::make_unique<HUD::Dante::DanteHUD2>(pD3D11Device, pD3D11DeviceContext,
 		(UINT)kDanteHUD2Width, (UINT)kDanteHUD2Height);
 	instance.hud->SetHUDTheme(HUD::Dante::Theme_t::Colored);
-	// Darkslayer isn't in Crimson yet.
-	instance.hud->SetStyleInitialsVisible(HUD::Dante::Style_t::Darkslayer, false);
+	instance.hud->SetStyleInitialsVisible(HUD::Dante::Style_t::Darkslayer, CrimsonDarkslayer::IsEnabled());
 	instance.hud->SetActiveStyleLevel(3);
 	instance.hud->SetRGGaugeLevel(3);
 	instance.hud->SetActiveStyleExpFillAmount(1.0f);
@@ -5927,9 +5962,10 @@ static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerAct
 static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, byte8* actorAddr) {
 	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
 
-	if (mainActorData.style != instance.lastAppliedStyle) {
-		instance.lastAppliedStyle = mainActorData.style;
-		instance.hud->SetActiveStyle(MapGameStyleToHUD(mainActorData.style));
+	const int displayStyle = CrimsonDarkslayer::GetDisplayStyle(mainActorData);
+	if (displayStyle != instance.lastAppliedStyle) {
+		instance.lastAppliedStyle = displayStyle;
+		instance.hud->SetActiveStyle(MapGameStyleToHUD(displayStyle));
 	}
 
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
@@ -5937,9 +5973,11 @@ static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, byte8* actorAd
 		sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER]);
 	instance.hud->SetStyleInitialsVisible(HUD::Dante::Style_t::Doppleganger,
 		sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]);
+	instance.hud->SetStyleInitialsVisible(HUD::Dante::Style_t::Darkslayer, CrimsonDarkslayer::IsEnabled());
 
-	// Quicksilver and Doppelganger have no style exp: full bar, no level number.
-	const bool hasStyleExp = mainActorData.style != STYLE::QUICKSILVER && mainActorData.style != STYLE::DOPPELGANGER;
+	// Quicksilver, Doppelganger and Darkslayer have no style exp, full bar, no level number
+	const bool hasStyleExp = mainActorData.style != STYLE::QUICKSILVER && mainActorData.style != STYLE::DOPPELGANGER &&
+		displayStyle != STYLE_DISPLAY::DANTE_DARKSLAYER;
 	instance.hud->SetStyleLevelVisible(hasStyleExp);
 
 	// Level 4 is the bought modded-moves unlock on top of a maxed style, same as Crimson HUD 1.0's diamonds.

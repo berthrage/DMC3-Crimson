@@ -84,6 +84,7 @@ struct CrimsonConfigGameplayMask {
 			bool doppelgangerSplitSync = true;
 			bool advDoppelganger = true;
 			bool quickGrapple = true;
+			bool darkslayerStyle = true;
 
 			static constexpr auto Metadata() {
 				return std::make_tuple(
@@ -116,7 +117,8 @@ struct CrimsonConfigGameplayMask {
 					std::make_pair("chargedShotgunLaunches", &Dante::chargedShotgunLaunches),
 					std::make_pair("doppelgangerSplitSync", &Dante::doppelgangerSplitSync),
 					std::make_pair("advDoppelganger", &Dante::advDoppelganger),
-					std::make_pair("quickGrapple", &Dante::quickGrapple)
+					std::make_pair("quickGrapple", &Dante::quickGrapple),
+					std::make_pair("darkslayerStyle", &Dante::darkslayerStyle)
 				);
 			}
 		} Dante;

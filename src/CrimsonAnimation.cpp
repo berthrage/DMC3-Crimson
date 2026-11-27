@@ -222,10 +222,7 @@ bool Play(byte8* actorBaseAddr, uint32 group, uint32 index, byte8* archive, cons
 		actorData.motionArchives[group] = archive;
 	}
 
-	uint8 blendFlag = options.blendFrames ? 2 : 0;
-	uint8 blendFrames = options.blendFrames ? options.blendFrames : 0xFF;
-	CrimsonReversedCalls::PlayAnimation_sub_1401EFB90((uintptr_t)actorBaseAddr, group, index, options.initialFrame,
-		options.loopMode, blendFlag, blendFrames);
+	PlayMotion(actorBaseAddr, group, index, options);
 
 	// The idle event handler plays idle as soon as a leftover motionTimer runs out.
 	if (options.returnToIdle) {
@@ -240,6 +237,26 @@ bool Play(byte8* actorBaseAddr, uint32 group, uint32 index, byte8* archive, cons
 	slot->originalArchive = originalArchive;
 	slot->options = options;
 	return true;
+}
+
+void PlayMotion(byte8* actorBaseAddr, uint32 group, uint32 index, const PlayOptions& options) {
+	if (!actorBaseAddr || group >= MOTION_GROUP_COUNT) {
+		return;
+	}
+	uint8 blendFlag = options.blendFrames ? 2 : 0;
+	uint8 blendFrames = options.blendFrames ? options.blendFrames : options.cutFrames;
+	CrimsonReversedCalls::PlayAnimation_sub_1401EFB90((uintptr_t)actorBaseAddr, group, index, options.initialFrame,
+		options.loopMode, blendFlag, blendFrames);
+}
+
+void AssignArchive(byte8* actorBaseAddr, uint32 group, byte8* archive) {
+	if (!actorBaseAddr || group >= MOTION_GROUP_COUNT) {
+		return;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorDataBase*>(actorBaseAddr);
+	if (actorData.motionArchives[group] != archive) {
+		actorData.motionArchives[group] = archive;
+	}
 }
 
 void Stop(byte8* actorBaseAddr) {

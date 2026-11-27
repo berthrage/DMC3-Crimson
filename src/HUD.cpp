@@ -12,6 +12,7 @@
 #include "Core/DebugSwitch.hpp"
 #include "Config.hpp"
 #include "Actor.hpp"
+#include "CrimsonDarkslayer.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonSplitscreen.hpp"
 #include "CrimsonUltrawide.hpp"
@@ -203,7 +204,7 @@ void InitIcons(const std::string& selectedHUD) {
 
 uint32 g_hudIconSerial = 0;
 
-void HUD_UpdateStyleIcon(uint8 style, uint8 character) {
+void HUD_UpdateStyleIcon(uint8 style, uint8 character, bool darkslayer) {
     g_hudIconSerial++;
     HUD_NoteReload("style icon");
     if ((InCutscene()) || (InCredits()) || (style >= STYLE::MAX)) {
@@ -231,8 +232,15 @@ void HUD_UpdateStyleIcon(uint8 style, uint8 character) {
 
     auto modelFile   = styleIcons[style].modelFile;
     auto textureFile = styleIcons[style].textureFile;
+    auto effectIndex = style;
 
-    if (((character == CHARACTER::BOB) || (character == CHARACTER::VERGIL))) {
+    if (darkslayer) {
+        // Darkslayer reuses Vergil's badge and effect.
+        modelFile   = darkSlayerIcon.modelFile;
+        textureFile = darkSlayerIcon.textureFile;
+        effectIndex = STYLE::DARK_SLAYER;
+    }
+    else if (((character == CHARACTER::BOB) || (character == CHARACTER::VERGIL))) {
 
         if (style == STYLE::DARK_SLAYER) {
             modelFile   = darkSlayerIcon.modelFile;
@@ -258,7 +266,7 @@ void HUD_UpdateStyleIcon(uint8 style, uint8 character) {
     func_89E30(modelData, 1);
 
     auto map     = reinterpret_cast<uint8*>(appBaseAddr + 0x4E9070);
-    auto& effect = *reinterpret_cast<uint8*>(hudTop + 0x690E) = map[style];
+    auto& effect = *reinterpret_cast<uint8*>(hudTop + 0x690E) = map[effectIndex];
 }
 
 void HUD_UpdateDevilTriggerGauge(uint8 character) {
@@ -1305,7 +1313,7 @@ void HUD_ReloadIcons() {
     uint8 character = actorData.character;
 
     // Re-apply style icons for all styles
-    HUD_UpdateStyleIcon(actorData.style, character);
+    HUD_UpdateStyleIcon(actorData.style, character, CrimsonDarkslayer::IsActive(actorData));
 
     // Re-apply HP bar frame and fill
     HUD_UpdateHPBar(character);

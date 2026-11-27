@@ -13,6 +13,7 @@ struct PlayOptions {
 	float initialFrame = -1.0f; // -1 = start of the clip
 	uint8 loopMode = 0xFF;      // 0xFF = the clip's own setting
 	uint8 blendFrames = 0;      // 0 = hard cut, otherwise blend from the current pose over N frames
+	uint8 cutFrames = 0xFF;     // frames value passed on a hard cut
 	bool returnToIdle = true;   // idle clip: holds the idle timer off and plays the neutral idle when it ends.
 	                            // false for clips that run inside their own event (attacks).
 	uint8 returnBlend = 10;
@@ -20,6 +21,10 @@ struct PlayOptions {
 
 // Plays group/index on the actor. archive (optional) replaces motionArchives[group] for the whole clip.
 bool Play(byte8* actorBaseAddr, uint32 group, uint32 index, byte8* archive = nullptr, const PlayOptions& options = {});
+// Plays the clip with no tracking, for clips that run inside the caller's own event
+void PlayMotion(byte8* actorBaseAddr, uint32 group, uint32 index, const PlayOptions& options = {});
+// Puts archive in motionArchives[group] until actor setup refills it.
+void AssignArchive(byte8* actorBaseAddr, uint32 group, byte8* archive);
 // Restores the archives (clip and swaps) and forgets them, without touching the current animation. For cutscenes.
 void Stop(byte8* actorBaseAddr);
 bool IsPlaying(byte8* actorBaseAddr);

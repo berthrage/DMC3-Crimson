@@ -28,7 +28,8 @@ float GetCompassSmokeRotation(Style_t style)
 	constexpr float kQuarterTurn = 1.57079633f;
 	switch (style)
 	{
-	case Style_t::Swordmaster:	return kQuarterTurn;
+	case Style_t::Swordmaster:
+	case Style_t::Darkslayer:	return kQuarterTurn;
 	case Style_t::Trickster:	return kQuarterTurn * 2.0f;
 	case Style_t::Gunslinger:
 	case Style_t::Doppleganger:	return -kQuarterTurn;

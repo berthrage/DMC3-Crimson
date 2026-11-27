@@ -35,8 +35,8 @@ namespace CrimsonReversedCalls {
 	extern void CPlReturnToNeutral_sub_1401E0030(uintptr_t playerActorAddr, uint8 blendFrames);
 	// 4 = current clip finished. Event handlers check part 0.
 	extern uint32 CPlGetMotionStatus_sub_1401EEF00(uintptr_t playerActorAddr, uint32 part);
-	// Advances both body part motion players one frame.
-	extern void CPlUpdateMotion_sub_1401EF8E0(uintptr_t playerActorAddr);
+	// Advances both body part motion players one frame, returns 4 when the clip finished
+	extern uint32 CPlUpdateMotion_sub_1401EF8E0(uintptr_t playerActorAddr);
 	extern void CPlSetEvent_sub_1401E0A20(uintptr_t playerActorAddr, uint32 event);
 	extern void TriggerCPlayerGravity_sub_1401FB300(uintptr_t playerActorAddr, uint16 angle, float a3 = 0.0f);
 	extern void ApplyNewYInertiaCPl_sub_1401FD110(uintptr_t playerActorAddr, int index, float newYinertia, float newYInertiaMult);
@@ -44,6 +44,8 @@ namespace CrimsonReversedCalls {
 	extern bool IsCPlGrounded_sub_1401E8470(uintptr_t playerActorAddr, float yInertia);
 	extern uintptr_t LandCPlayer_sub_1401E04A0(uintptr_t playerActorAddr);
 	extern uintptr_t CPlFetchBoneMatrix_sub_1401FAA90(uintptr_t playerActorAddr, int boneIndex);
+	extern uint32 CPlGetActiveModelIndex_sub_1401FAA50(uintptr_t playerActorAddr);
+	extern void MatrixRotateY_sub_140030FC0(float* outMatrix, float* inMatrix, float yawRadians);
 	extern void ExecuteYamatoRaveCPl_sub_14021BDE0(uintptr_t playerActorAddr);
 	extern void ExecuteJDCMove_sub_14021C8A0(uintptr_t playerActorAddr);
 	extern void ShotgunFire_sub_140217FF0(PlayerActorData& actorData, uint8 mode = 8, uint32 unk3 = 0);
@@ -54,4 +56,44 @@ namespace CrimsonReversedCalls {
 	extern void CDrawEffectBlock_ClearColorMatrix_sub_140302370(byte8* drawBlock);
 	// Copies the view matrix to camera +0x100 and rebuilds the combined matrices (+0x140 = +0x40 * view, +0x180 = +0x80 * view).
 	extern void CameraSetView_sub_140325810(byte8* camera, byte8* viewMatrix);
+
+	extern void CPlAddPermissions_sub_1401E0B60(uintptr_t playerActorAddr, uint32 permissions);
+	// framesToTurn: how long the move keeps snapping to the target.
+	extern void CPlSetFacing_sub_1401FAD70(uintptr_t playerActorAddr, uint32 turnSpeed, float framesToTurn, uint8 a4, uint8 a5);
+	extern void CPlUpdateFacing_sub_1401FA450(uintptr_t playerActorAddr);
+	extern void CPlSetMoveFromRootMotion_sub_1401FC4F0(uintptr_t playerActorAddr, uint16 angle, float scale);
+	extern void CPlClearMoveVelocity_sub_1401FA9E0(uintptr_t playerActorAddr);
+	extern void CPlFallTransition_sub_1401DFDA0(uintptr_t playerActorAddr, uint32 group, uint32 index, float initialFrame,
+		float blendFrames, uint8 loopMode);
+	// motionPlayer: the DT body's player at actor+0xB2F0.
+	extern void CPlDTSetMotionSlot_sub_14005A1F0(uintptr_t motionPlayerAddr, uint32 group, uint32 index);
+	extern uintptr_t PlayVFX2_sub_14008BF30(uint32 effectId, uintptr_t matrixPtr, uintptr_t playerActorAddr);
+
+	// The weapon object owns its models, motion player and attach table; the game ticks and draws it from the
+	// work manager. Not added to the actor's weapon slots, so nothing treats it as equipped.
+	extern uintptr_t CPlWpNewVergilSword_Create_sub_14022D960(uintptr_t playerActorAddr, uint32 weaponId);
+	extern bool CPlayerWeapon_IsEquipped_sub_1401FD610(uintptr_t weaponAddr);
+	// Builds the attach matrix for one part (0 blade, 1 sheath) from the table at weapon+0x128, pose index.
+	extern void CPlayerWeapon_BuildAttachMatrix2_sub_1401FD8F0(uintptr_t weaponAddr, uintptr_t matrixPtr, uint8 pose, uint8 part);
+	extern void CPlayerWeapon_MarkDrawn_sub_1401FDE10(uintptr_t weaponAddr);
+	// Removes a work object from sCWorkManager (dmc3.exe+CF2520) so the game stops updating and drawing it.
+	extern void UnlinkUIObject_sub_140326800(uintptr_t managerAddr, uintptr_t objectAddr);
+
+	extern uintptr_t CDraw_GetInternal_sub_140089DE0(uintptr_t drawAddr);
+	extern void ModelEffect_SetOverlayColor_sub_1402F6730(CDrawEffectBlock* block, uint32 rgba, float step);
+	extern void ModelEffect_CommitOverlay_sub_1402F6DA0(CDrawEffectBlock* block);
+	extern void ModelEffect_Clear_sub_1402F66C0(CDrawEffectBlock* block);
+	extern void ModelShowJoint_sub_1402F74E0(uintptr_t modelAddr, uint32 joint);
+	extern void ModelHideJoint_sub_1402F7350(uintptr_t modelAddr, uint32 joint);
+
+	// vtable +0x20, returns 1 once the draw's resources are loaded.
+	extern bool CDraw_IsLive(byte8* draw);
+	// vtable +0x10 of a work object; frees its resources but leaves it linked in sCWorkManager.
+	extern void WorkObject_Destroy(byte8* object);
+
+	extern byte8* sCWorkManager();
+	extern MoveRecord* DanteMoveTable_1405905B0();
+	extern YamatoAttachDef** YamatoAttachTable_14058F770();
+	// [character][group] -> the DamageData array a motion's chunk 6/7 picks from.
+	extern byte8*** CPlMotionGroupTable_14058A2D0();
 }

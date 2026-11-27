@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/DataTypes.hpp"
+#include "Vars.hpp"
 
 namespace CrimsonFX {
 
@@ -28,6 +29,27 @@ void StyleSwitchDrawText(byte8* actorBaseAddr);
 void SetStyleSwitchDrawTextTime(int style, byte8* actorBaseAddr);
 void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex);
 void UpdateStyleSwitchOverlay(PlayerActorData& actorData);
+
+#pragma endregion
+
+float* IdentityMatrix();
+
+#pragma region Vanilla effects
+
+void PlayVanillaEffect(uint32 id, float* matrix, PlayerActorData& actorData);
+void* GetActorEffectMatrix(PlayerActorData& actorData);
+// Same lookup as Vergil's moves (dmc3.exe+21B9DD), flat pool[activeModelIndex] and the physics data
+// starts with the bone matrix.
+float* GetModelPhysicsMatrix(PlayerActorData& actorData);
+// Yaw-only copy of the model matrix in one of the actor's two effect slots, as Vergil's air raves use.
+float* StartYawEffectMatrix(PlayerActorData& actorData);
+void UpdateYawEffectMatrix(PlayerActorData& actorData);
+
+#pragma endregion
+
+#pragma region Effekseer
+
+void StopEfkEffect(EffekseerHandle& handle);
 
 #pragma endregion
 

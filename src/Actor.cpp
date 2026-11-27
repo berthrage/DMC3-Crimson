@@ -44,6 +44,7 @@
 #include "CrimsonHighFPSFixes.hpp"
 #include "CrimsonCostume.hpp"
 #include "CrimsonAnimation.hpp"
+#include "CrimsonDarkslayer.hpp"
 // @Remove
 #define g_enableLockOnFixes true
 
@@ -1131,6 +1132,10 @@ bool IsMeleeWeaponReady(PlayerActorData& actorData, uint8 weapon) {
             return (actorData.meleeWeaponIndex == weapon);
         }
 
+        if (CrimsonDarkslayer::IsYamatoShown(actorData)) {
+            return (actorData.meleeWeaponIndex == weapon);
+        }
+
         if (IsWeaponActive(actorData, weapon)) {
             return true;
         }
@@ -1524,6 +1529,7 @@ constexpr FileDataHelper fileDataHelperDante[] = {
     {147, plwp_laser},
     {148, plwp_rifle},
     {149, plwp_ladygun},
+    {151, plwp_newvergilsword},
 };
 
 constexpr FileDataHelper fileDataHelperBob[] = {
@@ -2918,7 +2924,7 @@ byte8* SpawnActor(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, bo
     if (actorData.newEntityIndex == ENTITY::MAIN) {
         UpdateStyle(actorData);
         if (playerIndex == 0) {
-            HUD_UpdateStyleIcon(actorData.style, actorData.character);
+            HUD_UpdateStyleIcon(actorData.style, actorData.character, CrimsonDarkslayer::IsActive(actorData));
             HUD_UpdateHPBar(actorData.character);
             HUD_UpdateLockOn(actorData.character);
             HUD_UpdateDevilTriggerGauge(actorData.character);
@@ -3428,80 +3434,12 @@ void DoppDrain() {
     }
 }
 
-static constexpr uintptr_t kCDrawStride            = 0x780;
-static constexpr uintptr_t kCDrawEffectBlockOffset = 0x80;
-static constexpr uint32 kEffectActiveFlag          = 0x10000;
-static constexpr uint8 kEffectTypeIdle             = 0x32;
-
-// Same liveness check the engine does before touching a CDraw (CPlSetModelEffectMode_sub_1401FCB10).
-static CDrawEffectBlock* GetLiveEffectBlock(byte8* draw) {
-    auto vtable = *reinterpret_cast<uintptr_t*>(draw);
-    if (!vtable) {
-        return nullptr;
-    }
-    auto isLive = *reinterpret_cast<uintptr_t*>(vtable + 0x20);
-    if (!isLive || reinterpret_cast<uint8(__fastcall*)(byte8*)>(isLive)(draw) != 1) {
-        return nullptr;
-    }
-    return reinterpret_cast<CDrawEffectBlock*>(draw + kCDrawEffectBlockOffset);
-}
-
-template <typename Func> static void ForEachLiveEffectBlock(PlayerActorData& actorData, Func&& func) {
-    for (const auto& array : kActorCDrawArrays) {
-        for (uint32 i = 0; i < array.count; i++) {
-            auto block = GetLiveEffectBlock(reinterpret_cast<byte8*>(&actorData) + array.offset + kCDrawStride * i);
-            if (block) {
-                func(*block);
-            }
-        }
-    }
-}
-
-static bool IsModelOverlayBlock(const CDrawEffectBlock& block, uint32 rgba) {
-    if (!(block.flags & kEffectActiveFlag) || block.type != kEffectTypeIdle) {
+bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer) {
+    if (!actorBaseAddr) {
         return false;
     }
-    for (uint32 channel = 0; channel < 4; channel++) {
-        if (block.target[channel] != ((rgba >> (8 * channel)) & 0xFF)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-// Type 0x32 is skipped by ModelEffect_Tick_sub_1402F6AA0, so the blend written here holds until the next call.
-void SetActorModelOverlay(PlayerActorData& actorData, uint32 rgba, float blend) {
-    using ModelEffectSetOverlayColor_t = uint64(__fastcall*)(CDrawEffectBlock*, uint32, float);
-    using ModelEffectBlock_t           = uint64(__fastcall*)(CDrawEffectBlock*);
-    auto setOverlayColor = reinterpret_cast<ModelEffectSetOverlayColor_t>(appBaseAddr + 0x2F6730);
-    auto commitOverlay   = reinterpret_cast<ModelEffectBlock_t>(appBaseAddr + 0x2F6DA0);
-
-    ForEachLiveEffectBlock(actorData, [&](CDrawEffectBlock& block) {
-        if (!IsModelOverlayBlock(block, rgba)) {
-            setOverlayColor(&block, rgba, 0.0f);
-            commitOverlay(&block);
-        }
-        block.blend = blend;
-    });
-}
-
-void ClearActorModelOverlay(PlayerActorData& actorData, uint32 rgba) {
-    using ModelEffectBlock_t = uint64(__fastcall*)(CDrawEffectBlock*);
-    auto clearEffect = reinterpret_cast<ModelEffectBlock_t>(appBaseAddr + 0x2F66C0);
-
-    ForEachLiveEffectBlock(actorData, [&](CDrawEffectBlock& block) {
-        if (IsModelOverlayBlock(block, rgba)) {
-            clearEffect(&block);
-        }
-    });
-}
-
-void StyleSwitch(byte8* actorBaseAddr, int style) {
-    if (!actorBaseAddr) {
-        return;
-    }
     auto& actorData     = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
-    if (actorData.eventData[0].event == ACTOR_EVENT::NEVAN_KISS) return; // Can't switch styles if you're stunned by Nevan.
+    if (actorData.eventData[0].event == ACTOR_EVENT::NEVAN_KISS) return false; // Can't switch styles if you're stunned by Nevan.
 
     auto playerIndex = actorData.newPlayerIndex;
     auto& characterData = GetCharacterData(actorData);
@@ -3509,7 +3447,7 @@ void StyleSwitch(byte8* actorBaseAddr, int style) {
 
 	auto name_80 = *reinterpret_cast<byte8**>(appBaseAddr + 0xCF2680);
 	if (!name_80) {
-		return;
+		return false;
 	}
 	auto& hudData = *reinterpret_cast<HUDData*>(name_80);
 	auto& styleSwitchVFX = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].styleSwitchVFX : 
@@ -3520,23 +3458,27 @@ void StyleSwitch(byte8* actorBaseAddr, int style) {
     if (actorData.character == CHARACTER::DANTE && actorData.style == STYLE::DOPPELGANGER) {
         if (styleDown && actorData.newEntityIndex == ENTITY::MAIN && activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
             crimsonPlayer[playerIndex].lockCloneStyle = true;
-            return;
+            return false;
         }
     }
     
     if (actorData.character == CHARACTER::DANTE && actorData.newEntityIndex != ENTITY::MAIN) {
         auto& mainActorData = *reinterpret_cast<PlayerActorData*>(GetNewActorData(actorData.newPlayerIndex, actorData.newCharacterIndex, ENTITY::MAIN).baseAddr);
         //if lockCloneStyle set only allow switch if main actor is currently in doppelganger style
-        if (mainActorData == nullptr) return;
+        if (mainActorData == nullptr) return false;
         if (crimsonPlayer[playerIndex].lockCloneStyle && (mainActorData.style != STYLE::DOPPELGANGER || !styleDown) && activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync) {
-            return;
+            return false;
         }
     }
 
 
 
     const int previousStyle = actorData.style;
+    const bool leavingDarkslayer = !darkslayer && CrimsonDarkslayer::IsActive(actorData);
     actorData.style = style; // Changes the style.
+    if (leavingDarkslayer) {
+        CrimsonDarkslayer::Exit(actorBaseAddr);
+    }
 
     // Very important for proper Style EXP to function
     // this is essentially changing which style is going to be accumulated
@@ -3559,6 +3501,10 @@ void StyleSwitch(byte8* actorBaseAddr, int style) {
 		case STYLE::QUICKSILVER:   index = 1; bank = newStyleSwitching02_pl000_00_4; break;
 		case STYLE::DOPPELGANGER:  index = 2; bank = newStyleSwitching02_pl000_00_4; break;
 		}
+		if (darkslayer) {
+			index = 3;
+			bank  = newStyleSwitching02_pl000_00_4;
+		}
 
 		CrimsonAnimation::PlayOptions options;
 		options.blendFrames = 2;
@@ -3570,7 +3516,10 @@ void StyleSwitch(byte8* actorBaseAddr, int style) {
 
     // Summons Style Switch VFX (leftover from DT In Effect).
     int styleColorIndex = 0;
-    if (style == 0) {
+    if (darkslayer) {
+        styleColorIndex = STYLE_DISPLAY::DANTE_DARKSLAYER;
+    }
+    else if (style == 0) {
         styleColorIndex = 1;
     }
     else if (style == 1) {
@@ -3583,11 +3532,12 @@ void StyleSwitch(byte8* actorBaseAddr, int style) {
         styleColorIndex = style;
     }
 
-    if (previousStyle != style) {
+    if (previousStyle != style || darkslayer || leavingDarkslayer) {
         CrimsonFX::StartStyleSwitchOverlay(actorData, styleColorIndex);
     }
     // VFX - FLUX
     if (activeCrimsonConfig.StyleSwitchFX.Flux.enable) {
+        const uint8 fluxStyle = darkslayer ? STYLE_DISPLAY::DANTE_DARKSLAYER : static_cast<uint8>(style);
         uint32 actualColor = CrimsonUtil::Uint8toAABBGGRR(activeCrimsonConfig.StyleSwitchFX.Flux.fluxColor[styleColorIndex]);
         uint32 actualSwooshColor = 
             CrimsonUtil::Uint8toAABBGGRR(activeCrimsonConfig.StyleSwitchFX.Flux.fluxSwooshColor[styleColorIndex]);
@@ -3596,24 +3546,24 @@ void StyleSwitch(byte8* actorBaseAddr, int style) {
 //             actorData.character == CHARACTER::DANTE ? actualColor : vergilColor, 0.73f);
 
         if (activeCrimsonConfig.StyleSwitchFX.Flux.type == STYLESWITCHVFXTYPE::CRIMSON) {
-			CrimsonFX::StyleSwitchFluxCrimson(actorData, styleSwitchVFX.handles, styleSwitchVFX.swooshHandles, style,
+			CrimsonFX::StyleSwitchFluxCrimson(actorData, styleSwitchVFX.handles, styleSwitchVFX.swooshHandles, fluxStyle,
 				actorData.character == CHARACTER::DANTE ? actualColor : vergilColor,
                 actorData.character == CHARACTER::DANTE ? actualSwooshColor : vergilColor);
 		}
         else if (activeCrimsonConfig.StyleSwitchFX.Flux.type == STYLESWITCHVFXTYPE::NSWITCH) {
-			CrimsonFX::StyleSwitchFluxNS(actorData, styleSwitchVFX.handles, styleSwitchVFX.swooshHandles, style,
+			CrimsonFX::StyleSwitchFluxNS(actorData, styleSwitchVFX.handles, styleSwitchVFX.swooshHandles, fluxStyle,
 				actorData.character == CHARACTER::DANTE ? actualColor : vergilColor);
         }
         
     }
 
     if (!actorData.cloneActorBaseAddr) {
-        return; // RULES OUT DOPPELGANGER OUT OF THE SFX
+        return true; // RULES OUT DOPPELGANGER OUT OF THE SFX
     }
 
     if (playerIndex == 0) { // Only for player 1
         // Updates the HUD icons.
-        HUD_UpdateStyleIcon(actorData.style, characterData.character);
+        HUD_UpdateStyleIcon(actorData.style, characterData.character, darkslayer);
 		HUD_UpdateHPBar(characterData.character);
 		HUD_UpdateLockOn(characterData.character);
         HUD_UpdateDevilTriggerGauge(characterData.character);
@@ -3629,16 +3579,19 @@ void StyleSwitch(byte8* actorBaseAddr, int style) {
     }
     
     if (actorData.character == CHARACTER::DANTE) {
-        CrimsonSDL::PlayStyleChangeVO(playerIndex, style, actorData.doppelganger);
+        CrimsonSDL::PlayStyleChangeVO(playerIndex, darkslayer ? STYLE_DISPLAY::DANTE_DARKSLAYER : style,
+            actorData.doppelganger);
     }
 
     if (activeCrimsonConfig.StyleSwitchFX.Text.textEnabled) {
-        CrimsonFX::SetStyleSwitchDrawTextTime(style, actorBaseAddr);
+        CrimsonFX::SetStyleSwitchDrawTextTime(darkslayer ? STYLE_DISPLAY::DANTE_DARKSLAYER : style, actorBaseAddr);
     }
 
     // Make Top Left HUD Visible briefly after StyleSwtiching
     hudData.topLeftAlpha = 127.0f;
     hudData.topLeftAlphaTimer = 80.0f * (1.0f / g_FrameRateTimeMultiplier);
+
+    return true;
 }
 
 // Vanilla's Doppelganger repurposes Devil Trigger while the clone is out: the transformation is
@@ -3902,6 +3855,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 	}
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
 	CrimsonFX::UpdateStyleSwitchOverlay(actorData);
+	CrimsonDarkslayer::Update(actorBaseAddr);
 	// Vanilla's Doppelganger can't switch styles.
 	if (actorData.newEntityIndex == ENTITY::CLONE && actorData.character == CHARACTER::DANTE &&
 		!activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
@@ -4010,18 +3964,33 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		actorData.style == STYLE::DOPPELGANGER &&
 		(actorData.doppelganger || actorData.cloneStatus == CLONE_STATUS::ACTIVE);
 	if (actorData.character == CHARACTER::DANTE) {
+		// Darkslayer, the first Right tap is a plain Swordmaster switch, the second one enters the style.
+		// While it's on a single tap leaves it again.
+		const bool rightPressed = (actorData.buttons[2] & GetBinding(BINDING::MAP_SCREEN)) != 0;
+		static bool s_darkRightDown[PLAYER_COUNT][ENTITY_COUNT] = {};
+		const bool darkRightEdge = rightPressed && !s_darkRightDown[playerIndex][actorData.newEntityIndex];
+		s_darkRightDown[playerIndex][actorData.newEntityIndex] = rightPressed;
+		auto& darkTap = (actorData.newEntityIndex == ENTITY::MAIN) ? darkDoubleTap[playerIndex] : darkDoubleTapClone[playerIndex];
+
 		if (actorData.buttons[2] & GetBinding(BINDING::ITEM_SCREEN) && actorData.style != 2) {
-			// Record pre-switch style for potential reversion on character switch return
-			auto& state = charSwitchStyleState[playerIndex][actorData.newCharacterIndex];
-			state.preSwitchStyle = actorData.style;
-			state.styleChangeTime = std::chrono::steady_clock::now();
+			if (actorData.newEntityIndex == ENTITY::MAIN) {
+				// Record pre-switch style for potential reversion on character switch return
+				auto& state = charSwitchStyleState[playerIndex][actorData.newCharacterIndex];
+				state.preSwitchStyle = actorData.style;
+				state.preSwitchDarkslayer = CrimsonDarkslayer::IsActive(actorData);
+				state.styleChangeTime = std::chrono::steady_clock::now();
+			}
 
 			StyleSwitch(actorBaseAddr, 2); // TRICKSTER
             resetDoubleTap(quickDoubleTap[playerIndex]);
 			resetDoubleTap(doppDoubleTap[playerIndex]);
 		}
 
-		if (actorData.buttons[2] & GetBinding(BINDING::MAP_SCREEN) && actorData.style != 0) {
+		if (darkRightEdge && CrimsonDarkslayer::IsActive(actorData)) {
+			StyleSwitch(actorBaseAddr, 0); // SWORDMASTER
+			resetDoubleTap(darkTap);
+		}
+		else if (actorData.buttons[2] & GetBinding(BINDING::MAP_SCREEN) && actorData.style != 0) {
 			StyleSwitch(actorBaseAddr, 0); // SWORDMASTER
 			resetDoubleTap(quickDoubleTap[playerIndex]);
 			resetDoubleTap(doppDoubleTap[playerIndex]);
@@ -4048,6 +4017,8 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		handleDoubleTap(doppDoubleTap[playerIndex],
 			!doppelDelayMode && (actorData.buttons[2] & GetBinding(BINDING::FILE_SCREEN)) != 0,
 			sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]);
+
+		handleDoubleTap(darkTap, rightPressed, CrimsonDarkslayer::IsEnabled());
 		// --- END DOUBLE TAP HANDLING ---
 
 		if (actorData.buttons[2] & GetBinding(BINDING::EQUIP_SCREEN) && actorData.style != 4 && 
@@ -4069,6 +4040,13 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 			resetDoubleTap(doppDoubleTap[playerIndex]); // Reset after switch
 		}
 
+		// Only the second tap reaches here, the first one already switched to Swordmaster
+		if (darkRightEdge && darkTap.canChange &&
+			!CrimsonDarkslayer::IsActive(actorData) && CrimsonDarkslayer::IsEnabled()) {
+			CrimsonDarkslayer::Enter(actorBaseAddr);
+			resetDoubleTap(darkTap);
+		}
+
 	} else if (actorData.character == CHARACTER::VERGIL) {
 		// Down toggles Vergil between Dark Slayer and Quicksilver.
 		if (actorData.buttons[2] & GetBinding(BINDING::EQUIP_SCREEN)) {
@@ -4078,6 +4056,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 				// Record pre-switch style for potential reversion on character switch return
 				auto& state = charSwitchStyleState[playerIndex][actorData.newCharacterIndex];
 				state.preSwitchStyle = actorData.style;
+				state.preSwitchDarkslayer = false;
 				state.styleChangeTime = std::chrono::steady_clock::now();
 
 				StyleSwitch(actorBaseAddr, 2); // DARKSLAYER
@@ -5537,6 +5516,9 @@ void CharacterSwitchController() {
                         actorData.style = state.preSwitchStyle;
                         UpdateStyle(actorData);
                     }
+                    if (state.preSwitchDarkslayer) {
+                        CrimsonDarkslayer::Restore(newActorData.baseAddr);
+                    }
                     state.revertPending = false;
                 }
             }
@@ -5559,7 +5541,7 @@ void CharacterSwitchController() {
                 SetMainActor(actorData);
 
                 // Refresh all HUD elements for the new character
-                HUD_UpdateStyleIcon(actorData.style, characterData.character);
+                HUD_UpdateStyleIcon(actorData.style, characterData.character, CrimsonDarkslayer::IsActive(actorData));
                 HUD_UpdateHPBar(characterData.character);
                 HUD_UpdateLockOn(characterData.character);
                 HUD_UpdateDevilTriggerGauge(characterData.character);

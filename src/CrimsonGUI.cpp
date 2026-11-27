@@ -13304,6 +13304,17 @@ void DanteGameplayOptions() {
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Makes Dante's Grapple skip the initial windup, firing faster.");
 
+			ImGui::TableNextRow(0, rowHeight * 0.5f);
+			ImGui::TableNextColumn();
+
+			GUI_Checkbox2("Darkslayer Style",
+				activeCrimsonGameplay.Gameplay.Dante.darkslayerStyle,
+				queuedCrimsonGameplay.Gameplay.Dante.darkslayerStyle,
+				activeCrimsonGameplayMask.Gameplay.Dante.darkslayerStyle);
+			ImGui::SameLine();
+			TooltipHelper("(?)", "Darkslayer Style for Dante, allowing him use Yamato as a weapon while pressing the Style button.\n"
+				" Double-tap D-pad Right to enter it.");
+
 			ImGui::EndTable();
 		}
 	}

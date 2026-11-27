@@ -7,6 +7,7 @@
 
 #include "Core/DebugSwitch.hpp"
 #include "CrimsonConfigGameplay.hpp"
+#include "CrimsonDarkslayer.hpp"
 
 namespace DXGI {
 
@@ -64,6 +65,8 @@ NewActorData g_newActorData[PLAYER_COUNT][CHARACTER_COUNT][ENTITY_COUNT] = {};
 
 void ClearActorData() {
     LogFunction();
+
+    CrimsonDarkslayer::OnActorsCleared();
 
     g_playerActorBaseAddrs.Clear();
 

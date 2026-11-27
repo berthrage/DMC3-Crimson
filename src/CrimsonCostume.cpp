@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "Core/Core.hpp"
+#include "CrimsonCDraw.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "Utility/Detour.hpp"
@@ -144,13 +145,9 @@ void Draw(PlayerActorDataDante& actorData) {
     }
 
     auto& modelData = actorData.newSubmodelData[AMULET_SUBMODEL];
-    auto drawBlock  = reinterpret_cast<byte8*>(&modelData) + 0x80; // CDraw_GetInternal_sub_140089DE0
 
-    if (actorData.visibility == 2) {
-        CrimsonReversedCalls::CDrawEffectBlock_SetQuicksilverMatrix_sub_140302150(drawBlock);
-    } else {
-        CrimsonReversedCalls::CDrawEffectBlock_ClearColorMatrix_sub_140302370(drawBlock);
-    }
+    CrimsonCDraw::SetQuicksilverMatrix(
+        CrimsonCDraw::GetEffectBlock(reinterpret_cast<byte8*>(&modelData)), actorData.visibility == 2);
 
     CallWithMatrix(modelData, VTBL_DRAW_WITH_MATRIX, chestMatrix);
 }

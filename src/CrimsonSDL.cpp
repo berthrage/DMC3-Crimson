@@ -54,6 +54,7 @@ MIX_Audio* swordmasterVO;
 MIX_Audio* gunslingerVO;
 MIX_Audio* royalguardVO;
 MIX_Audio* quicksilverVO;
+MIX_Audio* darkslayerVO;
 MIX_Audio* doppelganger1VO;
 MIX_Audio* doppelganger2VO;
 MIX_Audio* sprintL1;
@@ -632,6 +633,7 @@ void LoadAllSFX() {
 		gunslingerVO = LoadSfx(((std::string)Paths::sounds + "\\gunslinger1.wav").c_str());
 		royalguardVO = LoadSfx(((std::string)Paths::sounds + "\\royalguard1.wav").c_str());
 		quicksilverVO = LoadSfx(((std::string)Paths::sounds + "\\quicksilver1.wav").c_str());
+darkslayerVO = LoadSfx(((std::string)Paths::sounds + "\\darkslayer.wav").c_str());
 		doppelganger1VO = LoadSfx(((std::string)Paths::sounds + "\\doppelganger1.wav").c_str());
         doppelganger2VO = LoadSfx(((std::string)Paths::sounds + "\\doppelganger2.wav").c_str());
 		sprintL1 = LoadSfx(((std::string)Paths::sounds + "\\sprint_l1.wav").c_str());
@@ -1663,6 +1665,8 @@ void PlayStyleChangeVO(int playerIndex, int style, bool doppActive) {
         poolStyleChangeVO.PlayFree(playerIndex, royalguardVO, volume, 0, 0, 150);
     } else if (style == 4) {
         poolStyleChangeVO.PlayFree(playerIndex, quicksilverVO, volume, 0, 0, 150);
+    } else if (style == STYLE_DISPLAY::DANTE_DARKSLAYER) {
+        poolStyleChangeVO.PlayFree(playerIndex, darkslayerVO, volume, 0, 0, 150);
     } else if (style == 5) {
 
         if (doppActive) {

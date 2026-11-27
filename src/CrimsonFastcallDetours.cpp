@@ -20,6 +20,7 @@
 #include "CrimsonClock.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonAnimation.hpp"
+#include "CrimsonDarkslayer.hpp"
 using namespace Utility;
 namespace CrimsonFastcallDetours{
 
@@ -29,6 +30,11 @@ namespace CrimsonFastcallDetours{
  static constexpr auto NEVAN_SHL_TRAVEL_UPDATE_OFFSET() { return 0x1D6450; }
  static constexpr auto PLAYER_WEAPON_VISIBLE_OFFSET() { return 0x1FD3E0; }
  static constexpr auto PLAYER_WEAPON_MOTION_GROUP_OFFSET() { return 0x1FD5C0; }
+ static constexpr auto PLAYER_WEAPON_IS_EQUIPPED_OFFSET() { return 0x1FD610; }
+ static constexpr auto DANTE_MOVES_CONTROLLER_OFFSET() { return 0x1FDF10; }
+ static constexpr auto YAMATO_WEAPON_UPDATE_OFFSET() { return 0x22DDD0; }
+ static constexpr auto TRIGGER_MOVES_OFFSET() { return 0x1E5B90; }
+ static constexpr auto EFC_PUB_OWNER_ACTION_OFFSET() { return 0x8DA10; }
  static constexpr auto PLAY_ANIMATION_OFFSET() { return 0x1EFB90; }
  static std::unique_ptr<Utility::Detour_t> s_DanteTauntHook;
  static std::unique_ptr<Utility::Detour_t> s_VergilTauntHook;
@@ -36,6 +42,11 @@ namespace CrimsonFastcallDetours{
  static std::unique_ptr<Utility::Detour_t> s_NevanShlTravelUpdateHook;
  static std::unique_ptr<Utility::Detour_t> s_PlayerWeaponVisibleHook;
  static std::unique_ptr<Utility::Detour_t> s_PlayerWeaponMotionGroupHook;
+ static std::unique_ptr<Utility::Detour_t> s_PlayerWeaponIsEquippedHook;
+ static std::unique_ptr<Utility::Detour_t> s_DanteMovesControllerHook;
+ static std::unique_ptr<Utility::Detour_t> s_YamatoWeaponUpdateHook;
+ static std::unique_ptr<Utility::Detour_t> s_TriggerMovesHook;
+ static std::unique_ptr<Utility::Detour_t> s_EfcPubOwnerActionHook;
  static std::unique_ptr<Utility::Detour_t> s_PlayAnimationHook;
  std::random_device randomDevice;
  std::mt19937 rng(randomDevice());
@@ -613,6 +624,12 @@ namespace CrimsonFastcallDetours{
      uintptr_t trampoline_raw = s_PlayerWeaponVisibleHook->GetTrampoline();
      PlayerWeaponIsVisibleTrampoline trampoline = (PlayerWeaponIsVisibleTrampoline)trampoline_raw;
 
+      bool darkslayerSwap = false;
+      bool darkslayerVisible = false;
+      if (CrimsonDarkslayer::GetWeaponModelOverride(weaponAddr, darkslayerSwap, darkslayerVisible)) {
+          return darkslayerVisible ? 1 : 0;
+      }
+
      auto modelOverride = GetEcstasyWeaponModelOverride(weaponAddr);
      if (modelOverride.swap) {
          return modelOverride.equipped;
@@ -626,6 +643,13 @@ namespace CrimsonFastcallDetours{
      typedef bool(__fastcall* PlayerWeaponUsesMotionGroupTrampoline)(uintptr_t);
      uintptr_t trampoline_raw = s_PlayerWeaponMotionGroupHook->GetTrampoline();
      PlayerWeaponUsesMotionGroupTrampoline trampoline = (PlayerWeaponUsesMotionGroupTrampoline)trampoline_raw;
+
+      bool darkslayerSwap = false;
+      bool darkslayerVisible = false;
+      if (CrimsonDarkslayer::GetWeaponModelOverride(weaponAddr, darkslayerSwap, darkslayerVisible)) {
+          // False gives the weapon the default back attach, which is where it belongs while Yamato is out.
+          return false;
+      }
 
      if (GetEcstasyWeaponModelOverride(weaponAddr).equipped) {
          return true;
@@ -648,6 +672,118 @@ namespace CrimsonFastcallDetours{
              (uintptr_t)&PlayerWeaponUsesMotionGroup_sub_1401FD5C0,
              NULL, "player_weapon_motion_group_detour");
      res = s_PlayerWeaponMotionGroupHook->Toggle();
+     assert(res);
+ }
+
+ // dmc3.exe+1FDF10 - 40 55 - push rbp
+ // The Dante moves controller runs the action switch. Darkslayer actions have no case there, so this
+ // answers them instead of letting the default return to neutral.
+ static void __fastcall CPlDanteMovesController_sub_1401FDF10(byte8* actorBaseAddr, int64 movePart, int64 a3) {
+     typedef void(__fastcall* DanteMovesControllerTrampoline)(byte8*, int64, int64);
+     uintptr_t trampoline_raw = s_DanteMovesControllerHook->GetTrampoline();
+     DanteMovesControllerTrampoline trampoline = (DanteMovesControllerTrampoline)trampoline_raw;
+
+     if (CrimsonDarkslayer::Dispatch(actorBaseAddr, movePart)) {
+         return;
+     }
+     trampoline(actorBaseAddr, movePart, a3);
+ }
+
+ // dmc3.exe+22DDD0 - 40 55 - push rbp
+ // The Yamato weapon object update. Only Crimson's own instances are touched, so Vergil is unaffected.
+ static void __fastcall CPlWpNewVergilSword_Update_sub_14022DDD0(byte8* weaponAddr) {
+     typedef void(__fastcall* YamatoWeaponUpdateTrampoline)(byte8*);
+     uintptr_t trampoline_raw = s_YamatoWeaponUpdateHook->GetTrampoline();
+     YamatoWeaponUpdateTrampoline trampoline = (YamatoWeaponUpdateTrampoline)trampoline_raw;
+
+     if (!CrimsonDarkslayer::IsYamatoWeapon((uintptr_t)weaponAddr)) {
+         trampoline(weaponAddr);
+         return;
+     }
+     CrimsonDarkslayer::PrepareYamatoUpdate(weaponAddr);
+     trampoline(weaponAddr);
+     CrimsonDarkslayer::FinishYamatoUpdate(weaponAddr);
+ }
+
+ // dmc3.exe+1E5B90 - 40 55 - push rbp
+ static void __fastcall CPlTriggerMoves_sub_1401E5B90(byte8* actorBaseAddr) {
+     typedef void(__fastcall* TriggerMovesTrampoline)(byte8*);
+     uintptr_t trampoline_raw = s_TriggerMovesHook->GetTrampoline();
+     TriggerMovesTrampoline trampoline = (TriggerMovesTrampoline)trampoline_raw;
+
+     CrimsonDarkslayer::UpdateMoveTable(actorBaseAddr);
+     trampoline(actorBaseAddr);
+ }
+
+ // dmc3.exe+8DA10 - 48 89 5C 24 08 - mov [rsp+08],rbx
+ // CEfcPub_IsOwnerActionAlive_sub_14008DA10, Vergil's move effects live while the owner runs the matching action
+ static bool __fastcall CEfcPub_IsOwnerActionAlive_sub_14008DA10(byte8* pub, byte8* actorBaseAddr, uint8 expectedAction) {
+     typedef bool(__fastcall* EfcPubOwnerActionTrampoline)(byte8*, byte8*, uint8);
+     uintptr_t trampoline_raw = s_EfcPubOwnerActionHook->GetTrampoline();
+     EfcPubOwnerActionTrampoline trampoline = (EfcPubOwnerActionTrampoline)trampoline_raw;
+
+     uint8 vergilAction = 0;
+     if (actorBaseAddr &&
+         CrimsonDarkslayer::GetVergilEffectAction(*reinterpret_cast<PlayerActorData*>(actorBaseAddr), vergilAction)) {
+         return vergilAction == expectedAction;
+     }
+     return trampoline(pub, actorBaseAddr, expectedAction);
+ }
+
+ // dmc3.exe+1FD610 - 40 53 - push rbx
+ // Every weapon asks whether it is equipped, and the Yamato instance never sits in a weapon slot, so
+ // it gets answered here while it should be drawn.
+ static bool __fastcall PlayerWeaponIsEquipped_sub_1401FD610(uintptr_t weaponAddr) {
+     typedef bool(__fastcall* PlayerWeaponIsEquippedTrampoline)(uintptr_t);
+     uintptr_t trampoline_raw = s_PlayerWeaponIsEquippedHook->GetTrampoline();
+     PlayerWeaponIsEquippedTrampoline trampoline = (PlayerWeaponIsEquippedTrampoline)trampoline_raw;
+
+     bool equipped = trampoline(weaponAddr);
+     if (CrimsonDarkslayer::ShouldDrawYamato(weaponAddr)) {
+         return true;
+     }
+     return equipped;
+ }
+
+ void DarkslayerDetours() {
+     s_DanteMovesControllerHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + DANTE_MOVES_CONTROLLER_OFFSET(),
+             (uintptr_t)&CPlDanteMovesController_sub_1401FDF10,
+             NULL, "darkslayer_dante_moves_detour");
+     bool res = s_DanteMovesControllerHook->Toggle();
+     assert(res);
+
+     s_YamatoWeaponUpdateHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + YAMATO_WEAPON_UPDATE_OFFSET(),
+             (uintptr_t)&CPlWpNewVergilSword_Update_sub_14022DDD0,
+             NULL, "darkslayer_yamato_update_detour");
+     res = s_YamatoWeaponUpdateHook->Toggle();
+     assert(res);
+
+     s_TriggerMovesHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + TRIGGER_MOVES_OFFSET(),
+             (uintptr_t)&CPlTriggerMoves_sub_1401E5B90,
+             NULL, "darkslayer_trigger_moves_detour");
+     res = s_TriggerMovesHook->Toggle();
+     assert(res);
+
+     s_PlayerWeaponIsEquippedHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + PLAYER_WEAPON_IS_EQUIPPED_OFFSET(),
+             (uintptr_t)&PlayerWeaponIsEquipped_sub_1401FD610,
+             NULL, "darkslayer_yamato_equipped_detour");
+     res = s_PlayerWeaponIsEquippedHook->Toggle();
+     assert(res);
+
+     s_EfcPubOwnerActionHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + EFC_PUB_OWNER_ACTION_OFFSET(),
+             (uintptr_t)&CEfcPub_IsOwnerActionAlive_sub_14008DA10,
+             NULL, "darkslayer_efc_pub_owner_action_detour");
+     res = s_EfcPubOwnerActionHook->Toggle();
      assert(res);
  }
 
@@ -681,6 +817,7 @@ namespace CrimsonFastcallDetours{
      ModdedPlaySFXWithPosByTypeDetour();
      ModdedNevanShlTravelUpdateDetour();
      EcstasyWeaponModelDetour();
+     DarkslayerDetours();
      PlayAnimationDetour();
  }
 }

@@ -1,6 +1,7 @@
 #include <iostream>
 #include <vector>
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include "Vars.hpp"
 #include "Config.hpp"
@@ -228,6 +229,135 @@ void CopyHUDFilePactoGameFolder() {
 		}
 	}
 }
+
+namespace Pac {
+	uint16 ReadU16(const byte8* addr) {
+		uint16 value;
+		std::memcpy(&value, addr, sizeof(value));
+		return value;
+	}
+
+	void WriteU16(byte8* addr, uint16 value) {
+		std::memcpy(addr, &value, sizeof(value));
+	}
+
+	// A pac entry runs from its offset up to the next one, or to the end of the file for the last entry.
+	bool GetEntry(uint64 cacheFile, uint32 index, byte8*& data, uint32& size) {
+		auto& file = File_staticFiles[cacheFile];
+		data       = file[index];
+		if (!data) {
+			return false;
+		}
+		auto& archive = *reinterpret_cast<ArchiveMetadata*>(file.addr);
+		uint32 start  = archive.fileOffs[index];
+		uint32 end    = static_cast<uint32>(file.size);
+		for (uint32 other = 0; other < archive.fileCount; other++) {
+			if (archive.fileOffs[other] > start && archive.fileOffs[other] < end) {
+				end = archive.fileOffs[other];
+			}
+		}
+		if (end <= start) {
+			return false;
+		}
+		size = end - start;
+		return true;
+	}
+
+	bool GetMotionTables(uint64 cacheFile, MotionTables& tables) {
+		byte8* entry     = nullptr;
+		uint32 entrySize = 0;
+		if (!GetEntry(cacheFile, MOTION_TABLES_ENTRY, entry, entrySize)) {
+			return false;
+		}
+		auto entryEnd       = entry + entrySize;
+		auto chunkHeader    = entry + ReadU16(entry);
+		auto skeletonHeader = entry + ReadU16(entry + 2);
+		tables.chunk        = chunkHeader + ReadU16(chunkHeader);
+		tables.skeleton     = skeletonHeader + ReadU16(skeletonHeader);
+		if (tables.chunk >= skeletonHeader || tables.skeleton >= entryEnd) {
+			return false;
+		}
+		tables.chunkSize    = static_cast<uint32>(skeletonHeader - tables.chunk);
+		tables.skeletonSize = static_cast<uint32>(entryEnd - tables.skeleton);
+		return true;
+	}
+
+	uint32 GetGroupCount(const byte8* table, uint32 tableSize) {
+		uint32 count = 0;
+		while ((count + 1) * 2 <= tableSize && ReadU16(table + count * 2) != GROUP_TABLE_END) {
+			count++;
+		}
+		return count;
+	}
+
+	// Groups can share a block, so one runs up to the next larger group offset.
+	bool GetGroupBlock(const byte8* table, uint32 tableSize, uint32 group, uint32& start, uint32& size) {
+		uint32 count = GetGroupCount(table, tableSize);
+		if (group >= count) {
+			return false;
+		}
+		start      = ReadU16(table + group * 2);
+		uint32 end = tableSize;
+		for (uint32 index = 0; index < count; index++) {
+			uint32 offset = ReadU16(table + index * 2);
+			if (offset > start && offset < end) {
+				end = offset;
+			}
+		}
+		if (start >= end) {
+			return false;
+		}
+		size = end - start;
+		return true;
+	}
+
+	bool GetBlockEntries(const byte8* block, uint32 size, std::vector<uint32>& entries) {
+		if (size < 2) {
+			return false;
+		}
+		uint32 count = ReadU16(block) / 2;
+		if (count * 2 > size) {
+			return false;
+		}
+		for (uint32 index = 0; index < count; index++) {
+			uint32 offset = ReadU16(block + index * 2);
+			if (offset == GROUP_TABLE_END) {
+				continue;
+			}
+			if (offset >= size) {
+				return false;
+			}
+			entries.push_back(offset);
+		}
+		std::sort(entries.begin(), entries.end());
+		entries.erase(std::unique(entries.begin(), entries.end()), entries.end());
+		return true;
+	}
+
+	uint32 GetChunkSize(uint8 opcode) {
+		switch (opcode) {
+		case 0x00: return 6;
+		case 0x01: return 8;
+		case 0x02: return 4;
+		case 0x03:
+		case 0x04: return 6;
+		case 0x05:
+		case 0x06:
+		case 0x07:
+		case 0x08: return 2;
+		case 0x20: return 4;
+		case 0x21: return 2;
+		case 0x22: return 6;
+		case 0x23: return 2;
+		case 0x24: return 4;
+		}
+		if (opcode >= 0x10 && opcode <= 0x1F) {
+			return 4 + 2 * (opcode - 0x0F);
+		}
+		return 0;
+	}
+}
+
 }
 
 

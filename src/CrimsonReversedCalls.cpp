@@ -86,8 +86,8 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x1EEF00, uint32, uintptr_t, uint32)(playerActorAddr, part);
 	}
 
-	void CPlUpdateMotion_sub_1401EF8E0(uintptr_t playerActorAddr) {
-		GAME_CALL_SAFE(0x1EF8E0, void, uintptr_t)(playerActorAddr);
+	uint32 CPlUpdateMotion_sub_1401EF8E0(uintptr_t playerActorAddr) {
+		return GAME_CALL_SAFE(0x1EF8E0, uint32, uintptr_t)(playerActorAddr);
 	}
 
 	void CPlSetEvent_sub_1401E0A20(uintptr_t playerActorAddr, uint32 event) {
@@ -116,6 +116,14 @@ namespace CrimsonReversedCalls {
 
 	uintptr_t CPlFetchBoneMatrix_sub_1401FAA90(uintptr_t playerActorAddr, int boneIndex) {
 		return GAME_CALL_SAFE(0x1FAA90, uintptr_t, uintptr_t, int)(playerActorAddr, boneIndex);
+	}
+
+	uint32 CPlGetActiveModelIndex_sub_1401FAA50(uintptr_t playerActorAddr) {
+		return GAME_CALL_SAFE(0x1FAA50, uint32, uintptr_t)(playerActorAddr);
+	}
+
+	void MatrixRotateY_sub_140030FC0(float* outMatrix, float* inMatrix, float yawRadians) {
+		GAME_CALL_SAFE(0x30FC0, void, float*, float*, float)(outMatrix, inMatrix, yawRadians);
 	}
 
 	void ExecuteYamatoRaveCPl_sub_14021BDE0(uintptr_t playerActorAddr) {
@@ -154,6 +162,123 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x325810, void, byte8*, byte8*)(camera, viewMatrix);
 	}
 
-	
+	void CPlAddPermissions_sub_1401E0B60(uintptr_t playerActorAddr, uint32 permissions) {
+		GAME_CALL_SAFE(0x1E0B60, void, uintptr_t, uint32)(playerActorAddr, permissions);
+	}
 
+	void CPlSetFacing_sub_1401FAD70(uintptr_t playerActorAddr, uint32 turnSpeed, float framesToTurn, uint8 a4, uint8 a5) {
+		GAME_CALL_SAFE(0x1FAD70, void, uintptr_t, uint32, float, uint8, uint8)(playerActorAddr, turnSpeed, framesToTurn, a4, a5);
+	}
+
+	void CPlUpdateFacing_sub_1401FA450(uintptr_t playerActorAddr) {
+		GAME_CALL_SAFE(0x1FA450, void, uintptr_t)(playerActorAddr);
+	}
+
+	void CPlSetMoveFromRootMotion_sub_1401FC4F0(uintptr_t playerActorAddr, uint16 angle, float scale) {
+		GAME_CALL_SAFE(0x1FC4F0, void, uintptr_t, uint16, float)(playerActorAddr, angle, scale);
+	}
+
+	void CPlClearMoveVelocity_sub_1401FA9E0(uintptr_t playerActorAddr) {
+		GAME_CALL_SAFE(0x1FA9E0, void, uintptr_t)(playerActorAddr);
+	}
+
+	void CPlFallTransition_sub_1401DFDA0(uintptr_t playerActorAddr, uint32 group, uint32 index, float initialFrame,
+		float blendFrames, uint8 loopMode) {
+		GAME_CALL_SAFE(0x1DFDA0, void, uintptr_t, uint32, uint32, float, float, uint8)(
+			playerActorAddr, group, index, initialFrame, blendFrames, loopMode);
+	}
+
+	void CPlDTSetMotionSlot_sub_14005A1F0(uintptr_t motionPlayerAddr, uint32 group, uint32 index) {
+		GAME_CALL_SAFE(0x5A1F0, void, uintptr_t, uint32, uint32)(motionPlayerAddr, group, index);
+	}
+
+	uintptr_t PlayVFX2_sub_14008BF30(uint32 effectId, uintptr_t matrixPtr, uintptr_t playerActorAddr) {
+		return GAME_CALL_SAFE(0x8BF30, uintptr_t, uint32, uintptr_t, uintptr_t)(effectId, matrixPtr, playerActorAddr);
+	}
+
+	uintptr_t CPlWpNewVergilSword_Create_sub_14022D960(uintptr_t playerActorAddr, uint32 weaponId) {
+		return GAME_CALL_SAFE(0x22D960, uintptr_t, uintptr_t, uint32)(playerActorAddr, weaponId);
+	}
+
+	void UnlinkUIObject_sub_140326800(uintptr_t managerAddr, uintptr_t objectAddr) {
+		GAME_CALL_SAFE(0x326800, void, uintptr_t, uintptr_t)(managerAddr, objectAddr);
+	}
+
+	bool CPlayerWeapon_IsEquipped_sub_1401FD610(uintptr_t weaponAddr) {
+		return GAME_CALL_SAFE(0x1FD610, bool, uintptr_t)(weaponAddr);
+	}
+
+	void CPlayerWeapon_BuildAttachMatrix2_sub_1401FD8F0(uintptr_t weaponAddr, uintptr_t matrixPtr, uint8 pose, uint8 part) {
+		GAME_CALL_SAFE(0x1FD8F0, void, uintptr_t, uintptr_t, uint8, uint8)(weaponAddr, matrixPtr, pose, part);
+	}
+
+	void CPlayerWeapon_MarkDrawn_sub_1401FDE10(uintptr_t weaponAddr) {
+		GAME_CALL_SAFE(0x1FDE10, void, uintptr_t)(weaponAddr);
+	}
+
+	uintptr_t CDraw_GetInternal_sub_140089DE0(uintptr_t drawAddr) {
+		return GAME_CALL_SAFE(0x89DE0, uintptr_t, uintptr_t)(drawAddr);
+	}
+
+	void ModelEffect_SetOverlayColor_sub_1402F6730(CDrawEffectBlock* block, uint32 rgba, float step) {
+		GAME_CALL_SAFE(0x2F6730, void, CDrawEffectBlock*, uint32, float)(block, rgba, step);
+	}
+
+	void ModelEffect_CommitOverlay_sub_1402F6DA0(CDrawEffectBlock* block) {
+		GAME_CALL_SAFE(0x2F6DA0, void, CDrawEffectBlock*)(block);
+	}
+
+	void ModelEffect_Clear_sub_1402F66C0(CDrawEffectBlock* block) {
+		GAME_CALL_SAFE(0x2F66C0, void, CDrawEffectBlock*)(block);
+	}
+
+	void ModelShowJoint_sub_1402F74E0(uintptr_t modelAddr, uint32 joint) {
+		GAME_CALL_SAFE(0x2F74E0, void, uintptr_t, uint32)(modelAddr, joint);
+	}
+
+	void ModelHideJoint_sub_1402F7350(uintptr_t modelAddr, uint32 joint) {
+		GAME_CALL_SAFE(0x2F7350, void, uintptr_t, uint32)(modelAddr, joint);
+	}
+
+	bool CDraw_IsLive(byte8* draw) {
+		if (!draw) {
+			return false;
+		}
+		auto vtable = *reinterpret_cast<uintptr_t*>(draw);
+		if (!vtable) {
+			return false;
+		}
+		auto fn = *reinterpret_cast<uintptr_t*>(vtable + 0x20);
+		return fn && reinterpret_cast<uint8(__fastcall*)(byte8*)>(fn)(draw) == 1;
+	}
+
+	void WorkObject_Destroy(byte8* object) {
+		if (!object) {
+			return;
+		}
+		auto vtable = *reinterpret_cast<uintptr_t*>(object);
+		if (!vtable) {
+			return;
+		}
+		auto fn = *reinterpret_cast<void(__fastcall**)(byte8*)>(vtable + 0x10);
+		if (fn) {
+			fn(object);
+		}
+	}
+
+	byte8* sCWorkManager() {
+		return reinterpret_cast<byte8*>(appBaseAddr + 0xCF2520);
+	}
+
+	MoveRecord* DanteMoveTable_1405905B0() {
+		return reinterpret_cast<MoveRecord*>(appBaseAddr + 0x5905B0);
+	}
+
+	YamatoAttachDef** YamatoAttachTable_14058F770() {
+		return reinterpret_cast<YamatoAttachDef**>(appBaseAddr + 0x58F770);
+	}
+
+	byte8*** CPlMotionGroupTable_14058A2D0() {
+		return reinterpret_cast<byte8***>(appBaseAddr + 0x58A2D0);
+	}
 }

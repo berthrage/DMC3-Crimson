@@ -5,7 +5,7 @@
 #include "Config.hpp"
 #include "Global.hpp"
 #include "Vars.hpp"
-
+#include "CrimsonDarkslayer.hpp"
 #include "Core/Macros.h"
 
 
@@ -136,6 +136,11 @@ void UpdateGlobalHelperIndices(byte8* bodyPartDataAddr) {
                     switch (actorData.character) {
                     case CHARACTER::DANTE: {
                         helperIndex = HELPER_STYLE_WEAPON_DANTE;
+
+                        // Darkslayer plays Vergil's Yamato clips, so the swing events belong to his weapon bank
+                        if (CrimsonDarkslayer::IsYamatoMoveRunning(actorData)) {
+                            helperIndex = HELPER_STYLE_WEAPON_VERGIL_DEFAULT;
+                        }
 
                         break;
                     }

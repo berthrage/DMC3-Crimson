@@ -34,6 +34,7 @@
 #include "CrimsonHighFPSFixes.hpp"
 #include "HUD.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonDarkslayer.hpp"
 
 
 namespace CrimsonOnTick {
@@ -1698,7 +1699,7 @@ void ReloadHUDController() {
 	uint8 character = actorData.character;
 
 	// Re-apply style icons for all styles
-	HUD_UpdateStyleIcon(actorData.style, character);
+	HUD_UpdateStyleIcon(actorData.style, character, CrimsonDarkslayer::IsActive(actorData));
 
 	// Re-apply HP bar frame and fill
 	HUD_UpdateHPBar(character);

@@ -4,7 +4,7 @@
 
 #include "Core/DataTypes.hpp"
 
-void HUD_UpdateStyleIcon(uint8 style, uint8 character);
+void HUD_UpdateStyleIcon(uint8 style, uint8 character, bool darkslayer = false);
 
 void HUD_UpdateDevilTriggerGauge(uint8 character);
 

@@ -519,8 +519,9 @@ void SetNextScreen(EventData& eventData);
 #pragma endregion
 
 void DeactivateDevilHaywire(PlayerActorData& actorData);
-void SetActorModelOverlay(PlayerActorData& actorData, uint32 rgba, float blend);
-void ClearActorModelOverlay(PlayerActorData& actorData, uint32 rgba);
+// Same Swordmaster switch, but with the Darkslayer display style for the HUD, VO and FX.
+bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer = false);
+void StyleSwitchController(byte8* actorBaseAddr);
 
 template <typename T> void UpdateMotionArchives(T& actorData) {
 	constexpr uint8 count = (TypeMatch<T, PlayerActorDataDante>::value) ? static_cast<uint8>(countof(motionArchiveHelperDante))

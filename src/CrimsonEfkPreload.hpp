@@ -74,4 +74,28 @@ extern const wchar_t* const styleSwitchNS_Swoosh_Path[7];
 extern EffekseerRefHandle styleSwitchNS_Main_Handle[7];
 extern EffekseerRefHandle styleSwitchNS_Swoosh_Handle[7];
 
+// Darkslayer, Dante's Yamato. A missing file logs and gets skipped, the move still plays with its
+// original effect.
+namespace DARKSLAYER_MOVE_FX {
+enum {
+    COMBO1,
+    COMBO2,
+    COMBO3,
+    RAVE1,
+    RAVE2,
+    UPPER_SLASH,
+    STINGER,
+    DIMENSION_SLASH,
+    COUNT,
+};
+};
+
+extern const wchar_t* const darkslayer_FadeIn_Path;
+extern const wchar_t* const darkslayer_FadeOut_Path;
+extern EffekseerRefHandle darkslayer_FadeIn_Handle;
+extern EffekseerRefHandle darkslayer_FadeOut_Handle;
+
+extern const wchar_t* const darkslayer_MoveFx_Path[DARKSLAYER_MOVE_FX::COUNT];
+extern EffekseerRefHandle darkslayer_MoveFx_Handle[DARKSLAYER_MOVE_FX::COUNT];
+
 }
