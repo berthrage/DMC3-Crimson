@@ -67,7 +67,6 @@ CrimsonMotionGraft::Graft s_graft = { pl000, pl021, kVergilYamatoGroup, MOTION_G
 // The weapon keeps this table at +0x128 and indexes it with the pose byte, so every pose needs its own entry
 YamatoAttachDef s_defs[YAMATO_POSE::TABLE_SIZE];
 YamatoAttachDef* s_attachTable[YAMATO_POSE::TABLE_SIZE] = {};
-uint8 s_attachIndex = YAMATO_POSE::HAND;
 bool s_attachTableReady = false;
 
 DarkslayerState* FindStateByWeapon(uintptr_t weaponAddr) {
@@ -980,6 +979,7 @@ void PrepareYamatoUpdate(byte8* weaponAddr) {
     state->savedWeaponMotionState[3] = actorData.lastWeaponMotionState7;
     state->savedWeaponMotionState[4] = actorData.lastWeaponMotionState8;
     state->savedActiveMeleeWeaponIndex = actorData.activeMeleeWeaponIndex;
+    state->savedActiveModelIndex = actorData.activeModelIndex;
 
     // Like Vergil, the blade stays sheathed until the clip's own key draws it, the style switch never draws it
     uint8 pose = YAMATO_POSE::SHEATHED;
@@ -988,11 +988,6 @@ void PrepareYamatoUpdate(byte8* weaponAddr) {
     } else {
         actorData.weaponMotionState[6] = 0; // blade tip joint shown
     }
-    // The update adds 0x32 on its own in Devil Trigger, and the table stops at 0x40.
-    if (actorData.devil && pose + YAMATO_POSE::DT_OFFSET >= YAMATO_POSE::TABLE_SIZE) {
-        pose = YAMATO_POSE::HAND;
-    }
-    s_attachIndex                  = static_cast<uint8>(pose + (actorData.devil ? YAMATO_POSE::DT_OFFSET : 0));
     actorData.weaponMotionState[7] = pose;
     actorData.weaponMotionState[8] = pose;
     // The update compares the pose against these two, reporting it as already applied is what makes it
@@ -1002,6 +997,10 @@ void PrepareYamatoUpdate(byte8* weaponAddr) {
     // The update skips the attach work while Beowulf (melee index 1) is active, and for Dante that guard
     // would also block Cerberus, so it gets answered here for the length of the call.
     actorData.activeMeleeWeaponIndex = 0;
+    // The update reads the DT model index to hide the sheath (Vergil's DT body has none), to pick the sheathless
+    // DT poses, and it skips index 2 entirely (Vergil's Beowulf form, Dante's Cerberus form). Bones are fetched
+    // later in ApplyAttach_sub_14022DC60, so the attach still follows Dante's DT body.
+    actorData.activeModelIndex = 0;
     weapon.attachTable               = s_attachTable;
 }
 
@@ -1022,17 +1021,9 @@ void FinishYamatoUpdate(byte8* weaponAddr) {
     actorData.lastWeaponMotionState7 = state->savedWeaponMotionState[3];
     actorData.lastWeaponMotionState8 = state->savedWeaponMotionState[4];
     actorData.activeMeleeWeaponIndex = state->savedActiveMeleeWeaponIndex;
+    actorData.activeModelIndex       = state->savedActiveModelIndex;
     // The first update installs the game's own table, so ours goes back after every call.
     weapon.attachTable = s_attachTable;
-    // That first update packs the game's Devil Trigger bones into the weapon; rebuild both parts from ours.
-    if (weapon.playerBoneAttachment >= YAMATO_POSE::DT_OFFSET ||
-        weapon.sheathPlayerBoneAttachment >= YAMATO_POSE::DT_OFFSET) {
-        uint8 index = s_attachIndex < YAMATO_POSE::TABLE_SIZE ? s_attachIndex : YAMATO_POSE::HAND;
-        CrimsonReversedCalls::CPlayerWeapon_BuildAttachMatrix2_sub_1401FD8F0(
-            (uintptr_t)&weapon, (uintptr_t)weapon.bladeAttachMatrix, index, 0);
-        CrimsonReversedCalls::CPlayerWeapon_BuildAttachMatrix2_sub_1401FD8F0(
-            (uintptr_t)&weapon, (uintptr_t)weapon.sheathAttachMatrix, index, 1);
-    }
 
     SeedAnchorMatrices(weapon);
 

@@ -6416,6 +6416,7 @@ struct DarkslayerState {
     // lastWeaponMotionState7/8, which the update compares the pose against.
     uint8 savedWeaponMotionState[5] = {};
     uint32 savedActiveMeleeWeaponIndex = 0;
+    uint32 savedActiveModelIndex = 0;
 };
 
 struct CrimsonPlayerData {
