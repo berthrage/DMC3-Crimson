@@ -882,11 +882,11 @@ bool GetVergilEffectAction(PlayerActorData& actorData, uint8& vergilAction) {
 
 void OnActorsCleared() {
     for (int playerIndex = 0; playerIndex < PLAYER_COUNT; playerIndex++) {
+        // active survives the rebuild so the style carries into the next room, like the base style does.
         for (auto* state : { &crimsonPlayer[playerIndex].darkslayer, &crimsonPlayer[playerIndex].darkslayerClone }) {
             state->yamato      = nullptr;
             state->yamatoOwner = 0;
             state->yamatoState = DARKSLAYER_YAMATO_STATE::HIDDEN;
-            state->active      = false;
             state->currentMove = 0;
             state->engineMove  = false;
             state->styleFlashActive = false;

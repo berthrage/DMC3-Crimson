@@ -489,8 +489,11 @@ void PreparePlayersDataBeforeSpawn() {
 			crimsonPlayer[playerIndex].maxHitPoints = activeMissionActorData.maxHitPoints;
 			//stop breaking the style shop you bastards
 			//by skipping the style override on secret mission start, we prevent dante's current style level from becoming desynced with its original style.
-			if (g_secretMission == 0)
+			if (g_secretMission == 0) {
 				crimsonPlayer[playerIndex].style = sessionData.style;
+				crimsonPlayer[playerIndex].darkslayer.active = false;
+				crimsonPlayer[playerIndex].darkslayerClone.active = false;
+			}
 			//write from active missiondata here instead of session so that we can use purchased but unsaved porbs
 			crimsonPlayer[playerIndex].magicPoints = activeMissionActorData.magicPoints;
 			crimsonPlayer[playerIndex].maxMagicPoints = activeMissionActorData.maxMagicPoints;
