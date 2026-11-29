@@ -205,9 +205,11 @@ namespace CrimsonFastcallDetours{
  static constexpr auto DAMAGE_CALC_OFFSET() { return 0x088190; }
  static constexpr auto COLLISION_DAMAGE_HITSTOP_TO_PLAYER_OFFSET() { return 0x1ED460; }
  static constexpr auto PLAY_SFX_WITH_POS_BY_TYPE_OFFSET() { return 0x339930; }
+ static constexpr auto UPDATE_ACTOR_LIGHT_OFFSET() { return 0x2EE0B0; }
  static std::unique_ptr<Utility::Detour_t> s_DamageCalcHook;
  static std::unique_ptr<Utility::Detour_t> s_CollisionDmgHitstopToPlayerHook;
  static std::unique_ptr<Utility::Detour_t> s_PlaySFXWithPosByTypeHook;
+ static std::unique_ptr<Utility::Detour_t> s_UpdateActorLightHook;
 
 
  static void __fastcall ApplyDamageCalc_sub_140088190(
@@ -808,6 +810,29 @@ namespace CrimsonFastcallDetours{
      assert(res);
  }
 
+ static bool __fastcall UpdateActorLight_sub_1402EE0B0(byte8* light, float delta) {
+     typedef bool(__fastcall* UpdateActorLightTrampoline)(byte8*, float);
+     uintptr_t trampoline_raw = s_UpdateActorLightHook->GetTrampoline();
+     UpdateActorLightTrampoline trampoline = (UpdateActorLightTrampoline)trampoline_raw;
+
+     // Fresh lights have timer 0 and no matrix yet, if the first tick lands with speed 0 (cutscene freeze right after
+     // CreateMainActor) the game transforms through a null matrix at dmc3.exe+2EE211 and crashes.
+     if (!*reinterpret_cast<byte8**>(light + 0xA0)) {
+         return false;
+     }
+     return trampoline(light, delta);
+ }
+
+ void UpdateActorLightDetour() {
+     s_UpdateActorLightHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + UPDATE_ACTOR_LIGHT_OFFSET(),
+             (uintptr_t)&UpdateActorLight_sub_1402EE0B0,
+             NULL, "update_actor_light_detour");
+     bool res = s_UpdateActorLightHook->Toggle();
+     assert(res);
+ }
+
  void InitDetours() {
      ModdedTauntDetour();
      ModdedTauntVergilDetour();
@@ -819,6 +844,7 @@ namespace CrimsonFastcallDetours{
      EcstasyWeaponModelDetour();
      DarkslayerDetours();
      PlayAnimationDetour();
+     UpdateActorLightDetour();
  }
 }
 
