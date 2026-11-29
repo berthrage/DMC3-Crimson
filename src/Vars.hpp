@@ -3367,7 +3367,8 @@ struct WeaponData {
 	WeaponAnchor* anchors[3]; // 0x2E8 blade joints hang from these
 	_(0xB70);
 	bool hideYamatoTip; // 0xE70
-	_(0xF);
+	uint8 appliedBladePose; // 0xE71 last blade pose the update started, a mismatch restarts the clip
+	_(0xE);
 	byte8 bladeCDraw[0x780];      // 0xE80 embedded CDraw, vtable first (blade)
 	byte8 sheathCDraw[0x8A0];     // 0x1600 embedded CDraw (sheath)
 	float bladeAttachMatrix[16];  // 0x1EA0 from CPlayerWeapon_BuildAttachMatrix2_sub_1401FD8F0
@@ -3388,6 +3389,7 @@ static_assert(offsetof(WeaponData, attachTable) == 0x128);
 static_assert(offsetof(WeaponData, weaponCDraw) == 0x130);
 static_assert(offsetof(WeaponData, anchors) == 0x2E8);
 static_assert(offsetof(WeaponData, hideYamatoTip) == 0xE70);
+static_assert(offsetof(WeaponData, appliedBladePose) == 0xE71);
 static_assert(offsetof(WeaponData, bladeCDraw) == 0xE80);
 static_assert(offsetof(WeaponData, sheathCDraw) == 0x1600);
 static_assert(offsetof(WeaponData, bladeAttachMatrix) == 0x1EA0);

@@ -12,6 +12,7 @@
 #include "Core/Core.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonYamato.hpp"
 #include "Internal.hpp"
 #include "Memory.hpp"
 #include "Model.hpp"
@@ -3502,7 +3503,7 @@ bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer) {
 		case STYLE::DOPPELGANGER:  index = 2; bank = newStyleSwitching02_pl000_00_4; break;
 		}
 		if (darkslayer) {
-			index = 3;
+			index = 1;
 			bank  = newStyleSwitching02_pl000_00_4;
 		}
 

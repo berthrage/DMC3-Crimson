@@ -4,6 +4,7 @@
 #include <thread>
 #include <chrono>
 #include <math.h>
+#include <cstring>
 #include "../ThirdParty/glm/glm.hpp"
 #include "../ThirdParty/ImGui/imgui.h"
 #include <ctime>
@@ -43,8 +44,10 @@
 #include "CrimsonUtil.hpp"
 #include "CrimsonEfk.hpp"
 #include "CrimsonEfkPreload.hpp"
+#include "CrimsonFX.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonAnimation.hpp"
+#include "CrimsonYamato.hpp"
 
 namespace CrimsonGameplay {
 
@@ -1982,8 +1985,8 @@ void VergilYamatoHighTime(byte8* actorBaseAddr) {
 	//}
 
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
-   if (!IsActiveCharacterActor(actorData)) return;
-    if (actorData.character != CHARACTER::VERGIL) return;
+	if (!IsActiveCharacterActor(actorData)) return;
+	if (actorData.character != CHARACTER::VERGIL) return;
 	auto playerIndex = actorData.newPlayerIndex;
 	auto entityIndex = actorData.newEntityIndex;
 	auto& playerData = GetPlayerData(playerIndex);
@@ -1992,7 +1995,7 @@ void VergilYamatoHighTime(byte8* actorBaseAddr) {
 		crimsonPlayer[playerIndex].actionTimerClone;
 	auto& motionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].motionTimer :
 		crimsonPlayer[playerIndex].motionTimerClone;
-    auto tiltDirection = GetRelativeTiltDirection(actorData);
+	auto tiltDirection = GetRelativeTiltDirection(actorData);
 	auto& characterData = GetCharacterData(actorData);
 	auto meleeWeaponEquipped = characterData.meleeWeapons[characterData.meleeWeaponIndex];
 	auto& vergilSword = *reinterpret_cast<Sword*>(actorData.nextBaseAddr);
@@ -2054,49 +2057,13 @@ void VergilYamatoHighTime(byte8* actorBaseAddr) {
 
 	if ((actorData.action != YAMATO_FORCE_EDGE_HIGH_TIME_LAUNCH &&
 		actorData.action != YAMATO_FORCE_EDGE_HIGH_TIME &&
-		actorData.action != YAMATO_UPPER_SLASH_PART_1 && actorData.action != YAMATO_UPPER_SLASH_PART_2)
-		|| actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
-		
+		actorData.action != YAMATO_UPPER_SLASH_PART_1 && actorData.action != YAMATO_UPPER_SLASH_PART_2) ||
+		actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
 		inYamatoHighTime = false;
 	}
 
+	CrimsonYamato::UpdateYamatoHighTime(actorBaseAddr, inYamatoHighTime);
 
-	// Controlling Yamato's visibility and parenting during High Time.
-	if (inYamatoHighTime) {
-		if (actorData.action == YAMATO_FORCE_EDGE_HIGH_TIME) {
-			if (motionTimer >= 0.25f && motionTimer < 0.45f) {
-				actorData.weaponMotionState[7] = 5;
-				vergilSword.hideYamatoTip = false;
-			}
-			else if (motionTimer >= 0.45f && motionTimer < 0.95f) {
-				actorData.weaponMotionState[7] = 5;
-				vergilSword.hideYamatoTip = false;
-			}
-			else if (motionTimer >= 0.95f && motionTimer < 1.3f) {
-				actorData.weaponMotionState[7] = 5;
-// 				vergilSwordcDraw[0].modelPartitionData[1].value = 2;
- 				
-			}
-			else if (motionTimer >= 1.3f) {
-				if (motionTimer >= 1.7f) {
-					vergilSword.hideYamatoTip = true;
-					actorData.weaponMotionState[7] = 1;
-				}
-				
-			}
-		}
-		else if (actorData.action == YAMATO_FORCE_EDGE_HIGH_TIME_LAUNCH) {
-			if (motionTimer < 0.4f) {
-				actorData.weaponMotionState[7] = 5;
-				vergilSword.hideYamatoTip = false;
-			}
-			else {
-				actorData.weaponMotionState[7] = 1;
-				vergilSword.hideYamatoTip = false;
-			}
-		}
-	}
-	
 // 	static bool shouldHide[PLAYER_COUNT][ENTITY_COUNT];
 // 	shouldHide[playerIndex][entityIndex] = inRisingStar || inYamatoHighTime;
 // 	vergilSwordcDraw[0].visible = !shouldHide[playerIndex][entityIndex];

@@ -37,6 +37,10 @@ float* IdentityMatrix();
 #pragma region Vanilla effects
 
 void PlayVanillaEffect(uint32 id, float* matrix, PlayerActorData& actorData);
+// Same guard as PlayVanillaEffect, but returns the pub.
+uintptr_t PlayVanillaEffectPub(uint32 id, float* matrix, PlayerActorData& actorData);
+// True when any of them advanced.
+bool AdvanceVanillaEffectPub(uintptr_t pub, float frames);
 void* GetActorEffectMatrix(PlayerActorData& actorData);
 // Same lookup as Vergil's moves (dmc3.exe+21B9DD), flat pool[activeModelIndex] and the physics data
 // starts with the bone matrix.

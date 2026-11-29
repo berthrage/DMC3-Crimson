@@ -21,6 +21,7 @@
 #include "CrimsonGameplay.hpp"
 #include "CrimsonAnimation.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonYamato.hpp"
 using namespace Utility;
 namespace CrimsonFastcallDetours{
 
@@ -511,16 +512,21 @@ namespace CrimsonFastcallDetours{
      uintptr_t trampoline_raw = s_PlaySFXWithPosByTypeHook->GetTrampoline();
      PlaySFXWithPosByTypeTrampoline trampoline = (PlaySFXWithPosByTypeTrampoline)trampoline_raw;
 
-	 // NEW RISING STAR SFX
+	 // NEW RISING STAR / YAMATO HIGH TIME SFX
 	 // The stack probe below faults on unrelated callers, so gate it first.
 	 bool anyInRisingStar = false;
+	 bool anyInYamatoHighTime = false;
 	 for (uint8 i = 0; i < PLAYER_COUNT; ++i) {
 		 anyInRisingStar |= crimsonPlayer[i].inRisingStar || crimsonPlayer[i].inRisingStarClone;
+		 anyInYamatoHighTime |= crimsonPlayer[i].inYamatoHighTime || crimsonPlayer[i].inYamatoHighTimeClone;
 	 }
-	 if (type != 12 || !anyInRisingStar) {
+	 bool risingStarSfx = type == 12 && anyInRisingStar;
+	 bool yamatoHighTimeSfx = type == 13 && anyInYamatoHighTime;
+	 if (!risingStarSfx && !yamatoHighTimeSfx) {
 		 return trampoline(fileAddr, index, posPtr, type);
 	 }
 
+	 bool drop = false;
 	 __try {
 		 if (posPtr < 0x190000) {
 			 volatile uintptr_t actorBase = (uintptr_t)posPtr + 0x40;
@@ -530,8 +536,24 @@ namespace CrimsonFastcallDetours{
 				 auto& actorData = *actorPtr;
 				 auto& inRisingStar = (actorData.newEntityIndex == 0) ? crimsonPlayer[actorData.newPlayerIndex].inRisingStar :
 					 crimsonPlayer[actorData.newPlayerIndex].inRisingStarClone;
-				 if (inRisingStar && actorData.action == ACTION_VERGIL::BEOWULF_RISING_SUN) {
+				 if (risingStarSfx && inRisingStar && actorData.action == ACTION_VERGIL::BEOWULF_RISING_SUN) {
 					 type = 11;
+				 }
+				 auto& inYamatoHighTime = (actorData.newEntityIndex == 0) ? crimsonPlayer[actorData.newPlayerIndex].inYamatoHighTime :
+					 crimsonPlayer[actorData.newPlayerIndex].inYamatoHighTimeClone;
+				 // Grounded High Time only, swapping Force Edge sounds for Upper Slash 2's.
+				 if (yamatoHighTimeSfx && inYamatoHighTime && actorData.character == CHARACTER::VERGIL &&
+					 actorData.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HIGH_TIME) {
+					 type = 11;
+					 if (index == 9) {
+						 index = 1;
+					 }
+					 else if (index == 1) {
+						 index = 5;
+					 }
+					 else if (index == 16) {
+						 drop = true;
+					 }
 				 }
 			 }
 		 }
@@ -540,6 +562,9 @@ namespace CrimsonFastcallDetours{
 			   ? EXCEPTION_EXECUTE_HANDLER
 			   : EXCEPTION_CONTINUE_SEARCH) {
 		 // Malformed posPtr / actor chain - swallow the fault and continue.
+	 }
+	 if (drop) {
+		 return 0;
 	 }
      return trampoline(fileAddr, index, posPtr, type);
  }
@@ -692,7 +717,8 @@ namespace CrimsonFastcallDetours{
  }
 
  // dmc3.exe+22DDD0 - 40 55 - push rbp
- // The Yamato weapon object update. Only Crimson's own instances are touched, so Vergil is unaffected.
+ // The Yamato weapon update. Darkslayer instances get the Darkslayer prep/finish
+ // Vergil's own weapon only gets the High Time blade turn.
  static void __fastcall CPlWpNewVergilSword_Update_sub_14022DDD0(byte8* weaponAddr) {
      typedef void(__fastcall* YamatoWeaponUpdateTrampoline)(byte8*);
      uintptr_t trampoline_raw = s_YamatoWeaponUpdateHook->GetTrampoline();
@@ -700,6 +726,7 @@ namespace CrimsonFastcallDetours{
 
      if (!CrimsonDarkslayer::IsYamatoWeapon((uintptr_t)weaponAddr)) {
          trampoline(weaponAddr);
+         CrimsonYamato::ApplyYamatoHighTimeBladeTurn(weaponAddr);
          return;
      }
      CrimsonDarkslayer::PrepareYamatoUpdate(weaponAddr);
@@ -718,11 +745,16 @@ namespace CrimsonFastcallDetours{
  }
 
  // dmc3.exe+8DA10 - 48 89 5C 24 08 - mov [rsp+08],rbx
- // CEfcPub_IsOwnerActionAlive_sub_14008DA10, Vergil's move effects live while the owner runs the matching action
+ // CEfcPub_IsOwnerActionAlive_sub_14008DA10, Vergil's Darkslayer and Yamato High Time effects live while the owner runs the matching action
  static bool __fastcall CEfcPub_IsOwnerActionAlive_sub_14008DA10(byte8* pub, byte8* actorBaseAddr, uint8 expectedAction) {
      typedef bool(__fastcall* EfcPubOwnerActionTrampoline)(byte8*, byte8*, uint8);
      uintptr_t trampoline_raw = s_EfcPubOwnerActionHook->GetTrampoline();
      EfcPubOwnerActionTrampoline trampoline = (EfcPubOwnerActionTrampoline)trampoline_raw;
+
+     bool alive = false;
+     if (actorBaseAddr && CrimsonYamato::GetYamatoHighTimeEffectAlive(*reinterpret_cast<PlayerActorData*>(actorBaseAddr), (uintptr_t)pub, expectedAction, alive)) {
+         return alive;
+     }
 
      uint8 vergilAction = 0;
      if (actorBaseAddr &&

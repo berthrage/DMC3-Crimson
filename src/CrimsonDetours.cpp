@@ -36,6 +36,7 @@
 #include "CrimsonDetours.hpp"
 #include "CrimsonSDL.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonYamato.hpp"
 #include "DMC3VideoAudio.hpp"
 #include "CrimsonFileHandling.hpp"
 
@@ -1570,6 +1571,14 @@ bool CheckIfInAirTauntRose(uintptr_t playerAddr) {
 		return true;
 	}
 	return false;
+}
+
+// True when the original shake is skipped, High Time scales it instead.
+bool ScreenShakeCheck(uintptr_t playerAddr, uint8 preset) {
+	if (CheckIfInAirTauntRose(playerAddr)) {
+		return true;
+	}
+	return CrimsonYamato::SoftenYamatoHighTimeShake(*reinterpret_cast<PlayerActorData*>(playerAddr), preset);
 }
 
 bool CheckIfInEcstasySwing(uintptr_t playerAddr) {
@@ -3900,7 +3909,7 @@ void ScreenShakeDetours(bool enable) {
 	static std::unique_ptr<Utility::Detour_t> screenShakeDetoursHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1F02F1, &ScreenShakeDetoursDetour, 5);
 	g_ScreenShakeDetours_ReturnAddr = screenShakeDetoursHook->GetReturnAddress();
-	g_ScreenShakeDetoursCheckCall = &CheckIfInAirTauntRose; 
+	g_ScreenShakeDetoursCheckCall = &ScreenShakeCheck; 
 	g_ScreenShakeDetours_ScreenShakeCallAddr = (uintptr_t)appBaseAddr + 0x325970; // WeaponScreenShake_sub_140325970
 	screenShakeDetoursHook->Toggle(enable);
 

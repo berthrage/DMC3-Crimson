@@ -994,6 +994,53 @@ void UpdateStyleSwitchOverlay(PlayerActorData& actorData) {
 
 #pragma endregion
 
+namespace {
+
+// The pub creates its effect objects on its own first tick, after PlayVFX2 returns.
+constexpr uintptr_t CEFC_PUB_EFFECTS      = 0xA8; // up to 3 effect object pointers, 0 when empty
+constexpr int       CEFC_PUB_EFFECT_COUNT = 3;
+constexpr uintptr_t EFFECT_LIFE_STATE     = 0x1C; // 1 or 2 while alive
+constexpr uintptr_t EFFECT_STATE          = 0x08; // 0 until the first update sets it up, 1 while running
+constexpr uintptr_t EFFECT_GROUP          = 0x68; // 3 = CValue, a container that starts children on a delay
+constexpr uintptr_t EFFECT_SPEED          = 0x14; // frames advanced per update
+constexpr uintptr_t CVALUE_CHILDREN       = 0xF8; // 8 child effect pointers
+constexpr int       CVALUE_CHILD_COUNT    = 8;
+
+bool IsEffectAlive(uintptr_t effect) {
+	uint32 lifeState = *reinterpret_cast<uint32*>(effect + EFFECT_LIFE_STATE);
+	return lifeState == 1 || lifeState == 2;
+}
+
+// Update (vtable slot 1) on the effect and its live children
+void StepEffectTree(uintptr_t effect) {
+	auto update = *reinterpret_cast<void(**)(uintptr_t)>(*reinterpret_cast<uintptr_t*>(effect) + 8);
+	update(effect);
+	if (*reinterpret_cast<int32*>(effect + EFFECT_GROUP) != 3) {
+		return;
+	}
+	for (int i = 0; i < CVALUE_CHILD_COUNT; i++) {
+		uintptr_t child = *reinterpret_cast<uintptr_t*>(effect + CVALUE_CHILDREN + i * sizeof(uintptr_t));
+		if (child && IsEffectAlive(child)) {
+			StepEffectTree(child);
+		}
+	}
+}
+
+// Steps the whole tree so children spawn as they would over those frames
+void AdvanceEffect(uintptr_t effect, float frames) {
+	float advanced = 0.0f;
+	for (int i = 0; i < 256 && advanced < frames && IsEffectAlive(effect); i++) {
+		float speed = *reinterpret_cast<float*>(effect + EFFECT_SPEED);
+		if (speed <= 0.0f) {
+			break;
+		}
+		StepEffectTree(effect);
+		advanced += speed;
+	}
+}
+
+} // namespace
+
 static float s_identityMatrix[16] = {
     1.0f, 0.0f, 0.0f, 0.0f,
     0.0f, 1.0f, 0.0f, 0.0f,
@@ -1016,6 +1063,29 @@ void PlayVanillaEffect(uint32 id, float* matrix, PlayerActorData& actorData) {
     if (matrix) {
         CrimsonReversedCalls::PlayVFX2_sub_14008BF30(id, (uintptr_t)matrix, (uintptr_t)&actorData);
     }
+}
+
+// Same guard as PlayVanillaEffect, but the pub pointer has to be kept.
+uintptr_t PlayVanillaEffectPub(uint32 id, float* matrix, PlayerActorData& actorData) {
+    if (!matrix) {
+        return 0;
+    }
+    return CrimsonReversedCalls::PlayVFX2_sub_14008BF30(id, (uintptr_t)matrix, (uintptr_t)&actorData);
+}
+
+bool AdvanceVanillaEffectPub(uintptr_t pub, float frames) {
+    bool advanced = false;
+    for (int i = 0; i < CEFC_PUB_EFFECT_COUNT; i++) {
+        uintptr_t effect = *reinterpret_cast<uintptr_t*>(pub + CEFC_PUB_EFFECTS + i * sizeof(uintptr_t));
+        if (!effect || !IsEffectAlive(effect)) {
+            continue;
+        }
+        if (*reinterpret_cast<int32*>(effect + EFFECT_GROUP) == 3 && *reinterpret_cast<uint8*>(effect + EFFECT_STATE) == 1) {
+            AdvanceEffect(effect, frames);
+            advanced = true;
+        }
+    }
+    return advanced;
 }
 
 void* GetActorEffectMatrix(PlayerActorData& actorData) {

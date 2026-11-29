@@ -13,7 +13,7 @@ ScreenShakeDetoursDetour PROC
     PushAllRegs
     sub rsp, 28h
     mov rcx, rbx
-    call qword ptr [g_ScreenShakeDetoursCheckCall]  ; check if in Air Taunt Rose state
+    call qword ptr [g_ScreenShakeDetoursCheckCall]  ; rdx still holds the preset, true skips the original shake
     add rsp, 28h
     cmp al, 1
     jne OriginalCode

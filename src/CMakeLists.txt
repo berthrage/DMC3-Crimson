@@ -226,6 +226,8 @@ file(GLOB MAIN_SRC
     CrimsonMotionGraft.hpp
     CrimsonDarkslayer.cpp
     CrimsonDarkslayer.hpp
+    CrimsonYamato.cpp
+    CrimsonYamato.hpp
     CrimsonFileHandling.cpp
     CrimsonFileHandling.hpp	
     CrimsonFX.cpp

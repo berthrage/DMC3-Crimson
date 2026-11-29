@@ -191,6 +191,14 @@ bool IsMotionFinished(byte8* actorBaseAddr) {
 	return bodyPart && bodyPart->ended;
 }
 
+float GetMotionFrame(byte8* actorBaseAddr, uint8 part) {
+	if (!actorBaseAddr) {
+		return -1.0f;
+	}
+	auto* bodyPart = GetBodyPart(actorBaseAddr, part);
+	return bodyPart ? bodyPart->frame : -1.0f;
+}
+
 void ReturnToNeutral(byte8* actorBaseAddr, uint8 blendFrames) {
 	if (!actorBaseAddr) {
 		return;

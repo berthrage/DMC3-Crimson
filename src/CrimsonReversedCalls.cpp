@@ -19,6 +19,18 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x32E5F0, float, vec4*, vec4*)(a, b);
 	}
 
+	uintptr_t FindClosestActorInRange_sub_1401A5070(uintptr_t actorSet, vec4* pos, float maxDist) {
+		return GAME_CALL_SAFE(0x1A5070, uintptr_t, uintptr_t, vec4*, float)(actorSet, pos, maxDist);
+	}
+
+	void StyleAwardMoveKey_sub_140279D30(uintptr_t styleData, uint64 key, float keyTime, float points) {
+		GAME_CALL_SAFE(0x279D30, void, uintptr_t, uint64, float, float)(styleData, key, keyTime, points);
+	}
+
+	void CPlAddDTGauge_sub_1401EC2E0(uintptr_t playerActorAddr, float value) {
+		GAME_CALL_SAFE(0x1EC2E0, void, uintptr_t, float)(playerActorAddr, value);
+	}
+
 	int16 InputsUpdate_sub_14032CFE0(uintptr_t inputAddr, int playerIndex, unsigned int a3) {
 		return GAME_CALL_SAFE(0x32CFE0, int16, uintptr_t, int, unsigned int)(inputAddr, playerIndex, a3);
 	}
@@ -162,6 +174,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x325810, void, byte8*, byte8*)(camera, viewMatrix);
 	}
 
+	void WeaponScreenShake_sub_140325970(uintptr_t sceneState, uint8 preset) {
+		GAME_CALL_SAFE(0x325970, void, uintptr_t, uint8)(sceneState, preset);
+	}
+
 	void CPlAddPermissions_sub_1401E0B60(uintptr_t playerActorAddr, uint32 permissions) {
 		GAME_CALL_SAFE(0x1E0B60, void, uintptr_t, uint32)(playerActorAddr, permissions);
 	}
@@ -188,8 +204,10 @@ namespace CrimsonReversedCalls {
 			playerActorAddr, group, index, initialFrame, blendFrames, loopMode);
 	}
 
-	void CPlDTSetMotionSlot_sub_14005A1F0(uintptr_t motionPlayerAddr, uint32 group, uint32 index) {
-		GAME_CALL_SAFE(0x5A1F0, void, uintptr_t, uint32, uint32)(motionPlayerAddr, group, index);
+	void SetMotion_sub_14005A290(uintptr_t motionPlayerAddr, uint32 group, uint32 index, int16 startFrame, uint8 loopMode,
+		uint8 blendFlag, uint8 blendFrames) {
+		GAME_CALL_SAFE(0x5A290, void, uintptr_t, uint32, uint32, int16, uint8, uint8, uint8)(
+			motionPlayerAddr, group, index, startFrame, loopMode, blendFlag, blendFrames);
 	}
 
 	uintptr_t PlayVFX2_sub_14008BF30(uint32 effectId, uintptr_t matrixPtr, uintptr_t playerActorAddr) {
@@ -252,6 +270,18 @@ namespace CrimsonReversedCalls {
 		return fn && reinterpret_cast<uint8(__fastcall*)(byte8*)>(fn)(draw) == 1;
 	}
 
+	void ActorSetEntry_GetPosition(uintptr_t entry, vec4* out) {
+		if (!entry) {
+			return;
+		}
+		uintptr_t obj = entry + 0x60;
+		auto vtbl = *reinterpret_cast<uintptr_t**>(obj);
+		if (!vtbl) {
+			return;
+		}
+		reinterpret_cast<void(__fastcall*)(uintptr_t, vec4*)>(vtbl[0xE0 / 8])(obj, out);
+	}
+
 	void WorkObject_Destroy(byte8* object) {
 		if (!object) {
 			return;
@@ -280,5 +310,21 @@ namespace CrimsonReversedCalls {
 
 	byte8*** CPlMotionGroupTable_14058A2D0() {
 		return reinterpret_cast<byte8***>(appBaseAddr + 0x58A2D0);
+	}
+
+	uintptr_t* GetActorPool() {
+		return *reinterpret_cast<uintptr_t**>(appBaseAddr + 0xC90E28);
+	}
+
+	float GetSheathStyleSearchRange() {
+		return *reinterpret_cast<float*>(appBaseAddr + 0x4C72D0);
+	}
+
+	uintptr_t GetSceneState() {
+		return *reinterpret_cast<uintptr_t*>(appBaseAddr + 0xCF2330);
+	}
+
+	uintptr_t GetSFXContext() {
+		return (uintptr_t)appBaseAddr + 0xD6DC90;
 	}
 }

@@ -9,6 +9,12 @@ std::uint32_t Uint8toAABBGGRR(uint8 colorUint8[4]);
 ImVec4 HexToImVec4(uint32_t hexColor);
 std::uint32_t HexToAABBGGRR(uint32_t hex);
 
+struct Quat { float x, y, z, w; };
+Quat MatToQuat(const float* m);
+void QuatToMat(const Quat& q, float* m);
+Quat QuatSlerp(const Quat& a, Quat b, float t);
+void BuildRootMatrix(float* m, const float* position, const float* rotationDegrees);
+
 
 template <typename T>
 void ReverseNonNull(std::vector<T*>& vec) {

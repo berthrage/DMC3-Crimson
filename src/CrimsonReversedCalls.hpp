@@ -20,6 +20,10 @@
 namespace CrimsonReversedCalls {
 
 	extern float CalcDistanceVec4_sub_14032E5F0(vec4* a, vec4* b);
+	extern uintptr_t FindClosestActorInRange_sub_1401A5070(uintptr_t actorSet, vec4* pos, float maxDist);
+	// Adds points unless key is still in the repetition list, handles rank-up
+	extern void StyleAwardMoveKey_sub_140279D30(uintptr_t styleData, uint64 key, float keyTime, float points);
+	extern void CPlAddDTGauge_sub_1401EC2E0(uintptr_t playerActorAddr, float value);
 	extern int16 InputsUpdate_sub_14032CFE0(uintptr_t inputAddr, int playerIndex, unsigned int a3);
 	extern uintptr_t SpawnCollision_sub_14005C320(uintptr_t collisionDataStruct, uint8 a2);
 	extern uintptr_t SetJDCPosition_sub_1401DC1A0(uintptr_t posPtr, uintptr_t matrixPtr, uintptr_t playerActorAddr, uint8 a4);
@@ -56,6 +60,7 @@ namespace CrimsonReversedCalls {
 	extern void CDrawEffectBlock_ClearColorMatrix_sub_140302370(byte8* drawBlock);
 	// Copies the view matrix to camera +0x100 and rebuilds the combined matrices (+0x140 = +0x40 * view, +0x180 = +0x80 * view).
 	extern void CameraSetView_sub_140325810(byte8* camera, byte8* viewMatrix);
+	extern void WeaponScreenShake_sub_140325970(uintptr_t sceneState, uint8 preset);
 
 	extern void CPlAddPermissions_sub_1401E0B60(uintptr_t playerActorAddr, uint32 permissions);
 	// framesToTurn: how long the move keeps snapping to the target.
@@ -65,8 +70,8 @@ namespace CrimsonReversedCalls {
 	extern void CPlClearMoveVelocity_sub_1401FA9E0(uintptr_t playerActorAddr);
 	extern void CPlFallTransition_sub_1401DFDA0(uintptr_t playerActorAddr, uint32 group, uint32 index, float initialFrame,
 		float blendFrames, uint8 loopMode);
-	// motionPlayer: the DT body's player at actor+0xB2F0.
-	extern void CPlDTSetMotionSlot_sub_14005A1F0(uintptr_t motionPlayerAddr, uint32 group, uint32 index);
+	extern void SetMotion_sub_14005A290(uintptr_t motionPlayerAddr, uint32 group, uint32 index, int16 startFrame, uint8 loopMode,
+		uint8 blendFlag, uint8 blendFrames);
 	extern uintptr_t PlayVFX2_sub_14008BF30(uint32 effectId, uintptr_t matrixPtr, uintptr_t playerActorAddr);
 
 	// The weapon object owns its models, motion player and attach table; the game ticks and draws it from the
@@ -88,8 +93,18 @@ namespace CrimsonReversedCalls {
 
 	// vtable +0x20, returns 1 once the draw's resources are loaded.
 	extern bool CDraw_IsLive(byte8* draw);
+	// vtable +0xE0 of entry+0x60, entries from FindClosestActorInRange
+	extern void ActorSetEntry_GetPosition(uintptr_t entry, vec4* out);
 	// vtable +0x10 of a work object; frees its resources but leaves it linked in sCWorkManager.
 	extern void WorkObject_Destroy(byte8* object);
+
+	// dmc3.exe+C90E28, [8] is the actor set FindClosestActorInRange walks.
+	extern uintptr_t* GetActorPool();
+	extern float GetSheathStyleSearchRange();
+	// dmc3.exe+CF2330, WeaponScreenShake's target
+	extern uintptr_t GetSceneState();
+	// dmc3.exe+D6DC90, first arg of PlaySFXWithPos_ByType
+	extern uintptr_t GetSFXContext();
 
 	extern byte8* sCWorkManager();
 	extern MoveRecord* DanteMoveTable_1405905B0();
