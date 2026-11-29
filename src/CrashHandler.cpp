@@ -42,10 +42,21 @@ static DWORD gLastDumpCode = 0;
 static DWORD64 gLastDumpAddress = 0;
 static DWORD gLastFaultCode = 0;
 static DWORD64 gLastFaultAddress = 0;
+static EXCEPTION_RECORD gLastFaultRecord{};
+static CONTEXT gLastFaultContext{};
+static EXCEPTION_POINTERS gLastFaultPointers{};
+static DWORD gLastFaultThreadId = 0;
+static ULONGLONG gLastFaultTick = 0;
 
 static MINIDUMP_EXCEPTION_INFORMATION gMei{};
 static LPTOP_LEVEL_EXCEPTION_FILTER gPrevExceptionFilter = nullptr;
 static PVOID gVehHandle = nullptr;
+static void* gSetUefAddress = nullptr;
+static BYTE gSetUefOriginal[3] = {};
+static BYTE* gNtRaiseAddress = nullptr;
+static BYTE gNtRaiseOriginal[14] = {};
+static BYTE* gNtRaiseSyscall = nullptr;
+using NtRaiseException_t = LONG(NTAPI*)(PEXCEPTION_RECORD, PCONTEXT, BOOLEAN);
 
 #define MSGBOX_TITLE "Crimson Crash Handler"
 
@@ -193,6 +204,10 @@ static void AppendStackScan(DWORD64 stackPointer) {
             break;
         }
         if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS))) {
+            break;
+        }
+        // rsp can be misaligned under our thunks, don't let the read run off the end of the region
+        if (address + sizeof(DWORD64) > (DWORD64)mbi.BaseAddress + mbi.RegionSize) {
             break;
         }
         DWORD64 value = *(const DWORD64*)address;
@@ -453,6 +468,14 @@ static LONG WINAPI CrashFaultVectoredExceptionHandler(EXCEPTION_POINTERS* except
 
     DWORD code = exceptionInfo->ExceptionRecord->ExceptionCode;
     DWORD64 address = (DWORD64)exceptionInfo->ExceptionRecord->ExceptionAddress;
+    // Kept in case something below swallows the exception and takes the process down on its own.
+    CopyMemory(&gLastFaultRecord, exceptionInfo->ExceptionRecord, sizeof(gLastFaultRecord));
+    if (exceptionInfo->ContextRecord) {
+        CopyMemory(&gLastFaultContext, exceptionInfo->ContextRecord, sizeof(gLastFaultContext));
+    }
+    gLastFaultThreadId = GetCurrentThreadId();
+    gLastFaultTick = GetTickCount64();
+
     // First chance only: the game may recover from this fault, and dumping here stalls the
     // faulting thread for seconds. A fault that really kills the game is dumped by the
     // unhandled filter.
@@ -469,17 +492,11 @@ static LONG WINAPI CrashFaultVectoredExceptionHandler(EXCEPTION_POINTERS* except
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-static LONG WINAPI CrashDumpExceptionHandler(EXCEPTION_POINTERS* exceptionInfo) {
-    if (!exceptionInfo || (EXCEPTION_BREAKPOINT == exceptionInfo->ExceptionRecord->ExceptionCode)) {
-        return EXCEPTION_CONTINUE_SEARCH;
-    }
-
-    Log("CrashDumpExceptionHandler\n");
-
+static void HandleFatalException(EXCEPTION_POINTERS* exceptionInfo) {
     static bool wasHere = false;
     if (wasHere) {
-        Log("CrashDumpExceptionHandler: wasHere set\n");
-        return EXCEPTION_CONTINUE_SEARCH; // Note: or should TerminateProcess()?
+        Log("HandleFatalException: wasHere set\n");
+        return;
     }
 
     wasHere = true;
@@ -495,8 +512,30 @@ static LONG WINAPI CrashDumpExceptionHandler(EXCEPTION_POINTERS* exceptionInfo) 
 
     ShowCrashHandlerMessage();
     TerminateProcess(GetCurrentProcess(), 1);
+}
+
+static LONG WINAPI CrashDumpExceptionHandler(EXCEPTION_POINTERS* exceptionInfo) {
+    if (!exceptionInfo || (EXCEPTION_BREAKPOINT == exceptionInfo->ExceptionRecord->ExceptionCode)) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+
+    Log("CrashDumpExceptionHandler\n");
+
+    HandleFatalException(exceptionInfo);
 
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static LONG NTAPI NtRaiseExceptionHook(PEXCEPTION_RECORD record, PCONTEXT context, BOOLEAN firstChance) {
+    if (!firstChance && record && context && (EXCEPTION_BREAKPOINT != record->ExceptionCode)) {
+        DWORD64 offset = 0;
+        const char* module = ModuleNameForAddress((DWORD64)record->ExceptionAddress, &offset);
+        Log("NtRaiseException: second chance %08X at %s+0x%I64X\n", (unsigned int)record->ExceptionCode, module ? module : "?", offset);
+        EXCEPTION_POINTERS pointers = {record, context};
+        HandleFatalException(&pointers);
+    }
+
+    return reinterpret_cast<NtRaiseException_t>(gNtRaiseSyscall)(record, context, firstChance);
 }
 
 
@@ -700,6 +739,110 @@ int __cdecl _purecall() {
     return 0;
 }
 
+// The game and the modules it loads install their own filter later, which drops ours.
+static void PinUnhandledExceptionFilter() {
+    HMODULE kernel = GetModuleHandleA("kernelbase.dll");
+    if (!kernel) {
+        kernel = GetModuleHandleA("kernel32.dll");
+    }
+    void* address = kernel ? (void*)GetProcAddress(kernel, "SetUnhandledExceptionFilter") : nullptr;
+    if (!address) {
+        Log("PinUnhandledExceptionFilter: lookup failed\n");
+        return;
+    }
+
+    CopyMemory(gSetUefOriginal, address, sizeof(gSetUefOriginal));
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(address, sizeof(gSetUefOriginal), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        Log("PinUnhandledExceptionFilter: VirtualProtect failed %u\n", GetLastError());
+        return;
+    }
+    const BYTE stub[3] = {0x31, 0xC0, 0xC3}; // xor eax, eax / ret
+    CopyMemory(address, stub, sizeof(stub));
+    VirtualProtect(address, sizeof(gSetUefOriginal), oldProtect, &oldProtect);
+    FlushInstructionCache(GetCurrentProcess(), address, sizeof(gSetUefOriginal));
+    gSetUefAddress = address;
+    Log("PinUnhandledExceptionFilter: pinned\n");
+}
+
+static void UnpinUnhandledExceptionFilter() {
+    if (!gSetUefAddress) {
+        return;
+    }
+    DWORD oldProtect = 0;
+    if (VirtualProtect(gSetUefAddress, sizeof(gSetUefOriginal), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        CopyMemory(gSetUefAddress, gSetUefOriginal, sizeof(gSetUefOriginal));
+        VirtualProtect(gSetUefAddress, sizeof(gSetUefOriginal), oldProtect, &oldProtect);
+        FlushInstructionCache(GetCurrentProcess(), gSetUefAddress, sizeof(gSetUefOriginal));
+    } else {
+        Log("UnpinUnhandledExceptionFilter: VirtualProtect failed %u\n", GetLastError());
+    }
+    gSetUefAddress = nullptr;
+}
+
+// Crashes under our thunks (no unwind info) never reach the unhandled filter, the kernel goes straight to second chance and WER. Catch that here.
+static void HookSecondChanceExceptions() {
+    BYTE* address = (BYTE*)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtRaiseException");
+    if (!address) {
+        Log("HookSecondChanceExceptions: lookup failed\n");
+        return;
+    }
+
+    // syscall stubs all start the same, mov r10, rcx / mov eax, ssn
+    if ((0x4C != address[0]) || (0x8B != address[1]) || (0xD1 != address[2]) || (0xB8 != address[3])) {
+        Log("HookSecondChanceExceptions: unexpected stub %02X %02X %02X %02X\n", address[0], address[1], address[2], address[3]);
+        return;
+    }
+    DWORD ssn = *(DWORD*)(address + 4);
+
+    BYTE* syscall = (BYTE*)VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!syscall) {
+        Log("HookSecondChanceExceptions: VirtualAlloc failed %u\n", GetLastError());
+        return;
+    }
+    // mov r10, rcx / mov eax, ssn / syscall / ret
+    syscall[0] = 0x4C;
+    syscall[1] = 0x8B;
+    syscall[2] = 0xD1;
+    syscall[3] = 0xB8;
+    CopyMemory(syscall + 4, &ssn, sizeof(ssn));
+    syscall[8] = 0x0F;
+    syscall[9] = 0x05;
+    syscall[10] = 0xC3;
+    gNtRaiseSyscall = syscall;
+
+    CopyMemory(gNtRaiseOriginal, address, sizeof(gNtRaiseOriginal));
+    DWORD oldProtect = 0;
+    if (!VirtualProtect(address, sizeof(gNtRaiseOriginal), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        Log("HookSecondChanceExceptions: VirtualProtect failed %u\n", GetLastError());
+        return;
+    }
+    const BYTE jump[6] = {0xFF, 0x25, 0x00, 0x00, 0x00, 0x00}; // jmp qword ptr [rip+0]
+    void* hook = (void*)&NtRaiseExceptionHook;
+    CopyMemory(address, jump, sizeof(jump));
+    CopyMemory(address + sizeof(jump), &hook, sizeof(hook));
+    VirtualProtect(address, sizeof(gNtRaiseOriginal), oldProtect, &oldProtect);
+    FlushInstructionCache(GetCurrentProcess(), address, sizeof(gNtRaiseOriginal));
+    gNtRaiseAddress = address;
+    Log("HookSecondChanceExceptions: hooked\n");
+}
+
+static void UnhookSecondChanceExceptions() {
+    if (!gNtRaiseAddress) {
+        return;
+    }
+    DWORD oldProtect = 0;
+    if (VirtualProtect(gNtRaiseAddress, sizeof(gNtRaiseOriginal), PAGE_EXECUTE_READWRITE, &oldProtect)) {
+        CopyMemory(gNtRaiseAddress, gNtRaiseOriginal, sizeof(gNtRaiseOriginal));
+        VirtualProtect(gNtRaiseAddress, sizeof(gNtRaiseOriginal), oldProtect, &oldProtect);
+        FlushInstructionCache(GetCurrentProcess(), gNtRaiseAddress, sizeof(gNtRaiseOriginal));
+    } else {
+        Log("UnhookSecondChanceExceptions: VirtualProtect failed %u\n", GetLastError());
+    }
+    // the syscall thunk stays allocated, another thread may be inside it
+    gNtRaiseAddress = nullptr;
+}
+
 void InstallCrashHandler(const char* crashFilePath) {
     if (s_crashHandlerInstalled == true) {
         return;
@@ -739,6 +882,8 @@ void InstallCrashHandler(const char* crashFilePath) {
         return;
     }
     gPrevExceptionFilter = SetUnhandledExceptionFilter(CrashDumpExceptionHandler);
+    PinUnhandledExceptionFilter();
+    HookSecondChanceExceptions();
     // 1 means that our handler will be called first, 0 would be: last
     gVehHandle = AddVectoredExceptionHandler(1, CrashFaultVectoredExceptionHandler);
 
@@ -762,6 +907,22 @@ void UninstallCrashHandler() {
         RemoveVectoredExceptionHandler(gVehHandle);
         gVehHandle = nullptr;
     }
+
+    // Something swallowed the exception and took the process down, dump the last fault we saw.
+    if (!gCrashed && gLastFaultTick != 0 && GetTickCount64() - gLastFaultTick < 3000) {
+        gLastFaultPointers.ExceptionRecord = &gLastFaultRecord;
+        gLastFaultPointers.ContextRecord = &gLastFaultContext;
+        gMei.ThreadId = gLastFaultThreadId;
+        gMei.ExceptionPointers = &gLastFaultPointers;
+        gMei.ClientPointers = FALSE;
+        gCrashed = true;
+        Log("UninstallCrashHandler: dumping the last fault on detach\n");
+        // The dump thread is already dead here, so write it on this thread.
+        WriteCrashDump();
+    }
+
+    UnpinUnhandledExceptionFilter();
+    UnhookSecondChanceExceptions();
 
     if (gPrevExceptionFilter) {
         SetUnhandledExceptionFilter(gPrevExceptionFilter);
