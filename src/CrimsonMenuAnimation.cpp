@@ -33,6 +33,9 @@ static float s_menuStepScale = 1.0f;
 // 60 / fps combined with the Menu Speed slider, for counters the game steps per frame.
 static float s_menuFrameScale = 1.0f;
 
+// 60 / fps without the Menu Speed slider, for things that should just run in real time.
+static float s_fixedFrameScale = 1.0f;
+
 // The game advances every menu animation by adding or subtracting a literal once per
 // rendered frame, so at 120 Hz they play twice as fast. Each counter reads a float
 // constant through a RIP-relative operand; re-pointing that operand at a live scale
@@ -242,6 +245,25 @@ static unsigned char __fastcall CountUpHook(int64_t a1, int64_t a2) {
 	return result;
 }
 
+// sub_140330E10 steps the FILE menu movie, one movie frame every +0xA0 calls (3 from the FILE screen).
+// Gated to once per native frame so the movie plays at the same speed at any frame rate.
+using IpuMovieUpdateFn = char(__fastcall*)(int64_t);
+static std::unique_ptr<Utility::Detour_t> s_ipuMovieUpdateHook;
+static float s_ipuMovieAccumulator = 0.0f;
+
+static char __fastcall IpuMovieUpdateHook(int64_t movie) {
+	const auto original = s_ipuMovieUpdateHook->GetTrampoline<IpuMovieUpdateFn>();
+
+	s_ipuMovieAccumulator += s_fixedFrameScale;
+
+	while (s_ipuMovieAccumulator >= 1.0f) {
+		s_ipuMovieAccumulator -= 1.0f;
+		original(movie);
+	}
+
+	return 1;
+}
+
 // The result screens retrigger their counting SE every other rendered frame, so above
 // 60 fps the ticks bunch up into a buzz. These are the four sites that do it; every
 // other sound keeps the game's own timing.
@@ -382,6 +404,10 @@ void InitHooks() {
 	s_countUpHook = std::make_unique<Utility::Detour_t>((uintptr_t)appBaseAddr + 0x2A09D0, &CountUpHook);
 	s_countUpHook->Toggle(true);
 
+	// dmc3.exe+330E10 - IpuMovieUpdate_sub_140330E10, FILE menu movie
+	s_ipuMovieUpdateHook = std::make_unique<Utility::Detour_t>((uintptr_t)appBaseAddr + 0x330E10, &IpuMovieUpdateHook);
+	s_ipuMovieUpdateHook->Toggle(true);
+
 	// dmc3.exe+3391C0 - PlaySe_sub_1403391C0
 	s_playSeHook = std::make_unique<Utility::Detour_t>((uintptr_t)appBaseAddr + 0x3391C0, &PlaySeHook);
 	s_playSeHooked = s_playSeHook->Toggle(true);
@@ -431,6 +457,7 @@ void OnTick() {
 	*Slot(kBlinkPhaseSlot) = 3.0f * fixedScale;
 	s_menuStepScale = system.menuAnimationSpeed / 100.0f;
 	s_menuFrameScale = menuScale;
+	s_fixedFrameScale = fixedScale;
 
 	// Credit text alpha fades 0 -> 0x80 by 2 per frame natively; credits stay at 100%.
 	s_creditsAlphaCarry += 2.0f * fixedScale;
