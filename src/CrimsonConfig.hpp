@@ -761,6 +761,9 @@ struct CrimsonConfig {
 		bool ultrawideFix = true;
 		bool cullingFix = true;
 
+		// Xbox or PlayStation button prompts, the files live under Crimson\assets\buttons
+		std::string buttonPrompts = "Xbox";
+
 		struct BlendingEffects {			bool ghosting = false;
 			bool colorFilter = true;
 			bool bloom = true;
@@ -803,6 +806,7 @@ struct CrimsonConfig {
 				std::make_pair("disableCutsceneLetterbox", &System::disableCutsceneLetterbox),
 				std::make_pair("ultrawideFix", &System::ultrawideFix),
 				std::make_pair("cullingFix", &System::cullingFix),
+				std::make_pair("buttonPrompts", &System::buttonPrompts),
 				std::make_pair("BlendingEffects", &System::BlendingEffects),
 				std::make_pair("windowSizeX",&System::windowSizeX),
 				std::make_pair("windowSizeY", &System::windowSizeY),

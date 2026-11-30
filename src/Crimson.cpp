@@ -48,6 +48,7 @@
 #include "CrimsonMusicSwitcher.hpp"
 #include "CrashHandlerLoader.hpp"
 #include "CrimsonUltrawide.hpp"
+#include "CrimsonButtonPrompts.hpp"
 
 
 
@@ -106,6 +107,8 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         ExpConfig::LoadExp();
 
         CrimsonFiles::CopyHUDFilePactoGameFolder();
+
+        CrimsonButtonPrompts::Apply(activeCrimsonConfig.System.buttonPrompts);
 
         if (!Memory_Init()) {
             Log("Memory_Init failed.");

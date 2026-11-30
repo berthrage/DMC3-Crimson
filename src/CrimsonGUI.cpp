@@ -18,6 +18,7 @@
 #include "Global/HooksBase.hpp"
 #include "CrimsonResolution.hpp"
 #include "CrimsonUltrawide.hpp"
+#include "CrimsonButtonPrompts.hpp"
 #include "CrimsonUtil.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonMusicSwitcher.hpp"
@@ -11309,6 +11310,18 @@ void SystemSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Hide Mouse Cursor", activeConfig.hideMouseCursor, queuedConfig.hideMouseCursor);
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushItemWidth(itemWidth * 0.8f);
+			if (UI::ComboVectorString("Button Prompts", CrimsonButtonPrompts::names, queuedCrimsonConfig.System.buttonPrompts)) {
+				activeCrimsonConfig.System.buttonPrompts = queuedCrimsonConfig.System.buttonPrompts;
+				CrimsonButtonPrompts::Apply(activeCrimsonConfig.System.buttonPrompts);
+			}
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Swaps the controller button prompts shown in the game's menus/tutorials.");
+			}
+			ImGui::PopItemWidth();
 
 
 			ImGui::EndTable();

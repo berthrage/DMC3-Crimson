@@ -2930,6 +2930,40 @@ struct ArchiveMetadata {
     uint32 fileOffs[1];
 };
 
+struct GfxTextureData {
+    uint16 type;  // 0
+    uint16 _2;    // 2
+    uint32 size;  // 4
+    byte8* data;  // 8
+};
+
+static_assert(offsetof(GfxTextureData, size) == 4);
+static_assert(offsetof(GfxTextureData, data) == 8);
+static_assert(sizeof(GfxTextureData) == 0x10);
+
+// The HD "tm2" textures are this object followed by the DDS, at +0x70
+struct GfxTexture {
+    void* vtable;                // 0
+    _(8);
+    uint16 width;                // 0x10
+    uint16 height;               // 0x12
+    _(0xC);
+    GfxTextureData* textureData; // 0x20
+    void* d3dTexture;            // 0x28
+    void* shaderResourceView;    // 0x30
+    _(0x20);
+    uint8 created;               // 0x58
+    _(7);
+};
+
+static_assert(offsetof(GfxTexture, width) == 0x10);
+static_assert(offsetof(GfxTexture, height) == 0x12);
+static_assert(offsetof(GfxTexture, textureData) == 0x20);
+static_assert(offsetof(GfxTexture, d3dTexture) == 0x28);
+static_assert(offsetof(GfxTexture, shaderResourceView) == 0x30);
+static_assert(offsetof(GfxTexture, created) == 0x58);
+static_assert(sizeof(GfxTexture) == 0x60);
+
 // $FileDataStatusStart
 
 namespace FILE_DATA_STATUS {

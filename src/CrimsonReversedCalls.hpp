@@ -111,4 +111,8 @@ namespace CrimsonReversedCalls {
 	extern YamatoAttachDef** YamatoAttachTable_14058F770();
 	// [character][group] -> the DamageData array a motion's chunk 6/7 picks from.
 	extern byte8*** CPlMotionGroupTable_14058A2D0();
+
+	// gfxTexture vtable +0x10 and +0x18, the GPU side of a loaded texture
+	extern char GfxTextureCreate_sub_140046AF0(GfxTexture* texture);
+	extern void GfxTextureRelease_sub_1400465E0(GfxTexture* texture);
 }

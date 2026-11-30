@@ -327,4 +327,12 @@ namespace CrimsonReversedCalls {
 	uintptr_t GetSFXContext() {
 		return (uintptr_t)appBaseAddr + 0xD6DC90;
 	}
+
+	char GfxTextureCreate_sub_140046AF0(GfxTexture* texture) {
+		return GAME_CALL_SAFE(0x46AF0, char, GfxTexture*)(texture);
+	}
+
+	void GfxTextureRelease_sub_1400465E0(GfxTexture* texture) {
+		GAME_CALL_SAFE(0x465E0, void, GfxTexture*)(texture);
+	}
 }
