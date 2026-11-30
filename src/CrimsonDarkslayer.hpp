@@ -24,6 +24,8 @@ void Enter(byte8* actorBaseAddr);
 void Exit(byte8* actorBaseAddr);
 // Turns the mode back on without the switch FX, for a character switch that reverts the style.
 void Restore(byte8* actorBaseAddr);
+// The Darkslayer idle switch clip, tracked here so the Yamato can be drawn partway through it
+void PlayStyleSwitchAnimation(PlayerActorData& actorData);
 
 // Per frame, putting this on StyleSwitchController under Actor.cpp
 void Update(byte8* actorBaseAddr);

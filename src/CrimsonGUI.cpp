@@ -471,6 +471,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 					ImGui::SameLine(0.0f, tabButtonsGap);
 					if (TabButton("SYSTEM", g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::System, true, false, subTabBtnSize)) {
 						g_UIContext.SelectedOptionsSubTab = UIContext::OptionsSubTabs::System;
+						CrimsonButtonPrompts::Scan();
 					}
 
 					ImGui::SetCursorScreenPos(cursorPosBackup);
@@ -11313,15 +11314,20 @@ void SystemSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-			ImGui::PushItemWidth(itemWidth * 0.8f);
-			if (UI::ComboVectorString("Button Prompts", CrimsonButtonPrompts::names, queuedCrimsonConfig.System.buttonPrompts)) {
-				activeCrimsonConfig.System.buttonPrompts = queuedCrimsonConfig.System.buttonPrompts;
-				CrimsonButtonPrompts::Apply(activeCrimsonConfig.System.buttonPrompts);
+			if (!CrimsonButtonPrompts::names.empty()) {
+				ImGui::PushItemWidth(itemWidth * 0.8f);
+				if (UI::ComboVectorString("Button Prompts", CrimsonButtonPrompts::names, queuedCrimsonConfig.System.buttonPrompts)) {
+					if (CrimsonButtonPrompts::Apply(queuedCrimsonConfig.System.buttonPrompts)) {
+						activeCrimsonConfig.System.buttonPrompts = queuedCrimsonConfig.System.buttonPrompts;
+					} else {
+						queuedCrimsonConfig.System.buttonPrompts = activeCrimsonConfig.System.buttonPrompts;
+					}
+				}
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Swaps the controller button prompts shown in the game's menus/tutorials.");
+				}
+				ImGui::PopItemWidth();
 			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Swaps the controller button prompts shown in the game's menus/tutorials.");
-			}
-			ImGui::PopItemWidth();
 
 
 			ImGui::EndTable();

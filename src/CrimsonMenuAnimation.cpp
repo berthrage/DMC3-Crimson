@@ -91,8 +91,8 @@ static constexpr StepSite kBlinkSites[] = {
 static constexpr StepSite kMenuTimerSites[] = {
 	{ 0x2AA4FF, 1.0f },  // sub_1402AA2B0: result BP
 	{ 0x244108, 1.0f },  // CScrnBreakUpdate_sub_1402440B0: shatter motion step
-	{ 0x29FB13, 1.0f },  // sub_14029F900: motion step
-	{ 0x29FC25, 1.0f },  // sub_14029F900: motion step
+	{ 0x29FB13, 1.0f },  // CUIDPauseStep_sub_14029F900: motion step
+	{ 0x29FC25, 1.0f },  // CUIDPauseStep_sub_14029F900: motion step
 };
 
 // Menu screens: 0.05 per frame ramps (option screen panel slide).
@@ -150,7 +150,7 @@ extern "C" float MenuAnimationStep(float* speeds, uint32 mask, uintptr_t caller)
 static constexpr uint32 kApproachCallSites[] = {
 	0x2A12ED, 0x2A1575, 0x2A17DF, 0x2A1A1D, 0x2A1C5B,  // mission result: alpha fade-in
 	0x2A3C1C, 0x2A3C3F, 0x2A3C5C,                      // mission result: rank slide-in
-	0x29F970, 0x29FBAB,                                // sub_14029F900: alpha ramp
+	0x29F970, 0x29FBAB,                                // CUIDPauseStep_sub_14029F900: alpha ramp
 };
 
 static float s_approachCarry[countof(kApproachCallSites)] = {};

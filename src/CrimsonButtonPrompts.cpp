@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <vector>
 
 #include "Core/Core.hpp"
@@ -15,11 +18,16 @@ namespace fs = std::filesystem;
 
 namespace CrimsonButtonPrompts {
 
-// The button glyphs come from two files the game reads out of GData.afs, the font sheet (i001_90.tm2) and the
-// tutorial prompts (id440.pac). We keep a folder per variant, copy the chosen one into the game folder and also
-// swap the DDS inside whatever the game already has loaded, so picking one in the menu applies right away.
+// We point the game's font and menu prompt textures at our own DDS buffers, so the files can be
+// bigger than the stock 256x256. The font slot on disk is a fixed 0x10400 bytes, we never write
+// the font there anymore.
 
-std::vector<std::string> names = {"Xbox", "PlayStation"};
+std::vector<std::string> names;
+static std::mutex s_textureMutex;
+// Never erased, the game keeps raw pointers into these
+static std::map<std::string, std::vector<byte8>> s_ddsCache;
+static const std::vector<byte8>* s_fontDds = nullptr;
+static const std::vector<byte8>* s_menuDds = nullptr;
 
 constexpr uintptr_t FONT_TM2_BUFFER    = 0xCAC9B0;
 constexpr uintptr_t RESOURCE_TABLE     = 0xC99D30;
@@ -32,10 +40,8 @@ constexpr uint32 SLOT_STATE  = 4;
 constexpr uint32 SLOT_ENTRY  = 0x18;
 constexpr uint32 SLOT_DATA   = 0x20;
 
-// Both files hold a gfxTexture object with the DDS right behind it
-constexpr uint64 DDS_OFFSET   = 0x70;
-constexpr uint32 DDS_SIZE     = 0x10080;
-constexpr uint16 TEXTURE_SIZE = 256;
+// The tm2 holds a gfxTexture object with the DDS right behind it
+constexpr uint64 DDS_OFFSET = 0x70;
 
 // Subfile 6 of id440.pac is the prompt texture, its object sits 0x800 into the subfile
 constexpr uint32 PAC_SUBFILE       = 6;
@@ -62,84 +68,118 @@ static bool ReadWholeFile(const fs::path& path, std::vector<byte8>& buffer) {
 	buffer.resize(size);
 	file.seekg(0);
 	file.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(size));
+	if (!file) {
+		Log("Button prompts: couldn't read %s", path.string().c_str());
+		return false;
+	}
 	return true;
 }
 
-static bool TakeDds(const std::vector<byte8>& file, uint64 offset, std::vector<byte8>& dds) {
-	if (offset + DDS_SIZE > file.size()) {
-		return false;
-	}
-	if (std::memcmp(file.data() + offset, DDS_MAGIC, sizeof(DDS_MAGIC)) != 0) {
-		return false;
-	}
-
-	auto first = file.begin() + static_cast<ptrdiff_t>(offset);
-	dds.assign(first, first + static_cast<ptrdiff_t>(DDS_SIZE));
-	return true;
+static uint32 ReadU32(const byte8* data) {
+	uint32 value;
+	std::memcpy(&value, data, sizeof(value));
+	return value;
 }
 
-static bool ReadFontDds(const fs::path& folder, std::vector<byte8>& dds) {
+static bool ValidDds(const byte8* data, size_t size) {
+	if (size < 0x80 || std::memcmp(data, DDS_MAGIC, sizeof(DDS_MAGIC)) != 0 ||
+		ReadU32(data + 4) != 124 || ReadU32(data + 76) != 32) {
+		return false;
+	}
+
+	auto width  = ReadU32(data + 16);
+	auto height = ReadU32(data + 12);
+	if (width != height || width < 256 || width > 2048 || (width & (width - 1)) != 0) {
+		return false;
+	}
+
+	uint32 headerSize;
+	uint32 blockBytes;
+	if (std::memcmp(data + 84, "DXT1", 4) == 0) {
+		headerSize = 0x80;
+		blockBytes = 8;
+	}
+	else if (std::memcmp(data + 84, "DXT3", 4) == 0 || std::memcmp(data + 84, "DXT5", 4) == 0) {
+		headerSize = 0x80;
+		blockBytes = 16;
+	}
+	else if (std::memcmp(data + 84, "DX10", 4) == 0) {
+		if (size < 0x94 || ReadU32(data + 132) != 3 || ReadU32(data + 140) != 1) {
+			return false;
+		}
+		auto format = ReadU32(data + 128);
+		if (format == 71) {
+			blockBytes = 8;
+		}
+		else if (format == 74 || format == 77 || format == 98) {
+			blockBytes = 16;
+		}
+		else {
+			return false;
+		}
+		headerSize = 0x94;
+	}
+	else {
+		return false;
+	}
+
+	// Mips are fine, only the base level has to fit
+	auto blocks = static_cast<size_t>(width / 4) * (height / 4);
+	return size >= headerSize + blocks * blockBytes;
+}
+
+static const std::vector<byte8>* LoadDds(const fs::path& path, bool isTm2) {
+	auto name = path.filename().string();
+	auto cached = s_ddsCache.find(path.string());
+	if (cached != s_ddsCache.end()) {
+		return &cached->second;
+	}
+
 	std::vector<byte8> file;
-	if (!ReadWholeFile(folder / "i001_90.tm2", file)) {
-		return false;
+	if (!ReadWholeFile(path, file)) {
+		return nullptr;
 	}
-	if (!TakeDds(file, DDS_OFFSET, dds)) {
-		Log("Button prompts: no DDS in i001_90.tm2");
-		return false;
+
+	size_t offset = 0;
+	if (isTm2) {
+		// The game keeps its own header, only the DDS behind it matters
+		if (file.size() < DDS_OFFSET + 0x80) {
+			Log("Button prompts: invalid DDS in %s", name.c_str());
+			return nullptr;
+		}
+		offset = DDS_OFFSET;
 	}
-	return true;
+	if (!ValidDds(file.data() + offset, file.size() - offset)) {
+		Log("Button prompts: invalid %s", name.c_str());
+		return nullptr;
+	}
+
+	auto& dds = s_ddsCache[path.string()];
+	dds.assign(file.begin() + offset, file.end());
+	return &dds;
 }
 
-static bool ReadPacDds(const fs::path& folder, std::vector<byte8>& dds) {
-	std::vector<byte8> file;
-	if (!ReadWholeFile(folder / "id440.pac", file)) {
-		return false;
-	}
-
-	if (file.size() < offsetof(ArchiveMetadata, fileOffs) + (PAC_SUBFILE + 1) * sizeof(uint32) || !IsArchive(file.data())) {
-		Log("Button prompts: id440.pac isn't a pac");
-		return false;
-	}
-
-	auto& metadata = *reinterpret_cast<ArchiveMetadata*>(file.data());
-	if (metadata.fileCount <= PAC_SUBFILE) {
-		Log("Button prompts: id440.pac has no subfile %u", PAC_SUBFILE);
-		return false;
-	}
-
-	auto ddsOffset = static_cast<uint64>(metadata.fileOffs[PAC_SUBFILE]) + PAC_OBJECT_OFFSET + DDS_OFFSET;
-	if (!TakeDds(file, ddsOffset, dds)) {
-		Log("Button prompts: no DDS in id440.pac");
-		return false;
-	}
-	return true;
-}
-
-static void RefreshTexture(GfxTexture* texture, const std::vector<byte8>& dds) {
-	if (!texture) {
-		return;
-	}
-	if (texture->width != TEXTURE_SIZE || texture->height != TEXTURE_SIZE) {
+static void PointTexture(GfxTexture* texture, const std::vector<byte8>& dds, bool recreate) {
+	// vtable stays 0 until the fixup builds the object, the detour calls us after it
+	if (!texture || texture->vtable != static_cast<void*>(appBaseAddr + GFX_TEXTURE_VTABLE) ||
+		!texture->textureData) {
 		return;
 	}
 
-	auto payload = reinterpret_cast<byte8*>(texture) + DDS_OFFSET;
-	if (std::memcmp(payload, DDS_MAGIC, sizeof(DDS_MAGIC)) != 0) {
-		return;
-	}
+	texture->textureData->data = const_cast<byte8*>(dds.data());
+	texture->textureData->size = static_cast<uint32>(dds.size());
 
-	std::memcpy(payload, dds.data(), dds.size());
-
-	// vtable is 0 until the game builds the object, it reads the patched bytes then
-	if (texture->vtable != static_cast<void*>(appBaseAddr + GFX_TEXTURE_VTABLE) || !texture->d3dTexture) {
+	if (!recreate || !texture->d3dTexture) {
 		return;
 	}
 
 	CrimsonReversedCalls::GfxTextureRelease_sub_1400465E0(texture);
-	CrimsonReversedCalls::GfxTextureCreate_sub_140046AF0(texture);
+	if (!CrimsonReversedCalls::GfxTextureCreate_sub_140046AF0(texture)) {
+		Log("Button prompts: couldn't recreate the loaded texture");
+	}
 }
 
-static void RefreshPacTextures(const std::vector<byte8>& dds) {
+static void VisitPacTextures(GfxTexture* wanted, const std::vector<byte8>& dds, bool recreate) {
 	auto table = appBaseAddr + RESOURCE_TABLE;
 	auto first = *reinterpret_cast<uint16*>(appBaseAddr + RESOURCE_FIRST);
 	auto count = *reinterpret_cast<uint16*>(appBaseAddr + RESOURCE_COUNT);
@@ -180,32 +220,85 @@ static void RefreshPacTextures(const std::vector<byte8>& dds) {
 		}
 
 		auto texture = reinterpret_cast<GfxTexture*>(archive + metadata.fileOffs[PAC_SUBFILE] + PAC_OBJECT_OFFSET);
-		RefreshTexture(texture, dds);
+		if (!wanted || wanted == texture) {
+			PointTexture(texture, dds, recreate);
+		}
 	}
 }
 
-void Apply(const std::string& name) {
-	auto source      = fs::path(Paths::buttons) / name;
-	auto destination = fs::path(Paths::gameMods);
+extern "C" void ButtonPromptTextureLoad(GfxTexture* texture) {
+	std::lock_guard<std::mutex> lock(s_textureMutex);
+	auto fontTexture = *reinterpret_cast<GfxTexture**>(appBaseAddr + FONT_TM2_BUFFER);
+	if (texture == fontTexture) {
+		if (s_fontDds) {
+			PointTexture(texture, *s_fontDds, false);
+		}
+	}
+	else if (s_menuDds) {
+		VisitPacTextures(texture, *s_menuDds, false);
+	}
+}
 
+// Not under s_textureMutex on purpose, Apply can sit on it for a while
+void Scan() {
+	std::vector<std::string> found;
+
+	try {
+		for (const auto& entry : fs::directory_iterator(Paths::buttons)) {
+			if (!entry.is_directory()) {
+				continue;
+			}
+			auto folder = entry.path();
+			// Only folders with both the font and the menu prompt are usable
+			auto font = fs::is_regular_file(folder / "i001_90.dds") || fs::is_regular_file(folder / "i001_90.tm2");
+			auto menu = fs::is_regular_file(folder / "id440_006_000.dds");
+			if (font && menu) {
+				found.push_back(folder.filename().string());
+			}
+		}
+	} catch (const fs::filesystem_error& e) {
+		Log("Button prompts: couldn't scan %s. %s", Paths::buttons, e.what());
+		return;
+	}
+
+	// Keep the old list when the folder is missing or empty, the combo should never go empty
+	if (found.empty()) {
+		return;
+	}
+
+	std::sort(found.begin(), found.end());
+	names = std::move(found);
+}
+
+bool Apply(const std::string& name) {
+	// "PlayStation" is the old saved value, it maps to the PlayStation 4 folder when installed
+	auto selected = name == "PlayStation" &&
+		std::find(names.begin(), names.end(), "PlayStation 4") != names.end() ? "PlayStation 4" : name;
+	if (std::find(names.begin(), names.end(), selected) == names.end()) {
+		Log("Button prompts: unknown selection %s", name.c_str());
+		return false;
+	}
+	auto source = fs::path(Paths::buttons) / selected;
+
+	// The plain dds wins, the tm2 is the old layout
+	auto fontPath = source / "i001_90.dds";
 	std::error_code error;
-	fs::copy_file(source / "i001_90.tm2", destination / "i001_90.tm2", fs::copy_options::overwrite_existing, error);
-	if (error) {
-		Log("Button prompts: couldn't copy i001_90.tm2. %s", error.message().c_str());
+	if (!fs::is_regular_file(fontPath, error)) {
+		fontPath = source / "i001_90.tm2";
 	}
 
-	fs::copy_file(source / "id440.pac", destination / "id440.pac", fs::copy_options::overwrite_existing, error);
-	if (error) {
-		Log("Button prompts: couldn't copy id440.pac. %s", error.message().c_str());
+	auto fontDds = LoadDds(fontPath, fontPath.extension() == ".tm2");
+	auto menuDds = LoadDds(source / "id440_006_000.dds", false);
+	if (!fontDds || !menuDds) {
+		return false;
 	}
 
-	std::vector<byte8> dds;
-	if (ReadFontDds(source, dds)) {
-		RefreshTexture(*reinterpret_cast<GfxTexture**>(appBaseAddr + FONT_TM2_BUFFER), dds);
-	}
-	if (ReadPacDds(source, dds)) {
-		RefreshPacTextures(dds);
-	}
+	std::lock_guard<std::mutex> lock(s_textureMutex);
+	s_fontDds = fontDds;
+	s_menuDds = menuDds;
+	PointTexture(*reinterpret_cast<GfxTexture**>(appBaseAddr + FONT_TM2_BUFFER), *s_fontDds, true);
+	VisitPacTextures(nullptr, *s_menuDds, true);
+	return true;
 }
 
 }

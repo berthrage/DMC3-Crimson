@@ -49,6 +49,7 @@
 #include "CrashHandlerLoader.hpp"
 #include "CrimsonUltrawide.hpp"
 #include "CrimsonButtonPrompts.hpp"
+#include <algorithm>
 
 
 
@@ -108,6 +109,22 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
 
         CrimsonFiles::CopyHUDFilePactoGameFolder();
 
+        CrimsonButtonPrompts::Scan();
+
+        // The old value only maps to PlayStation 4 when that folder is installed
+        if (activeCrimsonConfig.System.buttonPrompts == "PlayStation" &&
+            std::find(CrimsonButtonPrompts::names.begin(), CrimsonButtonPrompts::names.end(), "PlayStation 4") != CrimsonButtonPrompts::names.end()) {
+            activeCrimsonConfig.System.buttonPrompts = "PlayStation 4";
+            queuedCrimsonConfig.System.buttonPrompts = "PlayStation 4";
+        }
+        if (!CrimsonButtonPrompts::names.empty() &&
+            std::find(CrimsonButtonPrompts::names.begin(), CrimsonButtonPrompts::names.end(), activeCrimsonConfig.System.buttonPrompts) ==
+                CrimsonButtonPrompts::names.end()) {
+            Log("Button prompts: %s isn't installed, falling back to %s", activeCrimsonConfig.System.buttonPrompts.c_str(),
+                CrimsonButtonPrompts::names.front().c_str());
+            activeCrimsonConfig.System.buttonPrompts = CrimsonButtonPrompts::names.front();
+            queuedCrimsonConfig.System.buttonPrompts = activeCrimsonConfig.System.buttonPrompts;
+        }
         CrimsonButtonPrompts::Apply(activeCrimsonConfig.System.buttonPrompts);
 
         if (!Memory_Init()) {

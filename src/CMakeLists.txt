@@ -1,6 +1,7 @@
 set(MASM_SRC
     masm/CommonMacros.inc
     masm/SampleMod.asm
+    masm/ButtonPromptTexture.asm
     masm/GuardGravity.asm
     masm/AddToMirageGauge.asm
     masm/AirRisingDragonDetours.asm

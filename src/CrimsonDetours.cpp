@@ -39,11 +39,16 @@
 #include "CrimsonYamato.hpp"
 #include "DMC3VideoAudio.hpp"
 #include "CrimsonFileHandling.hpp"
+#include "CrimsonButtonPrompts.hpp"
 
 namespace CrimsonDetours {
 
 	extern "C" {
 		std::uint64_t g_appBaseAddr;
+		std::uint64_t g_ButtonPromptTexture_ReturnAddr;
+		std::uint64_t g_ButtonPromptTexture_Fixup;
+		void (*g_ButtonPromptTexture_Callback)(GfxTexture*);
+		void ButtonPromptTextureDetour();
 
 		// SampleMod
 		std::uint64_t g_SampleMod_ReturnAddr1;
@@ -1875,6 +1880,16 @@ static void __fastcall CutsceneLetterboxDetour(void* settings) {
 void InitDetours() {
     using namespace Utility;
     g_appBaseAddr = (uintptr_t)appBaseAddr;
+
+	// dmc3.exe+336679 - E8 92 FE D0 FF - call dmc3.exe+46510
+	static std::unique_ptr<Detour_t> buttonPromptTextureHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x336679, &ButtonPromptTextureDetour, 5);
+	g_ButtonPromptTexture_ReturnAddr = buttonPromptTextureHook->GetReturnAddress();
+	g_ButtonPromptTexture_Fixup = (uintptr_t)appBaseAddr + 0x46510;
+	g_ButtonPromptTexture_Callback = &CrimsonButtonPrompts::ButtonPromptTextureLoad;
+	if (!buttonPromptTextureHook->Toggle(true)) {
+		Log("Button prompts: couldn't hook texture loading");
+	}
 
 	// cEnemySetCtrl__spawnGuy_sub_1401A4680
 	//dmc3.exe+1A4680 - 40 57 - push rdi

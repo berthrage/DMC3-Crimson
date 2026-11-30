@@ -761,7 +761,7 @@ struct CrimsonConfig {
 		bool ultrawideFix = true;
 		bool cullingFix = true;
 
-		// Xbox or PlayStation button prompts, the files live under Crimson\assets\buttons
+		// Button prompt files live under Crimson\assets\buttons
 		std::string buttonPrompts = "Xbox";
 
 		struct BlendingEffects {			bool ghosting = false;
