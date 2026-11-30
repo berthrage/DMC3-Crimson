@@ -22,6 +22,7 @@
 #include "CrimsonAnimation.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonYamato.hpp"
+#include "SoundRelocations.hpp"
 using namespace Utility;
 namespace CrimsonFastcallDetours{
 
@@ -206,10 +207,12 @@ namespace CrimsonFastcallDetours{
  static constexpr auto DAMAGE_CALC_OFFSET() { return 0x088190; }
  static constexpr auto COLLISION_DAMAGE_HITSTOP_TO_PLAYER_OFFSET() { return 0x1ED460; }
  static constexpr auto PLAY_SFX_WITH_POS_BY_TYPE_OFFSET() { return 0x339930; }
+ static constexpr auto PLAY_SFX_WITH_POS_OFFSET() { return 0x339320; }
  static constexpr auto UPDATE_ACTOR_LIGHT_OFFSET() { return 0x2EE0B0; }
  static std::unique_ptr<Utility::Detour_t> s_DamageCalcHook;
  static std::unique_ptr<Utility::Detour_t> s_CollisionDmgHitstopToPlayerHook;
  static std::unique_ptr<Utility::Detour_t> s_PlaySFXWithPosByTypeHook;
+ static std::unique_ptr<Utility::Detour_t> s_PlaySFXWithPosHook;
  static std::unique_ptr<Utility::Detour_t> s_UpdateActorLightHook;
 
 
@@ -512,6 +515,16 @@ namespace CrimsonFastcallDetours{
      uintptr_t trampoline_raw = s_PlaySFXWithPosByTypeHook->GetTrampoline();
      PlaySFXWithPosByTypeTrampoline trampoline = (PlaySFXWithPosByTypeTrampoline)trampoline_raw;
 
+	 // Motion event of a Darkslayer move whose slash sounds come from CrimsonSDL. ByType carries the
+	 // weapon sound types (11 Yamato, 13 Force Edge...), never the voice. Yamato 2..5 are the sheath
+	 // draw / click / slide sounds and keep playing, only the slashes (0, 1, 15) are replaced.
+	 bool muteMotionWeaponSfx = g_muteNextMotionWeaponSfx;
+	 g_muteNextMotionWeaponSfx = false;
+	 bool yamatoSheathSfx = type == 11 && index >= 2 && index <= 5;
+	 if (muteMotionWeaponSfx && !yamatoSheathSfx) {
+		 return 0;
+	 }
+
 	 // NEW RISING STAR / YAMATO HIGH TIME SFX
 	 // The stack probe below faults on unrelated callers, so gate it first.
 	 bool anyInRisingStar = false;
@@ -576,6 +589,35 @@ namespace CrimsonFastcallDetours{
              (uintptr_t)&PlaySFXWithPosByType_sub_140339930,
              NULL, "play_sfx_with_pos_by_type_detour");
      bool res = s_PlaySFXWithPosByTypeHook->Toggle();
+     assert(res);
+ }
+
+
+ // The motion dispatcher passes three zeroed dwords on the stack after pos, so every slot is forwarded as is.
+ static uintptr_t __fastcall PlaySFXWithPos_sub_140339320(uintptr_t fileAddr, uintptr_t channel, uintptr_t index,
+     uintptr_t posPtr, uintptr_t arg5, uintptr_t arg6, uintptr_t arg7) {
+     typedef uintptr_t(__fastcall* PlaySFXWithPosTrampoline)(uintptr_t, uintptr_t, uintptr_t, uintptr_t,
+         uintptr_t, uintptr_t, uintptr_t);
+     uintptr_t trampoline_raw = s_PlaySFXWithPosHook->GetTrampoline();
+     auto trampoline = (PlaySFXWithPosTrampoline)trampoline_raw;
+
+	 bool muteMotionWeaponSfx = g_muteNextMotionWeaponSfx;
+	 g_muteNextMotionWeaponSfx = false;
+	 // Weapon channels only, the voice on COMMON and the footsteps keep playing.
+	 const uint8 slot = (uint8)channel;
+	 if (muteMotionWeaponSfx && slot >= CHANNEL::STYLE_WEAPON && slot <= CHANNEL::WEAPON4) {
+		 return 0;
+	 }
+     return trampoline(fileAddr, channel, index, posPtr, arg5, arg6, arg7);
+ }
+
+ void ModdedPlaySFXWithPosDetour() {
+     s_PlaySFXWithPosHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + PLAY_SFX_WITH_POS_OFFSET(),
+             (uintptr_t)&PlaySFXWithPos_sub_140339320,
+             NULL, "play_sfx_with_pos_detour");
+     bool res = s_PlaySFXWithPosHook->Toggle();
      assert(res);
  }
 
@@ -872,6 +914,7 @@ namespace CrimsonFastcallDetours{
 	 ModdedCollisionDmgHitstopToPlayerDetour();
      ModdedXinputVibrationDetour();
      ModdedPlaySFXWithPosByTypeDetour();
+     ModdedPlaySFXWithPosDetour();
      ModdedNevanShlTravelUpdateDetour();
      EcstasyWeaponModelDetour();
      DarkslayerDetours();

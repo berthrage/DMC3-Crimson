@@ -5605,7 +5605,7 @@ struct ColorPresets {
 			{ 47, 255, 72, 255 }, //royal  
 			{ 255, 55, 221, 255 }, //quick  
 			{ 255, 146, 65, 255 }, //doppel 
-            { 179, 65, 255, 255 }, //darkslayer 
+            { 149, 65, 255, 255 }, //darkslayer 
 			{ 0, 25, 30, 255 } // vergil
 		};
 
@@ -6402,7 +6402,6 @@ struct DarkslayerState {
     uint8 yamatoState = DARKSLAYER_YAMATO_STATE::HIDDEN;
     float fadeElapsed = 0;     // seconds into the current fade
     float fadeDuration = 0;    // 0 when not fading
-    float holdTimer = 0;       // style-flash hold, seconds left
     uint8 currentMove = 0;     // running Darkslayer action, 0 when idle
     uint8 bladePose = YAMATO_POSE::HAND; // weaponMotionState[7] the running move asks for
     uint8 sheathJointFlag = 0; // Vergil's recoverState[0x1A]: 1 while the clip has the blade near the sheath
@@ -6414,6 +6413,9 @@ struct DarkslayerState {
     bool quicksilverMatrix = false; // blade and sheath CDraws are in the quicksilver colour mode
     EffekseerHandle fadeInEfk = 0;
     EffekseerHandle moveEfk = 0;
+    int8 pendingMoveSfx = -1;     // CrimsonSDL::DARKSLAYER_MOVE_SFX waiting on its delay, -1 when none
+    uint8 pendingMoveSfxMove = 0; // action that queued it, a different move drops it
+    float pendingMoveSfxTimer = 0; // seconds left
     // Actor bytes the weapon update detour overrides around the original call, weaponMotionState[6..8] and
     // lastWeaponMotionState7/8, which the update compares the pose against.
     uint8 savedWeaponMotionState[5] = {};

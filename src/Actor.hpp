@@ -282,6 +282,8 @@ template <typename T> bool IsActive(T& actorData) {
             return true;
         } else if ((motionData.group >= TRICKSTER) && (motionData.group <= DOPPELGANGER)) {
             return true;
+        } else if (motionData.group == DARKSLAYER) {
+            return true;
         }
 
         break;

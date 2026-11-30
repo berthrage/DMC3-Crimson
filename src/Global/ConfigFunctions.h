@@ -141,6 +141,22 @@ void LoadConfig()
 	ToConfig(queuedConfig);
 	ParseConfig(crimsonConfigRoot, queuedCrimsonConfig);
 
+	// Style switch flux colours went from 7 to 8 rows when Darkslayer got slot 6, older files hold Vergil there.
+	if (crimsonConfigRoot.HasMember("StyleSwitchFX") && crimsonConfigRoot["StyleSwitchFX"].IsObject() &&
+		crimsonConfigRoot["StyleSwitchFX"].HasMember("Flux") && crimsonConfigRoot["StyleSwitchFX"]["Flux"].IsObject()) {
+		auto& flux = crimsonConfigRoot["StyleSwitchFX"]["Flux"];
+		auto& queuedFlux = queuedCrimsonConfig.StyleSwitchFX.Flux;
+		auto& defaultFlux = defaultCrimsonConfig.StyleSwitchFX.Flux;
+		auto migrate = [&flux](const char* name, uint8 (&colors)[8][4], const uint8 (&defaults)[8][4]) {
+			if (flux.HasMember(name) && flux[name].IsArray() && flux[name].Size() == 7) {
+				CopyMemory(colors[7], colors[6], sizeof(colors[7]));
+				CopyMemory(colors[6], defaults[6], sizeof(colors[6]));
+			}
+		};
+		migrate("fluxColor", queuedFlux.fluxColor, defaultFlux.fluxColor);
+		migrate("fluxSwooshColor", queuedFlux.fluxSwooshColor, defaultFlux.fluxSwooshColor);
+	}
+
 	// === BEGIN INPUT BIND MIGRATION ===
 	// If CrimsonConfig.json still has ButtonConfig/KeyboardConfig/xinputSlots in System
 	// and CrimsonInput.json does not exist yet, migrate the binds before

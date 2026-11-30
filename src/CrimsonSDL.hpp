@@ -41,6 +41,14 @@ void PlayStyleChange(int playerIndex);
 void PlayStyleChangeVO(int playerIndex, int style, bool doppActive);
 void PlaySnap(byte8* actorBaseAddr);
 void PlayEcstasyHit(uintptr_t shlActorAddr, bool hitAnActor);
+
+enum class DARKSLAYER_MOVE_SFX {
+    COMBO_3_RAVE_1,
+    UPPER_SLASH_RAVE_2,
+    STINGER,
+};
+// 3D, spawned from Dante's right hand bone.
+void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx);
 void SetAllSFXDistance(int playerIndex, int angle, int distance);
 void StyleRankAnnouncerController(int playerIndex, int rank);
 void PlaySprint(int playerIndex);

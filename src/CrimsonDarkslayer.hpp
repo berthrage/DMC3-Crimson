@@ -42,6 +42,9 @@ void OnActorsCleared();
 bool IsYamatoWeapon(uintptr_t weaponAddr);
 bool ShouldDrawYamato(uintptr_t weaponAddr);
 bool IsYamatoMoveRunning(PlayerActorData& actorData);
+// Combo 3, the raves, Upper Slash and the Stinger play their own sounds from CrimsonSDL,
+// so their clip weapon sound events are dropped (see SoundRelocations).
+bool MutesOriginalMoveSfx(PlayerActorData& actorData);
 bool IsYamatoShown(PlayerActorData& actorData);
 // Answers the two questions every weapon object asks each frame (drawn, owns the attach pose).
 bool GetWeaponModelOverride(uintptr_t weaponAddr, bool& swap, bool& visible);

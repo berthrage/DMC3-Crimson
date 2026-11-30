@@ -9,9 +9,13 @@
 #include "Core/Macros.h"
 
 
+bool g_muteNextMotionWeaponSfx = false;
+
 void UpdateGlobalHelperIndices(byte8* bodyPartDataAddr) {
 
     // LogFunction(bodyPartDataAddr);
+
+    g_muteNextMotionWeaponSfx = false;
 
 
     if (!bodyPartDataAddr) {
@@ -86,6 +90,9 @@ void UpdateGlobalHelperIndices(byte8* bodyPartDataAddr) {
                     g_helperIndices[CHANNEL::STYLE_WEAPON] = HELPER_STYLE_WEAPON_VERGIL_NERO_ANGELO;
                     return;
                 }
+
+                // Darkslayer moves with replacement SFX. No helper bank is silent, so the play call is dropped.
+                g_muteNextMotionWeaponSfx = CrimsonDarkslayer::MutesOriginalMoveSfx(actorData);
             }
 
             if (characterData.character == CHARACTER::BOSS_LADY) {

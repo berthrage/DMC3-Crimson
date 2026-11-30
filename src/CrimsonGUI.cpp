@@ -1174,6 +1174,16 @@ const char* styleNamesFX[] = {
 	"Ready!"
 };
 
+const char* styleNamesFlux[] = {
+	"Trick",
+	"Sword",
+	"Gun",
+	"Royal",
+	"Quick",
+	"Dopp",
+	"Dark",
+};
+
 constexpr uint8 stylesDante[] = {
 	STYLE::SWORDMASTER,
 	STYLE::GUNSLINGER,
@@ -12104,14 +12114,14 @@ void VisualSection(size_t defaultFontSize) {
 		activeCrimsonConfig.StyleSwitchFX.Flux.type, queuedCrimsonConfig.StyleSwitchFX.Flux.type);
 	ImGui::PopItemWidth();
 
-	for (int style = 0; style < 6; style++) {
+	for (int style = 0; style < 7; style++) {
 	
 		if (style > 0) {
 			ImGui::SameLine();
 		}
 		GUI_Color2("", activeCrimsonConfig.StyleSwitchFX.Flux.fluxColor[style], queuedCrimsonConfig.StyleSwitchFX.Flux.fluxColor[style]);
 		ImGui::SameLine();
-		ImGui::Text(styleNamesFX[style]);
+		ImGui::Text(styleNamesFlux[style]);
 	}
 
 	if (activeCrimsonConfig.StyleSwitchFX.Flux.type == STYLESWITCHVFXTYPE::CRIMSON) {
@@ -12120,14 +12130,14 @@ void VisualSection(size_t defaultFontSize) {
 			queuedCrimsonConfig.StyleSwitchFX.Flux.customSwooshColors);
 
 		if (activeCrimsonConfig.StyleSwitchFX.Flux.customSwooshColors) {
-			for (int style = 0; style < 6; style++) {
+			for (int style = 0; style < 7; style++) {
 
 				if (style > 0) {
 					ImGui::SameLine();
 				}
 				GUI_Color2("", activeCrimsonConfig.StyleSwitchFX.Flux.fluxSwooshColor[style], queuedCrimsonConfig.StyleSwitchFX.Flux.fluxSwooshColor[style]);
 				ImGui::SameLine();
-				ImGui::Text(styleNamesFX[style]);
+				ImGui::Text(styleNamesFlux[style]);
 			}
 		}
 	}

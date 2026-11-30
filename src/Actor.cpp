@@ -2924,7 +2924,8 @@ byte8* SpawnActor(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, bo
     // Ensure HUD values (including style EXP) reflect the newly spawned actor immediately.
     if (actorData.newEntityIndex == ENTITY::MAIN) {
         UpdateStyle(actorData);
-        if (playerIndex == 0) {
+        // Only the active character owns the HUD, otherwise an inactive Vergil spawning after Dante leaves his Dark Slayer icon up
+        if (playerIndex == 0 && characterIndex == GetPlayerData(playerIndex).activeCharacterIndex) {
             HUD_UpdateStyleIcon(actorData.style, actorData.character, CrimsonDarkslayer::IsActive(actorData));
             HUD_UpdateHPBar(actorData.character);
             HUD_UpdateLockOn(actorData.character);

@@ -9,6 +9,7 @@
 #include "Core/Core.hpp"
 #include "Config.hpp"
 #include "SDL.hpp"
+#include "CrimsonSDL.hpp"
 #include "Vars.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonUtil.hpp"
@@ -99,6 +100,9 @@ MIX_Audio* driveLoop;
 MIX_Audio* driveLevelUp;
 MIX_Audio* snap;
 MIX_Audio* ecstasyHit;
+MIX_Audio* darkslayerCombo3Rave1;
+MIX_Audio* darkslayerUpperSlashRave2;
+MIX_Audio* darkslayerStinger;
 MIX_Audio* missionClearSong;
 MIX_Audio* divinityStatueSong;
 MIX_Audio* battleOfBrothersSong;
@@ -177,6 +181,7 @@ SfxVoicePool poolDriveClone{};
 SfxVoicePool poolDriveLevelUpClone{};
 SfxVoicePool poolDriveLoopClone{};
 SfxVoicePool poolEcstasyHit{};
+SfxVoicePool poolDarkslayerMove{};
 
 #define SDL_FUNCTION_DECLRATION(X) decltype(X)* fn_##X
 #define LOAD_SDL_FUNCTION(X) fn_##X = GetSDLFunction<decltype(X)*>(#X)
@@ -496,6 +501,8 @@ void InitAudioPools() {
     poolDriveLevelUpClone.Init("driveLevelUpClone", 2);
     poolDriveLoopClone.Init("driveLoopClone", 1);
     poolEcstasyHit.Init("ecstasyHit", 2);
+    // Main entity and Doppelganger clone can overlap their tails on chained moves
+    poolDarkslayerMove.Init("darkslayerMove", 4);
 }
 
 static MIX_Audio* LoadAudioFile(const char* path, bool predecode) {
@@ -678,6 +685,9 @@ darkslayerVO = LoadSfx(((std::string)Paths::sounds + "\\darkslayer.wav").c_str()
 		driveLevelUp = LoadSfx(((std::string)Paths::sounds + "\\drive_levelup.wav").c_str());
 		snap = LoadSfx(((std::string)Paths::sounds + "\\snap.wav").c_str());
 		ecstasyHit = LoadSfx(((std::string)Paths::sounds + "\\ecstasy_hit.wav").c_str());
+		darkslayerCombo3Rave1 = LoadSfx(((std::string)Paths::sounds + "\\yamato_combo_3_rave_1.wav").c_str());
+		darkslayerUpperSlashRave2 = LoadSfx(((std::string)Paths::sounds + "\\yamato_upper_slash_rave 2.wav").c_str());
+		darkslayerStinger = LoadSfx(((std::string)Paths::sounds + "\\yamato_stinger.wav").c_str());
 
 
 		missionClearSong = LoadMusic(((std::string)Paths::sounds + "\\music\\missionclear.mp3").c_str());
@@ -2015,6 +2025,32 @@ void PlayNormalBlock(int playerIndex) {
 	poolNormalBlock.PlayFree(playerIndex, normalBlock, (float)volume);
 }
 
+// 3D audio for a fixed world point, using the camera as the listener — same convention as
+// playerScreenAngle / cameraPlayerDistanceClamped. The pan is set once when the voice starts.
+static bool GetWorldPositionPan(const float* worldPos, int& panAngle, int& distance) {
+	auto pool_4449 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC8FBD0);
+	if (!pool_4449 || !pool_4449[147]) return false;
+	auto& cameraData = *reinterpret_cast<CameraData*>(pool_4449[147]);
+
+	// Distance: point-to-camera distance, scaled the same as cameraPlayerDistanceClamped.
+	const float dx = worldPos[0] - cameraData.data[0].x;
+	const float dy = worldPos[1] - cameraData.data[0].y;
+	const float dz = worldPos[2] - cameraData.data[0].z;
+	distance = (int)(std::sqrt(dx * dx + dy * dy + dz * dz) / 20.0f);
+	if (distance > 255) distance = 255;
+
+	// Angle: screen-relative X offset from center (matches playerScreenAngle).
+	const float screenCenterX = g_uiSize.x * 0.5f;
+	const auto screenPos = debug_draw_world_to_screen(worldPos, 1.0f);
+	const float normalizedOffset = (screenPos.x - screenCenterX) / screenCenterX;
+	constexpr float audioDeadzoneAngle = 15.0f;
+	float angle = normalizedOffset * 90.0f;
+	if (std::abs(angle) < audioDeadzoneAngle) angle = 0.0f;
+
+	panAngle = (int)std::round(angle);
+	return true;
+}
+
 void PlayEcstasyHit(uintptr_t shlActorAddr, bool hitAnActor) {
 	if (!SDL3Init || fn_MIX_SetTrack3DPosition == NULL) return;
 	if (!shlActorAddr) return;
@@ -2026,34 +2062,49 @@ void PlayEcstasyHit(uintptr_t shlActorAddr, bool hitAnActor) {
 	const int playerIndex = actorData.newPlayerIndex;
 	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT) return;
 
-	// 3D audio is anchored to the SHL's world position, using the camera as
-	// the listener — same convention as playerScreenAngle / cameraPlayerDistanceClamped.
-	auto pool_4449 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC8FBD0);
-	if (!pool_4449 || !pool_4449[147]) return;
-	auto& cameraData = *reinterpret_cast<CameraData*>(pool_4449[147]);
-
-	// Distance: SHL-to-camera distance, scaled the same as cameraPlayerDistanceClamped.
-	const float dx = shlActor.position.x - cameraData.data[0].x;
-	const float dy = shlActor.position.y - cameraData.data[0].y;
-	const float dz = shlActor.position.z - cameraData.data[0].z;
-	int distance = (int)(std::sqrt(dx * dx + dy * dy + dz * dz) / 20.0f);
-	if (distance > 255) distance = 255;
-
-	// Angle: screen-relative X offset from center (matches playerScreenAngle).
-	const float screenCenterX = g_uiSize.x * 0.5f;
-	const auto screenPos = debug_draw_world_to_screen((const float*)&shlActor.position, 1.0f);
-	const float normalizedOffset = (screenPos.x - screenCenterX) / screenCenterX;
-	constexpr float audioDeadzoneAngle = 15.0f;
-	float angle = normalizedOffset * 90.0f;
-	if (std::abs(angle) < audioDeadzoneAngle) angle = 0.0f;
-
-	const int panAngle = (int)std::round(angle);
+	// Anchored to the SHL's world position.
+	int panAngle = 0;
+	int distance = 0;
+	if (!GetWorldPositionPan((const float*)&shlActor.position, panAngle, distance)) return;
 
 	// Overlapping hits are meant to ring out, so this one just takes a free voice
 	// and never fades the instance already playing. Walls and objects are far
 	// quieter than an enemy taking the hit.
 	const float volume = hitAnActor ? 15.0f : 15.0f * 0.3f;
 	poolEcstasyHit.PlayFree(playerIndex, ecstasyHit, volume, panAngle, distance);
+}
+
+void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx) {
+	if (!SDL3Init || fn_MIX_SetTrack3DPosition == NULL) return;
+	if (!actorBaseAddr) return;
+
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	const int playerIndex = actorData.newPlayerIndex;
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT) return;
+
+	MIX_Audio* audio = NULL;
+	switch (sfx) {
+	case DARKSLAYER_MOVE_SFX::COMBO_3_RAVE_1: audio = darkslayerCombo3Rave1; break;
+	case DARKSLAYER_MOVE_SFX::UPPER_SLASH_RAVE_2: audio = darkslayerUpperSlashRave2; break;
+	case DARKSLAYER_MOVE_SFX::STINGER: audio = darkslayerStinger; break;
+	}
+	if (!audio) return;
+
+	// Spawned from Dante's right hand (bone 9), the actor's root if the skeleton isn't up.
+	const float* worldPos = (const float*)&actorData.position;
+	if (actorData.activeModelIndexMirror < countof(actorData.newModelData)) {
+		auto* bones = actorData.newModelData[actorData.activeModelIndexMirror].bonesMatrixesPtr;
+		if (bones) {
+			worldPos = &bones[0].matrix10[12];
+		}
+	}
+
+	int panAngle = 0;
+	int distance = 0;
+	if (!GetWorldPositionPan(worldPos, panAngle, distance)) return;
+
+	constexpr float volume = 14.0f;
+	poolDarkslayerMove.PlayFree(playerIndex, audio, volume, panAngle, distance);
 }
 
 void PlayDriveStart(int playerIndex, int entityIndex) {

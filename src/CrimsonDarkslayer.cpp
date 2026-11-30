@@ -16,6 +16,7 @@
 #include "CrimsonFX.hpp"
 #include "CrimsonMotionGraft.hpp"
 #include "CrimsonReversedCalls.hpp"
+#include "CrimsonSDL.hpp"
 #include "DMC3Input.hpp"
 #include "File.hpp"
 #include "Global.hpp"
@@ -25,12 +26,14 @@ namespace CrimsonDarkslayer {
 namespace {
 
 constexpr float kFadeInSeconds     = 0.10f;
-constexpr float kStyleFlashHold    = 0.35f;
 constexpr float kRaveYInertia      = 2.5f;
 constexpr float kRaveYInertiaAccel = -0.27f;
 constexpr float kRaveFallBlend     = -1.5f;
 constexpr float kRaveVerticalStop  = -1.5f;
 constexpr uint32 kFacingTurnSpeed  = 0xE39;
+// Seconds after the clip starts, lines the replacement swoosh up with the slash
+constexpr float kGroundSlashSfxDelay = 0.30f;
+constexpr float kRaveSfxDelay        = 0.10f;
 // The overlay multiplies the model colour (0x80 is neutral), so zero alpha hides the model without tinting it
 constexpr uint32 kFadeOverlayRgba = 0x00808080;
 
@@ -369,6 +372,28 @@ void PlayMoveEfkEffect(DarkslayerState& state, int slot, PlayerActorData& actorD
         CrimsonEfkPreload::darkslayer_MoveFx_Handle[slot], (float*)matrix, &actorData);
 }
 
+void QueueMoveSfx(PlayerActorData& actorData, DarkslayerState& state, CrimsonSDL::DARKSLAYER_MOVE_SFX sfx, float delay) {
+    state.pendingMoveSfx      = (int8)sfx;
+    state.pendingMoveSfxMove  = actorData.action;
+    state.pendingMoveSfxTimer = delay;
+}
+
+void UpdatePendingMoveSfx(PlayerActorData& actorData, DarkslayerState& state, float deltaTime) {
+    if (state.pendingMoveSfx < 0) {
+        return;
+    }
+    // Cancelled, hit or chained into something else before the slash came out.
+    if (state.currentMove != state.pendingMoveSfxMove) {
+        state.pendingMoveSfx = -1;
+        return;
+    }
+    state.pendingMoveSfxTimer -= deltaTime;
+    if (state.pendingMoveSfxTimer <= 0.0f) {
+        CrimsonSDL::PlayDarkslayerMoveSfx((byte8*)&actorData, (CrimsonSDL::DARKSLAYER_MOVE_SFX)state.pendingMoveSfx);
+        state.pendingMoveSfx = -1;
+    }
+}
+
 void PlayFadeEfkEffect(DarkslayerState& state, WeaponData& weapon) {
     CrimsonFX::StopEfkEffect(state.fadeInEfk);
     if (!CrimsonEfkPreload::darkslayer_FadeIn_Handle) {
@@ -429,7 +454,7 @@ void UpdateFade(PlayerActorData& actorData, DarkslayerState& state, float deltaT
     }
 }
 
-void UpdateStyleFlash(PlayerActorData& actorData, DarkslayerState& state, float deltaTime) {
+void UpdateStyleFlash(PlayerActorData& actorData, DarkslayerState& state) {
     if (!state.styleFlashActive) {
         return;
     }
@@ -442,16 +467,6 @@ void UpdateStyleFlash(PlayerActorData& actorData, DarkslayerState& state, float 
             HideYamato(state);
         }
         return;
-    }
-    if (state.yamatoState == DARKSLAYER_YAMATO_STATE::FADING_IN) {
-        return;
-    }
-    state.holdTimer -= deltaTime;
-    if (state.holdTimer <= 0.0f) {
-        state.styleFlashActive = false;
-        if (state.currentMove == 0) {
-            HideYamato(state);
-        }
     }
 }
 
@@ -493,6 +508,7 @@ void ExecuteCombo3(PlayerActorData& actorData, DarkslayerState& state) {
         CrimsonReversedCalls::CPlSetFacing_sub_1401FAD70(
             (uintptr_t)&actorData, kFacingTurnSpeed, GetFacingFrames(actorData, 0x08), 0, 0);
         StartClip(actorData, Clip::COMBO_3);
+        QueueMoveSfx(actorData, state, CrimsonSDL::DARKSLAYER_MOVE_SFX::COMBO_3_RAVE_1, kGroundSlashSfxDelay);
         CrimsonFX::PlayVanillaEffect(EffectId::COMBO_3, CrimsonFX::GetModelPhysicsMatrix(actorData), actorData);
         PlayMoveEfkEffect(state, CrimsonEfkPreload::DARKSLAYER_MOVE_FX::COMBO3, actorData);
         state.bladePose       = YAMATO_POSE::SHEATHED;
@@ -542,6 +558,9 @@ void ExecuteRave(PlayerActorData& actorData, DarkslayerState& state, uint32 clip
         CrimsonReversedCalls::CPlSetFacing_sub_1401FAD70(
             (uintptr_t)&actorData, kFacingTurnSpeed, GetFacingFrames(actorData, 0x40), 0, 0);
         StartClip(actorData, clip);
+        QueueMoveSfx(actorData, state, clip == Clip::RAVE_1
+            ? CrimsonSDL::DARKSLAYER_MOVE_SFX::COMBO_3_RAVE_1 : CrimsonSDL::DARKSLAYER_MOVE_SFX::UPPER_SLASH_RAVE_2,
+            kRaveSfxDelay);
         actorData.inertiaRotation2 = actorData.inertiaRotation;
         CrimsonReversedCalls::ApplyNewXInertiaCPl_sub_1401FD050((uintptr_t)&actorData, 0.0f, 0.0f);
         CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110(
@@ -611,6 +630,7 @@ void ExecuteUpperSlash(PlayerActorData& actorData, DarkslayerState& state) {
         CrimsonReversedCalls::CPlSetFacing_sub_1401FAD70(
             (uintptr_t)&actorData, kFacingTurnSpeed, GetFacingFrames(actorData, 0x34), 0, 0);
         StartClip(actorData, Clip::UPPER_SLASH);
+        QueueMoveSfx(actorData, state, CrimsonSDL::DARKSLAYER_MOVE_SFX::UPPER_SLASH_RAVE_2, kGroundSlashSfxDelay);
         CrimsonFX::PlayVanillaEffect(EffectId::UPPER_SLASH, CrimsonFX::GetModelPhysicsMatrix(actorData), actorData);
         PlayMoveEfkEffect(state, CrimsonEfkPreload::DARKSLAYER_MOVE_FX::UPPER_SLASH, actorData);
         state.bladePose       = YAMATO_POSE::SHEATHED;
@@ -707,7 +727,6 @@ void Enter(byte8* actorBaseAddr) {
     }
     // After ShowYamato, which clears the flash for moves.
     state.styleFlashActive = true;
-    state.holdTimer        = kStyleFlashHold + kFadeInSeconds;
 }
 
 void Exit(byte8* actorBaseAddr) {
@@ -759,7 +778,7 @@ void Update(byte8* actorBaseAddr) {
     }
 
     UpdateFade(actorData, state, deltaTime);
-    UpdateStyleFlash(actorData, state, deltaTime);
+    UpdateStyleFlash(actorData, state);
     if (state.yamato) {
         SyncQuicksilverMatrix(actorData, state);
     }
@@ -773,6 +792,7 @@ void Update(byte8* actorBaseAddr) {
             }
             CrimsonFX::StopEfkEffect(state.moveEfk);
             state.engineMove = false;
+            state.pendingMoveSfx = -1;
             return;
         }
     }
@@ -800,6 +820,8 @@ void Update(byte8* actorBaseAddr) {
             HideYamato(state);
         }
     }
+
+    UpdatePendingMoveSfx(actorData, state, deltaTime);
 
     // A regular attack takes the hand back.
     if (state.yamatoState != DARKSLAYER_YAMATO_STATE::HIDDEN && !state.engineMove &&
@@ -842,6 +864,7 @@ bool Dispatch(byte8* actorBaseAddr, int64 movePart) {
         actorData.action  = ACTION_DANTE::REBELLION_STINGER_LEVEL_1;
         state.engineMove  = true;
         state.currentMove = actorData.action;
+        CrimsonSDL::PlayDarkslayerMoveSfx(actorBaseAddr, CrimsonSDL::DARKSLAYER_MOVE_SFX::STINGER);
         if (ValidateYamato(actorData, state)) {
             ShowYamato(actorData, state, state.yamatoState == DARKSLAYER_YAMATO_STATE::HIDDEN);
         }
@@ -932,11 +955,15 @@ bool ShouldDrawYamato(uintptr_t weaponAddr) {
     auto& actorData = *reinterpret_cast<PlayerActorData*>(weapon->actorBaseAddr);
     bool attacking  = actorData.eventData[0].event == ACTOR_EVENT::ATTACK;
     bool moveLive   = attacking && (IsDarkslayerAction(actorData.action) || state->engineMove);
-    if (moveLive || state->styleFlashActive) {
+    // Not in the actor's weapon list, so hiding a switched-out character doesn't hide it.
+    bool switchedOut = activeConfig.Actor.enable && actorData.newPlayerIndex < PLAYER_COUNT &&
+        actorData.newCharacterIndex != GetPlayerData(actorData.newPlayerIndex).activeCharacterIndex;
+    if (!switchedOut && (moveLive || state->styleFlashActive)) {
         return true;
     }
     state->currentMove = 0;
     state->engineMove  = false;
+    state->styleFlashActive = false;
     HideYamato(*state);
     return false;
 }
@@ -953,6 +980,29 @@ bool IsYamatoMoveRunning(PlayerActorData& actorData) {
         return false;
     }
     return GetState(actorData).currentMove != 0;
+}
+
+bool MutesOriginalMoveSfx(PlayerActorData& actorData) {
+    if (actorData.character != CHARACTER::DANTE || actorData.newPlayerIndex >= PLAYER_COUNT) {
+        return false;
+    }
+    auto& state = GetState(actorData);
+    if (state.engineMove) {
+        return state.currentMove != 0;
+    }
+    // StartClip can fire the clip's frame 0 events before currentMove catches up with a chained move
+    uint32 move = state.currentMove;
+    if (IsDarkslayerAction(actorData.action) && actorData.eventData[0].event == ACTOR_EVENT::ATTACK) {
+        move = actorData.action;
+    }
+    switch (move) {
+    case ACTION_DANTE::DARKSLAYER_COMBO_PART_3:
+    case ACTION_DANTE::DARKSLAYER_AERIAL_RAVE_PART_1:
+    case ACTION_DANTE::DARKSLAYER_AERIAL_RAVE_PART_2:
+    case ACTION_DANTE::DARKSLAYER_UPPER_SLASH:
+        return true;
+    }
+    return false;
 }
 
 bool GetWeaponModelOverride(uintptr_t weaponAddr, bool& swap, bool& visible) {
