@@ -1,6 +1,10 @@
 #include "Texture2DArrayD3D11.hpp"
 
+#include <algorithm>
+#include <atomic>
 #include <format>
+#include <thread>
+#include <utility>
 #include <comdef.h>
 
 #include "stb_image.h"
@@ -9,11 +13,37 @@ namespace Graphics
 {
     Texture2DArrayD3D11::Texture2DArrayD3D11(const std::vector<std::string>& filePaths, ID3D11Device* pD3D11Device)
     {
-        m_ImageDataPtrs.reserve(filePaths.size());
+        m_ImageDataPtrs.assign(filePaths.size(), nullptr);
 
-        // Load from disk into raw RGBA buffers
-        for (const auto& filePath : filePaths)
-            m_ImageDataPtrs.push_back(stbi_load(filePath.c_str(), &m_Width, &m_Height, nullptr, 4));
+        // Decode from disk into raw RGBA buffers in parallel (stbi_load keeps no shared state).
+        // Avoids <execution>: it conflicts with the for_each macro in Core/Macros.h.
+        std::vector<std::pair<int, int>> sizes(filePaths.size());
+        std::atomic<size_t> nextIndex{ 0 };
+
+        auto worker = [&]()
+        {
+            for (size_t i = nextIndex++; i < filePaths.size(); i = nextIndex++)
+                m_ImageDataPtrs[i] = stbi_load(filePaths[i].c_str(), &sizes[i].first, &sizes[i].second, nullptr, 4);
+        };
+
+        const size_t threadCount = std::min<size_t>(std::max(1u, std::thread::hardware_concurrency()), filePaths.size());
+        std::vector<std::thread> threads;
+        threads.reserve(threadCount);
+        for (size_t t = 1; t < threadCount; t++)
+            threads.emplace_back(worker);
+        worker();
+        for (auto& thread : threads)
+            thread.join();
+
+        // All slices share the same size
+        for (size_t i = 0; i < sizes.size(); i++)
+        {
+            if (m_ImageDataPtrs[i])
+            {
+                m_Width = sizes[i].first;
+                m_Height = sizes[i].second;
+            }
+        }
 
         m_IsLoaded = Commit(pD3D11Device);
 

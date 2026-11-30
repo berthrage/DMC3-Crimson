@@ -2,6 +2,7 @@
 
 #include "Sprite.hpp"
 
+#include <chrono>
 #include <filesystem>
 
 #include "../Core/Core.hpp"
@@ -1100,6 +1101,7 @@ namespace WW
 
         // Initialize the texture array for the sprites only once
         if (!s_pTextureArray) {
+            const auto loadStart = std::chrono::steady_clock::now();
             std::vector<std::string> paths;
             paths.reserve(g_SpriteDescs.size());
 
@@ -1107,7 +1109,8 @@ namespace WW
                 paths.push_back(sDesc.GetTexturePath());
 
             s_pTextureArray = std::make_shared<Graphics::Texture2DArrayD3D11>(paths, pD3D11Device);
-            Log("[WeaponWheel] Texture array created with %zu textures", paths.size());
+            const auto loadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
+            Log("[WeaponWheel] Texture array created with %zu textures in %.2f ms", paths.size(), loadMs);
         }
     }
 
