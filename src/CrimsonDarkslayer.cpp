@@ -37,6 +37,12 @@ constexpr float kRaveSfxDelay        = 0.10f;
 // The overlay multiplies the model colour (0x80 is neutral), so zero alpha hides the model without tinting it
 constexpr uint32 kFadeOverlayRgba = 0x00808080;
 
+// Dante's Darkslayer style switch clip in newStyleSwitching02, the Yamato comes out at frame 97
+constexpr uint8 kStyleSwitchClip        = 3;
+constexpr float kStyleSwitchYamatoFrame = 97.0f;
+constexpr float kStyleSwitchLoopFrames  = 50.0f;
+constexpr uint8 kStyleSwitchLoopBlend   = 20;
+
 // Vergil's Yamato clips in the bank we keep on MOTION_GROUP_DANTE::DARKSLAYER
 namespace Clip {
 enum {
@@ -454,12 +460,38 @@ void UpdateFade(PlayerActorData& actorData, DarkslayerState& state, float deltaT
     }
 }
 
+// The lower body motion and the idle event decide, CrimsonAnimation drops its slot when the clip ends
+bool IsStyleSwitchAnimationPlaying(PlayerActorData& actorData) {
+    auto& motion = actorData.motionData[0];
+    return motion.group == MOTION_GROUP_DANTE::TAUNTS && motion.index == kStyleSwitchClip &&
+        actorData.eventData[0].event == ACTOR_EVENT::IDLE;
+}
+
+bool PlayStyleSwitchClip(PlayerActorData& actorData, float initialFrame, uint8 blendFrames) {
+    if (!newStyleSwitching02_pl000_00_4) {
+        Log("Darkslayer: the style switch bank is missing.");
+        return false;
+    }
+    CrimsonAnimation::PlayOptions options;
+    options.initialFrame = initialFrame;
+    options.blendFrames  = blendFrames;
+    options.returnToIdle = false;
+    if (!CrimsonAnimation::Play(reinterpret_cast<byte8*>(&actorData), MOTION_GROUP_DANTE::TAUNTS, kStyleSwitchClip,
+        newStyleSwitching02_pl000_00_4, options)) {
+        Log("Darkslayer: the style switch animation didn't play.");
+        return false;
+    }
+    // Without returnToIdle a leftover idle timer stays, and the idle handler plays idle over the clip
+    actorData.motionTimer = 0.0f;
+    return true;
+}
+
 void UpdateStyleFlash(PlayerActorData& actorData, DarkslayerState& state) {
     if (!state.styleFlashActive) {
         return;
     }
     // Moving, attacking or getting hit cuts the switch anim, and the sword goes with it.
-    if (!CrimsonAnimation::IsPlaying(reinterpret_cast<byte8*>(&actorData))) {
+    if (!IsStyleSwitchAnimationPlaying(actorData)) {
         state.styleFlashActive = false;
         bool moveLive = actorData.eventData[0].event == ACTOR_EVENT::ATTACK &&
             (IsDarkslayerAction(actorData.action) || state.engineMove);
@@ -467,6 +499,25 @@ void UpdateStyleFlash(PlayerActorData& actorData, DarkslayerState& state) {
             HideYamato(state);
         }
         return;
+    }
+    // The clip plays out once, so its tail is replayed to hold the pose until something else interrupts
+    actorData.motionTimer = 0.0f;
+    const float frame    = CrimsonAnimation::GetMotionFrame(reinterpret_cast<byte8*>(&actorData));
+    const float duration = CrimsonAnimation::GetMotionDuration(reinterpret_cast<byte8*>(&actorData));
+    if (duration > 0.0f && (!CrimsonAnimation::IsPlaying(reinterpret_cast<byte8*>(&actorData)) ||
+        frame >= duration - 1.0f || frame < state.styleSwitchLastFrame)) {
+        const float loopFrame = std::max(0.0f, duration - kStyleSwitchLoopFrames);
+        PlayStyleSwitchClip(actorData, loopFrame, kStyleSwitchLoopBlend);
+        state.styleSwitchLastFrame = loopFrame;
+    }
+    else {
+        state.styleSwitchLastFrame = frame;
+    }
+    if (state.yamato && state.yamatoState == DARKSLAYER_YAMATO_STATE::HIDDEN &&
+        CrimsonAnimation::GetMotionFrame(reinterpret_cast<byte8*>(&actorData)) >= kStyleSwitchYamatoFrame) {
+        ShowYamato(actorData, state, true);
+        // ShowYamato clears the flash, the sword stays out for the rest of the clip
+        state.styleFlashActive = true;
     }
 }
 
@@ -702,6 +753,10 @@ int GetDisplayStyle(PlayerActorData& actorData) {
     return IsActive(actorData) ? STYLE_DISPLAY::DANTE_DARKSLAYER : static_cast<int>(actorData.style);
 }
 
+void PlayStyleSwitchAnimation(PlayerActorData& actorData) {
+    PlayStyleSwitchClip(actorData, -1.0f, 2);
+}
+
 void Enter(byte8* actorBaseAddr) {
     if (!actorBaseAddr) {
         return;
@@ -718,14 +773,18 @@ void Enter(byte8* actorBaseAddr) {
     }
     state.active     = true;
     state.engineMove = false;
+    state.styleFlashActive = false;
 
-    if (!wasIdle || !CrimsonAnimation::IsPlaying(actorBaseAddr)) {
+    if (!wasIdle || !IsStyleSwitchAnimationPlaying(actorData)) {
         return;
     }
-    if (ValidateYamato(actorData, state)) {
-        ShowYamato(actorData, state, true);
+    if (!ValidateYamato(actorData, state)) {
+        Log("Darkslayer: couldn't create the Yamato for the style switch.");
+        return;
     }
-    // After ShowYamato, which clears the flash for moves.
+    // The sword stays sheathed until the clip reaches the draw
+    HideYamato(state);
+    state.styleSwitchLastFrame = 0;
     state.styleFlashActive = true;
 }
 
@@ -930,6 +989,7 @@ void OnActorsCleared() {
             state->currentMove = 0;
             state->engineMove  = false;
             state->styleFlashActive = false;
+            state->styleSwitchLastFrame = 0;
             state->quicksilverMatrix = false;
             state->fadeInEfk   = 0;
             state->moveEfk     = 0;
@@ -958,7 +1018,8 @@ bool ShouldDrawYamato(uintptr_t weaponAddr) {
     // Not in the actor's weapon list, so hiding a switched-out character doesn't hide it.
     bool switchedOut = activeConfig.Actor.enable && actorData.newPlayerIndex < PLAYER_COUNT &&
         actorData.newCharacterIndex != GetPlayerData(actorData.newPlayerIndex).activeCharacterIndex;
-    if (!switchedOut && (moveLive || state->styleFlashActive)) {
+    bool styleFlash = state->styleFlashActive && IsStyleSwitchAnimationPlaying(actorData);
+    if (!switchedOut && (moveLive || styleFlash)) {
         return true;
     }
     state->currentMove = 0;

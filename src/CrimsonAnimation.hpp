@@ -51,6 +51,7 @@ void Reset();
 uint32 GetMotionStatus(byte8* actorBaseAddr, uint32 part = 0); // 4 = finished
 bool IsMotionFinished(byte8* actorBaseAddr);
 float GetMotionFrame(byte8* actorBaseAddr, uint8 part = 0); // 0 = lower body, -1 when unavailable
+float GetMotionDuration(byte8* actorBaseAddr, uint8 part = 0); // 0 = lower body, -1 when unavailable
 void ReturnToNeutral(byte8* actorBaseAddr, uint8 blendFrames = 10);
 
 // Called from the PlayAnimation_sub_1401EFB90 detour before the game function runs.

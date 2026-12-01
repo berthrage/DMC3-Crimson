@@ -3493,24 +3493,27 @@ bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer) {
 	}
 	actorData.styleExpPoints = heldStyleExpDataDante.accumulatedStylePoints[style];
 	if (actorData.eventData[0].event == ACTOR_EVENT::IDLE && actorData.character == CHARACTER::DANTE) {
-		uint32 index = 0;
-		byte8* bank = newStyleSwitching01_pl000_00_4;
-		switch (style) {
-		case STYLE::SWORDMASTER:   index = 1; break;
-		case STYLE::GUNSLINGER:    index = 2; break;
-		case STYLE::TRICKSTER:     index = 0; break;
-		case STYLE::ROYALGUARD:    index = 0; bank = newStyleSwitching02_pl000_00_4; break;
-		case STYLE::QUICKSILVER:   index = 1; bank = newStyleSwitching02_pl000_00_4; break;
-		case STYLE::DOPPELGANGER:  index = 2; bank = newStyleSwitching02_pl000_00_4; break;
-		}
 		if (darkslayer) {
-			index = 1;
-			bank  = newStyleSwitching02_pl000_00_4;
+			// Tracked in CrimsonDarkslayer, the Yamato is drawn partway through the clip
+			CrimsonDarkslayer::PlayStyleSwitchAnimation(actorData);
 		}
+		else {
+			uint32 index = 0;
+			byte8* bank = newStyleSwitching01_pl000_00_4;
+			switch (style) {
+			case STYLE::SWORDMASTER:   index = 1; break;
+			case STYLE::GUNSLINGER:    index = 2; break;
+			case STYLE::TRICKSTER:     index = 0; break;
+			case STYLE::ROYALGUARD:    index = 0; bank = newStyleSwitching02_pl000_00_4; break;
+			case STYLE::QUICKSILVER:   index = 1; bank = newStyleSwitching02_pl000_00_4; break;
+			case STYLE::DOPPELGANGER:  index = 2; bank = newStyleSwitching02_pl000_00_4; break;
+			}
 
-		CrimsonAnimation::PlayOptions options;
-		options.blendFrames = 2;
-		CrimsonAnimation::Play(actorBaseAddr, MOTION_GROUP_DANTE::TAUNTS, index, bank, options);
+			CrimsonAnimation::PlayOptions options;
+			options.blendFrames = 2;
+			options.returnBlend = 30;
+			CrimsonAnimation::Play(actorBaseAddr, MOTION_GROUP_DANTE::TAUNTS, index, bank, options);
+		}
         CrimsonSDL::PlaySnap(actorBaseAddr);
     }
    
