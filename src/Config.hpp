@@ -20,7 +20,7 @@ struct Config {
     struct {
         bool enable                         = true;
         uint8 playerCount                   = 1;
-        PlayerData playerData[PLAYER_COUNT] = {};
+        PlayerProfileData playerProfileData[PLAYER_COUNT] = {};
     } Actor;
 
     struct {
@@ -273,7 +273,7 @@ template <typename T> CharacterData& GetCharacterData(T& actorData) {
     return GetCharacterData(actorData.newPlayerIndex, actorData.newCharacterIndex, actorData.newEntityIndex);
 }
 
-void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character, uint8 playerIndex, uint8 characterIndex);
+void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character);
 
 void ApplyDefaultPlayerData(PlayerData& playerData);
 

@@ -35,15 +35,15 @@ alignas(16) Config activeConfig;
 // $GetDataStart
 
 PlayerData& GetDefaultPlayerData(uint8 playerIndex) {
-    return defaultConfig.Actor.playerData[playerIndex];
+    return defaultConfig.Actor.playerProfileData[playerIndex].GetPlayerData();
 }
 
 PlayerData& GetActivePlayerData(uint8 playerIndex) {
-    return activeConfig.Actor.playerData[playerIndex];
+    return activeConfig.Actor.playerProfileData[playerIndex].GetPlayerData();
 }
 
 PlayerData& GetQueuedPlayerData(uint8 playerIndex) {
-    return queuedConfig.Actor.playerData[playerIndex];
+    return queuedConfig.Actor.playerProfileData[playerIndex].GetPlayerData();
 }
 
 PlayerData& GetPlayerData(uint8 playerIndex) {
@@ -76,14 +76,11 @@ CharacterData& GetCharacterData(uint8 playerIndex, uint8 characterIndex, uint8 e
 
 // $GetDataEnd
 
-void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character, uint8 playerIndex, uint8 characterIndex) {
+void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character) {
     //SetMemory(&characterData, 0, sizeof(CharacterData));
-	auto& lastEquippedMeleeWeapons = queuedCrimsonConfig.CachedSettings.lastEquippedMeleeWeapons[playerIndex][characterIndex];
-	auto& lastEquippedRangedWeapons = queuedCrimsonConfig.CachedSettings.lastEquippedRangedWeapons[playerIndex][characterIndex];
-    auto& lastEquippedMeleeWeaponsVergil = queuedCrimsonConfig.CachedSettings.lastEquippedMeleeWeaponsVergil[playerIndex][characterIndex];
-	auto& lastMaxMeleeWeaponCount = queuedCrimsonConfig.CachedSettings.lastMaxMeleeWeaponCount[playerIndex][characterIndex];
-	auto& lastMaxRangedWeaponCount = queuedCrimsonConfig.CachedSettings.lastMaxRangedWeaponCount[playerIndex][characterIndex];
-	auto& lastMaxMeleeWeaponCountVergil = queuedCrimsonConfig.CachedSettings.lastMaxMeleeWeaponCountVergil[playerIndex][characterIndex];
+    uint8 lastMaxMeleeWeaponCount = 5;
+    uint8 lastMaxRangedWeaponCount = 5;
+    uint8 lastMaxMeleeWeaponCountVergil = 5;
 
     switch (character) {
     case CHARACTER::DANTE: {
@@ -118,19 +115,19 @@ void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character, ui
             0, lastMaxMeleeWeaponCount,
 
             {
-                lastEquippedMeleeWeapons[0],
-				lastEquippedMeleeWeapons[1],
-				lastEquippedMeleeWeapons[2],
-				lastEquippedMeleeWeapons[3],
-				lastEquippedMeleeWeapons[4],
+                WEAPON::REBELLION,
+				WEAPON::CERBERUS,
+				WEAPON::AGNI_RUDRA,
+				WEAPON::NEVAN,
+				WEAPON::BEOWULF_DANTE,
             },
             0, 0, WEAPON_SWITCH_TYPE::LINEAR, RIGHT_STICK, lastMaxRangedWeaponCount,
             {
-                lastEquippedRangedWeapons[0],
-				lastEquippedRangedWeapons[1],
-				lastEquippedRangedWeapons[2],
-				lastEquippedRangedWeapons[3],
-				lastEquippedRangedWeapons[4],
+                WEAPON::EBONY_IVORY,
+				WEAPON::SHOTGUN,
+				WEAPON::ARTEMIS,
+				WEAPON::SPIRAL,
+				WEAPON::KALINA_ANN,
             },
             0, 0, WEAPON_SWITCH_TYPE::LINEAR, RIGHT_STICK};
 
@@ -175,9 +172,9 @@ void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character, ui
             },
             0, lastMaxMeleeWeaponCountVergil,
             {
-                lastEquippedMeleeWeaponsVergil[0],
-				lastEquippedMeleeWeaponsVergil[1],
-				lastEquippedMeleeWeaponsVergil[2],
+                WEAPON::YAMATO_VERGIL,
+				WEAPON::BEOWULF_VERGIL,
+				WEAPON::YAMATO_FORCE_EDGE,
             },
             0, 0, WEAPON_SWITCH_TYPE::LINEAR, RIGHT_STICK};
         characterData.rangedWeaponCount = 0;
@@ -198,13 +195,14 @@ void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character, ui
 }
 
 void ApplyDefaultPlayerData(PlayerData& playerData) {
-    playerData.characterCount = 1;
+    playerData.charSwapType = 0;
+    playerData.characterCount = 2;
     playerData.characterIndex = 0;
 
     old_for_all(uint8, characterIndex, CHARACTER_COUNT) {
         old_for_all(uint8, entityIndex, ENTITY_COUNT) {
             ApplyDefaultCharacterData(
-                playerData.characterData[characterIndex][entityIndex], (characterIndex == 1) ? CHARACTER::VERGIL : CHARACTER::DANTE, 0, 0);
+                playerData.characterData[characterIndex][entityIndex], (characterIndex == 1) ? CHARACTER::VERGIL : CHARACTER::DANTE);
         }
     }
 }
@@ -254,6 +252,7 @@ void CreateMembers_CharacterDataContent(rapidjson::Value& member, CharacterData&
 
 
 void CreateMembers_PlayerDataContent(rapidjson::Value& member, PlayerData& config) {
+    Create<uint8>(member, "charSwapType", config.charSwapType);
     Create<uint8>(member, "collisionGroup", config.collisionGroup);
     Create<uint8>(member, "characterCount", config.characterCount);
     Create<uint8>(member, "characterIndex", config.characterIndex);
@@ -278,6 +277,28 @@ void CreateMembers_PlayerDataContent(rapidjson::Value& member, PlayerData& confi
     CreateArray<byte16, 4>(member, "removeBusyFlagButtons", config.removeBusyFlagButtons);
 }
 
+
+/// <summary>
+/// Creates the JSON fields for a PlayerProfileData struct
+/// & Sets up the playerdata structs in the profileData struct with default valuea
+/// </summary>
+/// <param name="member">Json to store the values in</param>
+/// <param name="profile">Profile data struct</param>
+void CreateMembers_ProfileDataContent(rapidjson::Value& member, PlayerProfileData& profile) {
+    Create<uint8>(member, "profileIndex", profile.profileIndex);
+    CreateArray<struct_t, PROFILE_COUNT>(member, "playerData");
+    for_all(index, PROFILE_COUNT) {
+        auto& member2 = member["playerData"][index];
+        auto& config2 = profile.playerData[index];
+        //auto& playerData = JSON::CreateArray<struct_t, PLAYER_COUNT>(member, "playerData");
+        ApplyDefaultPlayerData(config2);
+        //Like a vergin
+        ApplyDefaultCharacterData(config2.characterData[0][0], (index == 1) ? CHARACTER::VERGIL : CHARACTER::DANTE);
+        ApplyDefaultCharacterData(config2.characterData[0][1], (index == 1) ? CHARACTER::VERGIL : CHARACTER::DANTE);
+
+        CreateMembers_PlayerDataContent(member2, config2);
+    }
+}
 
 template <typename T, new_size_t length> rapidjson::Value& CreateMembers_Vec2(rapidjson::Value& member, T (&name)[length], vec2& config) {
     auto& newMember = Create<struct_t>(member, name);
@@ -342,13 +363,13 @@ void CreateMembers(Config& config_) {
         Create<bool>(member, "enable", config.enable);
         Create<uint8>(member, "playerCount", config.playerCount);
 
-        auto& playerData = CreateArray<struct_t, PLAYER_COUNT>(member, "playerData");
+        auto& playerData = CreateArray<struct_t, PLAYER_COUNT>(member, "playerProfileData");
 
         for_all(playerIndex, PLAYER_COUNT) {
             auto& member2 = playerData[playerIndex];
-            auto& config2 = config.playerData[playerIndex];
+            auto& config2 = config.playerProfileData[playerIndex];
 
-            CreateMembers_PlayerDataContent(member2, config2);
+            CreateMembers_ProfileDataContent(member2, config2);
         }
     }
 
@@ -578,6 +599,7 @@ void ToJSON_CharacterData(rapidjson::Value& member, CharacterData& config) {
 
 void ToJSON_PlayerData(rapidjson::Value& member, PlayerData& config) {
     Set<uint8>(member["collisionGroup"], config.collisionGroup);
+    Set<uint8>(member["charSwapType"], config.charSwapType);
     Set<uint8>(member["characterCount"], config.characterCount);
     Set<uint8>(member["characterIndex"], config.characterIndex);
     Set<uint8>(member["lastCharacterIndex"], config.lastCharacterIndex);
@@ -596,6 +618,12 @@ void ToJSON_PlayerData(rapidjson::Value& member, PlayerData& config) {
     SetArray<byte16, 4>(member["removeBusyFlagButtons"], config.removeBusyFlagButtons);
 }
 
+void ToJSON_ProfileData(rapidjson::Value& member, PlayerProfileData& config) {
+    Set<uint8>(member["profileIndex"], config.profileIndex);
+    for_all(profileIndex, PROFILE_COUNT) {
+        JSON::ToJSON_PlayerData(member["playerData"][profileIndex], config.playerData[profileIndex]);
+    }
+}
 void ToJSON_Vec2(rapidjson::Value& member, vec2& config) {
     Set<float>(member["x"], config.x);
     Set<float>(member["y"], config.y);
@@ -669,7 +697,7 @@ void ToJSON(Config& config_) {
 
 
         for_all(playerIndex, PLAYER_COUNT) {
-            ToJSON_PlayerData(member["playerData"][playerIndex], config.playerData[playerIndex]);
+            ToJSON_ProfileData(member["playerProfileData"][playerIndex], config.playerProfileData[playerIndex]);
         }
     }
 
@@ -846,6 +874,7 @@ void ToConfig_CharacterData(CharacterData& config, rapidjson::Value& member) {
 
 void ToConfig_PlayerData(PlayerData& config, rapidjson::Value& member) {
     config.collisionGroup       = Get<uint8>(member["collisionGroup"]);
+    config.charSwapType         = Get<uint8>(member["charSwapType"]);
     config.characterCount       = Get<uint8>(member["characterCount"]);
     config.characterIndex       = Get<uint8>(member["characterIndex"]);
     config.lastCharacterIndex   = Get<uint8>(member["lastCharacterIndex"]);
@@ -863,6 +892,13 @@ void ToConfig_PlayerData(PlayerData& config, rapidjson::Value& member) {
 
     GetArray<byte16, 4>(config.removeBusyFlagButtons, member["removeBusyFlagButtons"]);
 }
+
+void ToConfig_ProfileData(PlayerProfileData& config, rapidjson::Value& member) {
+    config.profileIndex = Get<uint8>(member["profileIndex"]);
+    for_all(profileIndex, PROFILE_COUNT) {
+        ToConfig_PlayerData(config.playerData[profileIndex], member["playerData"][profileIndex]);
+    }
+};
 
 void ToConfig_Vec2(vec2& config, rapidjson::Value& member) {
     config.x = Get<float>(member["x"]);
@@ -946,7 +982,7 @@ void ToConfig(Config& config_) {
         config.playerCount = Get<uint8>(member["playerCount"]);
 
         for_all(playerIndex, PLAYER_COUNT) {
-            ToConfig_PlayerData(config.playerData[playerIndex], member["playerData"][playerIndex]);
+            ToConfig_ProfileData(config.playerProfileData[playerIndex], member["playerProfileData"][playerIndex]);
         }
     }
 
@@ -1098,9 +1134,10 @@ void InitConfig() {
 
 
     old_for_all(uint8, playerIndex, PLAYER_COUNT) {
-        ApplyDefaultPlayerData(defaultConfig.Actor.playerData[playerIndex]);
-        ApplyDefaultPlayerData(queuedConfig.Actor.playerData[playerIndex]);
-        ApplyDefaultPlayerData(activeConfig.Actor.playerData[playerIndex]);
+        
+        ApplyDefaultPlayerData(GetDefaultPlayerData(playerIndex));
+        ApplyDefaultPlayerData(GetQueuedPlayerData(playerIndex));
+        ApplyDefaultPlayerData(GetActivePlayerData(playerIndex));
     }
 
 
@@ -1155,6 +1192,49 @@ void InitConfig() {
 // 		});
 // }
 
+
+//void CreatePlayerData(rapidjson::Value& member, ProfileData(&profileData)[PLAYER_COUNT])
+
+
+/// <summary>
+/// Sets the values of the JSON based on the contents of each PlayerProfileData element.
+/// </summary>
+/// <param name="member">JSON corresponding to a specific profile data array, most likely subset of ExpData json.</param>
+/// <param name="profileData">Array of profileData structs for each player in the save file.</param>
+void ToJSON_ProfileData(rapidjson::Value& member, PlayerProfileData(&profileDataArray)[SAVE_COUNT+1][PLAYER_COUNT]) {
+    for_all(saveIndex, SAVE_COUNT+1) {
+        for_all(playerIndex, PLAYER_COUNT) {
+            auto& profileData_json = member[saveIndex][playerIndex];
+            auto& profileData2 = profileDataArray[saveIndex][playerIndex];
+            JSON::Set<uint8>(profileData_json["profileIndex"], profileData2.profileIndex);
+            for_all(profileIndex, PROFILE_COUNT) {
+                auto& playerData_json = profileData_json["playerData"][profileIndex];
+                auto& playerData = profileData2.playerData[profileIndex];
+                JSON::ToJSON_PlayerData(playerData_json, playerData);
+            }
+        }
+    }
+}
+/// <summary>
+/// Sets the values of each PlayerProfileData element based on the contents of the JSON.
+/// </summary>
+/// <param name="profileData">Array of profileData structs for each player in the save file.</param>
+/// <param name="member">JSON corresponding to a specific profile data array, most likely subset of ExpData json.</param>
+void ToExp_ProfileData(PlayerProfileData(&profileDataArray)[SAVE_COUNT+1][PLAYER_COUNT], rapidjson::Value& member) {
+    for_all(saveIndex, SAVE_COUNT+1) {
+        for_all(playerIndex, PLAYER_COUNT) {
+            auto& profileData_json = member[saveIndex][playerIndex];
+            auto& profileData = profileDataArray[saveIndex][playerIndex];
+            profileData.profileIndex = JSON::Get<uint8>(profileData_json["profileIndex"]);
+            for_all(profileIndex, PROFILE_COUNT) {
+                auto& playerData_json = profileData_json["playerData"][profileIndex];
+                auto& playerData = profileData.playerData[profileIndex];
+                JSON::ToConfig_PlayerData(playerData, playerData_json);
+            }
+        }
+    }
+};
+
 namespace ExpConfig {
 inline const char* directoryName = Paths::config;
 inline const char* fileName      = "CrimsonExp.json";
@@ -1168,6 +1248,10 @@ ExpData savedExpDataDante[SAVE_COUNT] = {};
 ExpData missionExpDataVergil           = {};
 ExpData sessionExpDataVergil           = {};
 ExpData savedExpDataVergil[SAVE_COUNT] = {};
+
+PlayerProfileData missionProfileData[PLAYER_COUNT] = {};
+PlayerProfileData sessionProfileData[PLAYER_COUNT] = {};
+PlayerProfileData profiles[SAVE_COUNT+1][PLAYER_COUNT] = {};
 
 inline bool Enable() {
     return activeConfig.Actor.enable;
@@ -1186,15 +1270,38 @@ namespace JSON {
 
 #pragma region CreateMembers
 
+/// <summary>
+/// Creates the JSON fields for the ExpData structs for each save file.
+/// </summary>
+/// <param name="member"></param>
+/// <param name="expData"></param>
 void CreateMembers_ExpData(rapidjson::Value& member, ExpData (&expData)[SAVE_COUNT]) {
-    for_all(index, SAVE_COUNT) {
-        auto& member2  = member[index];
-        auto& expData2 = expData[index];
+    for_all(saveIndex, SAVE_COUNT) {
+        auto& savefile_json  = member[saveIndex];
+        auto& expData2 = expData[saveIndex];
 
-        CreateArray<uint32, STYLE::MAX>(member2, "styleLevels", expData2.styleLevels);
-        CreateArray<float, STYLE::MAX>(member2, "styleExpPoints", expData2.styleExpPoints);
-        CreateArray<bool, 64>(member2, "unlocks", expData2.unlocks);
-        Create<bool>(member2, "hasPairedWithActorSystem", expData2.hasPairedWithActorSystem);
+        CreateArray<uint32, STYLE::MAX>(savefile_json, "styleLevels", expData2.styleLevels);
+        CreateArray<float, STYLE::MAX>(savefile_json, "styleExpPoints", expData2.styleExpPoints);
+        CreateArray<bool, 64>(savefile_json, "unlocks", expData2.unlocks);
+        Create<bool>(savefile_json, "hasPairedWithActorSystem", expData2.hasPairedWithActorSystem);
+        //CreateArray<struct_t, PLAYER_COUNT>(savefile_json, "profileData");
+        //for_all(playerIndex, PLAYER_COUNT) {
+        //    auto& player_profile_json = savefile_json["profileData"][playerIndex];
+        //    auto& config3 = expData2.profileData[playerIndex];
+        //    //auto& playerData = JSON::CreateArray<struct_t, PLAYER_COUNT>(member, "playerData");
+        //    CreateProfile(player_profile_json, config3);
+        //}
+
+    }
+}
+
+void CreateMembers_ProfileData(rapidjson::Value& member, PlayerProfileData(&profileDataArray)[SAVE_COUNT+1][PLAYER_COUNT]) {
+    for_all(saveIndex, SAVE_COUNT+1) {
+        for_all(playerIndex, PLAYER_COUNT) {
+            auto& profile_json = member[saveIndex][playerIndex];
+            auto& profileData = profileDataArray[saveIndex][playerIndex];
+            ::JSON::CreateMembers_ProfileDataContent(profile_json, profileData);
+        }
     }
 }
 
@@ -1206,12 +1313,16 @@ void CreateMembers() {
 
     CreateArray<struct_t, SAVE_COUNT>(crimsonConfigRoot, "Vergil");
     CreateMembers_ExpData(crimsonConfigRoot["Vergil"], savedExpDataVergil);
+
+    CreateArray2<struct_t, SAVE_COUNT+1, PLAYER_COUNT>(crimsonConfigRoot, "profiles");
+    CreateMembers_ProfileData(crimsonConfigRoot["profiles"], profiles);
 }
 
 #pragma endregion
 
 
 #pragma region ToJSON
+
 
 void ToJSON_ExpData(rapidjson::Value& member, ExpData (&expData)[SAVE_COUNT]) {
     for_all(index, SAVE_COUNT) {
@@ -1227,9 +1338,9 @@ void ToJSON_ExpData(rapidjson::Value& member, ExpData (&expData)[SAVE_COUNT]) {
 
 void ToJSON() {
     DebugLogFunction();
-
     ToJSON_ExpData(crimsonConfigRoot["Dante"], savedExpDataDante);
     ToJSON_ExpData(crimsonConfigRoot["Vergil"], savedExpDataVergil);
+    ToJSON_ProfileData(crimsonConfigRoot["profiles"], profiles);
 }
 
 #pragma endregion
@@ -1246,6 +1357,7 @@ void ToExp_ExpData(ExpData (&expData)[SAVE_COUNT], rapidjson::Value& member) {
         GetArray<float, STYLE::MAX>(expData2.styleExpPoints, member2["styleExpPoints"]);
         GetArray<bool, 64>(expData2.unlocks, member2["unlocks"]);
         expData2.hasPairedWithActorSystem = Get<bool>(member2["hasPairedWithActorSystem"]);
+       
     }
 }
 
@@ -1254,6 +1366,7 @@ void ToExp() {
 
     ToExp_ExpData(savedExpDataDante, crimsonConfigRoot["Dante"]);
     ToExp_ExpData(savedExpDataVergil, crimsonConfigRoot["Vergil"]);
+    ToExp_ProfileData(profiles, crimsonConfigRoot["profiles"]);
 }
 
 #pragma endregion
@@ -1281,10 +1394,33 @@ void SaveExp() {
     if (g_scene == SCENE::GAME) {
         sessionExpDataDante  = missionExpDataDante;
         sessionExpDataVergil = missionExpDataVergil;
+
+
+        //If we're saving mid-game, that means we want to update the mission
+        for_all(playerIndex, PLAYER_COUNT) {
+            missionProfileData[playerIndex] = queuedConfig.Actor.playerProfileData[playerIndex];
+            sessionProfileData[playerIndex] = missionProfileData[playerIndex];
+        }
+        
+    }
+    //If saving on boot, we are (most likely) generating expData for the first time, and thus do not want to overwrite it with blank sessionExpData.
+    if (g_scene != SCENE::BOOT) {
+        savedExpDataDante[saveIndex] = sessionExpDataDante;
+        savedExpDataVergil[saveIndex] = sessionExpDataVergil;
+
+        //Saves the queuedActor playerData to the sessionProfileData for the profile currently in use for all players.  
+        for_all(playerIndex, PLAYER_COUNT) {
+            auto& profileData = sessionProfileData[playerIndex] = queuedConfig.Actor.playerProfileData[playerIndex];
+        }
+
+        //saves the sessionProfileData to the relevant save slot for each player. 
+        for_all(playerIndex, PLAYER_COUNT) {
+            
+            profiles[saveIndex][playerIndex] = sessionProfileData[playerIndex];
+        }
+        
     }
 
-    savedExpDataDante[saveIndex]  = sessionExpDataDante;
-    savedExpDataVergil[saveIndex] = sessionExpDataVergil;
 
 // 	if (sessionData.character == CHARACTER::DANTE) {
 // 		sessionData.expertise[0] = 0xFFFF5E7F;
@@ -1365,6 +1501,13 @@ void LoadExp() {
 
     sessionExpDataDante  = savedExpDataDante[saveIndex];
     sessionExpDataVergil = savedExpDataVergil[saveIndex];
+
+    for_all(playerIndex, PLAYER_COUNT) {
+        sessionProfileData[playerIndex] = profiles[saveIndex][playerIndex];
+        activeConfig.Actor.playerProfileData[playerIndex] = sessionProfileData[playerIndex];
+        queuedConfig.Actor.playerProfileData[playerIndex] = sessionProfileData[playerIndex];
+    }
+
 }
 
 void InitExp() {
@@ -2260,15 +2403,38 @@ void MarkAsPairedWithActorSystem() {
 namespace Exp {
 
 void InitSession() {
+    //if (!Enable()) {
+    //    return;
+   //}
+
+    LogFunction();
+    if (g_scene == SCENE::MAIN || queuedConfig.Arcade.enable) {
+        for_all(playerIndex, PLAYER_COUNT) {
+            //This makes scene main load the arcade profile data (I hope)
+            sessionProfileData[playerIndex] = ExpConfig::profiles[SAVE_COUNT][playerIndex];
+            missionProfileData[playerIndex] = sessionProfileData[playerIndex];
+            queuedConfig.Actor.playerProfileData[playerIndex] = missionProfileData[playerIndex];
+            activeConfig.Actor.playerProfileData[playerIndex] = missionProfileData[playerIndex];
+        }
+    }
+    sessionExpDataDante  = {};
+    sessionExpDataVergil = {};
+    //Hitch says he doesn't know if these are necessary yet.
+    //JSON::CreateDefaultProfile(sessionExpDataDante.profileData);
+    //JSON::CreateDefaultProfile(sessionExpDataVergil.profileData);
+}
+
+void SceneMain() {
     if (!Enable()) {
         return;
     }
 
-
     LogFunction();
+    Exp::InitSession();
+    //missionExpDataDante = sessionExpDataDante;
+    //missionExpDataVergil = sessionExpDataVergil;
+    //makes arcade mode not scuffed.
 
-    sessionExpDataDante  = {};
-    sessionExpDataVergil = {};
 }
 
 void SceneMissionStart() {
@@ -2280,6 +2446,13 @@ void SceneMissionStart() {
 
     missionExpDataDante  = sessionExpDataDante;
     missionExpDataVergil = sessionExpDataVergil;
+    //makes arcade mode not scuffed.
+    if (Max())
+        return;
+    for_all(playerIndex, PLAYER_COUNT) {
+        missionProfileData[playerIndex] = sessionProfileData[playerIndex];
+        queuedConfig.Actor.playerProfileData[playerIndex] = missionProfileData[playerIndex];
+    }
 }
 
 void SceneMissionResult() {
@@ -2291,6 +2464,13 @@ void SceneMissionResult() {
 
     sessionExpDataDante  = missionExpDataDante;
     sessionExpDataVergil = missionExpDataVergil;
+
+    for_all(playerIndex, PLAYER_COUNT) {
+        sessionProfileData[playerIndex] = missionProfileData[playerIndex];
+        queuedConfig.Actor.playerProfileData[playerIndex] = sessionProfileData[playerIndex];
+    }
+
+
 }
 
 void IncStyleExpPoints(byte8* actorBaseAddr) {

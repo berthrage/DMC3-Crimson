@@ -161,6 +161,7 @@ enum {
 
 enum {
     PLAYER_COUNT              = 4,
+    PROFILE_COUNT             = 2,
     ENTITY_COUNT              = 2,
     CHARACTER_COUNT           = 3,
     STYLE_COUNT               = 4,
@@ -447,6 +448,22 @@ namespace CAMERA_TYPE {
         TYPE3,
         THIRD_PERSON,
         TYPE5
+    };
+};
+
+namespace PROFILE {
+    enum {
+        DANTE,
+        VERGIL,
+        MAX,
+    };
+};
+//Potential values for character swapper mode per player. TAGTEAM is not ready yet.
+namespace CHARSWAPTYPE {
+    enum {
+        OFF,
+        CHARSWAP,
+        TAGTEAM,
     };
 };
 
@@ -3638,6 +3655,7 @@ struct CharacterData {
 
 struct PlayerData {
     uint8 collisionGroup;
+    uint8 charSwapType; // CHARSWAPTYPE
 
     uint8 characterCount;
     uint8 characterIndex;
@@ -3647,7 +3665,10 @@ struct PlayerData {
     CharacterData characterData[CHARACTER_COUNT][ENTITY_COUNT];
 
     bool removeBusyFlag;
-
+    //Returns a smart character count based on whether the charSwapType is a char swap value.
+    uint8 getCharacterCount() {
+        return (charSwapType != CHARSWAPTYPE::OFF) ? characterCount : 1;
+    };
     byte16 removeBusyFlagButtons[4] = {
         GAMEPAD::UP,
         GAMEPAD::RIGHT,
@@ -3655,6 +3676,17 @@ struct PlayerData {
         GAMEPAD::LEFT,
     };
 };
+
+
+struct PlayerProfileData {
+    uint8 profileIndex = 0;
+    //Dante, Vergil, CharSwap
+    PlayerData playerData[PROFILE_COUNT] = {};
+    PlayerData& GetPlayerData() {
+        return playerData[profileIndex];
+    };
+};
+
 
 // $ActorDataStart
 
@@ -6083,6 +6115,7 @@ extern bool g_levelFullyLoadedDelay;
 extern bool g_allActorsSpawned;
 extern bool g_HudVisible;
 extern std::string g_gameTrackPlaying;
+extern uint8 g_playerProfile[PLAYER_COUNT];
 
 extern bool exceptionShot;
 

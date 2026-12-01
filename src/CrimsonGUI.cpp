@@ -1143,6 +1143,12 @@ const char* crimsonCharacterNames[] = {
 	"Vergil",
 };
 
+const char* crimsonProfileNames[] = {
+	"Dante",
+	"Vergil",
+	"Charswap"
+};
+
 constexpr uint8 crimsonCharacterMap[] = {
 	CHARACTER::DANTE,
 	CHARACTER::VERGIL,
@@ -2843,9 +2849,9 @@ void BackgroundSPMPText(const char* SPMPText) {
 
 }
 
-void CheckDanteUnlockedWeapons(CharacterData& queuedCharacterData, CharacterData& activeCharacterData, uint8 playerIndex, uint8 characterIndex) {
-	auto& lastMaxMeleeWeaponCount = queuedCrimsonConfig.CachedSettings.lastMaxMeleeWeaponCount[playerIndex][characterIndex];
-	auto& lastMaxRangedWeaponCount = queuedCrimsonConfig.CachedSettings.lastMaxRangedWeaponCount[playerIndex][characterIndex];
+void CheckDanteUnlockedWeapons(CharacterData& queuedCharacterData, CharacterData& activeCharacterData) {
+	auto lastMaxMeleeWeaponCount = 5;//queuedCrimsonConfig.CachedSettings.lastMaxMeleeWeaponCount[playerIndex][characterIndex];
+	auto lastMaxRangedWeaponCount = 5;//queuedCrimsonConfig.CachedSettings.lastMaxRangedWeaponCount[playerIndex][characterIndex];
 
 	if (queuedCharacterData.character == CHARACTER::DANTE) {
 		if (lastMaxMeleeWeaponCount > weaponProgression.rangedWeaponIds.size()) {
@@ -2917,15 +2923,265 @@ void CheckDanteUnlockedWeapons(CharacterData& queuedCharacterData, CharacterData
 	}
 }
 
-void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, size_t defaultFontSize) {
-	auto& activeCharacterData = GetActiveCharacterData(playerIndex, characterIndex, entityIndex);
-	auto& queuedCharacterData = GetQueuedCharacterData(playerIndex, characterIndex, entityIndex);
+/// <summary>
+/// Responsible for applying default character data when updating character select combo box.
+/// </summary>
+/// <param name="activeCharacterData"></param>
+/// <param name="queuedCharacterData"></param>
+/// <param name="queuedCharacterDataClone">doppelganger</param>
+void OnChangeCharacterData(CharacterData& activeCharacterData, CharacterData& queuedCharacterData, CharacterData& queuedCharacterDataClone) {
+	ApplyDefaultCharacterData(queuedCharacterData, queuedCharacterData.character);
 
-	auto& activeCharacterDataClone = GetActiveCharacterData(playerIndex, characterIndex, 1);
-	auto& queuedCharacterDataClone = GetQueuedCharacterData(playerIndex, characterIndex, 1);
+	if (queuedCharacterData.character == CHARACTER::DANTE || queuedCharacterData.character == CHARACTER::VERGIL) {
+		queuedCharacterDataClone.character = queuedCharacterData.character;
+		ApplyDefaultCharacterData(queuedCharacterDataClone, queuedCharacterDataClone.character);
+	}
 
-	auto& mainActiveCharacterData = GetActiveCharacterData(playerIndex, characterIndex, ENTITY::MAIN);
-	auto& mainQueuedCharacterData = GetQueuedCharacterData(playerIndex, characterIndex, ENTITY::MAIN);
+	CheckDanteUnlockedWeapons(queuedCharacterData, activeCharacterData);
+
+	Actor_UpdateIndices();
+};
+
+
+/// <summary>
+/// Draws combo box + slider for updating queued loadout. This is menu only
+/// </summary>
+/// <typeparam name="mapItemCount">max # of weapons determined by array</typeparam>
+/// <param name="queuedWeaponCount">pass QueuedCharacterData.XXXWeaponCount</param>
+/// <param name="maxWeapons"># weapons unlocked</param>
+/// <param name="weaponIds">ids of weapons unlocked</param>
+/// <param name="queuedWeapons">pass QueuedCharacterData.XXXWeapons</param>
+/// <param name="cloneWeapons">pass QueuedDoppelCharacterData.XXXWeapons</param>
+template <uint8_t mapItemCount>
+void QueuedLoadoutUpdate(
+	uint8& queuedWeaponCount,
+	uint8 maxWeapons,
+	std::vector<uint8> weaponIds,
+	uint8(&queuedWeapons)[mapItemCount],
+	uint8(&cloneWeapons)[mapItemCount]) {
+	std::vector<std::string> weaponNames;
+	for (uint8 id : weaponIds) {
+		weaponNames.push_back(CrimsonUtil::GetWeaponNameById(id));
+	}
+	
+	GUI_Slider<uint8>("", queuedWeaponCount, 1, maxWeapons);
+	old_for_all(uint8, weaponIndex, maxWeapons) {
+		bool condition = (weaponIndex >= queuedWeaponCount);
+
+		GUI_PushDisable(condition);
+
+		// Check if the queuedCharacter matches the activeCharacter for realTime WeaponSwitching
+		UI::ComboMapVector("", weaponNames, weaponIds,
+			queuedWeapons[weaponIndex]);
+
+		// Doppelganger will now have same weapons equipped as Dante - Mia.
+		cloneWeapons[weaponIndex] = queuedWeapons[weaponIndex];
+
+		GUI_PopDisable(condition);
+	}
+}
+/// <summary>
+/// Draws Combo Box + Slider for updating weapon loadouts. Used to update the characters loadout mid-mission.
+/// </summary>
+/// <typeparam name="mapItemCount">max # of weapons determined by array</typeparam>
+/// <param name="activeWeaponCount">pass ActiveCharacterData.XXXWeaponCount</param>
+/// <param name="queuedWeaponCount">pass QueuedCharacterData.XXXWeaponCount</param>
+/// <param name="maxWeapons"># weapons unlocked</param>
+/// <param name="weaponIds">ids of weapons unlocked</param>
+/// <param name="activeWeapons">pass ActiveCharacterData.XXXWeapons</param>
+/// <param name="queuedWeapons">pass QueuedCharacterData.XXXWeapons</param>
+/// <param name="cloneWeapons">pass QueuedDoppelCharacterData.XXXWeapons</param>
+/// <returns>returns -1 if no weapons updated, or the index of the updated weapon. </returns>
+template <uint8_t mapItemCount>
+uint8 LiveLoadoutUpdate(uint8& activeWeaponCount,
+	uint8& queuedWeaponCount, 
+	uint8 maxWeapons, 
+	std::vector<uint8> weaponIds, 
+	uint8(&activeWeapons)[mapItemCount],
+	uint8(&queuedWeapons)[mapItemCount],
+	uint8(&cloneWeapons)[mapItemCount]) {
+
+	uint8 newactorweaponindex = -1;
+	
+	std::vector<std::string> weaponNames;
+	for (uint8 id : weaponIds) {
+		weaponNames.push_back(CrimsonUtil::GetWeaponNameById(id));
+	}
+
+	GUI_Slider2<uint8>("", activeWeaponCount, queuedWeaponCount, 1, maxWeapons);
+
+
+	old_for_all(uint8, weaponIndex, maxWeapons) {
+		bool condition = (weaponIndex >= queuedWeaponCount);
+
+		GUI_PushDisable(condition);
+
+		// Check if the queuedCharacter matches the activeCharacter for realTime WeaponSwitching
+
+		if (UI::ComboMapVector2("", weaponNames, weaponIds,
+			activeWeapons[weaponIndex], queuedWeapons[weaponIndex])) {
+			newactorweaponindex = queuedWeapons[weaponIndex];
+		}
+		
+
+		// Doppelganger will now have same weapons equipped as Dante - Mia.
+		cloneWeapons[weaponIndex] = queuedWeapons[weaponIndex];
+
+		GUI_PopDisable(condition);
+	}
+	return newactorweaponindex;
+}
+
+
+void LiveLoadoutGUI(uint8 playerIndex, uint8 characterIndex, bool isProgression) {
+	auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
+	const float columnWidth = 0.5f * queuedConfig.globalScale;
+	const float rowWidth = 40.0f * queuedConfig.globalScale;
+	auto& newActorData = GetNewActorData(playerIndex, GetPlayerData(playerIndex).activeCharacterIndex, ENTITY::MAIN);
+	CharacterData& activeCharacterData = GetActiveCharacterData(playerIndex, characterIndex, 0);
+	CharacterData& queuedCharacterData = isProgression ? GetQueuedCharacterData(playerIndex, characterIndex, 0) : ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][0];
+	CharacterData& queuedCharacterDataClone = isProgression ? GetQueuedCharacterData(playerIndex, characterIndex, 1) : ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][1];
+	uint8 maxMeleeDante = isProgression ? weaponProgression.devilArmsUnlockedQtt + 1 : MELEE_WEAPON_COUNT_DANTE;
+	uint8 maxRangedDante = isProgression ? weaponProgression.gunsUnlockedQtt + 1 : RANGED_WEAPON_COUNT_DANTE;
+	std::vector<uint8> meleeProgressDante = isProgression ? weaponProgression.meleeWeaponIds : weaponProgression.meleeWeaponNaturalIds;
+	std::vector<uint8> rangedProgressDante = isProgression ? weaponProgression.rangedWeaponIds : weaponProgression.rangedWeaponNaturalIds;
+	if (ImGui::BeginTable("WeaponLoadout", 2)) {
+
+		ImGui::TableNextRow(0, rowWidth);
+		//auto& profile = (g_scene == SCENE::GAME || g_scene == SCENE::MISSION_START) ? ExpConfig::missionProfileData[playerIndex] : ExpConfig::sessionProfileData[playerIndex];
+		if (queuedCharacterData.character == CHARACTER::DANTE) {
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
+			ImGui::Text("RANGED");
+			ImGui::PopFont();
+
+			ImGui::PushItemWidth(itemWidth);
+
+			auto weaponIndex = LiveLoadoutUpdate(activeCharacterData.rangedWeaponCount,
+				queuedCharacterData.rangedWeaponCount,
+				maxRangedDante,
+				rangedProgressDante,
+				activeCharacterData.rangedWeapons,
+				queuedCharacterData.rangedWeapons,
+				queuedCharacterDataClone.rangedWeapons);
+			if (weaponIndex != -1 && newActorData.baseAddr != nullptr) {
+				auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+				actorData.rangedWeaponIndex = weaponIndex;
+			}
+			ImGui::PopItemWidth();
+		}
+
+		ImGui::TableNextColumn();
+
+		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
+		ImGui::Text("MELEE");
+		ImGui::PopFont();
+
+		ImGui::PushItemWidth(itemWidth);
+		uint8 weaponIndex = -1;
+		if (queuedCharacterData.character == CHARACTER::DANTE) {
+			weaponIndex = LiveLoadoutUpdate(activeCharacterData.meleeWeaponCount,
+				queuedCharacterData.meleeWeaponCount,
+				maxMeleeDante,
+				meleeProgressDante,
+				activeCharacterData.meleeWeapons,
+				queuedCharacterData.meleeWeapons,
+				queuedCharacterDataClone.meleeWeapons);
+		}
+		else if (queuedCharacterData.character == CHARACTER::VERGIL) {
+			weaponIndex = LiveLoadoutUpdate(activeCharacterData.meleeWeaponCount,
+				queuedCharacterData.meleeWeaponCount,
+				MELEE_WEAPON_COUNT_VERGIL,
+				weaponProgression.meleeWeaponNaturalIdsVergil,
+				activeCharacterData.meleeWeapons,
+				queuedCharacterData.meleeWeapons,
+				queuedCharacterDataClone.meleeWeapons);
+
+		}
+		if (weaponIndex != -1 && newActorData.baseAddr != nullptr) {
+			auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+			actorData.meleeWeaponIndex = weaponIndex;
+		}
+		ImGui::PopItemWidth();
+	}
+	ImGui::EndTable();
+}
+
+
+void QueuedLoadoutGUI(uint8 playerIndex, uint8 characterIndex,bool isProgression) {
+	auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
+	const float columnWidth = 0.5f * queuedConfig.globalScale;
+	const float rowWidth = 40.0f * queuedConfig.globalScale;
+	CharacterData& queuedCharacterData		= isProgression ? GetQueuedCharacterData(playerIndex, characterIndex, 0)	: ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][0];
+	CharacterData& queuedCharacterDataClone = isProgression ? GetQueuedCharacterData(playerIndex, characterIndex, 1)	: ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][1];
+	uint8 maxMeleeDante						= isProgression ? weaponProgression.devilArmsUnlockedQtt + 1				: MELEE_WEAPON_COUNT_DANTE;
+	uint8 maxRangedDante					= isProgression ? weaponProgression.gunsUnlockedQtt + 1						: RANGED_WEAPON_COUNT_DANTE;
+	std::vector<uint8> meleeProgressDante	= isProgression ? weaponProgression.meleeWeaponIds	: weaponProgression.meleeWeaponNaturalIds;
+	std::vector<uint8> rangedProgressDante	= isProgression ? weaponProgression.rangedWeaponIds : weaponProgression.rangedWeaponNaturalIds;
+	if (ImGui::BeginTable("WeaponLoadout", 2)) {
+
+		ImGui::TableNextRow(0, rowWidth);
+		//auto& profile = (g_scene == SCENE::GAME || g_scene == SCENE::MISSION_START) ? ExpConfig::missionProfileData[playerIndex] : ExpConfig::sessionProfileData[playerIndex];
+		if (queuedCharacterData.character == CHARACTER::DANTE) {
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
+			ImGui::Text("RANGED");
+			ImGui::PopFont();
+
+			ImGui::PushItemWidth(itemWidth);
+
+			QueuedLoadoutUpdate(queuedCharacterData.rangedWeaponCount,
+				maxRangedDante,
+				rangedProgressDante,
+				queuedCharacterData.rangedWeapons,
+				queuedCharacterDataClone.rangedWeapons);
+			ImGui::PopItemWidth();
+		}
+
+		ImGui::TableNextColumn();
+
+		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
+		ImGui::Text("MELEE");
+		ImGui::PopFont();
+
+		ImGui::PushItemWidth(itemWidth);
+
+
+
+		if (queuedCharacterData.character == CHARACTER::DANTE) {
+			QueuedLoadoutUpdate(queuedCharacterData.meleeWeaponCount,
+				maxMeleeDante,
+				meleeProgressDante,
+				queuedCharacterData.meleeWeapons,
+				queuedCharacterDataClone.meleeWeapons);
+
+		}
+		else if (queuedCharacterData.character == CHARACTER::VERGIL) {
+			QueuedLoadoutUpdate(queuedCharacterData.meleeWeaponCount,
+				MELEE_WEAPON_COUNT_VERGIL,
+				weaponProgression.meleeWeaponNaturalIdsVergil,
+				queuedCharacterData.meleeWeapons,
+				queuedCharacterDataClone.meleeWeapons);
+		}
+		ImGui::PopItemWidth();
+	}
+	ImGui::EndTable();
+}
+
+void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, uint8 profileIndex, size_t defaultFontSize,bool isArcade) {
+
+	auto& activeCharacterData = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][entityIndex] : GetActiveCharacterData(playerIndex, characterIndex, entityIndex);
+	auto& queuedCharacterData = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][entityIndex] : GetQueuedCharacterData(playerIndex, characterIndex, entityIndex);
+
+	auto& activeCharacterDataClone = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][ENTITY::CLONE] : GetActiveCharacterData(playerIndex, characterIndex, 1);
+	auto& queuedCharacterDataClone = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][ENTITY::CLONE] : GetQueuedCharacterData(playerIndex, characterIndex, 1);
+
+	auto& mainActiveCharacterData = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][ENTITY::MAIN] : GetActiveCharacterData(playerIndex, characterIndex, ENTITY::MAIN);
+	auto& mainQueuedCharacterData = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex].GetPlayerData().characterData[characterIndex][ENTITY::MAIN] : GetQueuedCharacterData(playerIndex, characterIndex, ENTITY::MAIN);
 	
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
 
@@ -2958,49 +3214,26 @@ void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityInd
 			ImGui::TableNextColumn();
 
 			ImGui::PushItemWidth(itemWidth);
-
-			if (!activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters) {
-				if (UI::ComboMapValue("CHARACTER", crimsonCharacterNames, crimsonCharacterMap,
-					queuedCharacterData.character)) {
-					ApplyDefaultCharacterData(queuedCharacterData, queuedCharacterData.character, playerIndex, characterIndex);
-					
-					if (queuedCharacterData.character == CHARACTER::DANTE || queuedCharacterData.character == CHARACTER::VERGIL) {
-						queuedCharacterDataClone.character = queuedCharacterData.character;
-						ApplyDefaultCharacterData(queuedCharacterDataClone, queuedCharacterDataClone.character, playerIndex, characterIndex);
-					}
-
-					CheckDanteUnlockedWeapons(queuedCharacterData, activeCharacterData, playerIndex, characterIndex);
-
-					Actor_UpdateIndices();
-				}
-				
-			} else {
-				if ((playerIndex == 0) && (characterIndex > 0)) {
-					if (UI::ComboMap("CHARACTER", ddmkCharacterNames, ddmkCharactersMap, Actor_newCharacterIndices[playerIndex][characterIndex][entityIndex],
+			ImGui::Text("%s", crimsonProfileNames[profileIndex]);
+			//Only show character select if not index 0
+			if (characterIndex > 0/*profileIndex == PROFILE::CHARSWAP*/){
+				//Use this unless legacy characters
+				if (!activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters) {
+					if (UI::ComboMapValue("CHARACTER", crimsonCharacterNames, crimsonCharacterMap,
 						queuedCharacterData.character)) {
-						ApplyDefaultCharacterData(queuedCharacterData, queuedCharacterData.character, playerIndex, characterIndex);
-
-						if (queuedCharacterData.character == CHARACTER::DANTE || queuedCharacterData.character == CHARACTER::VERGIL) {
-							queuedCharacterDataClone.character = queuedCharacterData.character;
-							ApplyDefaultCharacterData(queuedCharacterDataClone, queuedCharacterDataClone.character, playerIndex, characterIndex);
-						}
-
-						CheckDanteUnlockedWeapons(queuedCharacterData, activeCharacterData, playerIndex, characterIndex);
-
-						Actor_UpdateIndices();
+						OnChangeCharacterData(activeCharacterData, queuedCharacterData, queuedCharacterDataClone);
 					}
 				} else {
-					if (UI::Combo("CHARACTER", ddmkCharacter2PNames, queuedCharacterData.character)) {
-						ApplyDefaultCharacterData(queuedCharacterData, queuedCharacterData.character, playerIndex, characterIndex);
-
-						if (queuedCharacterData.character == CHARACTER::DANTE || queuedCharacterData.character == CHARACTER::VERGIL) {
-							queuedCharacterDataClone.character = queuedCharacterData.character;
-							ApplyDefaultCharacterData(queuedCharacterDataClone, queuedCharacterDataClone.character, playerIndex, characterIndex);
+					//Only show boss characters for P1 (for reasons??)
+					if (playerIndex == 0) {
+						if (UI::ComboMap("CHARACTER", ddmkCharacterNames, ddmkCharactersMap, Actor_newCharacterIndices[playerIndex][characterIndex][entityIndex],
+							queuedCharacterData.character)) {
+							OnChangeCharacterData(activeCharacterData, queuedCharacterData, queuedCharacterDataClone);
 						}
-
-						CheckDanteUnlockedWeapons(queuedCharacterData, activeCharacterData, playerIndex, characterIndex);
-
-						Actor_UpdateIndices();
+					} else {
+						if (UI::Combo("CHARACTER", ddmkCharacter2PNames, queuedCharacterData.character)) {
+							OnChangeCharacterData(activeCharacterData, queuedCharacterData, queuedCharacterDataClone);
+						}
 					}
 				}
 			}
@@ -3023,17 +3256,24 @@ void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityInd
 					bool condition = queuedCharacterData.ignoreCostume || queuedCharacterData.forceFiles;
 
 					GUI_PushDisable(condition);
-
-					if (queuedCharacterData.character == CHARACTER::DANTE) {
-						UI::Combo2("Costume", costumeNamesDante, activeCharacterData.costume, queuedCharacterData.costume);
-					} else if (queuedCharacterData.character == CHARACTER::VERGIL || queuedCharacterData.character == CHARACTER::BOB || 
-						queuedCharacterData.character == CHARACTER::BOSS_VERGIL) {
-						UI::Combo2("Costume", costumeNamesVergil, activeCharacterData.costume, queuedCharacterData.costume);
-					} else if (queuedCharacterData.character == CHARACTER::LADY || queuedCharacterData.character == CHARACTER::BOSS_LADY) {
-						UI::Combo2("Costume", costumeNamesLady, activeCharacterData.costume, queuedCharacterData.costume);
+					switch (queuedCharacterData.character) {
+						case CHARACTER::DANTE:
+							UI::Combo2("Costume", costumeNamesDante, activeCharacterData.costume, queuedCharacterData.costume);
+							break;
+						case CHARACTER::VERGIL:
+						case CHARACTER::BOB:
+						case CHARACTER::BOSS_VERGIL:
+							UI::Combo2("Costume", costumeNamesVergil, activeCharacterData.costume, queuedCharacterData.costume);
+							break;
+						case CHARACTER::LADY:
+						case CHARACTER::BOSS_LADY:
+							UI::Combo2("Costume", costumeNamesLady, activeCharacterData.costume, queuedCharacterData.costume);
+							break;
+						default:
+							break;
 					}
-					
 					GUI_PopDisable(condition);
+
 
 					if (GUI_Checkbox("Use In-Game Setting ", queuedCharacterData.ignoreCostume)) {
 						queuedCharacterDataClone.ignoreCostume = queuedCharacterData.ignoreCostume;
@@ -3076,7 +3316,7 @@ void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityInd
 
 					GUI_PushDisable(disableCloneCombo);
 					if (UI::Combo("Doppelganger", ddmkCharacter2PNames, queuedCharacterDataClone.character)) {
-						ApplyDefaultCharacterData(queuedCharacterDataClone, queuedCharacterDataClone.character, playerIndex, characterIndex);
+						ApplyDefaultCharacterData(queuedCharacterDataClone, queuedCharacterDataClone.character);
 
 						Actor_UpdateIndices();
 					}
@@ -3102,92 +3342,6 @@ void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityInd
 
 	ImGui::Text("");
 
-	/*ImGui::Text("Styles");
-
-	old_for_all(uint8, styleIndex, STYLE_COUNT)
-	{
-			if constexpr (debug)
-			{
-					ImGui::Text("");
-					ImGui::Text("%u", styleIndex);
-			}
-
-			UI::ComboMap
-			(
-					"",
-					buttonNames,
-					buttons,
-					Actor_styleButtonIndices[playerIndex][characterIndex][entityIndex][styleIndex],
-					queuedCharacterData.styleButtons[styleIndex],
-					ImGuiComboFlags_HeightLargest
-			);
-
-			if constexpr (!debug)
-			{
-					ImGui::SameLine();
-			}
-
-			switch (queuedCharacterData.character)
-			{
-					case CHARACTER::DANTE:
-					{
-							UI::ComboMap
-							(
-									"",
-									styleNamesDante,
-									stylesDante,
-									Actor_styleIndices[playerIndex][characterIndex][entityIndex][styleIndex][0],
-									queuedCharacterData.styles[styleIndex][0]
-							);
-
-							if constexpr (!debug)
-							{
-									ImGui::SameLine();
-							}
-
-							UI::ComboMap
-							(
-									"",
-									styleNamesDante,
-									stylesDante,
-									Actor_styleIndices[playerIndex][characterIndex][entityIndex][styleIndex][1],
-									queuedCharacterData.styles[styleIndex][1]
-							);
-
-							break;
-					}
-					case CHARACTER::VERGIL:
-					{
-							UI::ComboMap
-							(
-									"",
-									styleNamesVergil,
-									stylesVergil,
-									Actor_styleIndices[playerIndex][characterIndex][entityIndex][styleIndex][0],
-									queuedCharacterData.styles[styleIndex][0]
-							);
-
-							if constexpr (debug)
-							{
-									ImGui::SameLine();
-							}
-
-							UI::ComboMap
-							(
-									"",
-									styleNamesVergil,
-									stylesVergil,
-									Actor_styleIndices[playerIndex][characterIndex][entityIndex][styleIndex][1],
-									queuedCharacterData.styles[styleIndex][1]
-							);
-
-							break;
-					}
-			}
-	}
-
-	ImGui::PopItemWidth();*/
-
 	ImGui::PopStyleColor();
 
 	if (queuedCharacterData.character != CHARACTER::DANTE && queuedCharacterData.character != CHARACTER::VERGIL) {
@@ -3202,176 +3356,146 @@ void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityInd
 
 	ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
 	{
-		const float columnWidth = 0.5f * queuedConfig.globalScale;
-		const float rowWidth = 40.0f * queuedConfig.globalScale;
 
-		if (ImGui::BeginTable("WeaponLoadout", 2)) {
-
-			ImGui::TableNextRow(0, rowWidth);
-
-			if (queuedCharacterData.character == CHARACTER::DANTE) {
-
-				ImGui::TableNextColumn();
-
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
-				ImGui::Text("RANGED");
-				ImGui::PopFont();
-
-
-				ImGui::PushItemWidth(itemWidth);
-
-				auto rangedSlider = [&]() {
-					if (queuedCharacterData.character == activeCharacterData.character) {
-						if (GUI_Slider2<uint8>("", queuedCharacterData.rangedWeaponCount,
-							activeCharacterData.rangedWeaponCount, 1, weaponProgression.gunsUnlockedQtt + 1)) {
-							if (!newActorData.baseAddr) return;
-							auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
-							auto& characterData = GetCharacterData(actorData);
-						}
-					} else {
-						GUI_Slider<uint8>("", queuedCharacterData.rangedWeaponCount, 1, weaponProgression.gunsUnlockedQtt + 1);
-					}
-					};
-
-				rangedSlider();
-
-				old_for_all(uint8, rangedWeaponIndex, weaponProgression.gunsUnlockedQtt + 1) {
-					bool condition = (rangedWeaponIndex >= queuedCharacterData.rangedWeaponCount);
-
-					GUI_PushDisable(condition);
-
-					// Check if the queuedCharacter matches the activeCharacter for realTime WeaponSwitching
-					if (queuedCharacterData.character == activeCharacterData.character) {
-						if (UI::ComboMapVector2("", weaponProgression.rangedWeaponNames, weaponProgression.rangedWeaponIds,
-							queuedCharacterData.rangedWeapons[rangedWeaponIndex], activeCharacterData.rangedWeapons[rangedWeaponIndex])) {
-
-							if (!newActorData.baseAddr) break;
-							auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
-							actorData.rangedWeaponIndex = queuedCharacterData.rangedWeapons[rangedWeaponIndex];
-						}
-					} else {
-						UI::ComboMapVector("", weaponProgression.rangedWeaponNames, weaponProgression.rangedWeaponIds,
-							queuedCharacterData.rangedWeapons[rangedWeaponIndex]);
-					}
-
-					// Doppelganger will now have same weapons equipped as Dante - Mia.
-					queuedCharacterDataClone.rangedWeapons[rangedWeaponIndex] = queuedCharacterData.rangedWeapons[rangedWeaponIndex];
-
-					GUI_PopDisable(condition);
-				}
-			}
-
-			ImGui::TableNextColumn();
-
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
-			ImGui::Text("MELEE");
-			ImGui::PopFont();
-
-			ImGui::PushItemWidth(itemWidth);
-
-
-			if (queuedCharacterData.character == CHARACTER::DANTE) {
-				auto meleeSlider = [&]() {
-					if (queuedCharacterData.character == activeCharacterData.character) {
-						if (GUI_Slider2<uint8>("", queuedCharacterData.meleeWeaponCount,
-							activeCharacterData.meleeWeaponCount, 1, weaponProgression.devilArmsUnlockedQtt + 1)) {
-							if (!newActorData.baseAddr) return;
-							auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
-							auto& characterData = GetCharacterData(actorData);
-						}
-					} else {
-						GUI_Slider<uint8>("", queuedCharacterData.meleeWeaponCount, 1, weaponProgression.devilArmsUnlockedQtt + 1);
-					}
-					};
-
-				meleeSlider();
-
-				queuedCharacterDataClone.meleeWeaponCount = queuedCharacterData.meleeWeaponCount;
-
-
-				old_for_all(uint8, meleeWeaponIndex, weaponProgression.devilArmsUnlockedQtt + 1) {
-					bool condition = (meleeWeaponIndex >= queuedCharacterData.meleeWeaponCount);
-
-					GUI_PushDisable(condition);
-
-					// Check if the queuedCharacter matches the activeCharacter for realTime WeaponSwitching
-					if (queuedCharacterData.character == activeCharacterData.character) {
-						if (UI::ComboMapVector2("", weaponProgression.meleeWeaponNames, weaponProgression.meleeWeaponIds,
-							queuedCharacterData.meleeWeapons[meleeWeaponIndex], activeCharacterData.meleeWeapons[meleeWeaponIndex])) {
-
-							if (!newActorData.baseAddr) break;
-							auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
-							actorData.meleeWeaponIndex = queuedCharacterData.meleeWeapons[meleeWeaponIndex];
-						}
-					} else {
-						UI::ComboMapVector("", weaponProgression.meleeWeaponNames, weaponProgression.meleeWeaponIds,
-							queuedCharacterData.meleeWeapons[meleeWeaponIndex]);
-					}
-
-					// Doppelganger will now have same weapons equipped as Dante - Mia.
-					queuedCharacterDataClone.meleeWeapons[meleeWeaponIndex] = queuedCharacterData.meleeWeapons[meleeWeaponIndex];
-
-					GUI_PopDisable(condition);
-				}
-			} else if (queuedCharacterData.character == CHARACTER::VERGIL) {
-				auto meleeSlider = [&]() {
-					if (queuedCharacterData.character == activeCharacterData.character) {
-						if (GUI_Slider2<uint8>("", queuedCharacterData.meleeWeaponCount,
-							activeCharacterData.meleeWeaponCount, 1, WEAPON_COUNT_VERGIL)) {
-							if (!newActorData.baseAddr) return;
-							auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
-							auto& characterData = GetCharacterData(actorData);
-						}
-					} else {
-						GUI_Slider<uint8>("", queuedCharacterData.meleeWeaponCount, 1, WEAPON_COUNT_VERGIL);
-					}
-					};
-
-				meleeSlider();
-
-				queuedCharacterDataClone.meleeWeaponCount = queuedCharacterData.meleeWeaponCount;
-
-
-				old_for_all(uint8, meleeWeaponIndex, WEAPON_COUNT_VERGIL) {
-					bool condition = (meleeWeaponIndex >= queuedCharacterData.meleeWeaponCount);
-
-					GUI_PushDisable(condition);
-
-					// Check if the queuedCharacter matches the activeCharacter for realTime WeaponSwitching
-					if (queuedCharacterData.character == activeCharacterData.character) {
-						if (UI::ComboMapValue2("", meleeWeaponNamesVergil, meleeWeaponsVergil,
-							queuedCharacterData.meleeWeapons[meleeWeaponIndex], activeCharacterData.meleeWeapons[meleeWeaponIndex])) {
-
-							if (!newActorData.baseAddr) break;
-							auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
-							actorData.meleeWeaponIndex = queuedCharacterData.meleeWeapons[meleeWeaponIndex];
-						}
-					} else {
-						UI::ComboMapValue("", meleeWeaponNamesVergil, meleeWeaponsVergil,
-							queuedCharacterData.meleeWeapons[meleeWeaponIndex]);
-					}
-
-					// Doppelganger will now have same weapons equipped as Dante - Mia.
-					queuedCharacterDataClone.meleeWeapons[meleeWeaponIndex] = queuedCharacterData.meleeWeapons[meleeWeaponIndex];
-
-					GUI_PopDisable(condition);
-				}
-			}
+		if (queuedCharacterData.character == activeCharacterData.character && profileIndex == g_playerProfile[playerIndex]) {
+			LiveLoadoutGUI(playerIndex, characterIndex, !isArcade);
 		}
-			//I think one of these is ranged weapons and we only pop it if we're dante?
-			if (queuedCharacterData.character == CHARACTER::DANTE) {
-				ImGui::PopItemWidth();
-			};
-			ImGui::PopItemWidth();
+		else {
+			QueuedLoadoutGUI(playerIndex, characterIndex, !isArcade);
+		}
 
-			ImGui::EndTable();
+		//const float columnWidth = 0.5f * queuedConfig.globalScale;
+		//const float rowWidth = 40.0f * queuedConfig.globalScale;
+
+		//if (ImGui::BeginTable("WeaponLoadout", 2)) {
+
+		//	ImGui::TableNextRow(0, rowWidth);
+		//	//auto& profile = (g_scene == SCENE::GAME || g_scene == SCENE::MISSION_START) ? ExpConfig::missionProfileData[playerIndex] : ExpConfig::sessionProfileData[playerIndex];
+		//	if (queuedCharacterData.character == CHARACTER::DANTE) {
+
+		//		ImGui::TableNextColumn();
+
+		//		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
+		//		ImGui::Text("RANGED");
+		//		ImGui::PopFont();
+
+
+		//		ImGui::PushItemWidth(itemWidth);
+
+
+
+		//		if (queuedCharacterData.character == activeCharacterData.character && profileIndex == g_playerProfile[playerIndex]) {
+		//			auto weaponIndex = LiveLoadoutUpdate(activeCharacterData.rangedWeaponCount,
+		//				queuedCharacterData.rangedWeaponCount,
+		//				weaponProgression.gunsUnlockedQtt + 1,
+		//				weaponProgression.rangedWeaponIds,
+		//				activeCharacterData.rangedWeapons,
+		//				queuedCharacterData.rangedWeapons,
+		//				queuedCharacterDataClone.rangedWeapons);
+		//			if (weaponIndex != -1 && newActorData.baseAddr != nullptr) {
+		//				auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+		//				actorData.rangedWeaponIndex = weaponIndex;
+		//			}
+		//		}
+		//		else {
+		//			QueuedLoadoutUpdate(queuedCharacterData.rangedWeaponCount,
+		//				weaponProgression.gunsUnlockedQtt + 1,
+		//				weaponProgression.rangedWeaponIds,
+		//				queuedCharacterData.rangedWeapons,
+		//				queuedCharacterDataClone.rangedWeapons);
+		//		}
+		//	}
+
+		//	ImGui::TableNextColumn();
+
+		//	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.0f]);
+		//	ImGui::Text("MELEE");
+		//	ImGui::PopFont();
+
+		//	ImGui::PushItemWidth(itemWidth);
+
+
+		//	if (queuedCharacterData.character == CHARACTER::DANTE) {
+		//		if (queuedCharacterData.character == activeCharacterData.character && profileIndex == g_playerProfile[playerIndex]) {
+		//			auto weaponIndex = LiveLoadoutUpdate(activeCharacterData.meleeWeaponCount,
+		//				queuedCharacterData.meleeWeaponCount,
+		//				weaponProgression.devilArmsUnlockedQtt + 1,
+		//				weaponProgression.meleeWeaponIds,
+		//				activeCharacterData.meleeWeapons,
+		//				queuedCharacterData.meleeWeapons,
+		//				queuedCharacterDataClone.meleeWeapons);
+
+		//			if (weaponIndex != -1 && newActorData.baseAddr != nullptr) {
+		//				auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+		//				actorData.meleeWeaponIndex = weaponIndex;
+		//			}
+		//		}
+		//		else {
+		//			QueuedLoadoutUpdate(queuedCharacterData.meleeWeaponCount,
+		//				weaponProgression.devilArmsUnlockedQtt + 1,
+		//				weaponProgression.meleeWeaponIds,
+		//				queuedCharacterData.meleeWeapons,
+		//				queuedCharacterDataClone.meleeWeapons);
+		//		}
+		//	} else if (queuedCharacterData.character == CHARACTER::VERGIL) {
+		//		auto meleeSlider = [&]() {
+		//			if (queuedCharacterData.character == activeCharacterData.character && profileIndex == g_playerProfile[playerIndex]) {
+		//				if (GUI_Slider2<uint8>("", queuedCharacterData.meleeWeaponCount,
+		//					activeCharacterData.meleeWeaponCount, 1, WEAPON_COUNT_VERGIL)) {
+		//					if (!newActorData.baseAddr) return;
+		//					auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+		//					auto& characterData = GetCharacterData(actorData);
+		//				}
+		//			} else {
+		//				GUI_Slider<uint8>("", queuedCharacterData.meleeWeaponCount, 1, WEAPON_COUNT_VERGIL);
+		//			}
+		//			};
+
+		//		meleeSlider();
+
+		//		queuedCharacterDataClone.meleeWeaponCount = queuedCharacterData.meleeWeaponCount;
+
+
+		//		old_for_all(uint8, meleeWeaponIndex, WEAPON_COUNT_VERGIL) {
+		//			bool condition = (meleeWeaponIndex >= queuedCharacterData.meleeWeaponCount);
+
+		//			GUI_PushDisable(condition);
+
+		//			// Check if the queuedCharacter matches the activeCharacter for realTime WeaponSwitching
+		//			if (queuedCharacterData.character == activeCharacterData.character && profileIndex == g_playerProfile[playerIndex]) {
+		//				if (UI::ComboMapValue2("", meleeWeaponNamesVergil, meleeWeaponsVergil,
+		//					queuedCharacterData.meleeWeapons[meleeWeaponIndex], activeCharacterData.meleeWeapons[meleeWeaponIndex])) {
+
+		//					if (!newActorData.baseAddr) break;
+		//					auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+		//					actorData.meleeWeaponIndex = queuedCharacterData.meleeWeapons[meleeWeaponIndex];
+		//				}
+		//			} else {
+		//				UI::ComboMapValue("", meleeWeaponNamesVergil, meleeWeaponsVergil,
+		//					queuedCharacterData.meleeWeapons[meleeWeaponIndex]);
+		//			}
+
+		//			// Doppelganger will now have same weapons equipped as Dante - Mia.
+		//			queuedCharacterDataClone.meleeWeapons[meleeWeaponIndex] = queuedCharacterData.meleeWeapons[meleeWeaponIndex];
+
+		//			GUI_PopDisable(condition);
+		//		}
+		//	}
+		//}
+		//	//I think one of these is ranged weapons and we only pop it if we're dante?
+		//	if (queuedCharacterData.character == CHARACTER::DANTE) {
+		//		ImGui::PopItemWidth();
+		//	};
+		//	ImGui::PopItemWidth();
+
+		//	ImGui::EndTable();
 
 		}
 	GUI_PopDisable(disableDoppelgangerConfig);
 	ImGui::PopFont();
 }
 
-void Actor_PlayerTab(uint8 playerIndex, size_t defaultFontSize) {
+void Actor_PlayerTab(uint8 playerIndex,uint8 profileIndex, size_t defaultFontSize) {
 	auto& activePlayerData = GetActivePlayerData(playerIndex);
 	auto& queuedPlayerData = GetQueuedPlayerData(playerIndex);
 
@@ -3382,23 +3506,36 @@ void Actor_PlayerTab(uint8 playerIndex, size_t defaultFontSize) {
 
 	ImGui::PushItemWidth(itemWidth);
 	ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
-	if (GUI_Checkbox2("Character Switching mid-mission", activeCrimsonGameplay.Gameplay.General.charHotswap, queuedCrimsonGameplay.Gameplay.General.charHotswap)) {}
+	//create bool value for char swap type so it can be toggled. This will be replaced with a combo box in the future once tag team is ready. 
+	bool condition = queuedPlayerData.charSwapType != CHARSWAPTYPE::OFF;
+	if (GUI_Checkbox("Switch characters mid-mission", condition)) {
+		if (condition) {
+			//don't update active bc I'm pretty sure it can lead to a game crash, let the game do that normally.
+			//activePlayerData.charSwapType = CHARSWAPTYPE::CHARSWAP;
+			queuedPlayerData.charSwapType = CHARSWAPTYPE::CHARSWAP;
+		}
+		else{
+			//activePlayerData.charSwapType = CHARSWAPTYPE::OFF;
+			queuedPlayerData.charSwapType = CHARSWAPTYPE::OFF;
+		}
+
+	};
+
 	if (ImGui::IsItemHovered())
 		ImGui::SetTooltip("Double Tap D-pad Up to switch characters.");
 
-	GUI_PushDisable(!activeCrimsonGameplay.Gameplay.General.charHotswap);
-	if (!activeCrimsonGameplay.Gameplay.General.charHotswap) {
-		queuedPlayerData.characterCount = 1;
-	}
-	GUI_Slider<uint8>("Number of Characters", queuedPlayerData.characterCount, 1, CHARACTER_COUNT);
+	GUI_PushDisable(!condition);
+	//Slider is now 2-3 range only. turn the checkbox off if you just want 1.
+	GUI_Slider<uint8>("Number of Characters", queuedPlayerData.characterCount, 2, CHARACTER_COUNT);
 
-	if (playerIndex != 0) {
+	GUI_PopDisable(!condition);
+
+	if (queuedConfig.Actor.playerCount > 1) {
 
 		UI::ComboMap("Type (Collision Group)", collisionGroupNames, collisionGroups, Actor_collisionGroupIndices[playerIndex],
 			queuedPlayerData.collisionGroup);
 
 	}
-	GUI_PopDisable(!activeCrimsonGameplay.Gameplay.General.charHotswap);
 	BackgroundPlayerText(playerIndex);
 
 
@@ -3448,13 +3585,29 @@ void Actor_PlayerTab(uint8 playerIndex, size_t defaultFontSize) {
 	ImGui::PopFont();
 }
 
-void SelectPlayerLoadoutsWeaponsTab() {
+void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 	auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
 
 	const float columnWidth = 0.8f * queuedConfig.globalScale;
 	const float rowWidth = 40.0f * queuedConfig.globalScale;
-
+	uint8 vergilvalue = *reinterpret_cast<uint8*>(appBaseAddr + 0x564595);
+	vergilvalue = vergilvalue >> 4;
+	bool vergilunlocked = vergilvalue && 1;
+	//Log(costumevalue);
 	uint8 activePlayerIndex;
+	uint8 profile_index[PLAYER_COUNT];
+
+	for_all(playerIndex, PLAYER_COUNT) {
+		//Get either the mission or session profile data depending on where we are.
+				//If in game or in mission start scenes, we want missionprofile, otherwise we want session profile (I think). 
+				//In theory we should only be looking at this alongside the customize screen in GAME & MISSION_START,
+				//but because this is also viewable in the player tab, we fall back on sessionProfileData there.
+		//auto& profile = (g_scene == SCENE::GAME || g_scene == SCENE::MISSION_START) ? ExpConfig::missionProfileData[playerIndex] : ExpConfig::sessionProfileData[playerIndex];
+		//store the profileIndex values for this GUI update.
+		profile_index[playerIndex] = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex].profileIndex : queuedConfig.Actor.playerProfileData[playerIndex].profileIndex;
+		//load the profile PlayerData into the queued config.
+		//queuedConfig.Actor.playerData[playerIndex] = profile.playerData[profile_index[playerIndex]];
+	}
 
 	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.0]);
 	ImGui::Text("PLAYER SETTINGS / LOADOUTS");
@@ -3471,16 +3624,41 @@ void SelectPlayerLoadoutsWeaponsTab() {
 		if (ImGui::BeginTabBar("PlayerTabs")) {
 			old_for_all(uint8, playerIndex, PLAYER_COUNT) {
 				auto condition = (playerIndex >= queuedConfig.Actor.playerCount);
-
+				//responsible for loading the correct profile from mission or session data depending on context.
+				//we have to get missionprofiledata so that live weapon updates still work i'm pretty sure. 
+				auto& profile = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex] : queuedConfig.Actor.playerProfileData[playerIndex];//(g_scene == SCENE::GAME || g_scene == SCENE::MISSION_START) ? ExpConfig::missionProfileData[playerIndex] : ExpConfig::sessionProfileData[playerIndex];
 				GUI_PushDisable(condition);
 
 				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
 
 				if (ImGui::BeginTabItem(playerIndexNames[playerIndex])) {
 					//ImGui::Text("");
+					if (vergilunlocked || isArcade){
 
-
-					Actor_PlayerTab(playerIndex, defaultFontSize);
+						bool profile_selected = (profile.profileIndex == PROFILE::DANTE);
+						GUI_PushDisable(profile_selected);
+						if (GUI_Button("DANTE")) {
+							profile.profileIndex = PROFILE::DANTE;
+							Log("changed profile to dante");
+						}
+						GUI_PopDisable(profile_selected);
+						//ImGui::PushStyleColor(ImGuiCol_Button, { 12, 133, 197, 255 });
+						ImGui::SameLine();
+						GUI_PushDisable(!profile_selected);
+						if (GUI_Button("VERGIL")) {
+							profile.profileIndex = PROFILE::VERGIL;
+							Log("changed profile to Vergil");
+						}
+						GUI_PopDisable(!profile_selected);
+						//ImGui::PopStyleColor();
+						//if (GUI_Slider<uint8>("Profile #", profile.profileIndex, 0, PROFILE_COUNT - 1)) {
+						//	Log("changed active profile");
+						//};
+					}
+					else {
+						profile.profileIndex = 0;
+					}
+					Actor_PlayerTab(playerIndex,profile_index[playerIndex], defaultFontSize);
 					activePlayerIndex = playerIndex;
 
 
@@ -3503,25 +3681,35 @@ void SelectPlayerLoadoutsWeaponsTab() {
 
 			auto& activePlayerData = GetActivePlayerData(activePlayerIndex);
 			auto& queuedPlayerData = GetQueuedPlayerData(activePlayerIndex);
+			//makes it so we check if charswapping is on before we show the character tabs.
+			if (queuedPlayerData.charSwapType != CHARSWAPTYPE::OFF) {
 
+				old_for_all(uint8, characterIndex, CHARACTER_COUNT) {
+					auto condition = (characterIndex >= queuedPlayerData.characterCount);
 
-			old_for_all(uint8, characterIndex, CHARACTER_COUNT) {
-				auto condition = (characterIndex >= queuedPlayerData.characterCount);
+					GUI_PushDisable(condition);
 
-				GUI_PushDisable(condition);
+					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
 
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+					if (ImGui::BeginTabItem(characterIndexNames[characterIndex])) {
 
-				if (ImGui::BeginTabItem(characterIndexNames[characterIndex])) {
+						//pass the profile_index being used by the GUI for the current player
+						Actor_CharacterTab(activePlayerIndex, characterIndex, 0, profile_index[activePlayerIndex], defaultFontSize, isArcade);
 
-					Actor_CharacterTab(activePlayerIndex, characterIndex, 0, defaultFontSize);
+						ImGui::EndTabItem();
+					}
 
-					ImGui::EndTabItem();
+					ImGui::PopFont();
+
+					GUI_PopDisable(condition);
 				}
-
+			}
+			else {
+				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+				//pass the profile_index being used by the GUI for the current player
+				//pass 0 here as our char index bc char swapper not turned on.
+				Actor_CharacterTab(activePlayerIndex, 0, 0, profile_index[activePlayerIndex], defaultFontSize, isArcade);
 				ImGui::PopFont();
-
-				GUI_PopDisable(condition);
 			}
 
 			ImGui::EndTabBar();
@@ -3529,6 +3717,18 @@ void SelectPlayerLoadoutsWeaponsTab() {
 
 		ImGui::EndTable();
 
+	}
+	//Save updated values back to relevant 
+	for_all(playerIndex, PLAYER_COUNT) {
+		//Get either the mission or session profile data depending on where we are.
+				//If in game or in mission start scenes, we want missionprofile, otherwise we want session profile (I think). 
+				//In theory we should only be looking at this alongside the customize screen in GAME & MISSION_START,
+				//but because this is also viewable in the player tab, we fall back on sessionProfileData there.
+		auto& profile = (g_scene == SCENE::GAME || g_scene == SCENE::MISSION_START) ? ExpConfig::missionProfileData[playerIndex] : ExpConfig::sessionProfileData[playerIndex];
+		//store the profileIndex values for this GUI update.
+		
+		//load the profile PlayerData into the queued config.
+		//profile.playerData[profile_index[playerIndex]] = queuedConfig.Actor.playerData[playerIndex];
 	}
 
 }
@@ -3694,8 +3894,7 @@ void CharacterSection(size_t defaultFontSize) {
 			ImGui::EndTable();
 		}
 	}
-
-	SelectPlayerLoadoutsWeaponsTab();
+	SelectPlayerLoadoutsWeaponsTab(g_scene == SCENE::MAIN || queuedConfig.Arcade.enable);
 
 	GUI_PopDisable(actorCondition);
 
@@ -3845,7 +4044,13 @@ void ArcadeSection(size_t defaultFontSize) {
 					activeConfig.Arcade.weapons[1], queuedConfig.Arcade.weapons[1]);
 
 			}
-
+			else {
+				//ImGui::TableNextRow(0, 300* queuedConfig.globalScale);
+				//ImGui::TableNextColumn();
+				//SelectPlayerLoadoutsWeaponsTab(true);
+				//QueuedLoadoutGUI(0,0,false);
+			}
+			
 		}
 
 		if ((activeConfig.Arcade.mission >= 1) && (activeConfig.Arcade.mission <= 20)) {
@@ -3920,6 +4125,15 @@ void ArcadeSection(size_t defaultFontSize) {
 	ImGui::PopStyleColor();
 
 	ImGui::Text("");
+
+	if ((activeConfig.Arcade.mission > 0) && (activeConfig.Arcade.character == CHARACTER::DANTE) && !queuedConfig.Actor.enable) {
+		//the laziest it's ever been
+
+	}
+	else {
+		//SelectPlayerLoadoutsWeaponsTab(true);
+		//QueuedLoadoutGUI(0,0,false);
+	}
 
 }
 
@@ -5920,8 +6134,11 @@ void ShopWindow() {
 		// 				CloseShop();
 		// 			}
 		// 		}
-
+		
 		SelectPlayerLoadoutsWeaponsTab();
+		ImGuiWindow* cntWindow = ImGui::GetCurrentWindow();
+		//const ImVec2 regionSize = 
+		const ImVec2 areaSize = ImGui::GetContentRegionAvail() * ImVec2{ 0.98f, 0.95f };
 
 		if (ImGui::BeginTabBar("ShopTabs")) {
 			for (uint8 tabIndex = 0; tabIndex < TAB::COUNT; ++tabIndex) {
@@ -5954,7 +6171,7 @@ void ShopWindow() {
 						ShowItemTab(missionData, queuedMissionActorData, activeMissionActorData, unlockDevilTrigger);
 						break;
 					}
-
+					//ImGui::EndChild();
 					ImGui::EndTabItem();
 				}
 			}
@@ -9650,6 +9867,9 @@ void DebugOverlayWindow(size_t defaultFontSize) {
                 ImGui::Text("SCENE:  %u", g_scene);
                 ImGui::Text("TRACK PLAYING: %s", g_gameTrackPlaying.c_str());
 				ImGui::Text("sessionData.expertise[1]: %x", sessionData.expertise[1]);
+				for_all(playerIndex, activeConfig.Actor.playerCount) {
+					ImGui::Text("Player %u active: profile: %s", playerIndex, crimsonProfileNames[g_playerProfile[playerIndex]]);
+				}
 
 // 				for (int i = 0; i < 8; i++) {
 // 					ImGui::Text("sessionData expertise[%u]:  %x", i, sessionData.expertise[i]);
@@ -9672,7 +9892,7 @@ void DebugOverlayWindow(size_t defaultFontSize) {
 				ImGui::Text("sessionData.character: %u", sessionData.character);
 				ImGui::Text("sessionData.unlockDevilTrigger: %u", sessionData.unlockDevilTrigger);
 				ImGui::Text("sessionData.magicPoints: %g", sessionData.magicPoints);
-				ImGui::Text("queuedCharacterData.rangedWeaponCount: %u", queuedConfig.Actor.playerData[0].characterData[0][0].rangedWeaponCount);
+				ImGui::Text("queuedCharacterData.rangedWeaponCount: %u", GetQueuedPlayerData(0).characterData[0][0].rangedWeaponCount);
 // 				for (auto cheat : gameModeData.currentlyUsedCheats) {
 // 					ImGui::Text("Cheat: %s", gameModeData.cheatsNames[cheat]);
 // 				}
@@ -9862,7 +10082,7 @@ void DebugOverlayWindow(size_t defaultFontSize) {
 			auto& cameraData = *reinterpret_cast<CameraData*>(pool_4449[147]); // 0x498 = 1176 / 8 = 147
 			auto& cameraControlMetadata = *reinterpret_cast<CameraControlMetadata*>(pool_4449);
 
-			auto& costume = activeConfig.Actor.playerData[0].characterData[0]->costume;
+			auto& costume = GetActivePlayerData(0).characterData[0]->costume;
 
 // 			auto& enemy = enemyVectorData.metadata[0];
 // 			if (!enemy.baseAddr) return;
@@ -14668,7 +14888,7 @@ void MoveToMainActor() {
     old_for_each(uint8, playerIndex, 1, activeConfig.Actor.playerCount) {
         auto& playerData = GetActivePlayerData(playerIndex);
 
-        old_for_all(uint8, characterIndex, playerData.characterCount) {
+		old_for_all(uint8, characterIndex, playerData.getCharacterCount()) {
             old_for_all(uint8, entityIndex, ENTITY_COUNT) {
                 auto& playerData = GetPlayerData(playerIndex);
 

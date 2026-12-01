@@ -2961,13 +2961,13 @@ void SpawnActors() {
     old_for_all(uint8, playerIndex, activeConfig.Actor.playerCount) {
         auto& playerData = GetPlayerData(playerIndex);
 
-        if (playerData.characterIndex >= playerData.characterCount) {
+        if (playerData.characterIndex >= playerData.getCharacterCount()) {
             playerData.characterIndex = 0;
         }
 
         playerData.activeCharacterIndex = playerData.lastCharacterIndex = playerData.characterIndex;
 
-        old_for_all(uint8, characterIndex, playerData.characterCount) {
+        old_for_all(uint8, characterIndex, playerData.getCharacterCount()) {
             auto actorBaseAddr = SpawnActor(playerIndex, characterIndex, ENTITY::MAIN);
 
             if (!actorBaseAddr) {
@@ -5183,7 +5183,7 @@ void CharacterSwitchController() {
         // ── Skip players with only 1 character 
         {
             auto& playerData = GetPlayerData(playerIndex);
-            if (playerData.characterCount < 2) {
+            if (playerData.getCharacterCount() < 2) {
                 continue;
             }
         }
@@ -15111,6 +15111,7 @@ void SceneGame() {
     old_for_all(uint8, playerIndex, PLAYER_COUNT) {
         auto& activePlayerData = GetActivePlayerData(playerIndex);
         auto& queuedPlayerData = GetQueuedPlayerData(playerIndex);
+        g_playerProfile[playerIndex] = ExpConfig::missionProfileData[playerIndex].profileIndex;
 
         queuedPlayerData.characterIndex       = activePlayerData.characterIndex;
         queuedPlayerData.lastCharacterIndex   = activePlayerData.lastCharacterIndex;
