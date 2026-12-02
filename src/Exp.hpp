@@ -45,9 +45,15 @@ extern PlayerProfileData missionProfileData[PLAYER_COUNT];
 extern PlayerProfileData sessionProfileData[PLAYER_COUNT];
 extern PlayerProfileData profiles[SAVE_COUNT+1][PLAYER_COUNT];
 
+extern bool g_newGamePending;
+
 void SaveExp();
 void LoadExp();
 void InitExp();
+
+void ApplyCampaignProfile(PlayerProfileData& profile, uint32 character, bool force = false);
+void ApplyCampaignProfileAll(uint32 character, bool force = false);
+void SaveArcadeProfile();
 
 void RefundMoveExpertise(uint8 charId, int unlock);
 void SavePlayerActorExp();

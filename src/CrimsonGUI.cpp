@@ -3747,30 +3747,7 @@ static void SyncHotswapEdit(uint8 playerIndex, bool isArcade, PlayerProfileData&
 
 	// Arcade edits its own slot, push it into the queued config the game reads.
 	if (isArcade) {
-		auto& queuedProfile = queuedConfig.Actor.playerProfileData[playerIndex];
-
-		if (queuedProfile.profileIndex == source.profileIndex) {
-			auto& queuedData = queuedProfile.GetPlayerData();
-			auto& srcMain    = srcData.characterData[0][ENTITY::MAIN];
-
-			queuedData.hotswapType    = srcData.hotswapType;
-			queuedData.characterCount = srcData.characterCount;
-			queuedData.loadoutCount   = srcData.loadoutCount;
-
-			for_all(loadoutIndex, LOADOUT_COUNT - 1) {
-				queuedData.extraLoadouts[loadoutIndex] = srcData.extraLoadouts[loadoutIndex];
-			}
-
-			old_for_all(uint8, entityIndex, ENTITY_COUNT) {
-				auto& queuedCharacterData = queuedData.characterData[0][entityIndex];
-
-				queuedCharacterData.meleeWeaponCount = srcMain.meleeWeaponCount;
-				CopyMemory(queuedCharacterData.meleeWeapons, srcMain.meleeWeapons, sizeof(queuedCharacterData.meleeWeapons));
-
-				queuedCharacterData.rangedWeaponCount = srcMain.rangedWeaponCount;
-				CopyMemory(queuedCharacterData.rangedWeapons, srcMain.rangedWeapons, sizeof(queuedCharacterData.rangedWeapons));
-			}
-		}
+		queuedConfig.Actor.playerProfileData[playerIndex] = source;
 	}
 
 	auto& activeProfile = activeConfig.Actor.playerProfileData[playerIndex];
@@ -3796,6 +3773,9 @@ static void SyncHotswapEdit(uint8 playerIndex, bool isArcade, PlayerProfileData&
 	SyncLiveLoadout(playerIndex);
 }
 
+// Arcade profile edits are flushed to the slot file once the item is released.
+static bool s_profileEditsDirty = false;
+
 void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 	auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
 
@@ -3820,11 +3800,13 @@ void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 	}
 
 	HotswapEditSnapshot hotswapBefore[PLAYER_COUNT] = {};
+	PlayerProfileData profilesBefore[PLAYER_COUNT] = {};
 
 	for_all(playerIndex, PLAYER_COUNT) {
 		auto& source = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex] : queuedConfig.Actor.playerProfileData[playerIndex];
 
 		CaptureHotswapEditSource(hotswapBefore[playerIndex], source);
+		profilesBefore[playerIndex] = source;
 	}
 
 	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.0]);
@@ -3859,6 +3841,7 @@ void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 						if (GUI_Button("DANTE")) {
 							if (profile.profileIndex != PROFILE::DANTE) {
 								profile.profileIndex = PROFILE::DANTE;
+								profile.profileChosen = true;
 
 								//Arcade slots don't reach the game on their own, hand it to queued.
 								if (isArcade) {
@@ -3872,6 +3855,7 @@ void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 						if (GUI_Button("VERGIL")) {
 							if (profile.profileIndex != PROFILE::VERGIL) {
 								profile.profileIndex = PROFILE::VERGIL;
+								profile.profileChosen = true;
 
 								if (isArcade) {
 									queuedConfig.Actor.playerProfileData[playerIndex] = ExpConfig::profiles[SAVE_COUNT][playerIndex];
@@ -3998,6 +3982,28 @@ void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 		SyncHotswapEdit((uint8)playerIndex, isArcade, source);
 	}
 
+	// Same for the whole profile, the file gets written once the mouse lets go.
+	if (isArcade) {
+		for_all(playerIndex, PLAYER_COUNT) {
+			auto& source = isArcade ? ExpConfig::profiles[SAVE_COUNT][playerIndex] : queuedConfig.Actor.playerProfileData[playerIndex];
+
+			if (memcmp(&profilesBefore[playerIndex], &source, sizeof(PlayerProfileData)) == 0) {
+				continue;
+			}
+
+			s_profileEditsDirty = true;
+
+			if (isArcade) {
+				queuedConfig.Actor.playerProfileData[playerIndex] = ExpConfig::profiles[SAVE_COUNT][playerIndex];
+			}
+		}
+
+		if (s_profileEditsDirty && !ImGui::IsAnyItemActive()) {
+			ExpConfig::SaveArcadeProfile();
+
+			s_profileEditsDirty = false;
+		}
+	}
 }
 
 void CharacterSection(size_t defaultFontSize) {

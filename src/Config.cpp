@@ -322,6 +322,7 @@ void CreateMembers_PlayerDataContent(rapidjson::Value& member, PlayerData& confi
 /// <param name="profile">Profile data struct</param>
 void CreateMembers_ProfileDataContent(rapidjson::Value& member, PlayerProfileData& profile) {
     Create<uint8>(member, "profileIndex", profile.profileIndex);
+    Create<bool>(member, "profileChosen", profile.profileChosen);
     CreateArray<struct_t, PROFILE_COUNT>(member, "playerData");
     for_all(index, PROFILE_COUNT) {
         auto& member2 = member["playerData"][index];
@@ -667,6 +668,7 @@ void ToJSON_PlayerData(rapidjson::Value& member, PlayerData& config) {
 
 void ToJSON_ProfileData(rapidjson::Value& member, PlayerProfileData& config) {
     Set<uint8>(member["profileIndex"], config.profileIndex);
+    Set<bool>(member["profileChosen"], config.profileChosen);
     for_all(profileIndex, PROFILE_COUNT) {
         JSON::ToJSON_PlayerData(member["playerData"][profileIndex], config.playerData[profileIndex]);
     }
@@ -1020,6 +1022,7 @@ void ToConfig_PlayerData(PlayerData& config, rapidjson::Value& member) {
 
 void ToConfig_ProfileData(PlayerProfileData& config, rapidjson::Value& member) {
     config.profileIndex = ClampProfileIndex(Get<uint8>(member["profileIndex"]));
+    config.profileChosen = Get<bool>(member["profileChosen"]);
     for_all(profileIndex, PROFILE_COUNT) {
         ToConfig_PlayerData(config.playerData[profileIndex], member["playerData"][profileIndex]);
     }
@@ -1333,6 +1336,7 @@ void ToJSON_ProfileData(rapidjson::Value& member, PlayerProfileData(&profileData
             auto& profileData_json = member[saveIndex][playerIndex];
             auto& profileData2 = profileDataArray[saveIndex][playerIndex];
             JSON::Set<uint8>(profileData_json["profileIndex"], profileData2.profileIndex);
+            JSON::Set<bool>(profileData_json["profileChosen"], profileData2.profileChosen);
             for_all(profileIndex, PROFILE_COUNT) {
                 auto& playerData_json = profileData_json["playerData"][profileIndex];
                 auto& playerData = profileData2.playerData[profileIndex];
@@ -1352,6 +1356,7 @@ void ToExp_ProfileData(PlayerProfileData(&profileDataArray)[SAVE_COUNT+1][PLAYER
             auto& profileData_json = member[saveIndex][playerIndex];
             auto& profileData = profileDataArray[saveIndex][playerIndex];
             profileData.profileIndex = ClampProfileIndex(JSON::Get<uint8>(profileData_json["profileIndex"]));
+            profileData.profileChosen = JSON::Get<bool>(profileData_json["profileChosen"]);
             for_all(profileIndex, PROFILE_COUNT) {
                 auto& playerData_json = profileData_json["playerData"][profileIndex];
                 auto& playerData = profileData.playerData[profileIndex];
@@ -1378,6 +1383,8 @@ ExpData savedExpDataVergil[SAVE_COUNT] = {};
 PlayerProfileData missionProfileData[PLAYER_COUNT] = {};
 PlayerProfileData sessionProfileData[PLAYER_COUNT] = {};
 PlayerProfileData profiles[SAVE_COUNT+1][PLAYER_COUNT] = {};
+
+bool g_newGamePending = false;
 
 inline bool Enable() {
     return activeConfig.Actor.enable;
@@ -1502,7 +1509,56 @@ void ToExp() {
 
 #pragma endregion
 
+void ApplyCampaignProfile(PlayerProfileData& profile, uint32 character, bool force) {
+    if (force) {
+        profile.profileChosen = false;
+    }
+    else if (profile.profileChosen) {
+        return;
+    }
+
+    profile.profileIndex = (character == CHARACTER::VERGIL) ? PROFILE::VERGIL : PROFILE::DANTE;
+}
+
+void ApplyCampaignProfileAll(uint32 character, bool force) {
+    for_all(playerIndex, PLAYER_COUNT) {
+        ApplyCampaignProfile(sessionProfileData[playerIndex], character, force);
+        ApplyCampaignProfile(missionProfileData[playerIndex], character, force);
+        ApplyCampaignProfile(queuedConfig.Actor.playerProfileData[playerIndex], character, force);
+        ApplyCampaignProfile(activeConfig.Actor.playerProfileData[playerIndex], character, force);
+    }
+}
+
+static void WriteExpFile() {
+    using namespace rapidjson;
+    using namespace JSON;
+
+
+    ToJSON();
+
+
+    StringBuffer stringBuffer;
+    PrettyWriter<StringBuffer> prettyWriter(stringBuffer);
+
+    crimsonConfigRoot.Accept(prettyWriter);
+
+
+    auto name = stringBuffer.GetString();
+    auto size = strlen(name);
+
+    if (!SaveFile(location, name, size)) {
+        Log("SaveFile failed.");
+    }
+}
+
+void SaveArcadeProfile() {
+    // Arcade has no game save, so its slot is written on change.
+    WriteExpFile();
+}
+
 void SaveExp() {
+    g_newGamePending = false;
+
     if (!Enable() || Max()) {
         return;
     }
@@ -1544,7 +1600,6 @@ void SaveExp() {
             
             profiles[saveIndex][playerIndex] = sessionProfileData[playerIndex];
         }
-        
     }
 
 
@@ -1559,28 +1614,12 @@ void SaveExp() {
 //         sessionData.expertise[7] = 0xFFFFFFFF;
 // 	}
 
-    using namespace rapidjson;
-    using namespace JSON;
-
-
-    ToJSON();
-
-
-    StringBuffer stringBuffer;
-    PrettyWriter<StringBuffer> prettyWriter(stringBuffer);
-
-    crimsonConfigRoot.Accept(prettyWriter);
-
-
-    auto name = stringBuffer.GetString();
-    auto size = strlen(name);
-
-    if (!SaveFile(location, name, size)) {
-        Log("SaveFile failed.");
-    }
+    WriteExpFile();
 }
 
 void LoadExp() {
+    g_newGamePending = false;
+
     LogFunction();
 
     using namespace rapidjson;
@@ -1590,13 +1629,6 @@ void LoadExp() {
     auto file = LoadFile(location);
     if (!file) {
         Log("LoadFile failed.");
-
-        //First run, the config already holds the player's loadout.
-        for_all(saveIndex, SAVE_COUNT+1) {
-            for_all(playerIndex, PLAYER_COUNT) {
-                profiles[saveIndex][playerIndex] = activeConfig.Actor.playerProfileData[playerIndex];
-            }
-        }
 
         CreateMembers();
 
@@ -1614,9 +1646,6 @@ void LoadExp() {
         return;
     }
 
-    // Exp files from before player profiles have no "profiles" key, seed it from the config.
-    bool hadProfiles = crimsonConfigRoot.HasMember("profiles");
-
     CreateMembers();
 
     // At this point all file members have been applied. Extra or obsolete file members can exist.
@@ -1628,14 +1657,21 @@ void LoadExp() {
 
     ToExp();
 
-    if (!hadProfiles) {
-        for_all(saveIndex, SAVE_COUNT+1) {
-            for_all(playerIndex, PLAYER_COUNT) {
-                profiles[saveIndex][playerIndex] = activeConfig.Actor.playerProfileData[playerIndex];
-            }
-        }
+
+    // Boot shows the global config, no save slot is in use yet.
+    if (g_scene == SCENE::BOOT) {
+        return;
     }
 
+    if (activeConfig.Arcade.enable) {
+        for_all(playerIndex, PLAYER_COUNT) {
+            sessionProfileData[playerIndex] = profiles[SAVE_COUNT][playerIndex];
+            activeConfig.Actor.playerProfileData[playerIndex] = sessionProfileData[playerIndex];
+            queuedConfig.Actor.playerProfileData[playerIndex] = sessionProfileData[playerIndex];
+        }
+
+        return;
+    }
 
     auto saveIndex = g_saveIndex;
     if (saveIndex >= SAVE_COUNT) {
@@ -1651,6 +1687,9 @@ void LoadExp() {
         queuedConfig.Actor.playerProfileData[playerIndex] = sessionProfileData[playerIndex];
     }
 
+    auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+
+    ApplyCampaignProfileAll(sessionData.character);
 }
 
 void InitExp() {
@@ -2559,12 +2598,23 @@ void InitSession() {
     }
 
     LogFunction();
+
+    // SetCharacter can fire before this, so read the campaign character here too.
+    auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
     for_all(playerIndex, PLAYER_COUNT) {
         // Arcade keeps its own loadout in the extra profile slot, story uses the queued profile.
         if (activeConfig.Arcade.enable) {
+            ApplyCampaignProfile(ExpConfig::profiles[SAVE_COUNT][playerIndex], activeConfig.Arcade.character);
             sessionProfileData[playerIndex] = ExpConfig::profiles[SAVE_COUNT][playerIndex];
         } else {
-            sessionProfileData[playerIndex] = queuedConfig.Actor.playerProfileData[playerIndex];
+            // New game starts from defaults, it isn't attached to a slot until the first save.
+            g_newGamePending = true;
+            PlayerProfileData fresh = {};
+            old_for_all(uint8, profileIndex, PROFILE_COUNT) {
+                ApplyDefaultPlayerData(fresh.playerData[profileIndex], profileIndex);
+            }
+            ApplyCampaignProfile(fresh, sessionData.character);
+            sessionProfileData[playerIndex] = fresh;
         }
         missionProfileData[playerIndex] = sessionProfileData[playerIndex];
         queuedConfig.Actor.playerProfileData[playerIndex] = missionProfileData[playerIndex];
@@ -2602,9 +2652,12 @@ void SceneMissionStart() {
     //makes arcade mode not scuffed.
     if (Max())
         return;
+
+    auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+    ApplyCampaignProfileAll(sessionData.character, g_newGamePending);
+    g_newGamePending = false;
     for_all(playerIndex, PLAYER_COUNT) {
-        missionProfileData[playerIndex] = sessionProfileData[playerIndex];
-        queuedConfig.Actor.playerProfileData[playerIndex] = missionProfileData[playerIndex];
+        missionProfileData[playerIndex] = queuedConfig.Actor.playerProfileData[playerIndex];
     }
 }
 
@@ -2619,8 +2672,8 @@ void SceneMissionResult() {
     sessionExpDataVergil = missionExpDataVergil;
 
     for_all(playerIndex, PLAYER_COUNT) {
+        missionProfileData[playerIndex] = queuedConfig.Actor.playerProfileData[playerIndex];
         sessionProfileData[playerIndex] = missionProfileData[playerIndex];
-        queuedConfig.Actor.playerProfileData[playerIndex] = sessionProfileData[playerIndex];
     }
 
 

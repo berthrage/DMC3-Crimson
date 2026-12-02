@@ -23,6 +23,8 @@ struct Config {
         PlayerProfileData playerProfileData[PLAYER_COUNT] = {};
     } Actor;
 
+    _(12); 
+    
     struct {
         bool enable         = false;
         uint32 mission      = 1;

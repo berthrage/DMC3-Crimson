@@ -102,6 +102,11 @@ void SetCharacter(byte8* dest) {
     LogFunction();
 
     Arcade::SetCharacter(dest);
+
+    // New game picks the profile from the chosen character, overriding a manual pick.
+    if (!activeConfig.Arcade.enable) {
+        ExpConfig::ApplyCampaignProfileAll(*reinterpret_cast<uint8*>(dest + 0x4565), ExpConfig::g_newGamePending);
+    }
 }
 
 void SetRoom() {

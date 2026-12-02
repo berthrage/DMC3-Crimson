@@ -3696,6 +3696,7 @@ struct PlayerData {
 
 struct PlayerProfileData {
     uint8 profileIndex = 0;
+    bool profileChosen = false;
     PlayerData playerData[PROFILE_COUNT] = {};
     PlayerData& GetPlayerData() {
         return playerData[profileIndex < PROFILE_COUNT ? profileIndex : 0];
