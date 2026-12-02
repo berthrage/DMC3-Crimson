@@ -733,6 +733,8 @@ Toggle toggle;
 
 bool g_disableRightStickCenterCamera;
 
+bool g_VergilUnlocked = false;
+
 #pragma endregion
 
 #pragma region Helpers

@@ -3781,9 +3781,6 @@ void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 
 	const float columnWidth = 0.8f * queuedConfig.globalScale;
 	const float rowWidth = 40.0f * queuedConfig.globalScale;
-	uint8 vergilvalue = *reinterpret_cast<uint8*>(appBaseAddr + 0x564595);
-	vergilvalue = vergilvalue >> 4;
-	bool vergilunlocked = vergilvalue & 1;
 	uint8 activePlayerIndex;
 	uint8 profile_index[PLAYER_COUNT];
 
@@ -3833,7 +3830,7 @@ void SelectPlayerLoadoutsWeaponsTab(bool isArcade = false) {
 
 				if (ImGui::BeginTabItem(playerIndexNames[playerIndex])) {
 					//ImGui::Text("");
-					if (vergilunlocked || isArcade){
+					if (g_VergilUnlocked || isArcade){
 
 						const bool danteActive = (profile.profileIndex == PROFILE::DANTE);
 

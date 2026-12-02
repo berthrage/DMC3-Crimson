@@ -2288,6 +2288,9 @@ void CallGameplayFuncs() {
 void TriggerOnTickFuncs() {
 	// These functions run OnTick globally (in game and in menus) through Game Thread
 
+	// dmc3.exe+564595 bit 4, the game's Vergil unlock flag. We can use this to determine "game cleared at least once"
+	g_VergilUnlocked = ((*reinterpret_cast<uint8*>(appBaseAddr + 0x564595) & 0x10) != 0);
+
 	CallGameplayFuncs();
 	ForceDifficultyController();
 	MultiplayerDamageScaling();
