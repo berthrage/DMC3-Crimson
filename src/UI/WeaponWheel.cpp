@@ -1164,8 +1164,18 @@ namespace WW
 
     void WeaponWheel::SetWeapons(std::vector<WeaponIDs> weapons)
     {
+        //An empty wheel has no sprites to animate, bail before touching the sprite arrays.
+        if (weapons.empty())
+            return;
+
         m_PreviousWeapons = m_Weapons;
         m_Weapons = weapons;
+
+        //The list can shrink (loadout swap, Vergil's 3 weapons), don't leave the cursor past the end.
+        if (m_CurrentActiveSlot >= m_Weapons.size())
+            m_CurrentActiveSlot = 0;
+        if (m_PreviousActiveSlot >= m_Weapons.size())
+            m_PreviousActiveSlot = 0;
 
         m_SpriteIndices.UpdateSprites(m_ThemeID, m_Weapons);
 
@@ -1208,7 +1218,7 @@ namespace WW
     void WeaponWheel::SetActiveSlot(size_t slot)
     {
         m_PreviousActiveSlot = m_CurrentActiveSlot;
-        m_CurrentActiveSlot = slot;
+        m_CurrentActiveSlot = (slot < m_Weapons.size()) ? slot : 0;
 
         //bool shouldUnhide = unhideWheel && !IsVisible();
         //
@@ -1896,6 +1906,9 @@ namespace WW
 
     void WeaponWheel::UpdateCurrentWheelVisibility(SpriteUpdateModes mode)
     {
+        if (m_Weapons.empty() || m_CurrentActiveSlot >= m_Weapons.size())
+            return;
+
         // Before changing anything do this so if needed old state gets backed up
 
         // Center piece
