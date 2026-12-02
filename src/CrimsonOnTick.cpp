@@ -1855,33 +1855,6 @@ bool CheckIfWeaponIdIsUnlocked(uint8 weaponId) {
 	return false;
 }
 
-std::string GetWeaponNameById(uint8 weaponId) {
-	switch (weaponId) {
-	case WEAPON::REBELLION:
-		return "Rebellion";
-	case WEAPON::CERBERUS:
-		return "Cerberus";
-	case WEAPON::AGNI_RUDRA:
-		return "Agni & Rudra";
-	case WEAPON::NEVAN:
-		return "Nevan";
-	case WEAPON::BEOWULF_DANTE:
-		return "Beowulf";
-	case WEAPON::EBONY_IVORY:
-		return "Ebony & Ivory";
-	case WEAPON::SHOTGUN:
-		return "Shotgun";
-	case WEAPON::ARTEMIS:
-		return "Artemis";
-	case WEAPON::SPIRAL:
-		return "Spiral";
-	case WEAPON::KALINA_ANN:
-		return "Kalina Ann";
-	}
-
-	return "";
-}
-
 
 void WeaponProgressionTracking() {
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
@@ -2065,12 +2038,12 @@ void WeaponProgressionTracking() {
 
 								// Keep meleeWeaponNames in sync
 								if (i < weaponProgression.meleeWeaponNames.size()) {
-									weaponProgression.meleeWeaponNames[i] = GetWeaponNameById(replacementId); // j matches unlocked ID
+									weaponProgression.meleeWeaponNames[i] = CrimsonUtil::GetWeaponNameById(replacementId); // j matches unlocked ID
 								} else {
 									// Pad the vector to make space if needed
 									while (weaponProgression.meleeWeaponNames.size() <= i)
 										weaponProgression.meleeWeaponNames.push_back("");
-									weaponProgression.meleeWeaponNames[i] = GetWeaponNameById(replacementId);
+									weaponProgression.meleeWeaponNames[i] = CrimsonUtil::GetWeaponNameById(replacementId);
 								}
 								break;
 							}
@@ -2134,12 +2107,12 @@ void WeaponProgressionTracking() {
 
 								// Keep meleeWeaponNames in sync
 								if (i < weaponProgression.rangedWeaponNames.size()) {
-									weaponProgression.rangedWeaponNames[i] = GetWeaponNameById(replacementId); // j matches unlocked ID
+									weaponProgression.rangedWeaponNames[i] = CrimsonUtil::GetWeaponNameById(replacementId); // j matches unlocked ID
 								} else {
 									// Pad the vector to make space if needed
 									while (weaponProgression.rangedWeaponNames.size() <= i)
 										weaponProgression.rangedWeaponNames.push_back("");
-									weaponProgression.rangedWeaponNames[i] = GetWeaponNameById(replacementId);
+									weaponProgression.rangedWeaponNames[i] = CrimsonUtil::GetWeaponNameById(replacementId);
 								}
 								break;
 							}

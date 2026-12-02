@@ -86,6 +86,60 @@ void SaveConfigInput() {
 }
 
 
+// Configs from before player profiles hold a single "playerData" per player.
+// Seed both profile slots from it once, the next save writes "playerProfileData".
+static void SeedProfilesFromLegacyPlayerData() {
+	using namespace rapidjson;
+	using namespace JSON;
+
+	auto& root = crimsonConfigRoot;
+	if (!root.HasMember("Actor") || !root["Actor"].IsObject()) {
+		return;
+	}
+
+	auto& actorRoot = root["Actor"];
+	if (!actorRoot.HasMember("playerData") || !actorRoot["playerData"].IsArray()) {
+		return;
+	}
+	if (!actorRoot.HasMember("playerProfileData") || !actorRoot["playerProfileData"].IsArray()) {
+		return;
+	}
+
+	auto& legacy = actorRoot["playerData"];
+	auto& profileArray = actorRoot["playerProfileData"];
+	auto& allocator = root.GetAllocator();
+
+	for_all(playerIndex, PLAYER_COUNT) {
+		if (playerIndex >= legacy.Size() || !legacy[playerIndex].IsObject()) {
+			continue;
+		}
+		auto& legacyPlayer = legacy[playerIndex];
+
+		for_all(profileIndex, PROFILE_COUNT) {
+			auto& target = profileArray[playerIndex]["playerData"][profileIndex];
+
+			for (auto memberIt = legacyPlayer.MemberBegin(); memberIt != legacyPlayer.MemberEnd(); memberIt++) {
+				auto name = memberIt->name.GetString();
+				if (target.HasMember(name)) {
+					target[name].CopyFrom(memberIt->value, allocator);
+				}
+			}
+
+			// Character switching used to be a global toggle, keep it on for players who had it.
+			if (JSON::Get<uint8>(target["characterCount"]) > 1) {
+				JSON::Set<uint8>(target["hotswapType"], HOTSWAPTYPE::CHARACTER);
+			}
+		}
+
+		// Vergil profile leads with Vergil, Dante is its secondary character.
+		auto& vergilProfile = profileArray[playerIndex]["playerData"][PROFILE::VERGIL];
+		for_all(entityIndex, ENTITY_COUNT) {
+			JSON::Set<uint8>(vergilProfile["characterData"][0][entityIndex]["character"], CHARACTER::VERGIL);
+			JSON::Set<uint8>(vergilProfile["characterData"][1][entityIndex]["character"], CHARACTER::DANTE);
+		}
+	}
+}
+
 #ifdef NO_LOAD
 void LoadConfigFunction()
 #else
@@ -128,9 +182,19 @@ void LoadConfig()
 		return;
 	}
 
+	// CreateMembers would add the new key, so remember whether the file had it.
+	bool hadProfileData = false;
+	if (crimsonConfigRoot.HasMember("Actor") && crimsonConfigRoot["Actor"].IsObject()) {
+		hadProfileData = crimsonConfigRoot["Actor"].HasMember("playerProfileData");
+	}
+
 	CreateMembers(defaultConfig);
 	//SerializeConfig(root, defaultCrimsonConfig, root.GetAllocator());
 	//CreateMembersCrimson(root, defaultCrimsonConfig);
+
+	if (!hadProfileData) {
+		SeedProfilesFromLegacyPlayerData();
+	}
 
 	// At this point all file members have been applied. Extra or obsolete file members can exist.
 	// If members were missing in the file they were created and have their default values.

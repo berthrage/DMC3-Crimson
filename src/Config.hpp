@@ -142,7 +142,7 @@ struct Config {
     // To avoid surprises by using __declspec(align) we prefer _(n) and
     // static_assert to get the correct alignment.
 
-    _(15);
+    _(11);
     float kalinaAnnHookGrenadeHeight = 1280.0f;
     _(12);
     float kalinaAnnHookGrenadeTime = 90.0f;
@@ -275,7 +275,11 @@ template <typename T> CharacterData& GetCharacterData(T& actorData) {
 
 void ApplyDefaultCharacterData(CharacterData& characterData, uint8 character);
 
-void ApplyDefaultPlayerData(PlayerData& playerData);
+void ApplyDefaultPlayerData(PlayerData& playerData, uint8 profileIndex = PROFILE::DANTE);
+
+inline uint8 ClampProfileIndex(uint8 profileIndex) {
+    return (profileIndex < PROFILE_COUNT) ? profileIndex : PROFILE::DANTE;
+}
 
 void InitConfig();
 

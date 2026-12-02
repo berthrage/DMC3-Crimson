@@ -941,12 +941,13 @@ static uint32 BuildStyleSwitchOverlayColor(const uint8 (&color)[4]) {
 	return result;
 }
 
-void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex) {
+// Shared start for the model tint overlays, takes the packed colour to fade.
+static void StartActorTintOverlay(PlayerActorData& actorData, uint32 rgba, bool allowVergil) {
 	const auto& tint = activeCrimsonConfig.StyleSwitchFX.Overlay;
-	if (!tint.enable || !activeConfig.Actor.enable || actorData.character != CHARACTER::DANTE ||
+	bool characterAllowed = (actorData.character == CHARACTER::DANTE) || (allowVergil && actorData.character == CHARACTER::VERGIL);
+	if (!tint.enable || !activeConfig.Actor.enable || !characterAllowed ||
 		actorData.newEntityIndex != ENTITY::MAIN || actorData.newPlayerIndex >= PLAYER_COUNT ||
-		actorData.newCharacterIndex >= CHARACTER_COUNT || styleColorIndex < 0 ||
-		styleColorIndex >= STYLE_DISPLAY::MAX) {
+		actorData.newCharacterIndex >= CHARACTER_COUNT) {
 		return;
 	}
 	// A vanilla model effect (cutscene colour, clone overlay) owns the blocks, leave it alone.
@@ -954,9 +955,21 @@ void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex) {
 		return;
 	}
 	auto& state  = g_styleSwitchOverlay[actorData.newPlayerIndex][actorData.newCharacterIndex];
-	state.rgba   = BuildStyleSwitchOverlayColor(activeCrimsonConfig.StyleSwitchFX.Flux.fluxColor[styleColorIndex]);
+	state.rgba   = rgba;
 	state.start  = std::chrono::steady_clock::now();
 	state.active = true;
+}
+
+void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex) {
+	if (styleColorIndex < 0 || styleColorIndex >= STYLE_DISPLAY::MAX) {
+		return;
+	}
+	StartActorTintOverlay(actorData, BuildStyleSwitchOverlayColor(activeCrimsonConfig.StyleSwitchFX.Flux.fluxColor[styleColorIndex]), false);
+}
+
+void StartLoadoutSwitchOverlay(PlayerActorData& actorData) {
+	const uint8 white[4] = {255, 255, 255, 255};
+	StartActorTintOverlay(actorData, BuildStyleSwitchOverlayColor(white), true);
 }
 
 // Fades in real time, the engine's own overlay fade is a fixed 30 ticks.

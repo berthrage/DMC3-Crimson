@@ -28,6 +28,8 @@ void StyleSwitchFlux(byte8* actorBaseAddr);
 void StyleSwitchDrawText(byte8* actorBaseAddr);
 void SetStyleSwitchDrawTextTime(int style, byte8* actorBaseAddr);
 void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex);
+// White flash for the loadout hotswap, allowed on Vergil too.
+void StartLoadoutSwitchOverlay(PlayerActorData& actorData);
 void UpdateStyleSwitchOverlay(PlayerActorData& actorData);
 
 #pragma endregion

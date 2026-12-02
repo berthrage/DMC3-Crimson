@@ -51,7 +51,7 @@ std::string GetWeaponNameById(uint8 weaponId) {
 		return "Force Edge";
 }
 
-	return "GREVIOUS ERROR";
+	return "Unknown";
 }
 
 std::uint32_t Uint8toAABBGGRR(uint8 colorUint8[4]) {

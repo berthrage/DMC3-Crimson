@@ -473,6 +473,9 @@ void DeactivateDoppelganger(PlayerActorData& actorData);
 #pragma region Controllers
 
 void CharacterSwitchController();
+// Bumped on every loadout swap so the weapon wheels can follow the new weapon.
+extern uint32 g_loadoutSwapSerial[PLAYER_COUNT];
+void SyncLiveLoadout(uint8 playerIndex);
 void BossLadyController();
 void BossVergilController();
 void ToggleBossLadyFixes(bool enable);

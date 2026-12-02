@@ -325,7 +325,6 @@ static const CrimsonConfigGameplay CRIMSON_PRESET = CreateCrimsonPreset();
 const CrimsonConfigGameplayMask VANILLA_MASK = [] {
 	CrimsonConfigGameplayMask mask{};
 	// Example: these fields are optional for Vanilla
-	mask.Gameplay.General.charHotswap = false;
 	mask.Gameplay.General.crazyComboMashRequirement = false;
 	mask.Gameplay.General.holdToShoot = false;
 	mask.Gameplay.General.dmc4LockOnDirection = false;
@@ -382,7 +381,6 @@ const CrimsonConfigGameplayMask VANILLA_MASK = [] {
 // Mask for Style Switcher preset: all fields checked except these
 const CrimsonConfigGameplayMask STYLE_SWITCHER_MASK = [] {
 	CrimsonConfigGameplayMask mask{};
-	mask.Gameplay.General.charHotswap = false;
 	mask.Gameplay.General.holdToCrazyCombo = false;
 	mask.Gameplay.General.holdToShoot = false;
 	mask.Gameplay.General.crazyComboMashRequirement = false;
@@ -446,7 +444,6 @@ const CrimsonConfigGameplayMask STYLE_SWITCHER_MASK = [] {
 // Mask for Crimson preset: all fields checked except these
 const CrimsonConfigGameplayMask CRIMSON_MASK = [] {
 	CrimsonConfigGameplayMask mask{};
-	mask.Gameplay.General.charHotswap = false;
 	mask.Gameplay.General.holdToShoot = false;
 	mask.Gameplay.General.crazyComboMashRequirement = false;
 	mask.Gameplay.General.dmc4LockOnDirection = false;
@@ -768,6 +765,15 @@ void AdjustCustomPresetForComparison(CrimsonConfigGameplay& preset) {
     }
 }
 
+bool AnyPlayerSwitchesCharacters() {
+	for (uint8 playerIndex = 0; playerIndex < activeConfig.Actor.playerCount; playerIndex++) {
+		if (GetActivePlayerData(playerIndex).getCharacterCount() > 1) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void CrimsonGameModes::TrackCheats() {
 	auto& activeCheats = activeCrimsonGameplay.Cheats;
 	auto& currentPreset = GetCurrentPreset(activeCrimsonGameplay.GameMode.preset);
@@ -901,9 +907,9 @@ void CrimsonGameModes::TrackCheats() {
 		gameModeData.bossRushMissionEnabled = false;
 	}
 
-	if (initializedMission && activeCrimsonGameplay.Gameplay.General.charHotswap) {
+	if (initializedMission && AnyPlayerSwitchesCharacters()) {
 		gameModeData.characterSwitchingEnabled = true;
-	} else if (!initializedMission && !activeCrimsonGameplay.Gameplay.General.charHotswap) {
+	} else if (!initializedMission && !AnyPlayerSwitchesCharacters()) {
 		gameModeData.characterSwitchingEnabled = false;
 	}
 }

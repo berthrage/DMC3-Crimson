@@ -162,6 +162,7 @@ enum {
 enum {
     PLAYER_COUNT              = 4,
     PROFILE_COUNT             = 2,
+    LOADOUT_COUNT             = 3,
     ENTITY_COUNT              = 2,
     CHARACTER_COUNT           = 3,
     STYLE_COUNT               = 4,
@@ -458,11 +459,13 @@ namespace PROFILE {
         MAX,
     };
 };
-//Potential values for character swapper mode per player. TAGTEAM is not ready yet.
-namespace CHARSWAPTYPE {
+//Per player hotswap mode. OFF = no swapping, CHARACTER = swap characters, LOADOUT = swap weapon loadouts.
+//TAGTEAM is not ready yet, hidden in the GUI.
+namespace HOTSWAPTYPE {
     enum {
         OFF,
-        CHARSWAP,
+        CHARACTER,
+        LOADOUT,
         TAGTEAM,
     };
 };
@@ -3653,9 +3656,16 @@ struct CharacterData {
     bool neloAngelo = false;
 };
 
+struct LoadoutData {
+    uint8 meleeWeaponCount;
+    uint8 meleeWeapons[MELEE_WEAPON_COUNT];
+    uint8 rangedWeaponCount;
+    uint8 rangedWeapons[RANGED_WEAPON_COUNT];
+};
+
 struct PlayerData {
     uint8 collisionGroup;
-    uint8 charSwapType; // CHARSWAPTYPE
+    uint8 hotswapType; // HOTSWAPTYPE
 
     uint8 characterCount;
     uint8 characterIndex;
@@ -3664,10 +3674,16 @@ struct PlayerData {
 
     CharacterData characterData[CHARACTER_COUNT][ENTITY_COUNT];
 
+    uint8 loadoutCount;
+    LoadoutData extraLoadouts[LOADOUT_COUNT - 1];
+
     bool removeBusyFlag;
-    //Returns a smart character count based on whether the charSwapType is a char swap value.
+    //Returns a smart character count based on whether the hotswapType is a character swap value.
     uint8 getCharacterCount() {
-        return (charSwapType != CHARSWAPTYPE::OFF) ? characterCount : 1;
+        return (hotswapType == HOTSWAPTYPE::CHARACTER || hotswapType == HOTSWAPTYPE::TAGTEAM) ? characterCount : 1;
+    };
+    uint8 getLoadoutCount() {
+        return (hotswapType == HOTSWAPTYPE::LOADOUT) ? loadoutCount : 1;
     };
     byte16 removeBusyFlagButtons[4] = {
         GAMEPAD::UP,
@@ -3680,10 +3696,9 @@ struct PlayerData {
 
 struct PlayerProfileData {
     uint8 profileIndex = 0;
-    //Dante, Vergil, CharSwap
     PlayerData playerData[PROFILE_COUNT] = {};
     PlayerData& GetPlayerData() {
-        return playerData[profileIndex];
+        return playerData[profileIndex < PROFILE_COUNT ? profileIndex : 0];
     };
 };
 

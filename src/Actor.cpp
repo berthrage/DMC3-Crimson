@@ -3436,6 +3436,41 @@ void DoppDrain() {
     }
 }
 
+//Weapon switch SFX, shared by the manual weapon switch and the loadout hotswap.
+static void PlayWeaponSwitchSFX() {
+    if (activeConfig.Actor.playerCount <= 1) {
+        if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+            CrimsonSDL::PlayChangeDevilArm();
+        } else {
+            FMOD_PlaySound(0, 12);
+        }
+    }
+    else {
+        if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+            CrimsonSDL::PlayChangeDevilArmMP();
+        } else {
+            CrimsonSDL::PlayChangeWeaponDMC3MP();
+        }
+    }
+}
+
+//Maps a style (plus Darkslayer) to the colour row used by the style switch VFX.
+static int GetStyleColorIndex(int style, bool darkslayer) {
+    if (darkslayer) {
+        return STYLE_DISPLAY::DANTE_DARKSLAYER;
+    }
+    if (style == 0) {
+        return 1;
+    }
+    if (style == 1) {
+        return 2;
+    }
+    if (style == 2) {
+        return 0;
+    }
+    return style;
+}
+
 bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer) {
     if (!actorBaseAddr) {
         return false;
@@ -3520,22 +3555,7 @@ bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer) {
     UpdateStyle(actorData); // Updates Style EXP
 
     // Summons Style Switch VFX (leftover from DT In Effect).
-    int styleColorIndex = 0;
-    if (darkslayer) {
-        styleColorIndex = STYLE_DISPLAY::DANTE_DARKSLAYER;
-    }
-    else if (style == 0) {
-        styleColorIndex = 1;
-    }
-    else if (style == 1) {
-        styleColorIndex = 2;
-    }
-    else if (style == 2) {
-        styleColorIndex = 0;
-    }
-    else {
-        styleColorIndex = style;
-    }
+    int styleColorIndex = GetStyleColorIndex(style, darkslayer);
 
     if (previousStyle != style || darkslayer || leavingDarkslayer) {
         CrimsonFX::StartStyleSwitchOverlay(actorData, styleColorIndex);
@@ -3812,7 +3832,7 @@ static void PollUpTap(uint8 playerIndex) {
     }
 
     auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - tapData.lastTapTime).count();
-    bool isDouble = playerData.characterCount > 1 && tapData.trackerRunning && elapsed <= tapData.bufferDuration;
+    bool isDouble = (playerData.getCharacterCount() > 1 || playerData.getLoadoutCount() > 1) && tapData.trackerRunning && elapsed <= tapData.bufferDuration;
     if (isDouble) {
         tapData.trackerRunning = false;
         tapData.canChange = true;
@@ -4137,7 +4157,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 			actorData.style != 5 && !actorData.newIsClone) {
 
 			if (!actorData.doppelganger && vergilDopp.miragePoints > 0 && vergilDopp.cooldownTime <= 0 &&
-				mirageDirection == 1 && !firePendingUp && playerData.characterCount > 1) {
+				mirageDirection == 1 && !firePendingUp && (playerData.getCharacterCount() > 1 || playerData.getLoadoutCount() > 1)) {
 				vergilDopp.upSummonPending = true;
 				vergilDopp.upSummonTime = now;
 			} else if (!actorData.doppelganger && vergilDopp.miragePoints > 0 && vergilDopp.cooldownTime <= 0) {
@@ -4644,20 +4664,7 @@ template <typename T> void AnalogMeleeWeaponSwitchController(T& actorData) {
 
         UpdateForm(actorData);
 
-        if (activeConfig.Actor.playerCount <= 1) {
-            if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
-                CrimsonSDL::PlayChangeDevilArm();
-            } else {
-                FMOD_PlaySound(0, 12);
-            }
-        }
-        else {
-			if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
-				CrimsonSDL::PlayChangeDevilArmMP();
-            } else {
-                CrimsonSDL::PlayChangeWeaponDMC3MP();
-            }
-        }
+        PlayWeaponSwitchSFX();
     }
 }
 
@@ -5165,6 +5172,193 @@ template <typename T> bool CanQueueStyleAction(T& actorData) {
 
 bool g_charSwitchDelayedHide = false; 
 
+//Runtime only, loadout 0 is the character slot 0 weapons.
+static uint8 g_activeLoadoutIndex[PLAYER_COUNT] = {};
+//Bumped on every loadout swap, read by the weapon wheels to follow the new weapon.
+uint32 g_loadoutSwapSerial[PLAYER_COUNT] = {};
+//Weapon slot each loadout was left on, so swapping back keeps the blade/gun you had.
+static uint8 g_loadoutMeleeIndex[PLAYER_COUNT][LOADOUT_COUNT] = {};
+static uint8 g_loadoutRangedIndex[PLAYER_COUNT][LOADOUT_COUNT] = {};
+
+static void ResetLoadoutSlots(uint8 playerIndex) {
+    old_for_all(uint8, loadoutIndex, LOADOUT_COUNT) {
+        g_loadoutMeleeIndex[playerIndex][loadoutIndex]  = 0;
+        g_loadoutRangedIndex[playerIndex][loadoutIndex] = 0;
+    }
+}
+
+//Queued can already sit on the other profile until the next room, read the one we're playing.
+static PlayerData& GetLoadoutSourceData(uint8 playerIndex) {
+    return queuedConfig.Actor.playerProfileData[playerIndex].playerData[ClampProfileIndex(activeConfig.Actor.playerProfileData[playerIndex].profileIndex)];
+}
+
+//Writes one saved loadout into the live character data (main + clone), no actor refresh.
+static bool ApplyLoadoutData(uint8 playerIndex, uint8 loadoutIndex) {
+    auto& sourceData = GetLoadoutSourceData(playerIndex);
+    auto& queuedMain = sourceData.characterData[0][ENTITY::MAIN];
+
+    if (queuedMain.character != CHARACTER::DANTE && queuedMain.character != CHARACTER::VERGIL) {
+        return false;
+    }
+
+    uint8 meleeWeaponCount;
+    uint8 meleeWeapons[MELEE_WEAPON_COUNT];
+    uint8 rangedWeaponCount;
+    uint8 rangedWeapons[RANGED_WEAPON_COUNT];
+
+    if (loadoutIndex == 0) {
+        meleeWeaponCount = queuedMain.meleeWeaponCount;
+        CopyMemory(meleeWeapons, queuedMain.meleeWeapons, sizeof(meleeWeapons));
+
+        rangedWeaponCount = queuedMain.rangedWeaponCount;
+        CopyMemory(rangedWeapons, queuedMain.rangedWeapons, sizeof(rangedWeapons));
+    } else {
+        auto& loadout = sourceData.extraLoadouts[loadoutIndex - 1];
+
+        meleeWeaponCount = loadout.meleeWeaponCount;
+        CopyMemory(meleeWeapons, loadout.meleeWeapons, sizeof(meleeWeapons));
+
+        rangedWeaponCount = loadout.rangedWeaponCount;
+        CopyMemory(rangedWeapons, loadout.rangedWeapons, sizeof(rangedWeapons));
+    }
+
+    auto applyLoadout = [&](CharacterData& characterData) {
+        characterData.meleeWeaponCount = meleeWeaponCount;
+        CopyMemory(characterData.meleeWeapons, meleeWeapons, sizeof(characterData.meleeWeapons));
+
+        characterData.rangedWeaponCount = rangedWeaponCount;
+        CopyMemory(characterData.rangedWeapons, rangedWeapons, sizeof(characterData.rangedWeapons));
+
+        if (characterData.meleeWeaponIndex >= characterData.meleeWeaponCount) {
+            characterData.meleeWeaponIndex = 0;
+        }
+        if (characterData.rangedWeaponIndex >= characterData.rangedWeaponCount) {
+            characterData.rangedWeaponIndex = 0;
+        }
+
+        //The switch controllers re-fire on a mismatch, the loadout already applied.
+        characterData.lastMeleeWeaponIndex  = characterData.meleeWeaponIndex;
+        characterData.lastRangedWeaponIndex = characterData.rangedWeaponIndex;
+    };
+
+    applyLoadout(GetActiveCharacterData(playerIndex, 0, ENTITY::MAIN));
+    applyLoadout(GetActiveCharacterData(playerIndex, 0, ENTITY::CLONE));
+
+    return true;
+}
+
+//Pushes the applied loadout onto the live actors, model and weapon meshes.
+static void RefreshLoadoutActors(uint8 playerIndex) {
+    auto updateActor = [](byte8* baseAddr) {
+        if (!baseAddr) {
+            return;
+        }
+        auto& actorData = *reinterpret_cast<PlayerActorData*>(baseAddr);
+
+        if (actorData.character == CHARACTER::VERGIL) {
+            auto& vergilActorData = *reinterpret_cast<PlayerActorDataVergil*>(baseAddr);
+            UpdateMeleeWeapon(vergilActorData);
+            UpdateRangedWeapon(vergilActorData);
+            UpdateForm(vergilActorData);
+        } else {
+            auto& danteActorData = *reinterpret_cast<PlayerActorDataDante*>(baseAddr);
+            UpdateMeleeWeapon(danteActorData);
+            UpdateRangedWeapon(danteActorData);
+            UpdateForm(danteActorData);
+        }
+    };
+
+    updateActor(GetNewActorData(playerIndex, 0, ENTITY::MAIN).baseAddr);
+    updateActor(GetNewActorData(playerIndex, 0, ENTITY::CLONE).baseAddr);
+}
+
+//Swaps the live weapons for the next saved loadout, same character/costume/Style.
+static void CycleLoadout(uint8 playerIndex) {
+    auto& playerData = GetPlayerData(playerIndex);
+
+    if (playerData.activeCharacterIndex != 0) {
+        return;
+    }
+
+    auto& queuedMain = GetLoadoutSourceData(playerIndex).characterData[0][ENTITY::MAIN];
+
+    if (queuedMain.character != CHARACTER::DANTE && queuedMain.character != CHARACTER::VERGIL) {
+        return;
+    }
+
+    auto& mainNewActorData = GetNewActorData(playerIndex, 0, ENTITY::MAIN);
+    if (!mainNewActorData.baseAddr) {
+        return;
+    }
+
+    uint8 nextLoadoutIndex = (g_activeLoadoutIndex[playerIndex] + 1) % playerData.getLoadoutCount();
+
+    auto& activeMain  = GetActiveCharacterData(playerIndex, 0, ENTITY::MAIN);
+    auto& activeClone = GetActiveCharacterData(playerIndex, 0, ENTITY::CLONE);
+
+    //Remember the slot the loadout we're leaving was on.
+    g_loadoutMeleeIndex[playerIndex][g_activeLoadoutIndex[playerIndex]]  = activeMain.meleeWeaponIndex;
+    g_loadoutRangedIndex[playerIndex][g_activeLoadoutIndex[playerIndex]] = activeMain.rangedWeaponIndex;
+
+    uint8 previousMeleeIndex  = activeMain.meleeWeaponIndex;
+    uint8 previousRangedIndex = activeMain.rangedWeaponIndex;
+
+    //ApplyLoadoutData clamps these to the new counts.
+    activeMain.meleeWeaponIndex  = g_loadoutMeleeIndex[playerIndex][nextLoadoutIndex];
+    activeMain.rangedWeaponIndex = g_loadoutRangedIndex[playerIndex][nextLoadoutIndex];
+
+    activeClone.meleeWeaponIndex  = activeMain.meleeWeaponIndex;
+    activeClone.rangedWeaponIndex = activeMain.rangedWeaponIndex;
+
+    if (!ApplyLoadoutData(playerIndex, nextLoadoutIndex)) {
+        activeMain.meleeWeaponIndex  = previousMeleeIndex;
+        activeMain.rangedWeaponIndex = previousRangedIndex;
+
+        activeClone.meleeWeaponIndex  = previousMeleeIndex;
+        activeClone.rangedWeaponIndex = previousRangedIndex;
+
+        return;
+    }
+
+    g_activeLoadoutIndex[playerIndex] = nextLoadoutIndex;
+
+    RefreshLoadoutActors(playerIndex);
+
+    g_loadoutSwapSerial[playerIndex]++;
+
+    auto& mainActorData = *reinterpret_cast<PlayerActorData*>(mainNewActorData.baseAddr);
+
+    //Always the vanilla change weapon sound, ignores the Crimson SFX option.
+    if (activeConfig.Actor.playerCount <= 1) {
+        FMOD_PlaySound(0, 12);
+    } else {
+        CrimsonSDL::PlayChangeWeaponDMC3MP();
+    }
+    CrimsonFX::StartLoadoutSwitchOverlay(mainActorData);
+}
+
+//Re-applies the current loadout after a GUI edit, silently.
+void SyncLiveLoadout(uint8 playerIndex) {
+    auto& playerData = GetActivePlayerData(playerIndex);
+
+    if (playerData.hotswapType == HOTSWAPTYPE::CHARACTER || playerData.hotswapType == HOTSWAPTYPE::TAGTEAM) {
+        return;
+    }
+
+    if (g_activeLoadoutIndex[playerIndex] >= playerData.getLoadoutCount()) {
+        g_activeLoadoutIndex[playerIndex] = 0;
+    }
+
+    if (playerData.activeCharacterIndex != 0) {
+        return;
+    }
+
+    bool applied = ApplyLoadoutData(playerIndex, g_activeLoadoutIndex[playerIndex]);
+
+    if (applied && g_scene == SCENE::GAME) {
+        RefreshLoadoutActors(playerIndex);
+    }
+}
 void CharacterSwitchController() {
     // ── Frame guard: run once per frame (called per-actor by WeaponSwitchController) ──
 	static double lastTime = -1.0;
@@ -5180,10 +5374,10 @@ void CharacterSwitchController() {
 
     old_for_all(uint8, playerIndex, activeConfig.Actor.playerCount) {
 
-        // ── Skip players with only 1 character 
+        // ── Skip players with nothing to swap 
         {
             auto& playerData = GetPlayerData(playerIndex);
-            if (playerData.getCharacterCount() < 2) {
+            if (playerData.getCharacterCount() < 2 && playerData.getLoadoutCount() < 2) {
                 continue;
             }
         }
@@ -5279,6 +5473,34 @@ void CharacterSwitchController() {
                 // The incoming character may read Up as still freshly pressed for a moment.
                 g_upTap[playerIndex].ignoreUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
 
+                // Loadout swapping keeps the character, only the weapons change.
+                if (playerData.hotswapType == HOTSWAPTYPE::LOADOUT) {
+                    //The first tap parked Dante on Trickster, put his own style back before cycling.
+                    {
+                        auto& state = charSwitchStyleState[playerIndex][playerData.activeCharacterIndex];
+                        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - state.styleChangeTime).count();
+                        auto& activeMainNewActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
+
+                        if (elapsed < 500 && state.preSwitchStyle >= 0 && activeMainNewActorData.baseAddr) {
+                            auto& actorData = *reinterpret_cast<PlayerActorData*>(activeMainNewActorData.baseAddr);
+
+                            if (actorData.style != state.preSwitchStyle) {
+                                actorData.style = state.preSwitchStyle;
+                                UpdateStyle(actorData);
+                            }
+                            if (state.preSwitchDarkslayer) {
+                                CrimsonDarkslayer::Restore(activeMainNewActorData.baseAddr);
+                            }
+
+                            state.preSwitchStyle = -1;
+                        }
+                    }
+
+                    CycleLoadout(playerIndex);
+                    continue;
+                }
+
                 // If departing character briefly used Trickster/Darkslayer (<500ms),
                 // mark for style reversion so they return to their original style
                 {
@@ -5304,7 +5526,7 @@ void CharacterSwitchController() {
 
                 // Cycle to next character (wrap around)
                 playerData.characterIndex++;
-                if (playerData.characterIndex >= playerData.characterCount) {
+                if (playerData.characterIndex >= playerData.getCharacterCount()) {
                     playerData.characterIndex = 0;
                 }
             }
@@ -5361,6 +5583,12 @@ void CharacterSwitchController() {
                         armed    = false;
                         lastTime = now;
 
+                        // Loadout swapping keeps the character, only the weapons change.
+                        if (playerData.hotswapType == HOTSWAPTYPE::LOADOUT) {
+                            CycleLoadout(playerIndex);
+                            continue;
+                        }
+
                         // Clear any previous pending-hide before starting a new switch
                         if (g_charSwitchDelayedHide) {
                             auto& pendingHide = crimsonPlayer[playerIndex].charSwitchPendingHide;
@@ -5373,7 +5601,7 @@ void CharacterSwitchController() {
                         }
 
                         playerData.characterIndex++;
-                        if (playerData.characterIndex >= playerData.characterCount) {
+                        if (playerData.characterIndex >= playerData.getCharacterCount()) {
                             playerData.characterIndex = 0;
                         }
                     }
@@ -15081,6 +15309,10 @@ void SceneMissionStart() {
 
         playerData.activeCharacterIndex = playerData.lastCharacterIndex = playerData.characterIndex = 0;
 
+        g_activeLoadoutIndex[playerIndex] = 0;
+
+        ResetLoadoutSlots(playerIndex);
+
         old_for_all(uint8, characterIndex, CHARACTER_COUNT) {
             old_for_all(uint8, entityIndex, ENTITY_COUNT) {
                 auto& characterData = GetCharacterData(playerIndex, characterIndex, entityIndex);
@@ -15111,7 +15343,40 @@ void SceneGame() {
     old_for_all(uint8, playerIndex, PLAYER_COUNT) {
         auto& activePlayerData = GetActivePlayerData(playerIndex);
         auto& queuedPlayerData = GetQueuedPlayerData(playerIndex);
-        g_playerProfile[playerIndex] = ExpConfig::missionProfileData[playerIndex].profileIndex;
+
+        bool profileChanged = queuedConfig.Actor.playerProfileData[playerIndex].profileIndex != activeConfig.Actor.playerProfileData[playerIndex].profileIndex;
+
+        g_playerProfile[playerIndex] = queuedConfig.Actor.playerProfileData[playerIndex].profileIndex;
+
+        if (profileChanged) {
+            //New profile takes over next room, start it clean instead of carrying the old indices over.
+            queuedPlayerData.characterIndex       = 0;
+            queuedPlayerData.lastCharacterIndex   = 0;
+            queuedPlayerData.activeCharacterIndex = 0;
+
+            old_for_all(uint8, characterIndex, CHARACTER_COUNT) {
+                old_for_all(uint8, entityIndex, ENTITY_COUNT) {
+                    auto& queuedCharacterData = GetQueuedCharacterData(playerIndex, characterIndex, entityIndex);
+
+                    SetMemory(queuedCharacterData.styleIndices, 0, sizeof(queuedCharacterData.styleIndices));
+
+                    queuedCharacterData.styleButtonIndex = 0;
+
+                    queuedCharacterData.lastMeleeWeaponIndex = queuedCharacterData.meleeWeaponIndex = 0;
+
+                    queuedCharacterData.lastRangedWeaponIndex = queuedCharacterData.rangedWeaponIndex = 0;
+                }
+            }
+
+            g_activeLoadoutIndex[playerIndex] = 0;
+
+            ResetLoadoutSlots(playerIndex);
+
+            //Mission result reads this back, keep it on the new profile.
+            ExpConfig::missionProfileData[playerIndex].profileIndex = queuedConfig.Actor.playerProfileData[playerIndex].profileIndex;
+
+            continue;
+        }
 
         queuedPlayerData.characterIndex       = activePlayerData.characterIndex;
         queuedPlayerData.lastCharacterIndex   = activePlayerData.lastCharacterIndex;
@@ -15148,6 +15413,21 @@ void SceneGame() {
     // }
 
     CopyMemory(&activeConfig.Actor, &queuedConfig.Actor, sizeof(activeConfig.Actor));
+
+    //SceneGame runs on every room load, so re-apply the current loadout instead of resetting it.
+    old_for_all(uint8, playerIndex, PLAYER_COUNT) {
+        uint8 loadoutCount = GetActivePlayerData(playerIndex).getLoadoutCount();
+
+        if (loadoutCount < 2 || g_activeLoadoutIndex[playerIndex] >= loadoutCount) {
+            g_activeLoadoutIndex[playerIndex] = 0;
+
+            ResetLoadoutSlots(playerIndex);
+        }
+
+        if (g_activeLoadoutIndex[playerIndex] != 0) {
+            ApplyLoadoutData(playerIndex, g_activeLoadoutIndex[playerIndex]);
+        }
+    }
 
     auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
 

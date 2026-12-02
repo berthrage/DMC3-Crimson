@@ -1010,7 +1010,7 @@ void ShowButtonConfigWindow() {
 				}
 
 				// Doppel Switch character switch toggle
-				GUI_Checkbox2("Use Doppel Switch Button for Character Switching",
+				GUI_Checkbox2("Use Doppel Switch Button for Hotswap Action",
 					activeCrimsonInput.switchButtonCharSwitch[i],
 					queuedCrimsonInput.switchButtonCharSwitch[i]);
 
