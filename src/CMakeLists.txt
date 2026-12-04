@@ -88,6 +88,7 @@ set(MASM_SRC
     masm/FixNevanShlPlayerSpawn.asm
     masm/ScreenShakeDetours.asm
     masm/MaxNevanShlDistance.asm
+    masm/FixShadowDepthCopyQuad.asm
 )
 
 set (ASM_LIBS)

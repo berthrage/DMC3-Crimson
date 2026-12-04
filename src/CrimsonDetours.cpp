@@ -63,6 +63,11 @@ namespace CrimsonDetours {
 		void AddToMirageGaugeDetour();
 		void* g_AddToMirageGaugeCall;
 
+		// FixShadowDepthCopyQuad
+		std::uint64_t g_FixShadowDepthCopyQuad_ReturnAddr;
+		std::uint64_t g_FixShadowDepthCopyQuadAddr;
+		void FixShadowDepthCopyQuadDetour();
+
 		// EnableAirTaunt
 		std::uint64_t g_EnableAirTaunt_ReturnAddr;
 		std::uint64_t g_EnableAirTaunt_ConditionalAddr;
@@ -1900,6 +1905,15 @@ void InitDetours() {
 	LdkInitDetour();
 	CrimsonEfk::EffekInitRenderHook();
 	Graphics::InitVertexRing();
+
+	// FixShadowDepthCopyQuad, points FX_ShadowPrepare_sub_140040A80's depth copy at our pre-flipped tri
+	// dmc3.exe+40BBD - 48 8D 05 4C065200 - lea rax,[dmc3.exe+561210]
+	static std::unique_ptr<Utility::Detour_t> FixShadowDepthCopyQuadHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x40BBD, &FixShadowDepthCopyQuadDetour, 7);
+	g_FixShadowDepthCopyQuad_ReturnAddr = FixShadowDepthCopyQuadHook->GetReturnAddress();
+	g_FixShadowDepthCopyQuadAddr = (std::uint64_t)Graphics::shadowDepthCopyQuad;
+	FixShadowDepthCopyQuadHook->Toggle(true);
+
 	CrimsonSplitscreen::InitHooks();
 	HUD_InitAdjustmentHooks();
 	CrimsonOnTick::ToggleOnTickFuncs(true);

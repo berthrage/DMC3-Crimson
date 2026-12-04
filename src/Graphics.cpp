@@ -371,6 +371,14 @@ void InitVertexRing() {
 	s_uploadVertexStreamHook->Toggle(true);
 }
 
+// Pre-flipped copy of the fullscreen tri at dword_140561210 (pos xyz, uv) for FX_ShadowPrepare_sub_140040A80's depth copy.
+// The game's winding there randomly drops the copy when GPU bound, which is what made the shadows flicker.
+alignas(16) const float shadowDepthCopyQuad[15] = {
+    -1.0f,  1.0f, 1.0f, 0.0f,  16.0f,
+     3.0f,  1.0f, 1.0f, 32.0f, 16.0f,
+    -1.0f, -3.0f, 1.0f, 0.0f, -16.0f,
+};
+
 } // namespace Graphics
 
 
