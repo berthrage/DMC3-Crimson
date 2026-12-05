@@ -16,6 +16,7 @@
 #include "DMC3Input.hpp"
 #include "CrimsonInput.hpp"
 #include "Global.hpp"
+#include "Global/HooksBase.hpp"
 
 #include "Core/Macros.h"
 #include "Config.hpp"
@@ -49,6 +50,15 @@ namespace CrimsonDetours {
 		std::uint64_t g_ButtonPromptTexture_Fixup;
 		void (*g_ButtonPromptTexture_Callback)(GfxTexture*);
 		void ButtonPromptTextureDetour();
+
+		// ReduceInputLatency
+		std::uint64_t g_ReduceInputLatencyPace_ReturnAddr;
+		std::uint64_t g_ReduceInputLatencyPace_Call;
+		void ReduceInputLatencyPaceDetour();
+		std::uint64_t g_ReduceInputLatencyRender_Ctx;
+		std::uint64_t g_ReduceInputLatencyRender_FrameCall;
+		std::uint64_t g_ReduceInputLatencyRender_LoopTopAddr;
+		void ReduceInputLatencyRenderDetour();
 
 		// SampleMod
 		std::uint64_t g_SampleMod_ReturnAddr1;
@@ -1895,6 +1905,25 @@ void InitDetours() {
 	if (!buttonPromptTextureHook->Toggle(true)) {
 		Log("Button prompts: couldn't hook texture loading");
 	}
+
+	// dmc3_main, stock RenderFrame at loop top, we skip it and pace here instead, right before UpdatePostFrame polls input
+	// dmc3.exe+2C5F7E - 48 8D 0D 4B74AA00 - lea rcx,[dmc3.exe+D6D3D0]
+	// dmc3.exe+2C5F85 - E8 661E0700 - call dmc3.exe+337DF0
+	static std::unique_ptr<Detour_t> paceHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2C5F7E, &ReduceInputLatencyPaceDetour, 12);
+	g_ReduceInputLatencyPace_ReturnAddr = paceHook->GetReturnAddress();
+	g_ReduceInputLatencyPace_Call = (uintptr_t)&FramePacing_PaceBeforeUpdate;
+
+	// dmc3_main loop end, RenderFrame_sub_140337DF0 right after the update so the frame we present has this loop's input
+	// dmc3.exe+2C5FE2 - E9 C9FEFFFF - jmp dmc3.exe+2C5EB0
+	static std::unique_ptr<Detour_t> renderHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2C5FE2, &ReduceInputLatencyRenderDetour, 5);
+	g_ReduceInputLatencyRender_Ctx = (uintptr_t)appBaseAddr + 0xD6D3D0;
+	g_ReduceInputLatencyRender_FrameCall = (uintptr_t)appBaseAddr + 0x337DF0;
+	g_ReduceInputLatencyRender_LoopTopAddr = (uintptr_t)appBaseAddr + 0x2C5EB0;
+
+	paceHook->Toggle(true);
+	renderHook->Toggle(true);
 
 	// cEnemySetCtrl__spawnGuy_sub_1401A4680
 	//dmc3.exe+1A4680 - 40 57 - push rdi

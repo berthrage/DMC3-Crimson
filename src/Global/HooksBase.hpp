@@ -10,6 +10,9 @@
 void FPSLimiter_Init(double fps);
 void FPSLimiter_Apply();
 
+void FramePacing_PaceAndBeginFrame();
+void FramePacing_PaceBeforeUpdate();
+
 void UpdateMousePositionMultiplier();
 
 typedef void (*UpdateKeyboard_func_t)(DI8::DIKEYBOARDSTATE* stateAddr);

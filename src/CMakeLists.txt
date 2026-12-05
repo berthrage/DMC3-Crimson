@@ -39,6 +39,7 @@ set(MASM_SRC
     masm/HudStyleBarPosAsm.asm
     masm/PortalsHideAndMute.asm
     masm/PlaytimeOnTick.asm
+    masm/ReduceInputLatency.asm
     masm/DisableDriveHoldAsm.asm
     masm/CustomCameraPositioning.asm
     masm/FreeformSoftLockHelper.asm

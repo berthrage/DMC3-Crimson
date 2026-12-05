@@ -153,6 +153,31 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::GetLastPresentCount(UINT* pLastPrese
     return m_real->GetLastPresentCount(pLastPresentCount);
 }
 
+// Pacing + Reflex begin frame marker, basically what Present used to do on its own.
+// Split out so we can pace right before the game polls input (dmc3.exe+2C5F7E hook), Present only does it as a fallback
+static uint64_t s_reflexFrameID = 0;
+static bool s_pacedBeforeUpdate = false;
+
+void FramePacing_PaceAndBeginFrame() {
+    // Reflex Sleep paces us when it's on and working, otherwise we fall back to our CPU limiter
+    // runs even with fpsUnlocked off, cap's clamped to kMaxFpsCap
+    if (activeCrimsonConfig.System.nvidiaReflex && !GetNvApiReflex().Sleep()) {
+        FPSLimiter_Apply();
+    } else if (!activeCrimsonConfig.System.nvidiaReflex) {
+        FPSLimiter_Apply();
+    }
+
+    // SIMULATION_START marker for Reflex / PCL stats
+    if (GetNvApiReflex().IsNvApiLoaded()) {
+        GetNvApiReflex().BeginFrame(s_reflexFrameID);
+    }
+}
+
+void FramePacing_PaceBeforeUpdate() {
+    FramePacing_PaceAndBeginFrame();
+    s_pacedBeforeUpdate = true;
+}
+
 // Present
 
 HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flags) {
@@ -213,23 +238,12 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
         }
     }
 
-    // ── Frame pacing
-    // NVIDIA Reflex: Sleep() at frame start lets the driver pace frames
-    // at the GPU-optimal point. Only active when Reflex is toggled on AND
-    // successfully configured. Falls back to CPU FPS limiter otherwise.
-    // Always runs regardless of fpsUnlocked, the cap is clamped to kMaxFpsCap.
-    if (activeCrimsonConfig.System.nvidiaReflex && !GetNvApiReflex().Sleep()) {
-        FPSLimiter_Apply();
-    } else if (!activeCrimsonConfig.System.nvidiaReflex) {
-        FPSLimiter_Apply();
+    // Reduce Input Latency already paced before the game's input poll, otherwise pace here like before
+    if (!s_pacedBeforeUpdate) {
+        FramePacing_PaceAndBeginFrame();
     }
+    s_pacedBeforeUpdate = false;
     QueryPerformanceCounter(&perfAfterPace);
-
-    // NVIDIA Reflex / PCL Stats: begin frame marker (SIMULATION_START)
-    static uint64_t s_reflexFrameID = 0;
-    if (GetNvApiReflex().IsNvApiLoaded()) {
-        GetNvApiReflex().BeginFrame(s_reflexFrameID);
-    }
 
     // VSync
     if (activeConfig.vSync != 0)
