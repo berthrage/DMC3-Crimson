@@ -11,10 +11,14 @@
 #include "Core/GUI.hpp"
 
 #include <string>
-#include <dxgi1_3.h>#include <vector>
+#include <dxgi1_3.h>
+#include <vector>
 #include <map>
 #include <algorithm>
 #include <tuple>
+// windows.h skips winternl.h with WIN32_LEAN_AND_MEAN and d3dkmthk needs NTSTATUS from it
+#include <winternl.h>
+#include <d3dkmthk.h>
 #include "Core/Macros.h"
 
 namespace CrimsonResolution {
@@ -150,6 +154,119 @@ std::string ToUtf8(const wchar_t* text) {
     WideCharToMultiByte(CP_UTF8, 0, text, -1, result.data(), size, nullptr, nullptr);
 
     return result;
+}
+
+struct GpuInfo {
+    std::string name;
+    IDXGIAdapter1* adapter;
+    std::vector<std::wstring> outputs; // device names
+};
+
+std::vector<std::wstring> QueryAdapterOutputs(IDXGIAdapter1* adapter) {
+    std::vector<std::wstring> outputs;
+
+    for (UINT index = 0;; index++) {
+        IDXGIOutput* output = nullptr;
+
+        if (adapter->EnumOutputs(index, &output) != S_OK) {
+            break;
+        }
+
+        DXGI_OUTPUT_DESC desc = {};
+
+        if (SUCCEEDED(output->GetDesc(&desc))) {
+            outputs.push_back(desc.DeviceName);
+        }
+
+        output->Release();
+    }
+
+    return outputs;
+}
+
+// Indirect display adapters can carry a real card's name, their adapter type is what tells them apart
+static bool CanRender(const LUID& luid) {
+    D3DKMT_OPENADAPTERFROMLUID open = {};
+    open.AdapterLuid                = luid;
+
+    // A failed query says yes, never hide a GPU over it.
+    if (D3DKMTOpenAdapterFromLuid(&open) != 0) {
+        return true;
+    }
+
+    D3DKMT_ADAPTERTYPE type = {};
+
+    D3DKMT_QUERYADAPTERINFO query = {};
+    query.hAdapter                = open.hAdapter;
+    query.Type                    = KMTQAITYPE_ADAPTERTYPE;
+    query.pPrivateDriverData      = &type;
+    query.PrivateDriverDataSize   = sizeof(type);
+
+    auto status = D3DKMTQueryAdapterInfo(&query);
+
+    D3DKMT_CLOSEADAPTER close = {};
+    close.hAdapter            = open.hAdapter;
+    D3DKMTCloseAdapter(&close);
+
+    if (status != 0) {
+        return true;
+    }
+
+    return type.RenderSupported && !type.IndirectDisplayDevice;
+}
+
+// Hardware adapters with unique names. Empty when DXGI fails
+std::vector<GpuInfo> QueryGpus() {
+    std::vector<GpuInfo> gpus;
+    std::vector<LUID> luids;
+
+    IDXGIFactory1* factory = nullptr;
+
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&factory))) {
+        return gpus;
+    }
+
+    IDXGIAdapter1* adapter = nullptr;
+
+    for (UINT index = 0; factory->EnumAdapters1(index, &adapter) == S_OK; index++) {
+        DXGI_ADAPTER_DESC1 desc = {};
+
+        // Skips WARP/Microsoft Basic Render, those aren't a GPU to pick.
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+            // Virtual/indirect display adapters can borrow a real card's name but can't render, skip them.
+            if (!CanRender(desc.AdapterLuid)) {
+                adapter->Release();
+                continue;
+            }
+
+            if (std::any_of(luids.begin(), luids.end(), [&](const LUID& luid) { return luid.LowPart == desc.AdapterLuid.LowPart && luid.HighPart == desc.AdapterLuid.HighPart; })) {
+                adapter->Release();
+                continue;
+            }
+
+            luids.push_back(desc.AdapterLuid);
+
+            auto outputs     = QueryAdapterOutputs(adapter);
+            auto description = ToUtf8(desc.Description);
+            auto name        = description;
+
+            // Identical cards get a number so the setting still lands on one of them.
+            for (int suffix = 2; std::any_of(gpus.begin(), gpus.end(), [&](auto& gpu) { return gpu.name == name; }); suffix++) {
+                char numbered[256] = {};
+                snprintf(numbered, sizeof(numbered), "%s (%d)", description.c_str(), suffix);
+                name = numbered;
+            }
+
+            gpus.push_back({name, adapter, std::move(outputs)});
+            continue;
+        }
+
+        adapter->Release();
+    }
+
+    factory->Release();
+
+    return gpus;
 }
 
 // Maps GDI device names (\\.\DISPLAY1) to the names monitors report themselves.
@@ -445,6 +562,84 @@ std::string MonitorResolutionName(int32 monitorIndex) {
     snprintf(name, sizeof(name), "%ux%u", static_cast<unsigned>(rect.right - rect.left), static_cast<unsigned>(rect.bottom - rect.top));
 
     return name;
+}
+
+namespace {
+
+struct GpuCache {
+    std::vector<std::string> names;
+    std::map<std::string, std::vector<std::wstring>> outputs;
+};
+
+GpuCache& GetGpuCache() {
+    static GpuCache cache;
+
+    if (cache.names.empty()) {
+        cache.names.push_back("Default");
+
+        for (auto& gpu : QueryGpus()) {
+            cache.names.push_back(gpu.name);
+            cache.outputs[gpu.name] = gpu.outputs;
+            gpu.adapter->Release();
+        }
+    }
+
+    return cache;
+}
+
+} // namespace
+
+std::vector<std::string>& GpuNames() {
+    return GetGpuCache().names;
+}
+
+bool GpuDrivesMonitor(const std::string& name, int32 monitorIndex) {
+    if (name.empty() || name == "Default") {
+        return true;
+    }
+
+    auto& outputs = GetGpuCache().outputs;
+    auto found    = outputs.find(name);
+
+    if (found == outputs.end()) {
+        return true;
+    }
+
+    if (g_monitors.empty()) {
+        RefreshMonitors();
+    }
+
+    if (g_monitors.empty()) {
+        return true;
+    }
+
+    auto& device = g_monitors[ClampMonitor(monitorIndex)].device;
+
+    if (device.empty()) {
+        return true;
+    }
+
+    return std::any_of(found->second.begin(), found->second.end(), [&](auto& output) {
+        return _wcsicmp(output.c_str(), device.c_str()) == 0;
+    });
+}
+
+IDXGIAdapter1* FindGpu(const std::string& name) {
+    if (name.empty() || name == "Default") {
+        return nullptr;
+    }
+
+    IDXGIAdapter1* found = nullptr;
+
+    for (auto& gpu : QueryGpus()) {
+        if (!found && gpu.name == name) {
+            found = gpu.adapter;
+        } else {
+            gpu.adapter->Release();
+        }
+    }
+
+    return found;
 }
 
 // Resolution the display mode renders at before the internal resolution percent: the monitor's for Borderless Fullscreen,

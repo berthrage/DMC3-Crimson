@@ -6,6 +6,7 @@
 #include "../DMC3Input.hpp"
 #include "../Global.hpp"
 #include "../Vars.hpp"
+#include "../CrimsonConfig.hpp"
 
 #include "../Core/Macros.h"
 
@@ -796,6 +797,25 @@ HRESULT D3D11CreateDeviceAndSwapChain(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE Dr
 	DXGI_SWAP_CHAIN_DESC modifiedSwapChainDesc = *pSwapChainDesc;
 	bool flipModelEnabled = false;
 
+	// Applies the selected GPU, D3D11 only takes an adapter together with D3D_DRIVER_TYPE_UNKNOWN.
+	IDXGIAdapter* adapter = pAdapter;
+	D3D_DRIVER_TYPE driverType = DriverType;
+	IDXGIAdapter1* gpuAdapter = nullptr;
+
+	auto& gpuSetting = activeCrimsonConfig.System.gpu;
+
+	if (!gpuSetting.empty()) {
+		gpuAdapter = CrimsonResolution::FindGpu(gpuSetting);
+
+		if (gpuAdapter) {
+			adapter    = gpuAdapter;
+			driverType = D3D_DRIVER_TYPE_UNKNOWN;
+			Log("%s using GPU \"%s\"", FUNC_NAME, gpuSetting.c_str());
+		} else {
+			Log("%s GPU \"%s\" not found, using the game's adapter", FUNC_NAME, gpuSetting.c_str());
+		}
+	}
+
 	// The window exists now: put it on the selected monitor before the swap chain (and exclusive fullscreen) picks its output.
 	CrimsonResolution::PlaceWindowAtStartup(pSwapChainDesc->OutputWindow);
 
@@ -821,8 +841,14 @@ HRESULT D3D11CreateDeviceAndSwapChain(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE Dr
 		ID3D11DeviceContext* localContext = nullptr;
 
 		// 1. Create Device ONLY (pass nullptr for SwapChain details)
-		result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(pAdapter, DriverType, Software, Flags, pFeatureLevels, FeatureLevels,
+		result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(adapter, driverType, Software, Flags, pFeatureLevels, FeatureLevels,
 			SDKVersion, nullptr, nullptr, &localDevice, pFeatureLevel, &localContext);
+
+		if (FAILED(result) && gpuAdapter) {
+			Log("%s create on the selected GPU failed: %X, retrying on the game's adapter", FUNC_NAME, result);
+			result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(pAdapter, DriverType, Software, Flags, pFeatureLevels, FeatureLevels,
+				SDKVersion, nullptr, nullptr, &localDevice, pFeatureLevel, &localContext);
+		}
 
 		if (SUCCEEDED(result)) {
 			// 2. Extract factories and build DXGI 1.2 chain
@@ -882,8 +908,18 @@ HRESULT D3D11CreateDeviceAndSwapChain(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE Dr
 
 	} else {
 		Log("Enabling Standard D3D11 SwapChain presentation");
-		result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(pAdapter, DriverType, Software, Flags, pFeatureLevels, FeatureLevels,
+		result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(adapter, driverType, Software, Flags, pFeatureLevels, FeatureLevels,
 			SDKVersion, pSwapChainDesc, ppSwapChain, ppDevice, pFeatureLevel, ppImmediateContext);
+
+		if (FAILED(result) && gpuAdapter) {
+			Log("%s create on the selected GPU failed: %X, retrying on the game's adapter", FUNC_NAME, result);
+			result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(pAdapter, DriverType, Software, Flags, pFeatureLevels, FeatureLevels,
+				SDKVersion, pSwapChainDesc, ppSwapChain, ppDevice, pFeatureLevel, ppImmediateContext);
+		}
+	}
+
+	if (gpuAdapter) {
+		gpuAdapter->Release();
 	}
 
 	auto error = GetLastError();

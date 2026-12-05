@@ -97,6 +97,7 @@ set (ASM_FLAGS)
 
 set(CXX_LIBS
     d3d11.lib
+    dxgi.lib
     d3dcompiler.lib
     dinput8.lib
     #xinput.lib

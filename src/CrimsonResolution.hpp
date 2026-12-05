@@ -11,6 +11,7 @@
 // and be changed while playing.
 
 class SwapChainWrapper;
+struct IDXGIAdapter1;
 
 namespace CrimsonResolution {
 
@@ -38,6 +39,11 @@ void ResolutionFromIndex(int32 monitorIndex, int32 index, int32& width, int32& h
 
 // Monitor, resolution (for example 3840x2160) of the selected monitor.
 std::string MonitorResolutionName(int32 monitorIndex);
+
+
+std::vector<std::string>& GpuNames();
+bool GpuDrivesMonitor(const std::string& name, int32 monitorIndex);
+IDXGIAdapter1* FindGpu(const std::string& name);
 
 // Render size of the active settings.
 void GetRenderSize(uint32& width, uint32& height);

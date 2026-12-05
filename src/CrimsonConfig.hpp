@@ -741,6 +741,8 @@ struct CrimsonConfig {
 		// Render resolution as a percentage of the resolution above. Not used by Exclusive Fullscreen.
 		int32 internalResolutionPercent = 100;
 
+		std::string gpu = "";
+
 		float fpsCap = 120.0f;
 		bool fpsUnlocked = false;
 
@@ -796,6 +798,7 @@ struct CrimsonConfig {
 				std::make_pair("resolutionWidth", &System::resolutionWidth),
 				std::make_pair("resolutionHeight", &System::resolutionHeight),
 				std::make_pair("internalResolutionPercent", &System::internalResolutionPercent),
+				std::make_pair("gpu", &System::gpu),
 				std::make_pair("fpsCap", &System::fpsCap),
 				std::make_pair("fpsUnlocked", &System::fpsUnlocked),
 				std::make_pair("nvidiaReflex", &System::nvidiaReflex),
