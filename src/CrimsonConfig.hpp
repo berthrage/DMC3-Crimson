@@ -48,6 +48,13 @@ enum {
 };
 }
 
+namespace HUDANCHORING {
+enum {
+	CENTERED_16_9,
+	SCREEN_CORNERS,
+};
+}
+
 namespace HUDELEMENTSHOWSTATE {
 enum {
 	OFF,
@@ -247,6 +254,7 @@ struct CrimsonConfig {
 		bool disableStyleRankHudFadeout = true;
 		std::string selectedHUD = "Crimson HUD 2.0";
 		uint8 hudScale = HUDSCALE::SMALLER; // single player only
+		uint8 hudAnchoring = HUDANCHORING::CENTERED_16_9; // ultrawide only
 
 		static constexpr auto Metadata() {
 			return std::make_tuple(
@@ -257,7 +265,8 @@ struct CrimsonConfig {
 				std::make_pair("forceVisibleHUD", &HudOptions::forceVisibleHUD),
 				std::make_pair("disableStyleRankHudFadeout", &HudOptions::disableStyleRankHudFadeout),
 				std::make_pair("selectedHUD", &HudOptions::selectedHUD),
-				std::make_pair("hudScale", &HudOptions::hudScale)
+				std::make_pair("hudScale", &HudOptions::hudScale),
+				std::make_pair("hudAnchoring", &HudOptions::hudAnchoring)
 			);
 		}
 	} HudOptions;

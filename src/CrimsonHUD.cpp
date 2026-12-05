@@ -2221,7 +2221,7 @@ void NowPlayingBannerWindow() {
 	const float scaleY = CrimsonGUI::scaleFactorY;
 
 	const ImVec2 size(429.0f * scaleX, 129.0f * scaleY);
-	const ImVec2 pos(g_uiSize.x - size.x - 18.0f * scaleX, 18.0f * scaleY);
+	const ImVec2 pos(g_uiSize.x - size.x - 18.0f * scaleX - HUD_EdgeInset(g_uiSize.x, g_uiSize.y), 18.0f * scaleY);
 
 	ImGui::SetNextWindowPos(pos);
 	ImGui::SetNextWindowSize(size);
@@ -4574,7 +4574,7 @@ static void MirageGaugeMainPlayerView(int view) {
 
 	// Calculate positions
 	float padding = 8.0f * scaleFactorY;
-	const ImVec2 gaugePos = hudSync.Pos(ImVec2(70.0f * baseScaleFactorY, 150.0f * baseScaleFactorY));
+	const ImVec2 gaugePos = hudSync.Pos(ImVec2(HUD_VanillaInset(ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y) + 70.0f * baseScaleFactorY, 150.0f * baseScaleFactorY));
 	float posX = gaugePos.x;
 	float posY = gaugePos.y;
 
@@ -5267,6 +5267,11 @@ static void DanteHUD2ViewArea(int view, ImVec2& min, ImVec2& max) {
 static ImVec2 DanteHUD2Origin(int view, const DanteHUD2Layout& layout) {
 	ImVec2 areaMin, areaMax;
 	DanteHUD2ViewArea(view, areaMin, areaMax);
+	if (CrimsonSplitscreen::ViewCount() < 2) {
+		const float inset = HUD_EdgeInset(ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y);
+		areaMin.x += inset;
+		areaMax.x -= inset;
+	}
 	const float screenScale = ImGui::GetIO().DisplaySize.y / 1080.0f;
 	ImVec2 origin(areaMin.x + layout.x * screenScale, areaMin.y + layout.y * screenScale);
 	if (view >= 0 && CrimsonSplitscreen::ViewCount() < 2) {

@@ -11,6 +11,7 @@
 
 #include "Core/DebugSwitch.hpp"
 #include "Config.hpp"
+#include "CrimsonConfig.hpp"
 #include "Actor.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonFileHandling.hpp"
@@ -1760,6 +1761,8 @@ struct HudFrameInfo {
 	bool widescreen = false;
 	float unitX = 1.0f;
 	float unitY = 1.0f;
+	float screenWidth = 0.0f;
+	float screenHeight = 0.0f;
 	bool valid = false;
 };
 
@@ -1781,8 +1784,27 @@ HudFrameInfo ReadHudFrameInfo(float screenWidth, float screenHeight) {
 	const float unit = screenHeight / HUD_HEIGHT;
 	info.unitX = (screenWidth / visibleWidth) / unit;
 	info.unitY = (screenHeight / static_cast<float>(info.frameHeight)) / unit;
+	info.screenWidth = screenWidth;
+	info.screenHeight = screenHeight;
 	info.valid = true;
 	return info;
+}
+
+// Matrix units the vanilla cockpit moves outward to reach the HUD edges, 0 when it stays in its 16:9 area.
+float VanillaEdgeShiftUnits(const HudFrameInfo& frame) {
+	if (!frame.valid) {
+		return 0.0f;
+	}
+	const float px = HUD_VanillaInset(frame.screenWidth, frame.screenHeight) - HUD_EdgeInset(frame.screenWidth, frame.screenHeight);
+	if (px <= 0.0f) {
+		return 0.0f;
+	}
+	const float unit = frame.screenHeight / HUD_HEIGHT;
+	return px / (unit * frame.unitX * s_hudCalibration.unitX);
+}
+
+float VanillaEdgeShiftPx(float width, float height) {
+	return HUD_VanillaInset(width, height) - HUD_EdgeInset(width, height);
 }
 
 // Matrix transform ShrinkHudMatrix applies to the top-left cockpit elements: the layout base (identity in single
@@ -1937,6 +1959,8 @@ SeatPlacement ComputeSeatPlacement(int seat, const HudFrameInfo& frame) {
 	p.cornerY = p.lower ? bottom : top;
 	p.moveX   = p.right ? (halfWidth - b.margin - maxX) : 0.0f;
 	p.moveY   = p.lower ? (-halfHeight + b.topMargin - bottom) : 0.0f;
+	const float edge = VanillaEdgeShiftUnits(frame);
+	p.moveX += p.right ? edge : -edge;
 	return p;
 }
 
@@ -2000,7 +2024,8 @@ void DrawCockpitSeat(CockpitFn original, uint8_t* cockpit, int seat) {
 	};
 	const HudFrameInfo frame = ReadHudFrameInfo(g_uiSize.x, g_uiSize.y);
 	const HudGroupTuning group = SeatGroup(seat, frame);
-	const HudGroupTuning redOrbGroup = ComposeTopLeftGroup(HUD_GROUP_IDENTITY, s_redOrbVanilla);
+	HudGroupTuning redOrbGroup = ComposeTopLeftGroup(HUD_GROUP_IDENTITY, s_redOrbVanilla);
+	redOrbGroup.offsetX += VanillaEdgeShiftUnits(frame);
 
 	float backup[COCKPIT_TOP_MATRIX_COUNT][16];
 	for (size_t i = 0; i < COCKPIT_TOP_MATRIX_COUNT; ++i) {
@@ -2054,7 +2079,8 @@ void DrawCockpitTop(CockpitFn original, uint8_t* cockpit) {
 		DrawCockpitSeats(original, cockpit, seats);
 		return;
 	}
-	if (!cockpit || (!split && !SinglePlayerHudTouched())) {
+	const float edge = split ? 0.0f : VanillaEdgeShiftUnits(ReadHudFrameInfo(g_uiSize.x, g_uiSize.y));
+	if (!cockpit || (!split && !SinglePlayerHudTouched() && edge == 0.0f)) {
 		GuardedDraw(original, cockpit, "cockpit top");
 		return;
 	}
@@ -2062,10 +2088,12 @@ void DrawCockpitTop(CockpitFn original, uint8_t* cockpit) {
 	auto matrix = [cockpit](size_t i) {
 		return reinterpret_cast<float*>(cockpit + COCKPIT_TOP_MATRIX_BASE + COCKPIT_TOP_MATRIX_STRIDE * i);
 	};
-	const HudGroupTuning topLeftGroup = split
+	HudGroupTuning topLeftGroup = split
 		? ComposeTopLeftGroup(layout.topLeft, layout.general)
 		: ComposeTopLeftGroup(HUD_GROUP_IDENTITY, SinglePlayerGeneral());
-	const HudGroupTuning redOrbGroup = ComposeTopLeftGroup(HUD_GROUP_IDENTITY, s_redOrbVanilla);
+	HudGroupTuning redOrbGroup = ComposeTopLeftGroup(HUD_GROUP_IDENTITY, s_redOrbVanilla);
+	topLeftGroup.offsetX -= edge;
+	redOrbGroup.offsetX += edge;
 	float backup[COCKPIT_TOP_MATRIX_COUNT][16];
 	for (size_t i = 0; i < COCKPIT_TOP_MATRIX_COUNT; ++i) {
 		std::memcpy(backup[i], matrix(i), sizeof(backup[i]));
@@ -2152,6 +2180,9 @@ constexpr size_t COMBO_DRAW_MATRIX = 0x3CD0;
 constexpr float HUD_RECT_CENTER_X = 370.0f;
 bool s_inStyleCombo = false;
 VanillaStyleShift s_comboShift = {};
+// The charge bar rect maps 640 units to the screen width.
+float s_comboEdgeRectX = 0.0f;
+float s_comboEdgeUnits = 0.0f;
 
 __int64 __fastcall DrawHudRectHook(__int64 list, int16_t x, int16_t y, int colour, uint16_t w, uint16_t h, void* colours, int count) {
 	const auto original = s_drawHudRectHook->GetTrampoline<DrawHudRectFn>();
@@ -2163,7 +2194,7 @@ __int64 __fastcall DrawHudRectHook(__int64 list, int16_t x, int16_t y, int colou
 		const float s = s_comboShift.scale;
 		const int newW = (std::max)(1, static_cast<int>(std::lround(w * s)));
 		const int newH = (std::max)(1, static_cast<int>(std::lround(h * s)));
-		x = static_cast<int16_t>(x + static_cast<int>(std::lround(s_comboShift.x + s_comboShift.barX)));
+		x = static_cast<int16_t>(x + static_cast<int>(std::lround(s_comboShift.x - s_comboEdgeUnits + s_comboShift.barX)));
 		y = static_cast<int16_t>(y + static_cast<int>(std::lround(s_comboShift.y + s_comboShift.barY)) + (static_cast<int>(h) - newH) / 2);
 		w = static_cast<uint16_t>(newW);
 		h = static_cast<uint16_t>(newH);
@@ -2173,6 +2204,7 @@ __int64 __fastcall DrawHudRectHook(__int64 list, int16_t x, int16_t y, int colou
 			x = static_cast<int16_t>(std::lround(HUD_RECT_CENTER_X + (x - HUD_RECT_CENTER_X) * inv));
 			w = static_cast<uint16_t>((std::max)(1, static_cast<int>(std::lround(w * inv))));
 		}
+		x = static_cast<int16_t>(x + std::lround(s_comboEdgeRectX));
 	}
 	return original(list, x, y, colour, w, h, colours, count);
 }
@@ -2235,6 +2267,19 @@ void __fastcall StyleComboDrawHook(uint8_t* combo) {
 	}
 	if (ComboMeterPlayers() < 2) {
 		// single player: the game's own meter, where the game puts it (the bar still goes through DrawHudRectHook)
+		const HudFrameInfo frame = ReadHudFrameInfo(g_uiSize.x, g_uiSize.y);
+		const float edge = VanillaEdgeShiftUnits(frame);
+		if (edge > 0.0f) {
+			// Model shifts go through the camera's 1/mult x scale, rects through DrawHudRect's x * frameWidth / 640.
+			s_comboEdgeRectX = edge * 640.0f / (static_cast<float>(frame.frameWidth) * CrimsonUltrawide::Multiplier());
+			s_comboEdgeUnits = edge;
+			VanillaStyleShift shift = {};
+			shift.x = edge;
+			DrawStyleComboShifted(original, combo, shift);
+			s_comboEdgeRectX = 0.0f;
+			s_comboEdgeUnits = 0.0f;
+			return;
+		}
 		s_comboShift = {};
 		s_inStyleCombo = true;
 		original(combo);
@@ -2254,7 +2299,17 @@ void __fastcall StyleComboDrawHook(uint8_t* combo) {
 	if (player > 0 && !s_vanillaStyleAllSeats) {
 		return; // a single meter at the 1P position
 	}
-	DrawStyleComboShifted(original, combo, s_vanillaStyleSeats[player]);
+	VanillaStyleShift shift = s_vanillaStyleSeats[player];
+	const HudFrameInfo frame = ReadHudFrameInfo(g_uiSize.x, g_uiSize.y);
+	const float edge = VanillaEdgeShiftUnits(frame);
+	if (edge > 0.0f) {
+		shift.x += edge;
+		s_comboEdgeRectX = edge * 640.0f / (static_cast<float>(frame.frameWidth) * CrimsonUltrawide::Multiplier());
+		s_comboEdgeUnits = edge;
+	}
+	DrawStyleComboShifted(original, combo, shift);
+	s_comboEdgeRectX = 0.0f;
+	s_comboEdgeUnits = 0.0f;
 }
 
 // CUIDStylishCombo update (vtable +0x08, sub_1402BAC10): animates the rank model from the style data the object points at.
@@ -2675,8 +2730,9 @@ bool HUD_WheelPlacement(int player, bool melee, bool force1P, float screenWidth,
 
 	if (count >= 2 || (force1P && player == 0)) {
 		const WheelSeat& seat = s_wheelSeats[player];
+		const float inset = HUD_EdgeInset(screenWidth, screenHeight);
 		size = s_seatWheelScale * screenHeight;
-		x    = (melee ? seat.meleeX : seat.rangedX) * screenWidth;
+		x    = inset + (melee ? seat.meleeX : seat.rangedX) * (screenWidth - 2.0f * inset);
 		y    = (melee ? seat.meleeY : seat.rangedY) * screenHeight;
 		return true;
 	}
@@ -2697,10 +2753,23 @@ void HUD_SplitWheelControls() {
 	}
 }
 
+float HUD_VanillaInset(float screenWidth, float screenHeight) {
+	if (!CrimsonUltrawide::Active() || CrimsonSplitscreen::ViewCount() >= 2 || screenWidth <= 0.0f) {
+		return 0.0f;
+	}
+	return 0.5f * screenWidth * (1.0f - 1.0f / CrimsonUltrawide::Multiplier());
+}
+
+float HUD_EdgeInset(float screenWidth, float screenHeight) {
+	return (activeCrimsonConfig.HudOptions.hudAnchoring == HUDANCHORING::CENTERED_16_9)
+		? HUD_VanillaInset(screenWidth, screenHeight)
+		: 0.0f;
+}
+
 bool HUD_RedOrbCrimsonPlacement(float& scale, float& offsetXPx, float& offsetYPx, float screenHeight) {
 	const float unit = screenHeight / HUD_HEIGHT;
 	scale     = s_redOrbCrimson.scale;
-	offsetXPx = s_redOrbCrimson.offsetX * unit;
+	offsetXPx = s_redOrbCrimson.offsetX * unit - HUD_EdgeInset(g_uiSize.x, screenHeight);
 	offsetYPx = s_redOrbCrimson.offsetY * unit;
 	return true;
 }
@@ -2762,6 +2831,11 @@ bool HUD_StyleMeterTransform(int view, float screenWidth, float screenHeight, fl
 			return false;
 		}
 		g = &s_styleMeterSeats[view];
+	}
+	if (!SplitscreenActive()) {
+		const float inset = HUD_EdgeInset(screenWidth, screenHeight);
+		areaRight -= inset;
+		originX -= inset;
 	}
 
 	// P' = S * (P_view - A) + A + G * unit with P_view = viewScale * P + origin and A the top-right corner of the area.
@@ -2876,9 +2950,16 @@ bool HUD_AddonTransform(int view, float screenWidth, float screenHeight, float& 
 	if (view >= 0 && !SplitscreenActive()) {
 		return SeatAddonTransform(view, screenWidth, screenHeight, posScale, sizeScale, offsetX, offsetY);
 	}
+	const float edgePx = VanillaEdgeShiftPx(screenWidth, screenHeight);
 	HudSplitLayout layout;
 	if (view < 0 ? (SplitscreenActive() || !s_singleHudSyncAddons || !SinglePlayerHudTouched())
 	             : (!CrimsonSplitscreen::HudLayoutInUse(layout) || view >= CrimsonSplitscreen::ViewCount())) {
+		if (view < 0 && edgePx > 0.0f && !SplitscreenActive()) {
+			posScale = sizeScale = 1.0f;
+			offsetX = -edgePx;
+			offsetY = 0.0f;
+			return true;
+		}
 		return false;
 	}
 
@@ -2903,7 +2984,7 @@ bool HUD_AddonTransform(int view, float screenWidth, float screenHeight, float& 
 	if (view < 0) {
 		posScale = framePosScale;
 		sizeScale = frameSizeScale;
-		offsetX = frameOffsetX;
+		offsetX = frameOffsetX - edgePx;
 		offsetY = frameOffsetY;
 		return true;
 	}
@@ -2969,7 +3050,8 @@ bool HUD_PlayerTagAnchor(int player, float screenWidth, float screenHeight, floa
 	// with the group (it scales about the same corner as the group, so the tag keeps its place relative to the cockpit).
 	const HudGeneral& tag = s_playerTags[kind];
 	const float unit = screenHeight / HUD_HEIGHT;
-	const float baseX = screenWidth * 0.3272f + tag.offsetX * unit;
+	const float inset = HUD_VanillaInset(screenWidth, screenHeight);
+	const float baseX = inset + (screenWidth - 2.0f * inset) * 0.3272f + tag.offsetX * unit;
 	const float baseY = screenHeight * 0.015f + tag.offsetY * unit;
 	float posScale = 1.0f, sizeScale = 1.0f, offsetX = 0.0f, offsetY = 0.0f;
 	HUD_AddonTransform(view, screenWidth, screenHeight, posScale, sizeScale, offsetX, offsetY);

@@ -221,6 +221,11 @@ void HUD_SplitWheelControls();
 bool HUD_RedOrbCrimsonPlacement(float& scale, float& offsetXPx, float& offsetYPx, float screenHeight);
 void HUD_RedOrbControls();
 
+// Ultrawide, pixels the vanilla HUD's 16:9 area sits in from each side of the screen (0 without the ultrawide fix or in splitscreen).
+float HUD_VanillaInset(float screenWidth, float screenHeight);
+// Ultrawide, pixels the HUD keeps from each side of the screen, 0 when it sticks to the screen corners.
+float HUD_EdgeInset(float screenWidth, float screenHeight);
+
 // Transform for the ImGui addons that sit on the top-left cockpit group, so they follow the game HUD:
 // position' = position * posScale + offset, size' = size * sizeScale, on the final screen.
 // view = splitscreen view or multiplayer cockpit (player index), or -1 for the whole screen (single player adjustment).

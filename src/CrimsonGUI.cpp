@@ -1831,6 +1831,16 @@ constexpr uint8 hudScaleMap[2] = {
 	HUDSCALE::SMALLER,
 };
 
+const char* hudAnchoringNames[] = {
+	"16:9 Centered",
+	"Screen Corners",
+};
+
+constexpr uint8 hudAnchoringMap[2] = {
+	HUDANCHORING::CENTERED_16_9,
+	HUDANCHORING::SCREEN_CORNERS,
+};
+
 const char* hudElementShowStateNames[] = {
 	"Off",
 	"Only in Multiplayer",
@@ -2316,8 +2326,12 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	auto analogSwitchingAllowed = playerIndex == 0 ? activeCrimsonConfig.WeaponWheel.analogSwitching ? true : false : true;
 
-	static auto windowSize = ImVec2(g_uiSize.x, g_uiSize.y);
-	auto cornerPos = isMelee ? windowSize - wheelSize : ImVec2(0, windowSize.y - wheelSize.y);
+	const ImVec2 windowSize(g_uiSize.x, g_uiSize.y);
+	ImVec2 cornerPos = isMelee ? windowSize - wheelSize : ImVec2(0, windowSize.y - wheelSize.y);
+	if (cornerPositioning) {
+		const float inset = HUD_EdgeInset(g_uiSize.x, g_uiSize.y);
+		cornerPos.x += isMelee ? -inset : inset;
+	}
 	ImGui::SetNextWindowSize(wheelSize);
 	ImGui::SetNextWindowPos(cornerPositioning ? cornerPos : windowPos);
 
@@ -11782,6 +11796,14 @@ void SystemSection(size_t defaultFontSize) {
 				ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "DMCHDFix.asi patched DMC3 before Crimson could disable it,\n"
 					"so this and Culling Fix stay off. Restart the game to retry.");
 			}
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushItemWidth(itemWidth * 0.8f);
+			UI::ComboMapValue2("HUD Anchoring", hudAnchoringNames, hudAnchoringMap,
+				activeCrimsonConfig.HudOptions.hudAnchoring,
+				queuedCrimsonConfig.HudOptions.hudAnchoring);
+			ImGui::PopItemWidth();
 
 			ImGui::TableNextColumn();
 
