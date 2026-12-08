@@ -25,6 +25,7 @@
 #include "DMC3Input.hpp"
 #include "MusicSwitcherLoudness.hpp"
 #include "CrimsonReversedCalls.hpp"
+#include "CrimsonVibration.hpp"
 
 namespace CrimsonSDL {
 
@@ -202,6 +203,10 @@ SDL_FUNCTION_DECLRATION(SDL_GetGamepadPlayerIndex)        = NULL;
 SDL_FUNCTION_DECLRATION(SDL_GetGamepadJoystick)           = NULL;
 SDL_FUNCTION_DECLRATION(SDL_GetGamepadButton)             = NULL;
 SDL_FUNCTION_DECLRATION(SDL_GetGamepadID)                 = NULL;
+SDL_FUNCTION_DECLRATION(SDL_GetGamepadFromID)             = NULL;
+SDL_FUNCTION_DECLRATION(SDL_GamepadConnected)             = NULL;
+SDL_FUNCTION_DECLRATION(SDL_LockJoysticks)                 = NULL;
+SDL_FUNCTION_DECLRATION(SDL_UnlockJoysticks)               = NULL;
 SDL_FUNCTION_DECLRATION(SDL_UpdateGamepads)               = NULL;
 SDL_FUNCTION_DECLRATION(SDL_GetGamepadName)               = NULL;
 SDL_FUNCTION_DECLRATION(SDL_IsGamepad)                    = NULL;
@@ -738,6 +743,7 @@ void RemoveController(SDL_JoystickID instanceID) {
 	if (fn_SDL_GetGamepadID == NULL || fn_SDL_CloseGamepad == NULL) return;
 	for (int i = 0; i < controllers.size(); ++i) {
 		if (controllers[i] && fn_SDL_GetGamepadID(controllers[i]) == instanceID) {
+			CrimsonVibration::OnSdlDisconnected(instanceID);
 			fn_SDL_CloseGamepad(controllers[i]);
 			controllers[i] = NULL;
 			currentlyConnected.erase(instanceID);
@@ -1284,6 +1290,10 @@ void InitSDL() {
         LOAD_SDL_FUNCTION(SDL_GetGamepadName);
         LOAD_SDL_FUNCTION(SDL_RumbleGamepad);
         LOAD_SDL_FUNCTION(SDL_GetGamepadID);
+        LOAD_SDL_FUNCTION(SDL_GetGamepadFromID);
+        LOAD_SDL_FUNCTION(SDL_GamepadConnected);
+        LOAD_SDL_FUNCTION(SDL_LockJoysticks);
+        LOAD_SDL_FUNCTION(SDL_UnlockJoysticks);
         LOAD_SDL_FUNCTION(SDL_UpdateGamepads);
         LOAD_SDL_FUNCTION(SDL_GetError);
         LOAD_SDL_FUNCTION(SDL_free);
@@ -1578,6 +1588,10 @@ bool IsGameVibrationEnabled() {
 }
 
 void VibrateController(int controllerIndex, Uint16 rumbleStrengthLowFreq, Uint16 rumbleStrengthHighFreq, int rumbleDuration) {
+	if (CrimsonVibration::IsActive()) {
+		CrimsonVibration::SubmitEffect(controllerIndex, rumbleStrengthLowFreq, rumbleStrengthHighFreq, rumbleDuration);
+		return;
+	}
 	uint8* disableFlag = reinterpret_cast<uint8*>(appBaseAddr + 0xCA8800);
 	if (*disableFlag) return;
 	if (!IsGameVibrationEnabled()) {
@@ -1598,57 +1612,23 @@ void VibrateController(int controllerIndex, Uint16 rumbleStrengthLowFreq, Uint16
     }
 }
 
-// Same pad the input is read from. Stops always go through, actual rumble still respects the vibration option
-bool RumblePlayerPad(int playerIndex, Uint16 low, Uint16 high, Uint32 durationMs) {
-    if (fn_SDL_RumbleGamepad == NULL) return false;
-    SDL_Gamepad* pad = GetControllerForPlayer(playerIndex);
-    if (pad == NULL) return false;
-    uint8* disableFlag = reinterpret_cast<uint8*>(appBaseAddr + 0xCA8800);
-    if ((low || high) && (*disableFlag || !IsGameVibrationEnabled())) {
-        low = 0;
-        high = 0;
-        durationMs = 0;
-    }
-    return fn_SDL_RumbleGamepad(pad, low, high, durationMs);
+SDL_JoystickID GetRumbleDeviceForPlayer(int playerIndex) {
+    if (!fn_SDL_GetGamepadID || !fn_SDL_GetGamepadButton) return 0;
+    auto* pad = GetControllerForPlayer(playerIndex);
+    return pad ? fn_SDL_GetGamepadID(pad) : 0;
 }
 
-void VibrateControllerByPhysicalSlot(int xiSlot, Uint16 rumbleLow, Uint16 rumbleHigh) {
-    if (fn_SDL_RumbleGamepad == NULL) return;
-    if (!IsGameVibrationEnabled()) {
-        rumbleLow = 0;
-        rumbleHigh = 0;
-    }
-    Uint32 duration = (rumbleLow == 0 && rumbleHigh == 0) ? 0 : 5000;
+bool RumbleDevice(SDL_JoystickID instanceId, Uint16 low, Uint16 high, Uint32 durationMs) {
+    if (!fn_SDL_RumbleGamepad || !fn_SDL_GetGamepadFromID || !fn_SDL_GamepadConnected ||
+        !fn_SDL_LockJoysticks || !fn_SDL_UnlockJoysticks) return false;
 
-    // Reverse-lookup: find which player (if any) is mapped to this physical
-    // XInput slot via xinputSlots[]. This handles SDL-only controllers
-    // (PS4/PS5/Switch) that live in sdlGamepadsExtra and are mapped to
-    // a physical slot through a sentinel value (≥4).
-    for (int p = 0; p < PLAYER_COUNT; ++p) {
-        if ((int)activeCrimsonInput.xinputSlots[p] == xiSlot) {
-            SDL_Gamepad* pad = GetControllerForPlayer(p);
-            if (pad != NULL) {
-                fn_SDL_RumbleGamepad(pad, rumbleLow, rumbleHigh, duration);
-            }
-            return;
-        }
-    }
-
-    // Fallback: no player explicitly maps to this physical slot — try the
-    // direct sdlGamepadByXiSlot[] entry (XInput controller at this slot).
-    SDL_Gamepad* pad = GetControllerByPhysicalSlot(xiSlot);
-    if (pad != NULL) {
-        fn_SDL_RumbleGamepad(pad, rumbleLow, rumbleHigh, duration);
-        return;
-    }
-
-    // Second fallback: all controllers are SDL-only (in sdlGamepadsExtra,
-    // mapped via sentinel values). Vibrate player 0's controller since
-    // the game always targets the active player for vibration.
-    pad = GetControllerForPlayer(0);
-    if (pad != NULL) {
-        fn_SDL_RumbleGamepad(pad, rumbleLow, rumbleHigh, duration);
-    }
+    // Focus cleanup can run while the game thread is closing a controller.
+    fn_SDL_LockJoysticks();
+    auto* pad = fn_SDL_GetGamepadFromID(instanceId);
+    const bool result = pad && fn_SDL_GamepadConnected(pad)
+        ? fn_SDL_RumbleGamepad(pad, low, high, durationMs) : !(low || high);
+    fn_SDL_UnlockJoysticks();
+    return result;
 }
 
 void PlayChangeDevilArm() {

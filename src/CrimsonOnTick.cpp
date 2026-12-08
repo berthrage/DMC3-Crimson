@@ -21,6 +21,7 @@
 #include "Core/Macros.h"
 #include "Sound.hpp"
 #include "CrimsonSDL.hpp"
+#include "CrimsonVibration.hpp"
 #include "CrimsonMusicSwitcher.hpp"
 #include "CrimsonPatches.hpp"
 #include "Camera.hpp"
@@ -2331,6 +2332,7 @@ void TriggerOnTickFuncs() {
 	CrimsonPatches::MenuScrollTapSpeedFix(true);
 	CrimsonSDL::CheckAndOpenControllers();
 	CrimsonSDL::UpdateJoysticks();
+	CrimsonVibration::Tick();
 	Sound::UpdateVolumeTransition();
 	CrimsonMusicSwitcher::OnTick();
 }
