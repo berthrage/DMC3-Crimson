@@ -1626,7 +1626,9 @@ void DarkslayerCancelsVergilController(byte8* actorBaseAddr) {
 
 	if (actorData.character == CHARACTER::VERGIL) {
 		// Darkslayer Trick Cancel (ground)
-		if (actorData.state != STATE::IN_AIR && actorData.state != 65538 && styleButtonPressed) {
+		// Only mid-action, if we can already walk the game does the trick itself, and B might be a statue/door interact eating the press
+		if (actorData.state != STATE::IN_AIR && actorData.state != 65538 && styleButtonPressed &&
+			!(actorData.permissions & PERMISSION::WALK_RUN)) {
 			canCancel = true;
 		}
 		// TRICK UP (air)
