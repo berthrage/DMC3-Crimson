@@ -1622,6 +1622,7 @@ void DarkslayerCancelsVergilController(byte8* actorBaseAddr) {
 	}
 
 	// Aggregate all cancel conditions
+	bool isStaggered = actorData.eventData[0].event == ACTOR_EVENT::STAGGER || actorData.eventData[0].event == ACTOR_EVENT::NEVAN_KISS;
 	bool canCancel = false;
 
 	if (actorData.character == CHARACTER::VERGIL) {
@@ -1646,6 +1647,8 @@ void DarkslayerCancelsVergilController(byte8* actorBaseAddr) {
 		}
 	}
 
+	if (isStaggered) canCancel = false;
+
 	auto& policy = actorData.nextActionRequestPolicy[MELEE_ATTACK];
 	auto& policyTrick = actorData.nextActionRequestPolicy[TRICKSTER_DARK_SLAYER];
 	auto& policyJump = actorData.nextActionRequestPolicy[JUMP_ROLL];
@@ -1664,7 +1667,7 @@ void DarkslayerCancelsVergilController(byte8* actorBaseAddr) {
 
 	if ((actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1 || actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2 && actorData.state & STATE::IN_AIR)) {
 		policyTrick = BUFFER;
-		if (styleButtonPressed && actionTimer > 0.13f) {
+		if (styleButtonPressed && actionTimer > 0.13f && !isStaggered) {
 			actorData.permissions = 3080; // This is a soft version of Reset Permissions.
 			policyTrick = EXECUTE;
 		}
