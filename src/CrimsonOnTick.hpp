@@ -16,6 +16,7 @@ namespace CrimsonOnTick {
 	void TrackMultiplayerStylishPts();
 	void ApplyMultiplayerStylishPtsAverage();
 	float GetPlayerStylishPts(uint8 playerIndex);
+	bool CheckAllDead();
 	void DetermineActiveEntitiesCount();
 	void MultiplayerCameraPositioningController();
 	void SplitscreenCameraPositioningController();

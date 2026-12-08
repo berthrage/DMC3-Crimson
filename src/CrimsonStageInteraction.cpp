@@ -393,6 +393,29 @@ void __fastcall AdjudicatorHitHook(void* statueInterface, void* hitInfo, void* a
 
 } // namespace
 
+PlayerActorData* SelectLiftPlayer(ActorDataBase* lift, PlayerActorData* mainActor) {
+	if (!lift || !mainActor || !activeConfig.Actor.enable || activeConfig.Actor.playerCount < 2 || mainActor->position.y >= 100.0f) {
+		return mainActor;
+	}
+
+	const int playerCount = (std::min)(static_cast<int>(activeConfig.Actor.playerCount), static_cast<int>(PLAYER_COUNT));
+	for (int player = 1; player < playerCount; player++) {
+		auto& playerData = GetPlayerData(static_cast<uint8>(player));
+		auto& actorData = GetNewActorData(static_cast<uint8>(player), playerData.activeCharacterIndex, ENTITY::MAIN);
+		auto* actor = reinterpret_cast<PlayerActorData*>(actorData.baseAddr);
+		if (!actor || actor->dead) {
+			continue;
+		}
+		const float dx = actor->position.x - lift->position.x;
+		const float dz = actor->position.z - lift->position.z;
+		if (actor->position.y >= 100.0f && dx * dx + dz * dz < 400.0f * 400.0f &&
+			fabsf(actor->position.y - lift->position.y) < 135.0f) {
+			return actor;
+		}
+	}
+	return mainActor;
+}
+
 void InitHooks() {
 	using namespace Utility;
 

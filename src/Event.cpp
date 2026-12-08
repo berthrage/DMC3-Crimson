@@ -497,6 +497,9 @@ void ContinueGoldOrb() {
     LogFunction();
 
     g_eventRun[EVENT::DEATH] = false;
+
+    // The game only brings P1 back here, so pick up the partners too
+    CrimsonGameplay::ReviveFallenPartners();
 }
 
 void Continue() {

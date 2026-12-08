@@ -192,6 +192,7 @@ void FixEnemyAttackCooldowns(bool enable);
 void CheckTotalResultsScreen(bool enable);
 void ChargeMechanicsCPlayer(bool enable);
 void CItemOrbPickupAllPlayers(bool enable);
+void MultiplayerGameOver(bool enable);
 void FasterSummonedSwords(bool enable);
 void SummonedSwordsFormationShortcuts(bool enable);
 void StormSwordsDownedEnemyFix(bool enable);

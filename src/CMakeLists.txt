@@ -90,6 +90,8 @@ set(MASM_SRC
     masm/ScreenShakeDetours.asm
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm
+    masm/MultiplayerGameOver.asm
+    masm/MultiplayerLift.asm
 )
 
 set (ASM_LIBS)

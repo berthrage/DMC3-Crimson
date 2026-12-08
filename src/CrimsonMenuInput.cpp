@@ -11,6 +11,7 @@
 #include "Config.hpp"
 #include "DMC3Input.hpp"
 #include "Vars.hpp"
+#include "CrimsonGameplay.hpp"
 
 // Every UI reader asks the pad block for pad 0 (GetPad* accessors at dmc3.exe+32CC10..32CCF0, ENGINE_GAMEPAD
 // array at PadInputHandle_140D54A10+0x550, 0x2C each). For callers outside gameplay code the accessors answer
@@ -57,7 +58,7 @@ constexpr Target TARGETS[COUNT] = {
 	{ 0x32CC50, "GetPadStickRadius_sub_14032CC50" },
 	{ 0x32CC70, "GetPadButtonsHeld_sub_14032CC70" },
 	{ 0x32CC80, "GetPadButtonsPrevious_sub_14032CC80" },
-	{ 0x32CC90, "GetPadRightStickDirection_sub_14032CC90" },
+	{ 0x32CC90, "GetPadButtonsPressed_sub_14032CC90" },
 	{ 0x32CCA0, "GetPadButtonsRepeat_sub_14032CCA0" },
 	{ 0x32CCB0, "GetPadHeldOrLeftStick_sub_14032CCB0" },
 	{ 0x32CCD0, "GetPadPressedCombined_sub_14032CCD0" },
@@ -107,13 +108,23 @@ int MergeCount(uintptr_t returnAddress, int pad, uint64_t& mask) {
 	return (std::min)(static_cast<int>(activeConfig.Actor.playerCount), static_cast<int>(PLAYER_COUNT));
 }
 
+bool InPauseRange(uintptr_t returnAddress) {
+	const uintptr_t rva = returnAddress - reinterpret_cast<uintptr_t>(appBaseAddr);
+	return rva < IMAGE_SIZE && rva >= PAUSE_RANGE.begin && rva < PAUSE_RANGE.end;
+}
+
 template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 	const auto original = s_hooks[A]->GetTrampoline<WordFn>();
 	uint64_t result = original(pads, pad);
 	uint64_t mask;
-	const int count = MergeCount(reinterpret_cast<uintptr_t>(_ReturnAddress()), pad, mask);
+	const uintptr_t returnAddress = reinterpret_cast<uintptr_t>(_ReturnAddress());
+	const int count = MergeCount(returnAddress, pad, mask);
+	const bool pauseRange = InPauseRange(returnAddress);
+	if (pauseRange && CrimsonGameplay::ShouldBlockPauseStart(static_cast<uint8>(pad))) {
+		result &= ~PAUSE_MASK;
+	}
 	for (int other = 1; other < count; other++) {
-		if (PadDrivesCamera(other)) {
+		if (PadDrivesCamera(other) && !(pauseRange && CrimsonGameplay::ShouldBlockPauseStart(static_cast<uint8>(other)))) {
 			result |= original(pads, other) & mask;
 		}
 	}

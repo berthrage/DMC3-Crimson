@@ -937,7 +937,7 @@ uint8_t* PlayerMainActor(int player) {
 }
 
 // The cameras read the right stick from pad 0 (GetPadStickDirection_sub_14032CC30 /
-// GetPadRightStickDirection_sub_14032CC90) and the target actor from pool_10222[3] (reset-behind-the-player
+// GetPadButtonsPressed_sub_14032CC90) and the target actor from pool_10222[3] (reset-behind-the-player
 // angle, lock-on state, stand-still check). Each frame is built for one player, so lend the update
 // that player's pad and actor. followsActor: the player camera also keeps its target actor in +0xB0.
 __int64 UpdateCameraForPlayer(UpdateCameraFn original, __int64 camera, bool followsActor) {

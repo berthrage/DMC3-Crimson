@@ -48,6 +48,7 @@
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonAnimation.hpp"
 #include "CrimsonYamato.hpp"
+#include "CrimsonOnTick.hpp"
 
 namespace CrimsonGameplay {
 
@@ -5936,6 +5937,8 @@ void RevivePlayer(uint8 playerIndex, bool ignoreGorbCost) {
 
 }
 
+static bool s_reviveStartHeld[PLAYER_COUNT] = {};
+
 void UpdateRevivePlayer(byte8* actorBaseAddr) {
 	if (!actorBaseAddr || (actorBaseAddr == g_playerActorBaseAddrs[0]) || (actorBaseAddr == g_playerActorBaseAddrs[1])) {
 		return;
@@ -5950,11 +5953,149 @@ void UpdateRevivePlayer(byte8* actorBaseAddr) {
 	auto& gamepad = GetGamepad(playerIndex);
 	bool startDown = (gamepad.buttons[0] & GAMEPAD::START) != 0;
 
+	if (startDown && entityIndex == 0 && actorData.dead) {
+		s_reviveStartHeld[playerIndex] = true;
+	}
+	if (!startDown) {
+		s_reviveStartHeld[playerIndex] = false;
+	}
+
 	if (startDown && entityIndex == 0) {
 		if (CanBeRevived(playerIndex)) {
 			RevivePlayer(playerIndex,false);
 		}
 		Log("Player %u start down", playerIndex);
+	}
+}
+
+bool IsMultiplayerDeathRules() {
+	return activeConfig.Actor.enable && activeConfig.Actor.playerCount > 1;
+}
+
+// Vanilla rolls the game over the moment P1 drops, in multiplayer we wait until everyone's down.
+// P1 still gets the prompt and can revive with Start + a gold orb like the others.
+uint8 ShouldTriggerGameOver(byte8* mainActorBaseAddr) {
+	if (IsMultiplayerDeathRules()) {
+		return CrimsonOnTick::CheckAllDead();
+	}
+
+	if (!mainActorBaseAddr) {
+		return false;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(mainActorBaseAddr);
+	return actorData.status == 1 && actorData.eventData[0].event == ACTOR_EVENT::DEATH && actorData.recoverState[0] == 2;
+}
+
+bool AreAllPlayersDead() {
+	for (uint8 playerIndex = 0; playerIndex < activeConfig.Actor.playerCount; playerIndex++) {
+		auto& playerData = GetPlayerData(playerIndex);
+		auto& activeNewActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
+		if (!activeNewActorData.baseAddr) {
+			return false;
+		}
+		auto& actorData = *reinterpret_cast<PlayerActorData*>(activeNewActorData.baseAddr);
+		if (!actorData.dead) {
+			return false;
+		}
+	}
+	return true;
+}
+
+uint8 ShouldSkipRoomUpdates(byte8* mainActorBaseAddr) {
+	if (IsMultiplayerDeathRules()) {
+		return AreAllPlayersDead();
+	}
+
+	if (!mainActorBaseAddr) {
+		return false;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(mainActorBaseAddr);
+	return actorData.dead;
+}
+
+uint8 ShouldSkipPauseCheck(byte8* mainActorBaseAddr) {
+	if (IsMultiplayerDeathRules()) {
+		return AreAllPlayersDead();
+	}
+
+	if (!mainActorBaseAddr) {
+		return false;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(mainActorBaseAddr);
+	return actorData.dead;
+}
+
+// The revive press must not also pause, so START from a dead/just-revived player is held back until released.
+bool ShouldBlockPauseStart(uint8 playerIndex) {
+	if (!IsMultiplayerDeathRules() || playerIndex >= activeConfig.Actor.playerCount || playerIndex >= PLAYER_COUNT) {
+		return false;
+	}
+
+	if (!(GetGamepad(playerIndex).buttons[0] & GAMEPAD::START)) {
+		s_reviveStartHeld[playerIndex] = false;
+	}
+
+	if (s_reviveStartHeld[playerIndex]) {
+		return true;
+	}
+
+	auto& playerData = GetPlayerData(playerIndex);
+	auto& activeNewActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
+	if (!activeNewActorData.baseAddr) {
+		return false;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(activeNewActorData.baseAddr);
+	return actorData.dead;
+}
+
+// Living player that stands in for a dead P1 during the enemy update, nullptr when there's nothing to swap.
+byte8* GetEnemyStandInForDeadP1() {
+	if (!IsMultiplayerDeathRules()) {
+		return nullptr;
+	}
+	auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
+	if (!pool || !pool[3] || !reinterpret_cast<PlayerActorData*>(pool[3])->dead) {
+		return nullptr;
+	}
+	for (uint8 playerIndex = 1; playerIndex < activeConfig.Actor.playerCount; playerIndex++) {
+		auto& playerData = GetPlayerData(playerIndex);
+		auto& activeNewActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
+		if (!activeNewActorData.baseAddr) {
+			continue;
+		}
+		auto& actorData = *reinterpret_cast<PlayerActorData*>(activeNewActorData.baseAddr);
+		if (!actorData.dead) {
+			return activeNewActorData.baseAddr;
+		}
+	}
+	return nullptr;
+}
+
+void ReviveFallenPartners() {
+	if (!IsMultiplayerDeathRules()) {
+		return;
+	}
+
+	for (uint8 playerIndex = 1; playerIndex < activeConfig.Actor.playerCount; playerIndex++) {
+		auto& playerData = GetPlayerData(playerIndex);
+		auto& activeNewActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
+		if (!activeNewActorData.baseAddr) {
+			continue;
+		}
+		auto& actorData = *reinterpret_cast<PlayerActorData*>(activeNewActorData.baseAddr);
+		if (actorData.dead) {
+			RevivePlayer(playerIndex, true);
+		}
+	}
+}
+
+// In multiplayer gold orbs are only spent through the START revive, the vanilla Yes would revive everyone.
+void SkipGoldOrbPrompt(byte8* goldOrbUI) {
+	if (!goldOrbUI) {
+		return;
+	}
+	if (IsMultiplayerDeathRules()) {
+		goldOrbUI[0x18FC] = 0;
 	}
 }
 

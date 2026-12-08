@@ -41,6 +41,7 @@
 #include "DMC3VideoAudio.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonButtonPrompts.hpp"
+#include "CrimsonStageInteraction.hpp"
 
 namespace CrimsonDetours {
 
@@ -346,6 +347,26 @@ namespace CrimsonDetours {
 		std::uint64_t g_ArtemisAirFireGate_SkipAddr;
 		void* g_ArtemisAirFireGate_Call;
 		void* g_ArtemisInstantCharge_FillCall;
+
+		// Multiplayer Game Over
+		void MultiplayerGameOverCheckDetour();
+		std::uint64_t g_MultiplayerGameOverCheck_ReturnAddr;
+		std::uint64_t g_MultiplayerGameOverCheck_SkipPauseAddr;
+		std::uint64_t g_MultiplayerGameOverCheck_PauseCheckAddr;
+		void* g_MultiplayerGameOverCheck_Call;
+		void* g_MultiplayerPauseCheck_Call;
+		void MultiplayerRoomUpdatesDetour();
+		std::uint64_t g_MultiplayerRoomUpdates_ReturnAddr;
+		std::uint64_t g_MultiplayerRoomUpdates_SkipAddr;
+		void* g_MultiplayerRoomUpdates_Call;
+
+		void MultiplayerLiftFirstDetour();
+		void MultiplayerLiftSecondDetour();
+		std::uint64_t g_MultiplayerLiftFirst_ReturnAddr;
+		std::uint64_t g_MultiplayerLiftFirst_NullAddr;
+		std::uint64_t g_MultiplayerLiftSecond_ReturnAddr;
+		std::uint64_t g_MultiplayerLiftSecond_NullAddr;
+		PlayerActorData* (*g_MultiplayerLift_SelectPlayer)(ActorDataBase*, PlayerActorData*);
 
 		// GreenOrbsMultiplayerRegen
 		void GreenOrbsMPRegenDetour();
@@ -3699,6 +3720,141 @@ void CItemOrbPickupAllPlayers(bool enable) {
 	run = enable;
 }
 
+// CUIDGoldOrb_Mode5Update_sub_1402922A0
+typedef void(__fastcall* GoldOrbMode5UpdateFn)(void* ui);
+static std::unique_ptr<Utility::Detour_t> s_goldOrbPromptHook;
+
+void __fastcall GoldOrbPromptUpdateHook(void* ui) {
+	CrimsonGameplay::SkipGoldOrbPrompt(static_cast<byte8*>(ui));
+	s_goldOrbPromptHook->GetTrampoline<GoldOrbMode5UpdateFn>()(ui);
+}
+
+// UpdateEnemyActors_sub_14005B120
+typedef __int64(__fastcall* UpdateEnemyActorsFn)(void* enemyManager);
+static std::unique_ptr<Utility::Detour_t> s_updateEnemyActorsHook;
+
+// Bosses like Vergil read P1 straight from the pool and just taunt once P1 is down (sub_14017DBC0),
+// so while P1 is dead in multiplayer the enemies get a living player in that slot instead.
+__int64 __fastcall UpdateEnemyActorsHook(void* enemyManager) {
+	auto original = s_updateEnemyActorsHook->GetTrampoline<UpdateEnemyActorsFn>();
+	byte8* standIn = CrimsonGameplay::GetEnemyStandInForDeadP1();
+	if (!standIn) {
+		return original(enemyManager);
+	}
+	auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
+	byte8* previous = pool[3];
+	pool[3] = standIn;
+	__int64 result = original(enemyManager);
+	pool[3] = previous;
+	return result;
+}
+
+// CEm035BossVergilNeutralDecide_sub_14017DBC0
+typedef void(__fastcall* CEm035BossVergilNeutralDecideFn)(__int64 boss);
+static std::unique_ptr<Utility::Detour_t> s_cem035BossVergilNeutralDecideHook;
+
+// Vergil reads P1's HP in his own decide, so the slot has to be swapped around this call too
+void __fastcall CEm035BossVergilNeutralDecideHook(__int64 boss) {
+	auto original = s_cem035BossVergilNeutralDecideHook->GetTrampoline<CEm035BossVergilNeutralDecideFn>();
+	byte8* standIn = CrimsonGameplay::GetEnemyStandInForDeadP1();
+	if (!standIn) {
+		original(boss);
+		return;
+	}
+	auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
+	byte8* previous = pool[3];
+	pool[3] = standIn;
+	original(boss);
+	pool[3] = previous;
+}
+
+void MultiplayerGameOver(bool enable) {
+	using namespace Utility;
+	static bool run = false;
+	if (run == enable) {
+		return;
+	}
+
+	// From GameplayTick_sub_14023D230:
+	// dmc3.exe+23D3FD - 48 8B 87 B8 2C 00 00 - mov rax,[rdi+2CB8h]
+	// dmc3.exe+23D404 - 80 78 08 01 - cmp byte ptr [rax+8],1
+	// dmc3.exe+23D40A - 83 B8 00 3E 00 00 2D - cmp dword ptr [rax+3E00h],2Dh
+	// dmc3.exe+23D413 - 80 B8 10 3E 00 00 02 - cmp byte ptr [rax+3E10h],2
+	// dmc3.exe+23D428 - 80 B8 99 3E 00 00 01 - cmp byte ptr [rax+3E99h],1
+	// dmc3.exe+23D42F - 0F 84 C6 00 00 00 - jz dmc3.exe+23D4FB
+	// dmc3.exe+23D435 - 80 79 11 01 - cmp byte ptr [rcx+11h],1
+	static std::unique_ptr<Utility::Detour_t> multiplayerGameOverCheckHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x23D3FD, &MultiplayerGameOverCheckDetour, 31);
+	g_MultiplayerGameOverCheck_ReturnAddr = multiplayerGameOverCheckHook->GetReturnAddress();
+	g_MultiplayerGameOverCheck_SkipPauseAddr = (uintptr_t)appBaseAddr + 0x23D4FB;
+	g_MultiplayerGameOverCheck_PauseCheckAddr = (uintptr_t)appBaseAddr + 0x23D435;
+	g_MultiplayerGameOverCheck_Call = &CrimsonGameplay::ShouldTriggerGameOver;
+	g_MultiplayerPauseCheck_Call = &CrimsonGameplay::ShouldSkipPauseCheck;
+	multiplayerGameOverCheckHook->Toggle(enable);
+
+	// From GameplayTick_sub_14023D230:
+	// dmc3.exe+23D26D - 48 8B 87 B8 2C 00 00 - mov rax,[rdi+2CB8h]
+	// dmc3.exe+23D274 - 80 B8 99 3E 00 00 01 - cmp byte ptr [rax+3E99h],1
+	// dmc3.exe+23D27B - 74 25 - jz dmc3.exe+23D2A2
+	static std::unique_ptr<Utility::Detour_t> multiplayerRoomUpdatesHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x23D26D, &MultiplayerRoomUpdatesDetour, 16);
+	g_MultiplayerRoomUpdates_ReturnAddr = multiplayerRoomUpdatesHook->GetReturnAddress();
+	g_MultiplayerRoomUpdates_SkipAddr = (uintptr_t)appBaseAddr + 0x23D2A2;
+	g_MultiplayerRoomUpdates_Call = &CrimsonGameplay::ShouldSkipRoomUpdates;
+	multiplayerRoomUpdatesHook->Toggle(enable);
+
+	// The vanilla Yes on the gold orb prompt would revive everyone, the START revive is the only way in multiplayer.
+	// CUIDGoldOrb_Mode5Update_sub_1402922A0
+	if (!s_goldOrbPromptHook) {
+		s_goldOrbPromptHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2922A0, &GoldOrbPromptUpdateHook);
+	}
+	s_goldOrbPromptHook->Toggle(enable);
+
+	// UpdateEnemyActors_sub_14005B120, called from GameplayTick_sub_14023D230
+	if (!s_updateEnemyActorsHook) {
+		s_updateEnemyActorsHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5B120, &UpdateEnemyActorsHook);
+	}
+	s_updateEnemyActorsHook->Toggle(enable);
+
+	// CEm035BossVergilNeutralDecide_sub_14017DBC0, Vergil 1/2/3 read P1's HP here before picking the taunt
+	if (!s_cem035BossVergilNeutralDecideHook) {
+		s_cem035BossVergilNeutralDecideHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x17DBC0, &CEm035BossVergilNeutralDecideHook);
+	}
+	s_cem035BossVergilNeutralDecideHook->Toggle(enable);
+
+	run = enable;
+}
+
+void MultiplayerLift(bool enable) {
+	using namespace Utility;
+	static bool run = false;
+	if (run == enable) {
+		return;
+	}
+
+	// CStageSetLift_ElevatorUpdate_sub_140260EC0
+	// dmc3.exe+261168 - 48 8B 48 18 - mov rcx,[rax+18]
+	// dmc3.exe+26116C - 48 85 C9 - test rcx,rcx
+	// dmc3.exe+26116F - 74 17 - jz dmc3.exe+261188
+	static std::unique_ptr<Detour_t> firstHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x261168, &MultiplayerLiftFirstDetour, 9);
+	g_MultiplayerLiftFirst_ReturnAddr = firstHook->GetReturnAddress();
+	g_MultiplayerLiftFirst_NullAddr = (uintptr_t)appBaseAddr + 0x261188;
+	g_MultiplayerLift_SelectPlayer = &CrimsonStageInteraction::SelectLiftPlayer;
+	firstHook->Toggle(enable);
+
+	// dmc3.exe+2616C7 - 48 8B 48 18 - mov rcx,[rax+18]
+	// dmc3.exe+2616CB - 48 85 C9 - test rcx,rcx
+	// dmc3.exe+2616CE - 74 17 - jz dmc3.exe+2616E7
+	static std::unique_ptr<Detour_t> secondHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2616C7, &MultiplayerLiftSecondDetour, 9);
+	g_MultiplayerLiftSecond_ReturnAddr = secondHook->GetReturnAddress();
+	g_MultiplayerLiftSecond_NullAddr = (uintptr_t)appBaseAddr + 0x2616E7;
+	secondHook->Toggle(enable);
+
+	run = enable;
+}
+
 void FasterSummonedSwords(bool enable) {
 	using namespace Utility;
 	static bool run = false;
@@ -3982,6 +4138,8 @@ void ToggleAllDetours(bool enable) {
 	CheckTotalResultsScreen(enable);
 	ChargeMechanicsCPlayer(enable);
 	CItemOrbPickupAllPlayers(enable);
+	MultiplayerGameOver(enable);
+	MultiplayerLift(enable);
 	SummonedSwordsFormationShortcuts(activeCrimsonGameplay.Gameplay.Vergil.swordFormationsShortcut >= 
 		SWORDFORMATIONSHORTCUT::ON);
 	StormSwordsDownedEnemyFix(activeCrimsonGameplay.Gameplay.Vergil.stormSwordsDownedEnemyFix);
