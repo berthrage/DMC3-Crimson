@@ -143,28 +143,26 @@ namespace CrimsonFastcallDetours{
 
  // Hook for the game's XInput vibration wrapper at appBaseAddr+0x042050.
  // The original reads *(a1+4) for the XInput slot, but every player vibration commands always leads to player 1.
- // We use g_vibrationPlayerIndex set by the FixMPXinputVibration Detour to route vibration to
- // the correct controller: XInput controllers (slot 0-3) use XInputSetState on the
- // physical slot; SDL-only controllers (sentinel ≥4) use CrimsonSDL::VibrateController.
+ // We use g_vibrationPlayerIndex set by the FixMPXinputVibration Detour to route vibration to the
+ // correct controller: the SDL pad the player's input is read from first, XInputSetState on their slot as fallback.
  // a2[0] = left motor on/off, a2[1] = right motor on/off.
  static __int64 __fastcall XinputApplyVibrationInGame_sub_140042050(__int64 a1, uint8* a2) {
      // Build vibration values (same logic as original)
      uint8* disableFlag = reinterpret_cast<uint8*>(appBaseAddr + 0xCA8800);
      bool vibrationEnabled = CrimsonSDL::IsGameVibrationEnabled();
-     Uint16 leftMotor  = (a2 && !*disableFlag && vibrationEnabled && a2[0]) ? 0xFFFFF : 0;
-     Uint16 rightMotor = (a2 && !*disableFlag && vibrationEnabled && a2[1]) ? 0xFFFFF : 0;
+     Uint16 leftMotor  = (a2 && !*disableFlag && vibrationEnabled && a2[0]) ? 0xFFFF : 0;
+     Uint16 rightMotor = (a2 && !*disableFlag && vibrationEnabled && a2[1]) ? 0xFFFF : 0;
 
-     // Helper: route vibration to a single player based on their assigned slot type.
+     // Player input comes from the SDL pad first (PopulateXInputStateFromSdlSlot, sdlGamepadByXiSlot), and that
+     // slot mapping follows RawInput order, which doesn't always match XInput user indices. Rumbling by XInput
+     // index alone could hit a different pad or none at all.
      auto vibratePlayer = [&](int playerIndex) {
+         int duration = (leftMotor == 0 && rightMotor == 0) ? 0 : 5000;
+         if (CrimsonSDL::RumblePlayerPad(playerIndex, leftMotor, rightMotor, duration)) return;
          uint8 slot = activeCrimsonInput.xinputSlots[playerIndex];
          if (slot < 4) {
-             // Physical XInput slot — use XInputSetState directly
              XINPUT_VIBRATION vib = { leftMotor, rightMotor };
              XInputSetState((DWORD)slot, &vib);
-         } else {
-             // SDL-only controller (sentinel ≥4)
-             int duration = (leftMotor == 0 && rightMotor == 0) ? 0 : 5000;
-             CrimsonSDL::VibrateController(playerIndex, leftMotor, rightMotor, duration);
          }
      };
 
@@ -188,7 +186,8 @@ namespace CrimsonFastcallDetours{
          }
      } else {
          // In-game start: route only to the player who triggered it.
-         vibratePlayer(g_vibrationPlayerIndex);
+         int target = g_vibrationPlayerIndex < PLAYER_COUNT ? g_vibrationPlayerIndex : 0;
+         vibratePlayer(target);
      }
 
      return 1;

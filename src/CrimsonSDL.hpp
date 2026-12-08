@@ -26,6 +26,7 @@ void UpdateJoysticks();
 // Game's own Vibration option, every Crimson rumble goes through VibrateController so it respects this
 bool IsGameVibrationEnabled();
 void VibrateController(int controllerIndex, Uint16 rumbleStrengthLowFreq, Uint16 rumbleStrengthHighFreq, int rumbleDuration);
+bool RumblePlayerPad(int playerIndex, Uint16 low, Uint16 high, Uint32 durationMs);
 void RemapSdlControllers();
 SDL_Gamepad* GetControllerForPlayer(int playerIndex);
 SDL_Gamepad* GetControllerByPhysicalSlot(int xiSlot);

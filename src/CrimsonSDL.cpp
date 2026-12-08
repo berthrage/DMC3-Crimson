@@ -1598,6 +1598,20 @@ void VibrateController(int controllerIndex, Uint16 rumbleStrengthLowFreq, Uint16
     }
 }
 
+// Same pad the input is read from. Stops always go through, actual rumble still respects the vibration option
+bool RumblePlayerPad(int playerIndex, Uint16 low, Uint16 high, Uint32 durationMs) {
+    if (fn_SDL_RumbleGamepad == NULL) return false;
+    SDL_Gamepad* pad = GetControllerForPlayer(playerIndex);
+    if (pad == NULL) return false;
+    uint8* disableFlag = reinterpret_cast<uint8*>(appBaseAddr + 0xCA8800);
+    if ((low || high) && (*disableFlag || !IsGameVibrationEnabled())) {
+        low = 0;
+        high = 0;
+        durationMs = 0;
+    }
+    return fn_SDL_RumbleGamepad(pad, low, high, durationMs);
+}
+
 void VibrateControllerByPhysicalSlot(int xiSlot, Uint16 rumbleLow, Uint16 rumbleHigh) {
     if (fn_SDL_RumbleGamepad == NULL) return;
     if (!IsGameVibrationEnabled()) {

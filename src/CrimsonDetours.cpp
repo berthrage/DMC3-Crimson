@@ -1873,31 +1873,37 @@ uint8 CheckSummonedSwordFormationShortcutInput(uintptr_t playerAddr, uintptr_t s
 	return sf.bufferedFormation;
 }
 
-void UpdatePlayerIndexVibration(uintptr_t playerAddr) {
-	if (!playerAddr || playerAddr < 0x6000000) {
-		g_vibrationPlayerIndex = 0;
-		g_currentVibrationIntensity = activeCrimsonInput.vibrationIntensity[0] / 100.0f;
-		g_skipVibration = (g_currentVibrationIntensity < 0.04f);
-		return;
-	}
+// Called from FixMPXinputVibrationDetour, playerAddr is the caller's rbx so only trust it if it's a known player actor
+int UpdatePlayerIndexVibration(uintptr_t playerAddr, int durationFrames) {
+	uint8 playerIndex = 0;
+
 	auto pool_C90E10 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
-	if (!pool_C90E10 || !pool_C90E10[5]) {
-		return;
+	if (activeConfig.Actor.enable && playerAddr && pool_C90E10 && pool_C90E10[5]) {
+		auto& eventData = *reinterpret_cast<CSceneGameMain*>(pool_C90E10[5]);
+		if (eventData.event == EVENT::MAIN) {
+			for (uint64 i = 0; i < g_playerActorBaseAddrs.count; ++i) {
+				if ((uintptr_t)g_playerActorBaseAddrs[i] == playerAddr) {
+					uint8 newIndex = reinterpret_cast<PlayerActorData*>(playerAddr)->newPlayerIndex;
+					if (newIndex < PLAYER_COUNT) {
+						playerIndex = newIndex;
+					}
+					break;
+				}
+			}
+		}
 	}
-	auto& eventData = *reinterpret_cast<CSceneGameMain*>(pool_C90E10[5]);
 
-	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
+	g_vibrationPlayerIndex = playerIndex;
+	g_currentVibrationIntensity = activeCrimsonInput.vibrationIntensity[playerIndex] / 100.0f;
+	g_skipVibration = (g_currentVibrationIntensity < 0.04f);
 
-	if (!activeConfig.Actor.enable || eventData.event != EVENT::MAIN) {
-		g_vibrationPlayerIndex = 0;
-		g_currentVibrationIntensity = activeCrimsonInput.vibrationIntensity[0] / 100.0f;
-		g_skipVibration = (g_currentVibrationIntensity < 0.04f);
+	if (durationFrames <= 0) {
+		return durationFrames;
 	}
-	else {
-		g_vibrationPlayerIndex = actorData.newPlayerIndex;
-		g_currentVibrationIntensity = activeCrimsonInput.vibrationIntensity[actorData.newPlayerIndex] / 100.0f;
-		g_skipVibration = (g_currentVibrationIntensity < 0.04f);
-	}
+
+	float frameRateMultiplier = (g_FrameRateTimeMultiplier > 0.0f) ? g_FrameRateTimeMultiplier : 1.0f;
+	int scaledFrames = (int)(durationFrames / frameRateMultiplier * g_currentVibrationIntensity + 0.5f);
+	return (scaledFrames > 1) ? scaledFrames : 1;
 }
 
 // DrawCutsceneLetterbox_sub_140329380: returning without calling the original skips both black bars.
@@ -3918,7 +3924,7 @@ void FixMPXinputVibration(bool enable) {
 	}
 
 	// From PreXinputSendVibrationSignal_sub_140312190:
-	// dmc3.exe+3121DD - E8 0E A6 01 00           - call dmc3.XinputSendVibrationSignal_sub_14032C7F0 { player in rsp+10 } 
+	// dmc3.exe+3121DD - E8 0E A6 01 00           - call dmc3.XinputSendVibrationSignal_sub_14032C7F0 { duration in rsp+20 } { caller rbx in rsp+40 }
 	static std::unique_ptr<Utility::Detour_t> fixMPXinputVibrationHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x3121DD, &FixMPXinputVibrationDetour, 5);
 	g_FixMPXinputVibration_ReturnAddr = fixMPXinputVibrationHook->GetReturnAddress();
