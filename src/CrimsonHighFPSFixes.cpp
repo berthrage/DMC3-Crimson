@@ -106,6 +106,12 @@ extern "C" {
 	std::uint64_t g_FixLockOnCamRelease_ReturnAddr2;
 	std::uint64_t g_FixLockOnCamRelease_ReturnAddr3;
 
+	// CameraFollowUpSteps -- runs the orbit easing once per splitscreen view, see CameraFollowUpFixes.
+	void CameraFollowUpEyeDetour();
+	void CameraFollowUpLookAtDetour();
+	std::uint64_t g_CameraFollowUpEye_ReturnAddr;
+	std::uint64_t g_CameraFollowUpLookAt_ReturnAddr;
+
 	// FixStaggerGravityInertia -- Fixes Y inertia behaving weirdly when you get Staggered.
 	void FixStaggerGravityDetour();
 	std::uint64_t g_FixStaggerGravity_ReturnAddr;
@@ -529,7 +535,7 @@ void LookAtBossCamFixes(bool enable) {
 }
 
 // SelectCameraMode_sub_140056950 keeps the player camera on the lock-on framing (mode 2) for a few frames
-// after lock-on is released. The frames and the per-frame movement they need are in frames, not time.
+// after lock-on is released. Those frames and the movement they need are per camera update, scaled by g_cameraUpdateTimeMultiplier.
 void LockOnCamReleaseFixes(bool enable) {
 	using namespace Utility;
 	static bool run = false;
@@ -555,6 +561,35 @@ void LockOnCamReleaseFixes(bool enable) {
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x56ABD, &FixLockOnCamReleaseDetour3, 20);
 	g_FixLockOnCamRelease_ReturnAddr3 = easingCapHook->GetReturnAddress();
 	easingCapHook->Toggle(enable);
+
+	run = enable;
+}
+
+// Orbit easing in UpdateCameraOrbit_sub_140057520, stepped g_cameraUpdateSteps times per camera update
+void CameraFollowUpFixes(bool enable) {
+	using namespace Utility;
+	static bool run = false;
+	if (run == enable) {
+		return;
+	}
+
+	// dmc3.exe+57625 - F3 0F 10 97 E4 01 00 00 - movss xmm2,[rdi+000001E4]
+	// dmc3.exe+5762D - 41 0F 2F D0 - comiss xmm2,xmm8
+	// dmc3.exe+57631 - F3 0F 59 C8 - mulss xmm1,xmm0
+	// dmc3.exe+57635 - F3 0F 59 C1 - mulss xmm0,xmm1
+	static std::unique_ptr<Utility::Detour_t> eyeStepHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x57625, &CameraFollowUpEyeDetour, 20);
+	g_CameraFollowUpEye_ReturnAddr = eyeStepHook->GetReturnAddress();
+	eyeStepHook->Toggle(enable);
+
+	// dmc3.exe+576A1 - F3 0F 10 8F E8 01 00 00 - movss xmm1,[rdi+000001E8]
+	// dmc3.exe+576A9 - 41 0F 2F C8 - comiss xmm1,xmm8
+	// dmc3.exe+576AD - F3 0F 59 F0 - mulss xmm6,xmm0
+	// dmc3.exe+576B1 - F3 0F 59 C6 - mulss xmm0,xmm6
+	static std::unique_ptr<Utility::Detour_t> lookAtStepHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x576A1, &CameraFollowUpLookAtDetour, 20);
+	g_CameraFollowUpLookAt_ReturnAddr = lookAtStepHook->GetReturnAddress();
+	lookAtStepHook->Toggle(enable);
 
 	run = enable;
 }
@@ -1438,6 +1473,7 @@ void ToggleAllFixes(bool enable) {
 	EffectsSpeedFixes(enable);
 	BossCamFixes(enable);
 	LockOnCamReleaseFixes(enable);
+	CameraFollowUpFixes(enable);
 	StaggerGravityInertiaFix(enable);
 	CStageSetGateSpawnFix(enable);
 	FixEnemyAttackCooldowns(enable);

@@ -447,45 +447,52 @@ void CameraFollowUpSpeedController(CameraData& cameraData, CameraControlMetadata
 	if (!pool_166 || !pool_166[3]) return;
 	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(pool_166[3]);
 
-	float frameScale = (g_FrameRateTimeMultiplier > 0.0f) ? g_FrameRateTimeMultiplier : 1.0f;
-	
-	// Each player's camera only updates once every N frames in splitscreen, so scale the lag by N.
+	const float frameScale = (g_FrameRateTimeMultiplier > 0.0f) ? g_FrameRateTimeMultiplier : 1.0f;
+
+	// The easing itself is stepped per view (CameraFollowUpSteps), only the per-update caps and counters use the multiplier.
 	const int splitscreenViews = CrimsonSplitscreen::ViewCount();
 	const bool isSplitscreenActive = splitscreenViews >= 2;
-	if (isSplitscreenActive) {
-		frameScale *= static_cast<float>(splitscreenViews);
-	}
+	g_cameraUpdateTimeMultiplier = isSplitscreenActive ? frameScale * static_cast<float>(splitscreenViews) : frameScale; // 60 / camera updates per second, FixLockOnCamRelease reads it too
 
 	if (cameraMetadata.fixedCameraAddr != 0) {
 		return; // Disable adjustment when a fixed camera is active
 	}
 
-	static std::chrono::time_point<std::chrono::steady_clock> lockOnStartTime;
-	static bool isLockOnTimerActive = false;
-	static byte8* targetAddr = nullptr;
+	// The camera that's live during the tick belongs to CameraPlayer() in splitscreen.
+	int view = isSplitscreenActive ? CrimsonSplitscreen::CameraPlayer() : 0;
+	if (view < 0 || view >= PLAYER_COUNT) {
+		view = 0;
+	}
 
-	// Select follow-up speed setting based on actual splitscreen state
-	uint8 selectedFollowUpSpd = isSplitscreenActive
-		? activeCrimsonConfig.Camera.followUpSpdSplitscreen 
-		: activeCrimsonConfig.Camera.followUpSpd;
+	PlayerActorData* liveActorData = nullptr;
+	if (isSplitscreenActive) {
+		if (byte8* liveActor = CrimsonSplitscreen::CameraActor()) {
+			liveActorData = reinterpret_cast<PlayerActorData*>(liveActor);
+		}
+	}
+	PlayerActorData& actor = liveActorData ? *liveActorData : mainActorData;
+
+	static std::chrono::time_point<std::chrono::steady_clock> lockOnStartTime[PLAYER_COUNT];
+	static bool isLockOnTimerActive[PLAYER_COUNT] = {};
+	static byte8* targetAddr[PLAYER_COUNT] = {};
 
 	auto dynamicCameraLag = [&](float normalLag, float lockOnLag, float lockOnDuration) {
-		if (mainActorData.lockOn && activeConfig.Actor.playerCount == 1) {
+		if (actor.lockOn && (activeConfig.Actor.playerCount == 1 || isSplitscreenActive)) {
 			// If lockOn is true and timer is not active, start the timer
-			if (!isLockOnTimerActive) {
-				lockOnStartTime = std::chrono::steady_clock::now();
-				isLockOnTimerActive = true;
+			if (!isLockOnTimerActive[view]) {
+				lockOnStartTime[view] = std::chrono::steady_clock::now();
+				isLockOnTimerActive[view] = true;
 			}
 
 			// Reset Timer if Lock On Changes Targets
-			if (targetAddr != mainActorData.lockOnData.targetBaseAddr60 || mainActorData.buttons[0] & GetBinding(BINDING::CHANGE_TARGET)) {
-				isLockOnTimerActive = false;
-				targetAddr = mainActorData.lockOnData.targetBaseAddr60;
+			if (targetAddr[view] != actor.lockOnData.targetBaseAddr60 || actor.buttons[0] & GetBinding(BINDING::CHANGE_TARGET)) {
+				isLockOnTimerActive[view] = false;
+				targetAddr[view] = actor.lockOnData.targetBaseAddr60;
 			}
 
 			// Calculate elapsed time
 			auto now = std::chrono::steady_clock::now();
-			auto elapsedTime = std::chrono::duration<float>(now - lockOnStartTime).count();
+			auto elapsedTime = std::chrono::duration<float>(now - lockOnStartTime[view]).count();
 
 			if (elapsedTime < lockOnDuration) {
 				cameraData.cameraLag = lockOnLag;
@@ -497,7 +504,7 @@ void CameraFollowUpSpeedController(CameraData& cameraData, CameraControlMetadata
 		}
 		else {
 			// Reset timer if lockOn becomes false
-			isLockOnTimerActive = false;
+			isLockOnTimerActive[view] = false;
 
 			// Normal camera lag
 			cameraData.cameraLag = normalLag;
@@ -505,7 +512,7 @@ void CameraFollowUpSpeedController(CameraData& cameraData, CameraControlMetadata
 		};
 
 	if (cameraMetadata.fixedCameraAddr == 0) {
-		switch (selectedFollowUpSpd) {
+		switch (activeCrimsonConfig.Camera.followUpSpd) {
 		case 0: // Low
              cameraData.cameraLag = 1000.0f / frameScale;
 			break;

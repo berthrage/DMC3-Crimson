@@ -2,14 +2,26 @@ INCLUDE CommonMacros.inc
 
 ; Let's use FLD/x87, easier than doing the SSE implementation xD
 ; --------------------------------------------------------------------------
-; POWF_XMM macro:  dst = powf(dst, g_FrameRateTimeMultiplier)
+; POWF_XMM macro:  dst = powf(dst, g_FrameRateTimeMultiplier * g_cameraUpdateSteps)
 ; Implements via X87:  2^(mult * log2(dst))
 ; Clobbers xmm0, st(0).  Leaves x87 stack clean.
 ; Requires rsp scratch space to be pre-allocated (caller's sub rsp, 16).
 ; --------------------------------------------------------------------------
 POWF_XMM MACRO dst
-    movss   xmm0, dword ptr [g_FrameRateTimeMultiplier]
-    cvtss2sd xmm0, xmm0                             ; double: multiplier
+    LOCAL PowCalc, PowZeroZero, PowDone
+    ; Zero weight with positive time stays 0, the x87 path would do -inf - -inf and return NaN
+    xorps   xmm0, xmm0
+    ucomiss dst, xmm0
+    jp      PowCalc
+    jnz     PowCalc
+    ucomiss xmm0, dword ptr [g_FrameRateTimeMultiplier]
+    jp      PowCalc
+    je      PowZeroZero
+    jb      PowDone
+PowCalc:
+    cvtsi2ss xmm0, dword ptr [g_cameraUpdateSteps]
+    mulss   xmm0, dword ptr [g_FrameRateTimeMultiplier]
+    cvtss2sd xmm0, xmm0                             ; double: frame rate * views
     cvtss2sd dst, dst                               ; double: value
     movsd   qword ptr [rsp],     dst                ; [rsp]   = value
     movsd   qword ptr [rsp+8],  xmm0               ; [rsp+8] = multiplier
@@ -30,11 +42,17 @@ POWF_XMM MACRO dst
 
     movsd   dst, qword ptr [rsp]
     cvtsd2ss dst, dst                               ; dst = powf(value, mult)
+    jmp     PowDone
+PowZeroZero:
+    movss   dst, dword ptr [BossCamPowOne]
+PowDone:
 ENDM
 
 .DATA
+BossCamPowOne dd 1.0f
 EXTERN g_FrameRateTimeMultiplier:DWORD
 EXTERN g_FrameRateTimeMultiplierRounded:DWORD
+EXTERN g_cameraUpdateSteps:DWORD
 EXTERN g_BossCamFOV_ConstAddr:QWORD
 EXTERN g_ActiveFOVMultSettingAddr:QWORD
 EXTERN g_isMPCamActiveAddr:QWORD
@@ -54,8 +72,8 @@ OriginalCode:
 
 ApplyFPSMultiplier:
     ; Compute:
-    ;   xmm2 = powf(xmm2, g_FrameRateTimeMultiplier)  — X/Z smoothing
-    ;   xmm3 = powf(xmm3, g_FrameRateTimeMultiplier)  — Y   smoothing
+    ;   xmm2 = powf(xmm2, g_FrameRateTimeMultiplier * g_cameraUpdateSteps)  — X/Z smoothing
+    ;   xmm3 = powf(xmm3, g_FrameRateTimeMultiplier * g_cameraUpdateSteps)  — Y   smoothing
     ;
     ; At this point xmm2/xmm3 hold the raw blend weights.
     ; xmm6-xmm10 are dead — the function loads them from parameters

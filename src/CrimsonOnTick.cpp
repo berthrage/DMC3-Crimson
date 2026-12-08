@@ -829,14 +829,14 @@ void SplitscreenCameraPositioningController() {
 		}
 	}
 
-	// With splitscreen on, both cameras go through the position override.
+	// No position override, UpdateCameraForPlayer already points pool_10222[3] at the frame player, so each view follows its raw position like single player.
 	const bool multiplex = CrimsonSplitscreen::ViewCount() >= 2;
 	if (!multiplex) {
 		// Splitscreen is paused (loading, cutscene, menus): back to the normal camera.
 		g_viewedCameraPlayer = 0;
 	}
 	g_isMPCamActive = false;
-	CrimsonDetours::ToggleCustomCameraPositioning(multiplex);
+	CrimsonDetours::ToggleCustomCameraPositioning(false);
 	// Each splitscreen camera keeps its own lock-on camera.
 	CrimsonPatches::DisableLockOnCamera(false);
 }
