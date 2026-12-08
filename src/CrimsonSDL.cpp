@@ -24,6 +24,7 @@
 #include "Global.hpp"
 #include "DMC3Input.hpp"
 #include "MusicSwitcherLoudness.hpp"
+#include "CrimsonReversedCalls.hpp"
 
 namespace CrimsonSDL {
 
@@ -1572,9 +1573,18 @@ void UpdateJoysticks() {
     TickSnapQueue();
 }
 
+bool IsGameVibrationEnabled() {
+    return CrimsonReversedCalls::UserConfigGetVibration_sub_140037D80() == 1;
+}
+
 void VibrateController(int controllerIndex, Uint16 rumbleStrengthLowFreq, Uint16 rumbleStrengthHighFreq, int rumbleDuration) {
 	uint8* disableFlag = reinterpret_cast<uint8*>(appBaseAddr + 0xCA8800);
 	if (*disableFlag) return;
+	if (!IsGameVibrationEnabled()) {
+		rumbleStrengthLowFreq = 0;
+		rumbleStrengthHighFreq = 0;
+		rumbleDuration = 0;
+	}
     if (fn_SDL_RumbleGamepad == NULL) return;
     SDL_Gamepad* pad = GetControllerForPlayer(controllerIndex);
     if (pad != NULL) {
@@ -1590,6 +1600,10 @@ void VibrateController(int controllerIndex, Uint16 rumbleStrengthLowFreq, Uint16
 
 void VibrateControllerByPhysicalSlot(int xiSlot, Uint16 rumbleLow, Uint16 rumbleHigh) {
     if (fn_SDL_RumbleGamepad == NULL) return;
+    if (!IsGameVibrationEnabled()) {
+        rumbleLow = 0;
+        rumbleHigh = 0;
+    }
     Uint32 duration = (rumbleLow == 0 && rumbleHigh == 0) ? 0 : 5000;
 
     // Reverse-lookup: find which player (if any) is mapped to this physical

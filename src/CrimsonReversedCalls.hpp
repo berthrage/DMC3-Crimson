@@ -105,6 +105,8 @@ namespace CrimsonReversedCalls {
 	extern uintptr_t GetSceneState();
 	// dmc3.exe+D6DC90, first arg of PlaySFXWithPos_ByType
 	extern uintptr_t GetSFXContext();
+	// sUserConfig+0x644, the game's own Vibration option. 1 = on.
+	extern uint8 UserConfigGetVibration_sub_140037D80();
 
 	extern byte8* sCWorkManager();
 	extern MoveRecord* DanteMoveTable_1405905B0();

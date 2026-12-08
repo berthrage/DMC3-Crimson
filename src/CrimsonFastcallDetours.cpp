@@ -150,8 +150,9 @@ namespace CrimsonFastcallDetours{
  static __int64 __fastcall XinputApplyVibrationInGame_sub_140042050(__int64 a1, uint8* a2) {
      // Build vibration values (same logic as original)
      uint8* disableFlag = reinterpret_cast<uint8*>(appBaseAddr + 0xCA8800);
-     Uint16 leftMotor  = (a2 && !*disableFlag && a2[0]) ? 0xFFFFF : 0;
-     Uint16 rightMotor = (a2 && !*disableFlag && a2[1]) ? 0xFFFFF : 0;
+     bool vibrationEnabled = CrimsonSDL::IsGameVibrationEnabled();
+     Uint16 leftMotor  = (a2 && !*disableFlag && vibrationEnabled && a2[0]) ? 0xFFFFF : 0;
+     Uint16 rightMotor = (a2 && !*disableFlag && vibrationEnabled && a2[1]) ? 0xFFFFF : 0;
 
      // Helper: route vibration to a single player based on their assigned slot type.
      auto vibratePlayer = [&](int playerIndex) {

@@ -328,6 +328,10 @@ namespace CrimsonReversedCalls {
 		return (uintptr_t)appBaseAddr + 0xD6DC90;
 	}
 
+	uint8 UserConfigGetVibration_sub_140037D80() {
+		return GAME_CALL_SAFE(0x37D80, uint8, uintptr_t)((uintptr_t)appBaseAddr + 0x5EA130);
+	}
+
 	char GfxTextureCreate_sub_140046AF0(GfxTexture* texture) {
 		return GAME_CALL_SAFE(0x46AF0, char, GfxTexture*)(texture);
 	}

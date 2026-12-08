@@ -23,6 +23,8 @@ uint32_t GetTouchpadZone(SDL_Gamepad* gamepad);
 bool IsTouchpadBindingActive(int playerIndex, uint32_t slotA, uint32_t slotB);
 void CheckAndOpenControllers();
 void UpdateJoysticks();
+// Game's own Vibration option, every Crimson rumble goes through VibrateController so it respects this
+bool IsGameVibrationEnabled();
 void VibrateController(int controllerIndex, Uint16 rumbleStrengthLowFreq, Uint16 rumbleStrengthHighFreq, int rumbleDuration);
 void RemapSdlControllers();
 SDL_Gamepad* GetControllerForPlayer(int playerIndex);
