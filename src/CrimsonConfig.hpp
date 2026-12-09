@@ -284,13 +284,12 @@ struct CrimsonConfig {
 		float cutsceneFovMultiplier = 1.0f;
 		uint8 sensitivity = 2;
 		uint8 followUpSpd = 0;
-		uint8 followUpSpdSplitscreen = 2;
 		uint8 distance = 2;
 		uint8 lockOnDistance = 2;
 		uint8 verticalTilt = 0;
 		bool lockedOff = true;
-		bool invertY = false;
 		bool invertX = true;
+		bool invertY = false;
 		uint8 autoAdjust = 0;
 		uint8 rightStickCameraCentering = RIGHTSTICKCENTERCAM::ON;
 		uint8 cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
@@ -307,13 +306,12 @@ struct CrimsonConfig {
 				std::make_pair("cutsceneFovMultiplier", &Camera::cutsceneFovMultiplier),
 				std::make_pair("sensitivity", &Camera::sensitivity),
                 std::make_pair("followUpSpd", &Camera::followUpSpd),
-                std::make_pair("followUpSpdSplitscreen", &Camera::followUpSpdSplitscreen),
                 std::make_pair("distance", &Camera::distance),
                 std::make_pair("lockOnDistance", &Camera::lockOnDistance),
                 std::make_pair("verticalTilt", &Camera::verticalTilt),
-                std::make_pair("invertY", &Camera::invertY),
                 std::make_pair("lockedOff", &Camera::lockedOff),
                 std::make_pair("invertX", &Camera::invertX),
+                std::make_pair("invertY", &Camera::invertY),
                 std::make_pair("autoAdjust", &Camera::autoAdjust),
                 std::make_pair("rightStickCameraCentering", &Camera::rightStickCameraCentering),
 				std::make_pair("cameraShake", &Camera::cameraShake),

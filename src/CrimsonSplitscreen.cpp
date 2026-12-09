@@ -1013,6 +1013,15 @@ uint8_t* PlayerMainActor(int player) {
 	return reinterpret_cast<uint8_t*>(GetNewActorData(static_cast<uint8>(player), playerData.activeCharacterIndex, ENTITY::MAIN).baseAddr);
 }
 
+// 1P's camera settings live in CrimsonConfig, everyone else's in CrimsonInput.
+void ApplyPlayerCameraControls(int player, bool cameraLocked) {
+	const bool firstPlayer = player == 0;
+	CrimsonPatches::ApplyCameraSensitivity(firstPlayer ? activeCrimsonConfig.Camera.sensitivity : activeCrimsonInput.cameraSensitivity[player]);
+	Camera::ToggleInvertX(firstPlayer ? activeCrimsonConfig.Camera.invertX : activeCrimsonInput.cameraInvertX[player]);
+	CrimsonPatches::ToggleLockedOffCamera(!cameraLocked && activeCrimsonConfig.Camera.lockedOff,
+		firstPlayer ? activeCrimsonConfig.Camera.invertY : activeCrimsonInput.cameraInvertY[player]);
+}
+
 // The cameras read the right stick from pad 0 (GetPadStickDirection_sub_14032CC30 /
 // GetPadButtonsPressed_sub_14032CC90) and the target actor from pool_10222[3] (reset-behind-the-player
 // angle, lock-on state, stand-still check). Each frame is built for one player, so lend the update
@@ -1040,7 +1049,22 @@ __int64 UpdateCameraForPlayer(UpdateCameraFn original, __int64 camera, bool foll
 		*followTarget = reinterpret_cast<uintptr_t>(actor);
 	}
 
+	// The camera code caves and the locked-off tilt are per view, so hand this view its own player's
+	// wheel lock, sensitivity and inverts.
+	const int framePlayer = FramePlayer();
+	const bool swapCameraLock = framePlayer < PLAYER_COUNT;
+	const bool savedCameraLock = g_disableCameraRotation;
+	if (swapCameraLock) {
+		g_disableCameraRotation = g_weaponWheelCameraLock[framePlayer];
+		ApplyPlayerCameraControls(framePlayer, g_disableCameraRotation);
+	}
+
 	const __int64 result = original(camera);
+
+	if (swapCameraLock) {
+		g_disableCameraRotation = savedCameraLock;
+		ApplyPlayerCameraControls(0, savedCameraLock);
+	}
 
 	if (swapTarget) {
 		*followTarget = savedTarget;
@@ -1055,6 +1079,7 @@ __int64 UpdateCameraForPlayer(UpdateCameraFn original, __int64 camera, bool foll
 // UpdateCameraOrbit_sub_140057520: third person camera, includes the lock-on camera mode.
 __int64 __fastcall UpdateCameraOrbitHook(__int64 cameraData) {
 	const bool restored = CrimsonCameraController::OrbitBegin(cameraData);
+	g_cameraUpdateSteps = (std::max)(1, CrimsonSplitscreen::ViewCount()); // each view only gets an orbit update every N ticks
 	const __int64 result = UpdateCameraForPlayer(s_updateCameraOrbitHook->GetTrampoline<UpdateCameraFn>(), cameraData, true);
 	CrimsonCameraController::OrbitEnd(cameraData, restored);
 	return result;
@@ -1062,7 +1087,11 @@ __int64 __fastcall UpdateCameraOrbitHook(__int64 cameraData) {
 
 // UpdateCameraBoss_sub_140050920
 __int64 __fastcall UpdateCameraBossHook(__int64 cameraData) {
-	return UpdateCameraForPlayer(s_updateCameraBossHook->GetTrampoline<UpdateCameraFn>(), cameraData, false);
+	const int savedSteps = g_cameraUpdateSteps;
+	g_cameraUpdateSteps = (std::max)(1, CrimsonSplitscreen::ViewCount());
+	const __int64 result = UpdateCameraForPlayer(s_updateCameraBossHook->GetTrampoline<UpdateCameraFn>(), cameraData, false);
+	g_cameraUpdateSteps = savedSteps;
+	return result;
 }
 
 // UpdateCameraCtrl_sub_140055B90 is the camera control's tick: it walks the room's camera switches and keeps the
@@ -1086,15 +1115,6 @@ __int64 __fastcall UpdateCameraCtrlHook(uint8_t* cameraControl) {
 // Makes the cockpit re-read HP/DT from the actor instead of smoothing from stale values.
 void ResetCockpitSmoothing(uint8_t* state) {
 	auto at = [state](size_t offset) { return state + (offset - COCKPIT_STATE_BEGIN); };
-// 1P's camera settings live in CrimsonConfig, everyone else's in CrimsonInput.
-void ApplyPlayerCameraControls(int player, bool cameraLocked) {
-	const bool firstPlayer = player == 0;
-	CrimsonPatches::ApplyCameraSensitivity(firstPlayer ? activeCrimsonConfig.Camera.sensitivity : activeCrimsonInput.cameraSensitivity[player]);
-	Camera::ToggleInvertX(firstPlayer ? activeCrimsonConfig.Camera.invertX : activeCrimsonInput.cameraInvertX[player]);
-	CrimsonPatches::ToggleLockedOffCamera(!cameraLocked && activeCrimsonConfig.Camera.lockedOff,
-		firstPlayer ? activeCrimsonConfig.Camera.invertY : activeCrimsonInput.cameraInvertY[player]);
-}
-
 	*at(0x6888) = 0;
 	*at(0x68A9) = 0;
 	*at(0x690F) = 0;
@@ -1122,23 +1142,8 @@ void SyncHudIcons(uint8_t* actorAddr, int player, bool topOnly = false) {
 	const int ranged      = (characterData.rangedWeaponIndex < RANGED_WEAPON_COUNT) ? characterData.rangedWeapons[characterData.rangedWeaponIndex] : -1;
 
 	if (vergil != icons.vergil) {
-	// The camera code caves and the locked-off tilt are per view, so hand this view its own player's
-	// wheel lock, sensitivity and inverts.
-	const int framePlayer = FramePlayer();
-	const bool swapCameraLock = framePlayer < PLAYER_COUNT;
-	const bool savedCameraLock = g_disableCameraRotation;
-	if (swapCameraLock) {
-		g_disableCameraRotation = g_weaponWheelCameraLock[framePlayer];
-		ApplyPlayerCameraControls(framePlayer, g_disableCameraRotation);
-	}
-
 		HUD_UpdateHPBar(character);
 		HUD_UpdateDevilTriggerGauge(character);
-	if (swapCameraLock) {
-		g_disableCameraRotation = savedCameraLock;
-		ApplyPlayerCameraControls(0, savedCameraLock);
-	}
-
 		HUD_UpdateDevilTriggerLightning(character);
 		HUD_UpdateDevilTriggerExplosion(character);
 		icons.style = -1;

@@ -20,6 +20,7 @@
 #include "CrimsonConfig.hpp"
 #include "Camera.hpp"
 #include "CrimsonSDL.hpp"
+#include "CrimsonVibration.hpp"
 #include "Actor.hpp"
 
 #define NUM_BINDS_WITHOUT_START 18
@@ -442,6 +443,11 @@ public:
 }; //Size: 0x2E44
 
 CUIDControl* g_control_ui = nullptr;
+
+bool IsControlUIOpen() {
+	// Main menu keeps CUIDControl alive after exit (+8 == 2), only in-game destroys it.
+	return g_control_ui && (g_control_ui->someFlag & 0xFF) != 2;
+}
 bool g_showControllerRemap = false;
 uint32 g_hdcKeybinds[NUM_KEYBINDS];
 
@@ -683,19 +689,13 @@ static GPCaptureState s_gpCapture;
 static std::array<int, PLAYER_COUNT> s_selectedCharacterSlotByPlayer = {};
 
 void CloseButtonConfigWindow() {
-	if (g_control_ui) {
+	if (IsControlUIOpen()) {
 		CUIDControl_Close();
 	}
 	g_showControllerRemap = false;
 	g_showKeyboardConfig  = false;
 }
 
-void ShowButtonConfigWindow() {
-	static bool s_wasOpen = false;
-	bool isOpen = (g_control_ui || g_showControllerRemap || g_showKeyboardConfig);
-
-	if (isOpen != s_wasOpen) {
-		s_wasOpen = isOpen;
 // Column header, ImGui::Separator spans the current table cell so every player's panel gets its divider.
 static void PlayerPanelTitle(const char* title) {
 	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[UI::g_UIContext.DefaultFontSize * 1.1f]);
@@ -705,6 +705,12 @@ static void PlayerPanelTitle(const char* title) {
 	ImGui::Text("");
 }
 
+void ShowButtonConfigWindow() {
+	static bool s_wasOpen = false;
+	bool isOpen = (IsControlUIOpen() || g_showControllerRemap || g_showKeyboardConfig);
+
+	if (isOpen != s_wasOpen) {
+		s_wasOpen = isOpen;
 		ToggleCursor();
 	}
 
@@ -717,7 +723,7 @@ static void PlayerPanelTitle(const char* title) {
 
 	// If opened specifically via g_showKeyboardConfig, start on the keyboard tab.
 	static int s_tab = 0; // 0 = Controller, 1 = Keyboard
-	if (g_showKeyboardConfig && !g_showControllerRemap && !g_control_ui) {
+	if (g_showKeyboardConfig && !g_showControllerRemap && !IsControlUIOpen()) {
 		s_tab = 1;
 	}
 
@@ -726,18 +732,18 @@ static void PlayerPanelTitle(const char* title) {
 
 	static std::array<int, PLAYER_COUNT> s_comboSelection = {};
 
-	const float scaleY      = CrimsonGUI::scaleFactorY;
-	const float scaleF      = (CrimsonGUI::scaleFactorX + CrimsonGUI::scaleFactorY) * 0.5f;
-	float width             = g_uiSize.x / 1.40f;
-	float height            = g_uiSize.y / 1.10f;
-
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  ImVec2(20.0f * scaleF, 20.0f * scaleF));
 	static const char* s_weaponWheelStickNames[2] = { "Right Stick", "Left Stick" };
 	static constexpr uint8 s_weaponWheelStickMap[2] = { RIGHT_STICK, LEFT_STICK };
 
 	static const char* s_cameraSensitivityNames[] = { "Low (Vanilla Default)", "Medium", "High", "Highest" };
 	static const char* s_styleSwitchModeNames[] = { "Double Tap", "Cycling" };
 
+	const float scaleY      = CrimsonGUI::scaleFactorY;
+	const float scaleF      = (CrimsonGUI::scaleFactorX + CrimsonGUI::scaleFactorY) * 0.5f;
+	float width             = g_uiSize.x / 1.40f;
+	float height            = g_uiSize.y / 1.10f;
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  ImVec2(20.0f * scaleF, 20.0f * scaleF));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 20.0f * scaleF);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0, 0));
@@ -773,7 +779,7 @@ static void PlayerPanelTitle(const char* title) {
 
 		if (GUI_CloseX() || (io.KeysDown[keyboardBackKey] && (io.KeysDownDuration[keyboardBackKey] == 0.0f))
             || (io.KeysDown[DI8::KEY::ESCAPE] && (io.KeysDownDuration[DI8::KEY::ESCAPE] == 0.0f))) {
-			if (g_control_ui) {
+			if (IsControlUIOpen()) {
 				CUIDControl_Close();
 			}
 			g_showControllerRemap = false;
@@ -1119,12 +1125,6 @@ static void PlayerPanelTitle(const char* title) {
 					queuedCrimsonInput.switchButtonCharSwitch[i] = defaultCrimsonInput.switchButtonCharSwitch[i];
 					activeCrimsonInput.vibrationIntensity[i] = defaultCrimsonInput.vibrationIntensity[i];
 					queuedCrimsonInput.vibrationIntensity[i] = defaultCrimsonInput.vibrationIntensity[i];
-					GUI::save = true;
-				}
-			}
-
-			ImGui::EndTable();
-			ImGui::PopStyleVar();
 					activeCrimsonInput.weaponWheelAnalogSwitching[i] = defaultCrimsonInput.weaponWheelAnalogSwitching[i];
 					queuedCrimsonInput.weaponWheelAnalogSwitching[i] = defaultCrimsonInput.weaponWheelAnalogSwitching[i];
 					activeCrimsonInput.weaponWheelDisableCameraRotation[i] = defaultCrimsonInput.weaponWheelDisableCameraRotation[i];
@@ -1154,6 +1154,12 @@ static void PlayerPanelTitle(const char* title) {
 						queuedCrimsonConfig.Camera.invertY = defaultCrimsonConfig.Camera.invertY;
 						Camera::ToggleInvertX(activeCrimsonConfig.Camera.invertX);
 					}
+					GUI::save = true;
+				}
+			}
+
+			ImGui::EndTable();
+			ImGui::PopStyleVar();
 			}
 			}
 			ImGui::EndChild();
@@ -1396,7 +1402,7 @@ static void PlayerPanelTitle(const char* title) {
 	}
 
 	if (shouldClose) {
-		if (g_control_ui) {
+		if (IsControlUIOpen()) {
 			CUIDControl_Close();
 		}
 		g_showControllerRemap = false;
@@ -1405,7 +1411,7 @@ static void PlayerPanelTitle(const char* title) {
 }
 
 void ToggleCursor() {
-    if (g_showMain || g_showShop || g_control_ui != nullptr) {
+    if (g_showMain || g_showShop || IsControlUIOpen()) {
         Windows_ToggleCursor(true);
     } else {
         Windows_ToggleCursor(!activeConfig.hideMouseCursor);
@@ -1614,6 +1620,9 @@ static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pStat
 			result = ERROR_DEVICE_NOT_CONNECTED;
 		} else {
 			result = s_XInputGetStateHook->GetTrampoline<decltype(&XInputGetState)>()(physSlot, pState);
+			if (result == ERROR_SUCCESS || result == ERROR_DEVICE_NOT_CONNECTED) {
+				CrimsonVibration::ObserveXInputConnection(physSlot, result == ERROR_SUCCESS);
+			}
 			if (physSlot < PLAYER_COUNT) {
 				s_lastFailTick[physSlot] = (result == ERROR_SUCCESS) ? 0 : GetTickCount();
 			}
@@ -1762,7 +1771,7 @@ static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pStat
 }
 
 static DWORD __fastcall Hooked_dmc3_XInputWrapper(DWORD dwUserIndex, XINPUT_STATE* pState) {
-    if (g_control_ui) {
+    if (IsControlUIOpen()) {
         SetMemory(pState, 0, sizeof(XINPUT_STATE));
         return ERROR_SUCCESS;
     }
@@ -1802,7 +1811,7 @@ void InitBindings() {
 }
 
 void SwapXInputButtonsCoop(uint8 plindex, XINPUT_STATE* state) {
-    if (g_control_ui) {
+    if (IsControlUIOpen()) {
         SetMemory(state, 0, sizeof(XINPUT_STATE));
         return;
     }

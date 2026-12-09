@@ -5572,15 +5572,6 @@ void CameraSection(size_t defaultFontSize) {
 			UI::Combo2("Follow-Up Speed", cameraFollowUpSpeedNames, activeCrimsonConfig.Camera.followUpSpd, queuedCrimsonConfig.Camera.followUpSpd);
 			ImGui::PopItemWidth();
 
-			ImGui::TableNextColumn();
-
-			ImGui::PushItemWidth(itemWidth * 1.1f);
-			UI::Combo2("Splitscreen Follow-Up Speed", cameraFollowUpSpeedNames, activeCrimsonConfig.Camera.followUpSpdSplitscreen, queuedCrimsonConfig.Camera.followUpSpdSplitscreen);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Follow-up speed for splitscreen multiplayer mode.\n"
-				"(Default: High for faster camera response with two cameras)");
-			ImGui::PopItemWidth();
-
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
@@ -5643,13 +5634,6 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.27f);
 			UI::ComboMapValue2("Camera Shake", cameraShakeNames, cameraShakeMap,
 				activeCrimsonConfig.Camera.cameraShake, queuedCrimsonConfig.Camera.cameraShake);
-			ImGui::TableNextRow(0, rowWidth);
-			ImGui::TableNextColumn();
-
-			GUI_Checkbox2("Invert Y", activeCrimsonConfig.Camera.invertY, queuedCrimsonConfig.Camera.invertY);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Inverts the Locked-Off Camera's vertical tilt.");
-
 			ImGui::PopItemWidth();
 
 			ImGui::TableNextColumn();
@@ -5657,6 +5641,13 @@ void CameraSection(size_t defaultFontSize) {
 			if (GUI_Checkbox2("Disable Boss Camera", activeCrimsonConfig.Camera.disableBossCamera, queuedCrimsonConfig.Camera.disableBossCamera)) {
 				Camera::ToggleDisableBossCamera(activeCrimsonConfig.Camera.disableBossCamera);
 			}
+
+			ImGui::TableNextRow(0, rowWidth);
+			ImGui::TableNextColumn();
+
+			GUI_Checkbox2("Invert Y", activeCrimsonConfig.Camera.invertY, queuedCrimsonConfig.Camera.invertY);
+			ImGui::SameLine();
+			TooltipHelper("(?)", "Inverts the Locked-Off Camera's vertical tilt.");
 
 			ImGui::EndTable();
 		}
@@ -5735,9 +5726,6 @@ void CameraSection(size_t defaultFontSize) {
 			queuedCrimsonConfig.Camera.verticalTilt = 0;
 
 			activeCrimsonConfig.Camera.fovMultiplier = 1.0f;
-			activeCrimsonConfig.Camera.invertY = false;
-			queuedCrimsonConfig.Camera.invertY = false;
-
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.0f;
 
 			activeCrimsonConfig.Camera.sensitivity = 2;
@@ -5745,6 +5733,9 @@ void CameraSection(size_t defaultFontSize) {
 
 			activeCrimsonConfig.Camera.invertX = true;
 			queuedCrimsonConfig.Camera.invertX = true;
+
+			activeCrimsonConfig.Camera.invertY = false;
+			queuedCrimsonConfig.Camera.invertY = false;
 
 			activeCrimsonConfig.Camera.lockedOff = true;
 			queuedCrimsonConfig.Camera.lockedOff = true;
@@ -5784,9 +5775,6 @@ void CameraSection(size_t defaultFontSize) {
 			queuedCrimsonConfig.Camera.verticalTilt = 0;
 
 			activeCrimsonConfig.Camera.fovMultiplier = 1.0f;
-			activeCrimsonConfig.Camera.invertY = false;
-			queuedCrimsonConfig.Camera.invertY = false;
-
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.0f;
 
 			activeCrimsonConfig.Camera.sensitivity = 2;
@@ -5794,6 +5782,9 @@ void CameraSection(size_t defaultFontSize) {
 
 			activeCrimsonConfig.Camera.invertX = true;
 			queuedCrimsonConfig.Camera.invertX = true;
+
+			activeCrimsonConfig.Camera.invertY = false;
+			queuedCrimsonConfig.Camera.invertY = false;
 
 			activeCrimsonConfig.Camera.lockedOff = true;
 			queuedCrimsonConfig.Camera.lockedOff = true;
@@ -5835,9 +5826,6 @@ void CameraSection(size_t defaultFontSize) {
 			queuedCrimsonConfig.Camera.verticalTilt = 0;
 
 			activeCrimsonConfig.Camera.fovMultiplier = 1.2f;
-			activeCrimsonConfig.Camera.invertY = false;
-			queuedCrimsonConfig.Camera.invertY = false;
-
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.2f;
 
 			activeCrimsonConfig.Camera.sensitivity = 2;
@@ -5845,6 +5833,9 @@ void CameraSection(size_t defaultFontSize) {
 
 			activeCrimsonConfig.Camera.invertX = true;
 			queuedCrimsonConfig.Camera.invertX = true;
+
+			activeCrimsonConfig.Camera.invertY = false;
+			queuedCrimsonConfig.Camera.invertY = false;
 
 			activeCrimsonConfig.Camera.lockedOff = true;
 			queuedCrimsonConfig.Camera.lockedOff = true;
@@ -11631,7 +11622,7 @@ static bool DisplayChangePending() {
 
     return active.Mode() != queued.Mode() || active.monitorIndex != queued.monitorIndex ||
            active.resolutionWidth != queued.resolutionWidth || active.resolutionHeight != queued.resolutionHeight ||
-           active.internalResolutionPercent != queued.internalResolutionPercent;
+           active.internalResolutionPercent != queued.internalResolutionPercent || active.gpu != queued.gpu;
 }
 
 const char* Sound_channelNames[CHANNEL::MAX] = {
@@ -11764,7 +11755,6 @@ void SystemSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-
 			GUI_Checkbox2("Disable Menu Fadeouts", activeCrimsonConfig.System.disableMenuFadeouts, queuedCrimsonConfig.System.disableMenuFadeouts);
 
 			ImGui::TableNextColumn();
@@ -11856,6 +11846,16 @@ void SystemSection(size_t defaultFontSize) {
 
 		if (UI::ComboVectorString("Monitor", monitorNames, queuedSystem.monitorIndex)) {
 			ApplyDisplayChange();
+		}
+
+		auto& gpuNames = CrimsonResolution::GpuNames();
+		std::string gpuName = queuedSystem.gpu.empty() ? gpuNames[0] : queuedSystem.gpu;
+		if (UI::ComboVectorString("GPU", gpuNames, gpuName)) {
+			queuedSystem.gpu = (gpuName == gpuNames[0]) ? "" : gpuName;
+		}
+		if (!queuedSystem.gpu.empty() && !CrimsonResolution::GpuDrivesMonitor(queuedSystem.gpu, queuedSystem.monitorIndex)) {
+			ImGui::TextColored(CrimsonUtil::HexToImVec4(0x1DD6FFFF), "The selected monitor isn't plugged into this GPU, the OS has to copy every frame over to the one it is,\n"
+				"which costs performance.");
 		}
 
 		if (UI::Combo("Display Mode", Graphics_windowModeNames, queuedSystem.windowMode)) {

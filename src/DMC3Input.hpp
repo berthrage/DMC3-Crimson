@@ -67,9 +67,10 @@ public:
 static_assert(offsetof(BindTable, start) == GAME_BIND_TABLE_ENTRIES * sizeof(uint16_t));
 // Bytes of the table the game owns; everything after is Crimson-only (see GAME_BIND_TABLE_ENTRIES).
 constexpr size_t GAME_BIND_TABLE_SIZE = offsetof(BindTable, start);
-struct CUIDControl;
+class CUIDControl;
 
 extern CUIDControl* g_control_ui;
+bool IsControlUIOpen();
 
 void InitBindings();
 void SwapXInputButtonsCoop(uint8 index, XINPUT_STATE* gamepad);

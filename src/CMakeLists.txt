@@ -22,6 +22,7 @@ set(MASM_SRC
     masm/FixEffectsFPS.asm
     masm/FixBossCam.asm
     masm/FixLockOnCamRelease.asm
+    masm/CameraFollowUpSteps.asm
     masm/FixClothPhysics.asm
     masm/FixCrashArkhamPt2Doppel.asm
     masm/FixCrashArkhamPt2Grab.asm
@@ -281,6 +282,9 @@ file(GLOB MAIN_SRC
     CrimsonReversedCalls.hpp
     CrimsonSDL.cpp
     CrimsonSDL.hpp
+    CrimsonVibration.cpp
+    CrimsonVibration.hpp
+    CrimsonVibrationState.hpp
     CrimsonTimers.cpp	
     CrimsonTimers.hpp	
     DebugDrawDX11.cpp

@@ -1,5 +1,6 @@
 // UNSTUPIFY(Disclaimer: by 5%)... POOOF
 #include "Global.hpp"
+#include "CrimsonVibration.hpp"
 #include "Core/Core.hpp"
 #include <Unknwn.h>
 
@@ -51,8 +52,8 @@ bool g_eventRun[EVENT::COUNT] = {};
 
 bool g_quicksilver           = false;
 bool g_disableCameraRotation = false;
-bool g_haywireNeoGenerator   = false;
 bool g_weaponWheelCameraLock[PLAYER_COUNT] = {};
+bool g_haywireNeoGenerator   = false;
 
 
 #pragma region Actor
@@ -68,6 +69,7 @@ void ClearActorData() {
     LogFunction();
 
     CrimsonDarkslayer::OnActorsCleared();
+    CrimsonVibration::OnActorsCleared();
 
     g_playerActorBaseAddrs.Clear();
 

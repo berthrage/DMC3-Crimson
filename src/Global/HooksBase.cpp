@@ -17,6 +17,7 @@
 #include "../CrimsonEfkPreload.hpp"
 #include "../CrimsonHUD.hpp"
 #include "../CrimsonResolution.hpp"
+#include "../CrimsonVibration.hpp"
 #include <dxgi1_3.h>
 #include <timeapi.h>
 #include <utility>
@@ -437,6 +438,10 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg
 
 namespace Hook::Windows {
 LRESULT WindowProc(HWND windowHandle, UINT message, WPARAM wParameter, LPARAM lParameter) {
+    if (message == WM_DESTROY || (message == WM_ENDSESSION && wParameter)) {
+        CrimsonVibration::Shutdown();
+    }
+
     // Let ImGui's Win32 backend handle the message first - this is CRITICAL for proper text input
     // This handles WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_MOUSEMOVE, etc. internally
     if (ImGui_ImplWin32_WndProcHandler(windowHandle, message, wParameter, lParameter)) {
