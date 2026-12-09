@@ -77,11 +77,10 @@ bool s_sharedCameraUpdating = false;
 
 // A pad holding a weapon switch button uses its right stick for the wheel, not the camera.
 bool PadDrivesCamera(int pad) {
-	if (!s_sharedCameraUpdating || !activeCrimsonConfig.WeaponWheel.disableCameraRotation) {
+	if (!s_sharedCameraUpdating) {
 		return true;
 	}
-	const auto& gamepad = GetGamepad(static_cast<uint8>(pad));
-	return !(gamepad.buttons[0] & (GetBinding(BINDING::CHANGE_DEVIL_ARMS) | GetBinding(BINDING::CHANGE_GUN)));
+	return pad >= PLAYER_COUNT || !g_weaponWheelCameraLock[pad];
 }
 
 // Number of pads to combine, 0 when the call must keep answering for pad 0 only.

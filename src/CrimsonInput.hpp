@@ -175,13 +175,40 @@ struct CrimsonInput {
 
 	float vibrationIntensity[PLAYER_COUNT] = { 100.0f, 100.0f, 100.0f, 100.0f };
 
+	bool weaponWheelAnalogSwitching[PLAYER_COUNT] = { true, true, true, true };
+
+	bool weaponWheelDisableCameraRotation[PLAYER_COUNT] = { true, true, true, true };
+
+	uint8 weaponWheelStick[PLAYER_COUNT] = { RIGHT_STICK, RIGHT_STICK, RIGHT_STICK, RIGHT_STICK };
+
+	// Index 0 is unused, 1P's camera settings stay in CrimsonConfig.Camera.
+	uint8 cameraSensitivity[PLAYER_COUNT] = { 2, 2, 2, 2 };
+	bool cameraInvertX[PLAYER_COUNT] = { true, true, true, true };
+	bool cameraInvertY[PLAYER_COUNT] = {};
+
+	// Rebound is ms to drop style inputs after an accepted one. Modes are 0 double tap, 1 cycling.
+	uint16 styleSwitchRebound[PLAYER_COUNT] = {};
+	uint8 doppelgangerSwitchMode[PLAYER_COUNT] = {};
+	uint8 quicksilverSwitchMode[PLAYER_COUNT] = {};
+	uint8 darkslayerSwitchMode[PLAYER_COUNT] = {};
+
 	static constexpr auto Metadata() {
 		return std::make_tuple(
 			std::make_pair("ButtonConfig", &CrimsonInput::ButtonConfig),
 			std::make_pair("KeyboardConfig", &CrimsonInput::KeyboardConfig),
 			std::make_pair("xinputSlots", &CrimsonInput::xinputSlots),
 			std::make_pair("switchButtonCharSwitch", &CrimsonInput::switchButtonCharSwitch),
-			std::make_pair("vibrationIntensity", &CrimsonInput::vibrationIntensity)
+			std::make_pair("vibrationIntensity", &CrimsonInput::vibrationIntensity),
+			std::make_pair("weaponWheelAnalogSwitching", &CrimsonInput::weaponWheelAnalogSwitching),
+			std::make_pair("weaponWheelDisableCameraRotation", &CrimsonInput::weaponWheelDisableCameraRotation),
+			std::make_pair("weaponWheelStick", &CrimsonInput::weaponWheelStick),
+			std::make_pair("cameraSensitivity", &CrimsonInput::cameraSensitivity),
+			std::make_pair("cameraInvertX", &CrimsonInput::cameraInvertX),
+			std::make_pair("cameraInvertY", &CrimsonInput::cameraInvertY),
+			std::make_pair("styleSwitchRebound", &CrimsonInput::styleSwitchRebound),
+			std::make_pair("doppelgangerSwitchMode", &CrimsonInput::doppelgangerSwitchMode),
+			std::make_pair("quicksilverSwitchMode", &CrimsonInput::quicksilverSwitchMode),
+			std::make_pair("darkslayerSwitchMode", &CrimsonInput::darkslayerSwitchMode)
 		);
 	}
 };

@@ -214,6 +214,12 @@ void Toggle(bool enable) {
 
 // @Todo: Update.
 void ToggleInvertX(bool enable) {
+    static int applied = -1;
+    if (applied == static_cast<int>(enable)) {
+        return;
+    }
+    applied = enable;
+
     LogFunction(enable);
 
     Write<byte32>((appBaseAddr + 0x57726), (enable) ? GAMEPAD::RIGHT : GAMEPAD::LEFT); // Turn right.

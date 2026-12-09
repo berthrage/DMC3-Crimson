@@ -18,6 +18,7 @@
 #include "ImGuiExtra.hpp"
 #include "CrimsonGUI.hpp"
 #include "CrimsonConfig.hpp"
+#include "Camera.hpp"
 #include "CrimsonSDL.hpp"
 #include "Actor.hpp"
 
@@ -695,6 +696,15 @@ void ShowButtonConfigWindow() {
 
 	if (isOpen != s_wasOpen) {
 		s_wasOpen = isOpen;
+// Column header, ImGui::Separator spans the current table cell so every player's panel gets its divider.
+static void PlayerPanelTitle(const char* title) {
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[UI::g_UIContext.DefaultFontSize * 1.1f]);
+	ImGui::Text(title);
+	ImGui::PopFont();
+	ImGui::Separator();
+	ImGui::Text("");
+}
+
 		ToggleCursor();
 	}
 
@@ -722,10 +732,16 @@ void ShowButtonConfigWindow() {
 	float height            = g_uiSize.y / 1.10f;
 
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  ImVec2(20.0f * scaleF, 20.0f * scaleF));
+	static const char* s_weaponWheelStickNames[2] = { "Right Stick", "Left Stick" };
+	static constexpr uint8 s_weaponWheelStickMap[2] = { RIGHT_STICK, LEFT_STICK };
+
+	static const char* s_cameraSensitivityNames[] = { "Low (Vanilla Default)", "Medium", "High", "Highest" };
+	static const char* s_styleSwitchModeNames[] = { "Double Tap", "Cycling" };
+
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 20.0f * scaleF);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0, 0));
-	ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.1f, 0.1f, 0.1f, 0.85f));
+	ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.1f, 0.1f, 0.1f, 1.0f));
 
 	ImGui::SetNextWindowSize(ImVec2(width, height));
 	ImGui::SetNextWindowPos(ImVec2(g_uiSize.x * 0.5f, g_uiSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
@@ -1015,10 +1031,74 @@ void ShowButtonConfigWindow() {
 					queuedCrimsonInput.switchButtonCharSwitch[i]);
 
 				// Vibration intensity
-			GUI_Slider2Float("Vibration Intensity",
-				activeCrimsonInput.vibrationIntensity[i],
-				queuedCrimsonInput.vibrationIntensity[i],
-				0.0f, 100.0f, 1.0f, "%.0f%%");
+				GUI_Slider2Float("Vibration Intensity",
+					activeCrimsonInput.vibrationIntensity[i],
+					queuedCrimsonInput.vibrationIntensity[i],
+					0.0f, 100.0f, 1.0f, "%.0f%%");
+
+				ImGui::Text("");
+				PlayerPanelTitle("WEAPON WHEEL CONTROL");
+
+				if (GUI_Checkbox2("Analog Weapon Switching",
+					activeCrimsonInput.weaponWheelAnalogSwitching[i],
+					queuedCrimsonInput.weaponWheelAnalogSwitching[i])) {
+					activeCrimsonInput.weaponWheelDisableCameraRotation[i] = queuedCrimsonInput.weaponWheelAnalogSwitching[i];
+					queuedCrimsonInput.weaponWheelDisableCameraRotation[i] = queuedCrimsonInput.weaponWheelAnalogSwitching[i];
+				}
+
+				GUI_PushDisable(!activeCrimsonInput.weaponWheelAnalogSwitching[i]);
+				UI::ComboMapValue2("Weapon Wheel Stick", s_weaponWheelStickNames, s_weaponWheelStickMap,
+					activeCrimsonInput.weaponWheelStick[i], queuedCrimsonInput.weaponWheelStick[i]);
+				GUI_PopDisable(!activeCrimsonInput.weaponWheelAnalogSwitching[i]);
+
+				const bool wheelCameraLockAllowed = activeCrimsonInput.weaponWheelAnalogSwitching[i] &&
+					(activeCrimsonInput.weaponWheelStick[i] == RIGHT_STICK);
+				GUI_PushDisable(!wheelCameraLockAllowed);
+				GUI_Checkbox2("Disable Camera Control When Wheel Active",
+					activeCrimsonInput.weaponWheelDisableCameraRotation[i],
+					queuedCrimsonInput.weaponWheelDisableCameraRotation[i]);
+				GUI_PopDisable(!wheelCameraLockAllowed);
+
+				ImGui::Text("");
+				PlayerPanelTitle("CAMERA CONTROL");
+
+				uint8& cameraSensitivity = (i == 0) ? activeCrimsonConfig.Camera.sensitivity : activeCrimsonInput.cameraSensitivity[i];
+				uint8& queuedCameraSensitivity = (i == 0) ? queuedCrimsonConfig.Camera.sensitivity : queuedCrimsonInput.cameraSensitivity[i];
+				UI::Combo2("Camera Sensitivity", s_cameraSensitivityNames, cameraSensitivity, queuedCameraSensitivity);
+
+				bool& cameraInvertX = (i == 0) ? activeCrimsonConfig.Camera.invertX : activeCrimsonInput.cameraInvertX[i];
+				bool& queuedCameraInvertX = (i == 0) ? queuedCrimsonConfig.Camera.invertX : queuedCrimsonInput.cameraInvertX[i];
+				if (GUI_Checkbox2("Invert X", cameraInvertX, queuedCameraInvertX) && i == 0) {
+					Camera::ToggleInvertX(activeCrimsonConfig.Camera.invertX);
+				}
+
+				bool& cameraInvertY = (i == 0) ? activeCrimsonConfig.Camera.invertY : activeCrimsonInput.cameraInvertY[i];
+				bool& queuedCameraInvertY = (i == 0) ? queuedCrimsonConfig.Camera.invertY : queuedCrimsonInput.cameraInvertY[i];
+				GUI_Checkbox2("Invert Y", cameraInvertY, queuedCameraInvertY);
+
+				ImGui::Text("");
+				PlayerPanelTitle("STYLE SWITCHING CONTROL");
+
+				{
+					uint16 minRebound = 0;
+					uint16 maxRebound = 100;
+					uint16& queuedRebound = queuedCrimsonInput.styleSwitchRebound[i];
+					if (ImGui::SliderScalar("Style Switch Rebound", ImGuiDataType_U16, &queuedRebound, &minRebound, &maxRebound, "%u ms")) {
+						activeCrimsonInput.styleSwitchRebound[i] = queuedRebound;
+						GUI::save = true;
+					}
+					if (ImGui::IsItemHovered()) {
+						ImGui::SetTooltip("Ignores style switch inputs for this long after one, for D-pads that fire twice. If unsure, leave at 0.");
+					}
+				}
+
+				UI::Combo2("Quicksilver Switch", s_styleSwitchModeNames,
+					activeCrimsonInput.quicksilverSwitchMode[i], queuedCrimsonInput.quicksilverSwitchMode[i]);
+				UI::Combo2("Doppelganger Switch", s_styleSwitchModeNames,
+					activeCrimsonInput.doppelgangerSwitchMode[i], queuedCrimsonInput.doppelgangerSwitchMode[i]);
+				UI::Combo2("Darkslayer Switch", s_styleSwitchModeNames,
+					activeCrimsonInput.darkslayerSwitchMode[i], queuedCrimsonInput.darkslayerSwitchMode[i]);
+
 				// Restore Defaults
 				if (GUI_Button("Restore Defaults")) {
 					for (int j = 0; j < NUM_BINDS_WITHOUT_START; j++) {
@@ -1045,6 +1125,35 @@ void ShowButtonConfigWindow() {
 
 			ImGui::EndTable();
 			ImGui::PopStyleVar();
+					activeCrimsonInput.weaponWheelAnalogSwitching[i] = defaultCrimsonInput.weaponWheelAnalogSwitching[i];
+					queuedCrimsonInput.weaponWheelAnalogSwitching[i] = defaultCrimsonInput.weaponWheelAnalogSwitching[i];
+					activeCrimsonInput.weaponWheelDisableCameraRotation[i] = defaultCrimsonInput.weaponWheelDisableCameraRotation[i];
+					queuedCrimsonInput.weaponWheelDisableCameraRotation[i] = defaultCrimsonInput.weaponWheelDisableCameraRotation[i];
+					activeCrimsonInput.weaponWheelStick[i] = defaultCrimsonInput.weaponWheelStick[i];
+					queuedCrimsonInput.weaponWheelStick[i] = defaultCrimsonInput.weaponWheelStick[i];
+					activeCrimsonInput.cameraSensitivity[i] = defaultCrimsonInput.cameraSensitivity[i];
+					queuedCrimsonInput.cameraSensitivity[i] = defaultCrimsonInput.cameraSensitivity[i];
+					activeCrimsonInput.cameraInvertX[i] = defaultCrimsonInput.cameraInvertX[i];
+					queuedCrimsonInput.cameraInvertX[i] = defaultCrimsonInput.cameraInvertX[i];
+					activeCrimsonInput.cameraInvertY[i] = defaultCrimsonInput.cameraInvertY[i];
+					queuedCrimsonInput.cameraInvertY[i] = defaultCrimsonInput.cameraInvertY[i];
+					activeCrimsonInput.styleSwitchRebound[i] = defaultCrimsonInput.styleSwitchRebound[i];
+					queuedCrimsonInput.styleSwitchRebound[i] = defaultCrimsonInput.styleSwitchRebound[i];
+					activeCrimsonInput.quicksilverSwitchMode[i] = defaultCrimsonInput.quicksilverSwitchMode[i];
+					queuedCrimsonInput.quicksilverSwitchMode[i] = defaultCrimsonInput.quicksilverSwitchMode[i];
+					activeCrimsonInput.doppelgangerSwitchMode[i] = defaultCrimsonInput.doppelgangerSwitchMode[i];
+					queuedCrimsonInput.doppelgangerSwitchMode[i] = defaultCrimsonInput.doppelgangerSwitchMode[i];
+					activeCrimsonInput.darkslayerSwitchMode[i] = defaultCrimsonInput.darkslayerSwitchMode[i];
+					queuedCrimsonInput.darkslayerSwitchMode[i] = defaultCrimsonInput.darkslayerSwitchMode[i];
+					if (i == 0) {
+						activeCrimsonConfig.Camera.sensitivity = defaultCrimsonConfig.Camera.sensitivity;
+						queuedCrimsonConfig.Camera.sensitivity = defaultCrimsonConfig.Camera.sensitivity;
+						activeCrimsonConfig.Camera.invertX = defaultCrimsonConfig.Camera.invertX;
+						queuedCrimsonConfig.Camera.invertX = defaultCrimsonConfig.Camera.invertX;
+						activeCrimsonConfig.Camera.invertY = defaultCrimsonConfig.Camera.invertY;
+						queuedCrimsonConfig.Camera.invertY = defaultCrimsonConfig.Camera.invertY;
+						Camera::ToggleInvertX(activeCrimsonConfig.Camera.invertX);
+					}
 			}
 			}
 			ImGui::EndChild();

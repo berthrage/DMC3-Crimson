@@ -2324,7 +2324,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 	// Draw the wheel
 	static bool isOpen = true;
 
-	auto analogSwitchingAllowed = playerIndex == 0 ? activeCrimsonConfig.WeaponWheel.analogSwitching ? true : false : true;
+	auto analogSwitchingAllowed = playerIndex < PLAYER_COUNT ? activeCrimsonInput.weaponWheelAnalogSwitching[playerIndex] : true;
 
 	const ImVec2 windowSize(g_uiSize.x, g_uiSize.y);
 	ImVec2 cornerPos = isMelee ? windowSize - wheelSize : ImVec2(0, windowSize.y - wheelSize.y);
@@ -2378,12 +2378,12 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 		}
 		isSwitchingButtonDown = false;
 	}
-	bool leftStick = (characterData.rangedWeaponSwitchStick == LEFT_STICK);
+	bool leftStick = (playerIndex < PLAYER_COUNT) && (activeCrimsonInput.weaponWheelStick[playerIndex] == LEFT_STICK);
 	auto radius = (leftStick) ? gamepad.leftStickRadius : gamepad.rightStickRadius;
 	bool stickUsed = radius > RIGHT_STICK_DEADZONE ? true : false;
 
 	if (analogSwitchingAllowed) {
-		bool leftStick = (characterData.rangedWeaponSwitchStick == LEFT_STICK);
+		bool leftStick = (playerIndex < PLAYER_COUNT) && (activeCrimsonInput.weaponWheelStick[playerIndex] == LEFT_STICK);
 		auto radius = (leftStick) ? gamepad.leftStickRadius : gamepad.rightStickRadius;
 		bool stickUsed = radius > RIGHT_STICK_DEADZONE;
 
@@ -5643,6 +5643,13 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.27f);
 			UI::ComboMapValue2("Camera Shake", cameraShakeNames, cameraShakeMap,
 				activeCrimsonConfig.Camera.cameraShake, queuedCrimsonConfig.Camera.cameraShake);
+			ImGui::TableNextRow(0, rowWidth);
+			ImGui::TableNextColumn();
+
+			GUI_Checkbox2("Invert Y", activeCrimsonConfig.Camera.invertY, queuedCrimsonConfig.Camera.invertY);
+			ImGui::SameLine();
+			TooltipHelper("(?)", "Inverts the Locked-Off Camera's vertical tilt.");
+
 			ImGui::PopItemWidth();
 
 			ImGui::TableNextColumn();
@@ -5728,6 +5735,9 @@ void CameraSection(size_t defaultFontSize) {
 			queuedCrimsonConfig.Camera.verticalTilt = 0;
 
 			activeCrimsonConfig.Camera.fovMultiplier = 1.0f;
+			activeCrimsonConfig.Camera.invertY = false;
+			queuedCrimsonConfig.Camera.invertY = false;
+
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.0f;
 
 			activeCrimsonConfig.Camera.sensitivity = 2;
@@ -5774,6 +5784,9 @@ void CameraSection(size_t defaultFontSize) {
 			queuedCrimsonConfig.Camera.verticalTilt = 0;
 
 			activeCrimsonConfig.Camera.fovMultiplier = 1.0f;
+			activeCrimsonConfig.Camera.invertY = false;
+			queuedCrimsonConfig.Camera.invertY = false;
+
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.0f;
 
 			activeCrimsonConfig.Camera.sensitivity = 2;
@@ -5822,6 +5835,9 @@ void CameraSection(size_t defaultFontSize) {
 			queuedCrimsonConfig.Camera.verticalTilt = 0;
 
 			activeCrimsonConfig.Camera.fovMultiplier = 1.2f;
+			activeCrimsonConfig.Camera.invertY = false;
+			queuedCrimsonConfig.Camera.invertY = false;
+
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.2f;
 
 			activeCrimsonConfig.Camera.sensitivity = 2;
@@ -11279,33 +11295,7 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			ImGui::TableNextRow(0, rowWidth * 0.5f);
 			ImGui::TableNextColumn();
 
-			// First Row - Analog Switching & Disable Camera Control
-			ImGui::PushItemWidth(itemWidth * 0.8f);
-			if (GUI_Checkbox2(
-				"Analog Switching", activeCrimsonConfig.WeaponWheel.analogSwitching,
-				queuedCrimsonConfig.WeaponWheel.analogSwitching)) {
-
-				if (!queuedCrimsonConfig.WeaponWheel.analogSwitching) {
-					activeCrimsonConfig.WeaponWheel.disableCameraRotation = false;
-					queuedCrimsonConfig.WeaponWheel.disableCameraRotation = false;
-				} else {
-					activeCrimsonConfig.WeaponWheel.disableCameraRotation = true;
-					queuedCrimsonConfig.WeaponWheel.disableCameraRotation = true;
-				}
-			}
-			ImGui::PopItemWidth();
-
-			ImGui::TableNextColumn();
-
-			GUI_PushDisable(!activeCrimsonConfig.WeaponWheel.analogSwitching);
-			ImGui::PushItemWidth(itemWidth * 0.8f);
-			GUI_Checkbox2("Disable Camera Control While Open",
-				activeCrimsonConfig.WeaponWheel.disableCameraRotation,
-				queuedCrimsonConfig.WeaponWheel.disableCameraRotation);
-			ImGui::PopItemWidth();
-			GUI_PopDisable(!activeCrimsonConfig.WeaponWheel.analogSwitching);
-
-			ImGui::TableNextColumn();
+			// First Row - Theme
 			ImGui::PushItemWidth(itemWidth * 0.8f);
 			UI::ComboVectorString2("Theme", weaponWheelThemeNames,
 				activeCrimsonConfig.WeaponWheel.theme,

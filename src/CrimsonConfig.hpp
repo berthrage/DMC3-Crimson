@@ -181,8 +181,6 @@ struct CrimsonConfig {
 	} GUI;
 
 	struct WeaponWheel {
-		bool analogSwitching = true;
-		bool disableCameraRotation = true;
 		std::string theme = "Crimson";
 		uint8 scale = HUDELEMENTSCALESTATE::SMALL;
 		uint8 alwaysShow = HUDELEMENTSHOWSTATE::ONLY_IN_MP;
@@ -194,8 +192,6 @@ struct CrimsonConfig {
 
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("analogSwitching", &WeaponWheel::analogSwitching),
-				std::make_pair("disableCameraRotation", &WeaponWheel::disableCameraRotation),
 				std::make_pair("theme", &WeaponWheel::theme),
 				std::make_pair("scale", &WeaponWheel::scale),
 				std::make_pair("alwaysShow", &WeaponWheel::alwaysShow),
@@ -293,6 +289,7 @@ struct CrimsonConfig {
 		uint8 lockOnDistance = 2;
 		uint8 verticalTilt = 0;
 		bool lockedOff = true;
+		bool invertY = false;
 		bool invertX = true;
 		uint8 autoAdjust = 0;
 		uint8 rightStickCameraCentering = RIGHTSTICKCENTERCAM::ON;
@@ -314,6 +311,7 @@ struct CrimsonConfig {
                 std::make_pair("distance", &Camera::distance),
                 std::make_pair("lockOnDistance", &Camera::lockOnDistance),
                 std::make_pair("verticalTilt", &Camera::verticalTilt),
+                std::make_pair("invertY", &Camera::invertY),
                 std::make_pair("lockedOff", &Camera::lockedOff),
                 std::make_pair("invertX", &Camera::invertX),
                 std::make_pair("autoAdjust", &Camera::autoAdjust),

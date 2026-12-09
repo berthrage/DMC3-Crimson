@@ -395,7 +395,7 @@ void ToggleKillRisingSunEffects(bool enable) {
 
 #pragma region CameraStuff
 
-void CameraSensController() {
+void ApplyCameraSensitivity(uint8 level) {
 	// dmc3.exe + 5772F - C7 87 D4010000 5677563D - mov[rdi + 000001D4], 3D567756{ (0) }
 	// dmc3.exe + 5775B - C7 87 D4010000 5677563D - mov[rdi + 000001D4], 3D567756{ (0) }
 	// dmc3.exe+4C6429 - 00 80 3E000080        - add [rax-7FFFFFC2],al
@@ -414,7 +414,7 @@ void CameraSensController() {
 	int sensitivityEnum;
 
 
-	switch (activeCrimsonConfig.Camera.sensitivity) {
+	switch (level) {
 	case 0: sensitivityValue = 0.0174533f * g_frameRateMultiplier; sensitivityEnum = 0; break;
 	case 1: sensitivityValue = 0.0349066f * g_frameRateMultiplier; sensitivityEnum = 1; break;
 	case 2: sensitivityValue = 0.0523599f * g_frameRateMultiplier; sensitivityEnum = 2; break;
@@ -439,6 +439,11 @@ void CameraSensController() {
 	toggle.cameraSensitivity = sensitivityEnum;
 	lastFrameRate = g_FrameRate;
 	lastViews = views;
+}
+
+
+void CameraSensController() {
+	ApplyCameraSensitivity(activeCrimsonConfig.Camera.sensitivity);
 }
 
 
@@ -1172,7 +1177,7 @@ void ForceThirdPersonCamera(bool enable) {
 	run = enable;
 }
 
-void ToggleLockedOffCamera(bool enable) {
+void ToggleLockedOffCamera(bool enable, bool invertY) {
 
 	static bool run = false;
 
@@ -1221,9 +1226,16 @@ void ToggleLockedOffCamera(bool enable) {
 		func = old_CreateFunction(0, jumpAddr, false, true, sizeof(sect0)); // jump at the end of asm
 		CopyMemory(func.sect0, sect0, sizeof(sect0));
 		WriteAddress(func.sect0 + 4, (appBaseAddr + 0xC18AF8), 4); // mov rbx,[dmc3.exe + C18AF8]
-		WriteAddress(func.sect0 + 98, (appBaseAddr + 0x4D1CD4), 4);
-		WriteAddress(func.sect0 + 111, (appBaseAddr + 0x4C6094), 4);
 	}
+
+	static int lastEnable = -1, lastInvertY = -1;
+	if (lastEnable == static_cast<int>(enable) && lastInvertY == static_cast<int>(invertY)) {
+		return;
+	}
+
+	// Invert Y just swaps the up/down tilt values.
+	WriteAddress(func.sect0 + 98, (appBaseAddr + (invertY ? 0x4C6094 : 0x4D1CD4)), 4);
+	WriteAddress(func.sect0 + 111, (appBaseAddr + (invertY ? 0x4D1CD4 : 0x4C6094)), 4);
 
 	if (enable) {
 		WriteJump(addr, func.addr, (size - 5));
@@ -1232,6 +1244,8 @@ void ToggleLockedOffCamera(bool enable) {
 		backupHelper.Restore(addr);
 	}
 
+	lastEnable = enable;
+	lastInvertY = invertY;
 	run = true;
 }
 

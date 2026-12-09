@@ -28,13 +28,14 @@ void ToggleKillRisingSunEffects(bool enable);
 #pragma region CameraStuff
 
 void CameraSensController();
+void ApplyCameraSensitivity(uint8 level);
 void CameraFollowUpSpeedController(CameraData& cameraData, CameraControlMetadata& cameraMetadata);
 void CameraDistanceController(CameraControlMetadata& cameraMetadata);
 void CameraLockOnDistanceController();
 void CameraTiltController(CameraData* cameraData, CameraControlMetadata& cameraMetadata);
 void DisableScreenShake(bool enable);
 void ForceThirdPersonCamera(bool enable);
-void ToggleLockedOffCamera(bool enable);
+void ToggleLockedOffCamera(bool enable, bool invertY = false);
 void DisableLockOnCamera(bool enable);
 
 #pragma endregion

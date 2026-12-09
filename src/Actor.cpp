@@ -3940,6 +3940,22 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		}
 	}
 
+	// Rebound, drops style switch presses for a moment after an accepted one so a D-pad
+	// that fires twice doesn't read as two taps. Per entity, the clone runs this too.
+	static std::chrono::steady_clock::time_point s_lastStyleInput[PLAYER_COUNT][ENTITY_COUNT] = {};
+	const uint16 styleRebound = activeCrimsonInput.styleSwitchRebound[playerIndex];
+	const auto styleNow = std::chrono::steady_clock::now();
+	const bool styleReboundActive = styleRebound > 0 &&
+		std::chrono::duration_cast<std::chrono::milliseconds>(styleNow - s_lastStyleInput[playerIndex][actorData.newEntityIndex]).count() < styleRebound;
+	const byte16 styleBindMask = static_cast<byte16>(GetBinding(BINDING::ITEM_SCREEN) | GetBinding(BINDING::MAP_SCREEN) |
+		GetBinding(BINDING::FILE_SCREEN) | GetBinding(BINDING::EQUIP_SCREEN));
+	auto pressed = actorData.buttons[2];
+	if (styleReboundActive) {
+		pressed = static_cast<byte16>(pressed & ~styleBindMask);
+	} else if (actorData.buttons[2] & styleBindMask) {
+		s_lastStyleInput[playerIndex][actorData.newEntityIndex] = styleNow;
+	}
+
 	// --- DOUBLE TAP LOGIC ---
 	// Helper lambda for double-tap logic
 	auto handleDoubleTap = [](auto& tapData, bool buttonPressed, bool styleUnlocked) {
@@ -3989,15 +4005,31 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		actorData.style == STYLE::DOPPELGANGER &&
 		(actorData.doppelganger || actorData.cloneStatus == CLONE_STATUS::ACTIVE);
 	if (actorData.character == CHARACTER::DANTE) {
+		// Cycling decisions read the style from before this tick, StyleSwitch moves it mid-branch.
+		const auto styleBefore = actorData.style;
+		const bool darkBefore = CrimsonDarkslayer::IsActive(actorData);
+		const bool quickCycling = activeCrimsonInput.quicksilverSwitchMode[playerIndex] == 1;
+		const bool doppCycling = activeCrimsonInput.doppelgangerSwitchMode[playerIndex] == 1;
+		const bool darkCycling = activeCrimsonInput.darkslayerSwitchMode[playerIndex] == 1;
+
+		// Directions come off the raw buttons, so a press eaten by the rebound doesn't come
+		// back as a fresh edge once the lockout ends mid-hold.
+		static byte16 s_styleButtonsWas[PLAYER_COUNT][ENTITY_COUNT] = {};
+		const byte16 styleEdges = static_cast<byte16>(actorData.buttons[2] & ~s_styleButtonsWas[playerIndex][actorData.newEntityIndex]);
+		s_styleButtonsWas[playerIndex][actorData.newEntityIndex] = actorData.buttons[2];
+
+		const bool upPressed = (pressed & GetBinding(BINDING::ITEM_SCREEN)) != 0;
+		const bool downPressed = (pressed & GetBinding(BINDING::EQUIP_SCREEN)) != 0;
+		const bool leftPressed = !doppelDelayMode && (pressed & GetBinding(BINDING::FILE_SCREEN)) != 0;
+		const bool rightPressed = (pressed & GetBinding(BINDING::MAP_SCREEN)) != 0;
+		const bool downEdge = downPressed && (styleEdges & GetBinding(BINDING::EQUIP_SCREEN)) != 0;
+		const bool leftEdge = leftPressed && (styleEdges & GetBinding(BINDING::FILE_SCREEN)) != 0;
 		// Darkslayer, the first Right tap is a plain Swordmaster switch, the second one enters the style.
 		// While it's on a single tap leaves it again.
-		const bool rightPressed = (actorData.buttons[2] & GetBinding(BINDING::MAP_SCREEN)) != 0;
-		static bool s_darkRightDown[PLAYER_COUNT][ENTITY_COUNT] = {};
-		const bool darkRightEdge = rightPressed && !s_darkRightDown[playerIndex][actorData.newEntityIndex];
-		s_darkRightDown[playerIndex][actorData.newEntityIndex] = rightPressed;
+		const bool darkRightEdge = rightPressed && (styleEdges & GetBinding(BINDING::MAP_SCREEN)) != 0;
 		auto& darkTap = (actorData.newEntityIndex == ENTITY::MAIN) ? darkDoubleTap[playerIndex] : darkDoubleTapClone[playerIndex];
 
-		if (actorData.buttons[2] & GetBinding(BINDING::ITEM_SCREEN) && actorData.style != 2) {
+		if (upPressed && actorData.style != 2) {
 			if (actorData.newEntityIndex == ENTITY::MAIN) {
 				// Record pre-switch style for potential reversion on character switch return
 				auto& state = charSwitchStyleState[playerIndex][actorData.newCharacterIndex];
@@ -4011,42 +4043,93 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 			resetDoubleTap(doppDoubleTap[playerIndex]);
 		}
 
-		if (darkRightEdge && CrimsonDarkslayer::IsActive(actorData)) {
+		if (darkRightEdge && darkBefore) {
 			StyleSwitch(actorBaseAddr, 0); // SWORDMASTER
 			resetDoubleTap(darkTap);
 		}
-		else if (actorData.buttons[2] & GetBinding(BINDING::MAP_SCREEN) && actorData.style != 0) {
+		else if (darkCycling) {
+			// Right cycles Swordmaster into Darkslayer.
+			if (darkRightEdge) {
+				if (styleBefore == 0 && CrimsonDarkslayer::IsEnabled()) {
+					CrimsonDarkslayer::Enter(actorBaseAddr);
+				} else if (styleBefore != 0) {
+					StyleSwitch(actorBaseAddr, 0); // SWORDMASTER
+					resetDoubleTap(quickDoubleTap[playerIndex]);
+					resetDoubleTap(doppDoubleTap[playerIndex]);
+					resetDoubleTap(charSwitchDoubleTap[playerIndex]);
+				}
+			}
+		}
+		else if (rightPressed && actorData.style != 0) {
 			StyleSwitch(actorBaseAddr, 0); // SWORDMASTER
 			resetDoubleTap(quickDoubleTap[playerIndex]);
 			resetDoubleTap(doppDoubleTap[playerIndex]);
 			resetDoubleTap(charSwitchDoubleTap[playerIndex]);
 		}
 
-		if (!doppelDelayMode && actorData.buttons[2] & GetBinding(BINDING::FILE_SCREEN) && actorData.style != 1) {
+		if (doppCycling) {
+			// Left cycles Gunslinger into Doppelganger.
+			if (leftEdge) {
+				if (styleBefore == 1 && !actorData.newIsClone &&
+					sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]) {
+					StyleSwitch(actorBaseAddr, 5); // DOPPELGANGER
+				} else if (styleBefore != 1) {
+					StyleSwitch(actorBaseAddr, 1); // GUNSLINGER
+					resetDoubleTap(quickDoubleTap[playerIndex]);
+					resetDoubleTap(charSwitchDoubleTap[playerIndex]);
+				}
+			}
+		}
+		else if (leftPressed && actorData.style != 1) {
 			StyleSwitch(actorBaseAddr, 1); // GUNSLINGER
 			resetDoubleTap(quickDoubleTap[playerIndex]);
 			resetDoubleTap(charSwitchDoubleTap[playerIndex]);
 		}
 
-		if (actorData.buttons[2] & GetBinding(BINDING::EQUIP_SCREEN) && actorData.style != 3) {
+		if (quickCycling) {
+			// Down cycles Royalguard into Quicksilver.
+			if (downEdge) {
+				if (styleBefore == 3 && !actorData.newIsClone &&
+					sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER]) {
+					StyleSwitch(actorBaseAddr, 4); // QUICKSILVER
+				} else if (styleBefore != 3) {
+					StyleSwitch(actorBaseAddr, 3); // ROYALGUARD
+					resetDoubleTap(doppDoubleTap[playerIndex]);
+					resetDoubleTap(charSwitchDoubleTap[playerIndex]);
+				}
+			}
+		}
+		else if (downPressed && actorData.style != 3) {
 			StyleSwitch(actorBaseAddr, 3); // ROYALGUARD
 			resetDoubleTap(doppDoubleTap[playerIndex]);
 			resetDoubleTap(charSwitchDoubleTap[playerIndex]);
 		}
 
 		// --- DOUBLE TAP HANDLING ---
-		handleDoubleTap(quickDoubleTap[playerIndex],
-			actorData.buttons[2] & GetBinding(BINDING::EQUIP_SCREEN),
-			sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER]);
+		if (quickCycling) {
+			resetDoubleTap(quickDoubleTap[playerIndex]);
+		} else {
+			handleDoubleTap(quickDoubleTap[playerIndex],
+				downPressed,
+				sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER]);
+		}
 
-		handleDoubleTap(doppDoubleTap[playerIndex],
-			!doppelDelayMode && (actorData.buttons[2] & GetBinding(BINDING::FILE_SCREEN)) != 0,
-			sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]);
+		if (doppCycling) {
+			resetDoubleTap(doppDoubleTap[playerIndex]);
+		} else {
+			handleDoubleTap(doppDoubleTap[playerIndex],
+				leftPressed,
+				sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]);
+		}
 
-		handleDoubleTap(darkTap, rightPressed, CrimsonDarkslayer::IsEnabled());
+		if (darkCycling) {
+			resetDoubleTap(darkTap);
+		} else {
+			handleDoubleTap(darkTap, rightPressed, CrimsonDarkslayer::IsEnabled());
+		}
 		// --- END DOUBLE TAP HANDLING ---
 
-		if (actorData.buttons[2] & GetBinding(BINDING::EQUIP_SCREEN) && actorData.style != 4 && 
+		if (!quickCycling && downPressed && actorData.style != 4 && 
             quickDoubleTap[playerIndex].canChange &&
 			!actorData.newIsClone &&
 			sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER]) {
@@ -4055,9 +4138,8 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 			resetDoubleTap(quickDoubleTap[playerIndex]); // Reset after switch
 		}
 
-		if (actorData.buttons[2] & GetBinding(BINDING::FILE_SCREEN) && actorData.style != 5 && 
+		if (!doppCycling && leftPressed && actorData.style != 5 && 
             doppDoubleTap[playerIndex].canChange &&
-			!doppelDelayMode &&
 			!actorData.newIsClone &&
 			sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]) {
 
@@ -4074,7 +4156,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 
 	} else if (actorData.character == CHARACTER::VERGIL) {
 		// Down toggles Vergil between Dark Slayer and Quicksilver.
-		if (actorData.buttons[2] & GetBinding(BINDING::EQUIP_SCREEN)) {
+		if (pressed & GetBinding(BINDING::EQUIP_SCREEN)) {
 			if (actorData.style == 2 && activeCrimsonGameplay.Cheats.Vergil.quicksilverStyle) {
 				StyleSwitch(actorBaseAddr, 4); // QUICKSILVER
 			} else if (actorData.style != 2) {
@@ -4129,6 +4211,17 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 			rightTapped = rightDown && !rightWas;
 			leftWas = leftDown;
 			rightWas = rightDown;
+		}
+
+		// An accepted direction starts the lockout, and nothing else gets through while it runs.
+		// The serial above is still consumed, only the tap itself is dropped.
+		if (!styleReboundActive && (leftTapped || rightTapped || upTapped)) {
+			s_lastStyleInput[playerIndex][actorData.newEntityIndex] = now;
+		}
+		if (styleReboundActive) {
+			upTapped = false;
+			leftTapped = false;
+			rightTapped = false;
 		}
 
 		// Mirage Trigger: Left/Up/Right summon the doppelganger with max, medium
@@ -4480,8 +4573,9 @@ template <typename T> void AnalogMeleeWeaponSwitchController(T& actorData) {
 
     auto& gamepad = GetGamepad(actorData.newGamepad);
 
-    auto leftStick = (characterData.meleeWeaponSwitchStick == LEFT_STICK);
 	auto playerIndex = actorData.newPlayerIndex;
+
+    auto leftStick = (activeCrimsonInput.weaponWheelStick[playerIndex] == LEFT_STICK);
 
     auto radius = (leftStick) ? gamepad.leftStickRadius : gamepad.rightStickRadius;
     auto pos    = (leftStick) ? gamepad.leftStickPosition : gamepad.rightStickPosition;
@@ -4553,10 +4647,10 @@ template <typename T> void AnalogMeleeWeaponSwitchController(T& actorData) {
         //    }
         //}
     }
-    if (activeCrimsonConfig.WeaponWheel.analogSwitching || playerIndex != 0) {
+    if (activeCrimsonInput.weaponWheelAnalogSwitching[playerIndex]) {
         if ((gamepad.buttons[0] & GetBinding(BINDING::CHANGE_DEVIL_ARMS))) {
-			if (activeCrimsonConfig.WeaponWheel.disableCameraRotation && playerIndex == 0) {
-				g_disableCameraRotation = true;
+			if (activeCrimsonInput.weaponWheelDisableCameraRotation[playerIndex] && !leftStick) {
+				g_weaponWheelCameraLock[playerIndex] = true;
 			}
 
             if (!(radius < RIGHT_STICK_DEADZONE)) {
@@ -4585,11 +4679,11 @@ template <typename T> void AnalogMeleeWeaponSwitchController(T& actorData) {
         }
     }
 
-    if (activeCrimsonConfig.WeaponWheel.analogSwitching || playerIndex != 0) {
+    if (activeCrimsonInput.weaponWheelAnalogSwitching[playerIndex]) {
         if ((gamepad.buttons[0] & GetBinding(BINDING::CHANGE_GUN))) {
             if (TypeMatch<T, PlayerActorDataVergil>::value) {
-                if (activeCrimsonConfig.WeaponWheel.disableCameraRotation && playerIndex == 0) {
-                    g_disableCameraRotation = true;
+                if (activeCrimsonInput.weaponWheelDisableCameraRotation[playerIndex] && !leftStick) {
+                    g_weaponWheelCameraLock[playerIndex] = true;
                 }
 
 
@@ -4674,7 +4768,7 @@ template <typename T> void AnalogRangedWeaponSwitchController(T& actorData) {
     auto& gamepad = GetGamepad(actorData.newGamepad);
 	auto playerIndex = actorData.newPlayerIndex;
 
-    auto leftStick = (characterData.rangedWeaponSwitchStick == LEFT_STICK);
+    auto leftStick = (activeCrimsonInput.weaponWheelStick[playerIndex] == LEFT_STICK);
 
     auto radius = (leftStick) ? gamepad.leftStickRadius : gamepad.rightStickRadius;
     auto pos    = (leftStick) ? gamepad.leftStickPosition : gamepad.rightStickPosition;
@@ -4737,10 +4831,10 @@ template <typename T> void AnalogRangedWeaponSwitchController(T& actorData) {
         //}
     }
 
-    if (activeCrimsonConfig.WeaponWheel.analogSwitching || playerIndex != 0) {
+    if (activeCrimsonInput.weaponWheelAnalogSwitching[playerIndex]) {
         if ((gamepad.buttons[0] & GetBinding(BINDING::CHANGE_GUN))) {
-            if (activeCrimsonConfig.WeaponWheel.disableCameraRotation && playerIndex == 0) {
-                g_disableCameraRotation = true;
+            if (activeCrimsonInput.weaponWheelDisableCameraRotation[playerIndex] && !leftStick) {
+                g_weaponWheelCameraLock[playerIndex] = true;
             }
 
             if (!(radius < RIGHT_STICK_DEADZONE)) {
@@ -5052,12 +5146,14 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
 
         DirectWeaponSwitchKeyboardController(actorData);
 
-        if (actorData.newPlayerIndex == 0) {
-            g_disableCameraRotation = false;
-        }
+        g_weaponWheelCameraLock[actorData.newPlayerIndex] = false;
 
         AnalogMeleeWeaponSwitchController(actorData);
         AnalogRangedWeaponSwitchController(actorData);
+
+        if (actorData.newPlayerIndex == 0) {
+            g_disableCameraRotation = g_weaponWheelCameraLock[0];
+        }
 
     } else {
         LinearMeleeWeaponSwitchController(actorData);

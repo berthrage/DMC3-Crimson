@@ -52,6 +52,7 @@ bool g_eventRun[EVENT::COUNT] = {};
 bool g_quicksilver           = false;
 bool g_disableCameraRotation = false;
 bool g_haywireNeoGenerator   = false;
+bool g_weaponWheelCameraLock[PLAYER_COUNT] = {};
 
 
 #pragma region Actor

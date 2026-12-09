@@ -43,6 +43,8 @@ extern bool g_eventRun[EVENT::COUNT];
 
 extern bool g_quicksilver;
 extern bool g_disableCameraRotation;
+// Per player, true while their wheel button is held and the wheel owns the right stick.
+extern bool g_weaponWheelCameraLock[PLAYER_COUNT];
 extern bool g_haywireNeoGenerator;
 
 #pragma region Actor

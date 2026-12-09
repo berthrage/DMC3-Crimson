@@ -25,6 +25,10 @@
 #include "Vars.hpp"
 #include "CrimsonEnemyAITarget.hpp"
 #include "CrimsonCameraController.hpp"
+#include "Camera.hpp"
+#include "CrimsonPatches.hpp"
+#include "CrimsonInput.hpp"
+#include "CrimsonConfig.hpp"
 
 // Splitscreen works by multiplexing in time: each frame is a normal single-camera
 // frame, built for one player, and stored. The most recent frame of every player is
@@ -1009,6 +1013,15 @@ __int64 __fastcall UpdateCameraCtrlHook(uint8_t* cameraControl) {
 // Makes the cockpit re-read HP/DT from the actor instead of smoothing from stale values.
 void ResetCockpitSmoothing(uint8_t* state) {
 	auto at = [state](size_t offset) { return state + (offset - COCKPIT_STATE_BEGIN); };
+// 1P's camera settings live in CrimsonConfig, everyone else's in CrimsonInput.
+void ApplyPlayerCameraControls(int player, bool cameraLocked) {
+	const bool firstPlayer = player == 0;
+	CrimsonPatches::ApplyCameraSensitivity(firstPlayer ? activeCrimsonConfig.Camera.sensitivity : activeCrimsonInput.cameraSensitivity[player]);
+	Camera::ToggleInvertX(firstPlayer ? activeCrimsonConfig.Camera.invertX : activeCrimsonInput.cameraInvertX[player]);
+	CrimsonPatches::ToggleLockedOffCamera(!cameraLocked && activeCrimsonConfig.Camera.lockedOff,
+		firstPlayer ? activeCrimsonConfig.Camera.invertY : activeCrimsonInput.cameraInvertY[player]);
+}
+
 	*at(0x6888) = 0;
 	*at(0x68A9) = 0;
 	*at(0x690F) = 0;
@@ -1036,8 +1049,23 @@ void SyncHudIcons(uint8_t* actorAddr, int player, bool topOnly = false) {
 	const int ranged      = (characterData.rangedWeaponIndex < RANGED_WEAPON_COUNT) ? characterData.rangedWeapons[characterData.rangedWeaponIndex] : -1;
 
 	if (vergil != icons.vergil) {
+	// The camera code caves and the locked-off tilt are per view, so hand this view its own player's
+	// wheel lock, sensitivity and inverts.
+	const int framePlayer = FramePlayer();
+	const bool swapCameraLock = framePlayer < PLAYER_COUNT;
+	const bool savedCameraLock = g_disableCameraRotation;
+	if (swapCameraLock) {
+		g_disableCameraRotation = g_weaponWheelCameraLock[framePlayer];
+		ApplyPlayerCameraControls(framePlayer, g_disableCameraRotation);
+	}
+
 		HUD_UpdateHPBar(character);
 		HUD_UpdateDevilTriggerGauge(character);
+	if (swapCameraLock) {
+		g_disableCameraRotation = savedCameraLock;
+		ApplyPlayerCameraControls(0, savedCameraLock);
+	}
+
 		HUD_UpdateDevilTriggerLightning(character);
 		HUD_UpdateDevilTriggerExplosion(character);
 		icons.style = -1;
