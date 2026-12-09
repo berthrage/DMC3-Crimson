@@ -11,10 +11,10 @@ EXTERN g_ScreenShakeDetours_ScreenShakeCallAddr:QWORD
 ScreenShakeDetoursDetour PROC
 ; player in rbx
     PushAllRegs
-    sub rsp, 28h
+    sub rsp, 20h  ; PushAllRegs is 16 pushes, keep rsp 16-aligned for the call
     mov rcx, rbx
     call qword ptr [g_ScreenShakeDetoursCheckCall]  ; rdx still holds the preset, true skips the original shake
-    add rsp, 28h
+    add rsp, 20h
     cmp al, 1
     jne OriginalCode
     PopAllRegs

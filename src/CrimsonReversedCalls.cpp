@@ -174,6 +174,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x325810, void, byte8*, byte8*)(camera, viewMatrix);
 	}
 
+	void UpdateScreenShake_sub_140325270(uintptr_t sceneState) {
+		GAME_CALL_SAFE(0x325270, void, uintptr_t)(sceneState);
+	}
+
 	void WeaponScreenShake_sub_140325970(uintptr_t sceneState, uint8 preset) {
 		GAME_CALL_SAFE(0x325970, void, uintptr_t, uint8)(sceneState, preset);
 	}

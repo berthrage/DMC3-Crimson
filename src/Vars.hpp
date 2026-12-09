@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vector>
+#include <cstddef>
 #include <cstdint>
 
 #include "Core/Core.hpp"
@@ -10,6 +11,23 @@
 #include <string>
 #include "Effekseer.h"
 #include "CrimsonEfk.hpp"
+
+struct ScreenShakeState {
+	float countdown;         // scene +0x230
+	std::uint32_t flags;     // scene +0x234
+	std::int16_t targetRange; // scene +0x238
+	std::int16_t currentRange; // scene +0x23A
+};
+static_assert(sizeof(ScreenShakeState) == 0xC);
+static_assert(offsetof(ScreenShakeState, countdown) == 0x0);
+static_assert(offsetof(ScreenShakeState, flags) == 0x4);
+static_assert(offsetof(ScreenShakeState, targetRange) == 0x8);
+static_assert(offsetof(ScreenShakeState, currentRange) == 0xA);
+struct SceneScreenShakeLayout {
+	std::uint8_t pad[0x230];
+	ScreenShakeState shake;
+};
+static_assert(offsetof(SceneScreenShakeLayout, shake) == 0x230);
 
 #pragma push_macro("VOID")
 #pragma push_macro("IGNORE")

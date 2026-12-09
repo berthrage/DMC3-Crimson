@@ -25,6 +25,8 @@
 #include "Vars.hpp"
 #include "CrimsonEnemyAITarget.hpp"
 #include "CrimsonCameraController.hpp"
+#include "CrimsonReversedCalls.hpp"
+#include "CrimsonYamato.hpp"
 #include "Camera.hpp"
 #include "CrimsonPatches.hpp"
 #include "CrimsonInput.hpp"
@@ -164,6 +166,76 @@ struct Cells {
 };
 Cells s_cells;
 int s_lastViewCount = 0;
+class SplitShakeState {
+	public:
+	void Reset() {
+		for (auto& state : states) state = {};
+		for (auto& seeded : rngSeeded) seeded = false;
+		lastCount = 0;
+	}
+
+	void SetCount(int count) {
+		if (count != lastCount) {
+			Reset();
+			lastCount = count;
+		}
+	}
+
+	template <typename Setter>
+	bool Route(void* liveState, int count, int owner, bool ready, Setter setter) {
+		SetCount(count);
+		if (!ready || !liveState || count < 2 || count > static_cast<int>(PLAYER_COUNT) ||
+			owner < 0 || owner >= count) return false;
+		ScreenShakeState shared;
+		std::memcpy(&shared, liveState, sizeof(shared));
+		std::memcpy(liveState, &states[owner], sizeof(shared));
+		setter();
+		std::memcpy(&states[owner], liveState, sizeof(shared));
+		std::memcpy(liveState, &shared, sizeof(shared));
+		return true;
+	}
+
+	template <typename Updater>
+	void Update(void* liveState, void* matrix, void* rng, int count, int viewed, Updater update) {
+		SetCount(count);
+		update();
+		if (!liveState || !matrix || !rng || count < 2 || count > static_cast<int>(PLAYER_COUNT)) return;
+		if (viewed < 0 || viewed >= count) viewed = 0;
+		ScreenShakeState shared;
+		unsigned char globalMatrix[SCENE_CAMERA_MATRIX_SIZE];
+		std::memcpy(&shared, liveState, sizeof(shared));
+		std::memcpy(globalMatrix, matrix, sizeof(globalMatrix));
+		auto updateOwner = [&](int owner) {
+			std::uint32_t sharedRng[4];
+			std::memcpy(sharedRng, rng, sizeof(sharedRng));
+			if (!rngSeeded[owner]) {
+				std::memcpy(rngStates[owner], sharedRng, sizeof(sharedRng));
+				rngSeeded[owner] = true;
+			}
+			std::memcpy(rng, rngStates[owner], sizeof(sharedRng));
+			std::memcpy(liveState, &states[owner], sizeof(shared));
+			update();
+			std::memcpy(&states[owner], liveState, sizeof(shared));
+			std::memcpy(rngStates[owner], rng, sizeof(sharedRng));
+			std::memcpy(rng, sharedRng, sizeof(sharedRng));
+		};
+		for (int i = 0; i < count; ++i) {
+			if (i == viewed) continue;
+			updateOwner(i);
+			std::memcpy(matrix, globalMatrix, sizeof(globalMatrix));
+		}
+		updateOwner(viewed);
+		std::memcpy(liveState, &shared, sizeof(shared));
+	}
+
+	private:
+	ScreenShakeState states[PLAYER_COUNT] = {};
+	std::uint32_t rngStates[PLAYER_COUNT][4] = {};
+	bool rngSeeded[PLAYER_COUNT] = {};
+	int lastCount = 0;
+};
+SplitShakeState s_shakeSlots;
+bool s_shakeHookReady = false;
 
 // The ghosting pass blends the game's ghost target, which holds the previous presented frame. Frames
 // alternate between players, so every view would ghost the other player's view: each player's last
@@ -259,6 +331,7 @@ ProjectionSlots s_projectionSlots;
 int s_lastCameraIndex[PLAYER_COUNT] = { -1, -1, -1, -1 };
 
 void ResetSplitState() {
+	s_shakeSlots.Reset();
 	s_mistCameraMatrixValid = false;
 	RestoreGhostTarget();
 	for (int p = 0; p < PLAYER_COUNT; ++p) {
@@ -1340,6 +1413,32 @@ void GpuProbeEndFrame() {
 }
 
 namespace CrimsonSplitscreen {
+
+void SetScreenShakeHookReady(bool ready) {
+	s_shakeHookReady = ready;
+}
+
+bool RouteWeaponScreenShake(PlayerActorData& actor, uint8_t preset) {
+	const int count = ViewCount();
+	s_shakeSlots.SetCount(count);
+	if (count < 2 || !s_shakeHookReady || actor.newPlayerIndex >= count) return false;
+	const auto scene = CrimsonReversedCalls::GetSceneState();
+	return s_shakeSlots.Route(scene ? reinterpret_cast<void*>(scene + offsetof(SceneScreenShakeLayout, shake)) : nullptr,
+		count, actor.newPlayerIndex, s_shakeHookReady, [&] {
+			if (!CrimsonYamato::SoftenYamatoHighTimeShake(actor, preset)) {
+				CrimsonReversedCalls::WeaponScreenShake_sub_140325970(scene, preset);
+			}
+		});
+}
+
+void UpdateScreenShake(uintptr_t scene) {
+	s_shakeSlots.Update(scene ? reinterpret_cast<void*>(scene + offsetof(SceneScreenShakeLayout, shake)) : nullptr,
+		scene ? reinterpret_cast<void*>(scene + SCENE_CAMERA_MATRIX) : nullptr,
+		appBaseAddr ? appBaseAddr + 0x5D0890 : nullptr,
+		ViewCount(), g_viewedCameraPlayer, [scene] {
+			CrimsonReversedCalls::UpdateScreenShake_sub_140325270(scene);
+		});
+}
 
 // Only while playing: scene GAME + EVENT::MAIN, outside of cutscenes. The camera and HUD objects
 // are being rebuilt otherwise.

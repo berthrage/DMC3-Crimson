@@ -88,6 +88,7 @@ set(MASM_SRC
     masm/AirTauntRoseSwingDetours.asm
     masm/FixNevanShlPlayerSpawn.asm
     masm/ScreenShakeDetours.asm
+    masm/SplitScreenShakeUpdate.asm
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm
     masm/MultiplayerGameOver.asm

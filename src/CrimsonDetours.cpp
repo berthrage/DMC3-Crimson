@@ -565,6 +565,11 @@ namespace CrimsonDetours {
 		void ScreenShakeDetoursDetour();
 		void* g_ScreenShakeDetoursCheckCall;
 
+		// SplitScreenShakeUpdate
+		std::uint64_t g_SplitScreenShakeUpdate_ReturnAddr;
+		void* g_SplitScreenShakeUpdate_Call;
+		void SplitScreenShakeUpdateDetour();
+
 		// KillNevanRoseShlFX1
 		std::uint64_t g_KillNevanRoseShlFX1_ReturnAddr;
 		void KillNevanRoseShlFX1Detour();
@@ -1619,6 +1624,9 @@ bool ScreenShakeCheck(uintptr_t playerAddr, uint8 preset) {
 	if (CheckIfInAirTauntRose(playerAddr)) {
 		return true;
 	}
+	if (CrimsonSplitscreen::RouteWeaponScreenShake(*reinterpret_cast<PlayerActorData*>(playerAddr), preset)) {
+		return true;
+	}
 	return CrimsonYamato::SoftenYamatoHighTimeShake(*reinterpret_cast<PlayerActorData*>(playerAddr), preset);
 }
 
@@ -1922,6 +1930,17 @@ static void __fastcall CutsceneLetterboxDetour(void* settings) {
 void InitDetours() {
     using namespace Utility;
     g_appBaseAddr = (uintptr_t)appBaseAddr;
+
+	// dmc3.exe+23D513 - E8 58 7D 0E 00 - call dmc3.UpdateScreenShake_sub_140325270
+	static std::unique_ptr<Detour_t> splitScreenShakeUpdateHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x23D513, &SplitScreenShakeUpdateDetour, 5);
+	g_SplitScreenShakeUpdate_ReturnAddr = splitScreenShakeUpdateHook->GetReturnAddress();
+	g_SplitScreenShakeUpdate_Call = &CrimsonSplitscreen::UpdateScreenShake;
+	const bool shakeUpdateReady = splitScreenShakeUpdateHook->Toggle(true);
+	CrimsonSplitscreen::SetScreenShakeHookReady(shakeUpdateReady);
+	if (!shakeUpdateReady) {
+		Log("Splitscreen: couldn't hook screen shake update");
+	}
 
 	// dmc3.exe+336679 - E8 92 FE D0 FF - call dmc3.exe+46510
 	static std::unique_ptr<Detour_t> buttonPromptTextureHook =
@@ -4131,7 +4150,9 @@ void ScreenShakeDetours(bool enable) {
 	g_ScreenShakeDetours_ReturnAddr = screenShakeDetoursHook->GetReturnAddress();
 	g_ScreenShakeDetoursCheckCall = &ScreenShakeCheck; 
 	g_ScreenShakeDetours_ScreenShakeCallAddr = (uintptr_t)appBaseAddr + 0x325970; // WeaponScreenShake_sub_140325970
-	screenShakeDetoursHook->Toggle(enable);
+	if (!screenShakeDetoursHook->Toggle(enable) && enable) {
+		Log("Splitscreen: couldn't hook weapon screen shake");
+	}
 
 	run = enable;
 }
