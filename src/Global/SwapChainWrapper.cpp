@@ -10,6 +10,7 @@
 #include "../CrimsonSDL.hpp"
 #include "../CrimsonGUI.hpp"
 #include "../StyleSwitchFX.hpp"
+#include "../CrimsonMouseMenu.hpp"
 
 namespace {
     constexpr double kMaxFpsCap = 500.0;
@@ -292,6 +293,9 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
 
     Timestep();
     ImGui::NewFrame();
+
+    // Menu text rects captured this frame, the list is swapped out every present.
+    CrimsonMouseMenu::DrawDebugRects();
 
     // Overlay
     CrimsonSDL::InitSDL();

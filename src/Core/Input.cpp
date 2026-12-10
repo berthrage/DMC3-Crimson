@@ -70,9 +70,9 @@ bool InputDevice::Create(const GUID& guid, const DIDATAFORMAT* dataFormat, DWORD
     return true;
 }
 
-void InputDevice::Update(DWORD size, void* addr) {
+bool InputDevice::Update(DWORD size, void* addr) {
     if (!init) {
-        return;
+        return false;
     }
 
 
@@ -81,11 +81,20 @@ void InputDevice::Update(DWORD size, void* addr) {
     result = device->GetDeviceState(size, addr);
 
 
+    // A failed read leaves the buffer undefined, the caller has to treat it as no input.
+    if (result == DI_OK) {
+        return true;
+    }
+
+
     if ((GetForegroundWindow() == appWindow) && ((result == DIERR_INPUTLOST) || (result == DIERR_NOTACQUIRED))) {
         result = device->Acquire();
 
         Log("device->Acquire");
     }
+
+
+    return false;
 }
 
 
@@ -127,7 +136,9 @@ bool Mouse::Create() {
 }
 
 void Mouse::Update() {
-    InputDevice::Update(sizeof(state), &state);
+    if (!InputDevice::Update(sizeof(state), &state)) {
+        SetMemory(&state, 0, sizeof(state));
+    }
 }
 
 bool Gamepad::Create() {

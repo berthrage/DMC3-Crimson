@@ -41,6 +41,7 @@
 #include "DMC3VideoAudio.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonButtonPrompts.hpp"
+#include "CrimsonMouseMenu.hpp"
 #include "CrimsonStageInteraction.hpp"
 
 namespace CrimsonDetours {
@@ -604,6 +605,11 @@ namespace CrimsonDetours {
 		std::uint64_t g_NevanRoseShlExpireFX_ReturnAddr;
 		void* g_NevanRoseShlExpireFX_HitFXCall;
 		void NevanRoseShlExpireFXDetour();
+
+		// MenuTextRect
+		std::uint64_t g_MenuTextRect_ReturnAddr;
+		std::uint64_t g_MenuTextRect_Call;
+		void MenuTextRectDetour();
 
 		// SkipCutscenes
 		bool g_SkipCutscenes_Enabled;
@@ -1962,6 +1968,18 @@ void InitDetours() {
 	g_ButtonPromptTexture_Callback = &CrimsonButtonPrompts::ButtonPromptTextureLoad;
 	if (!buttonPromptTextureHook->Toggle(true)) {
 		Log("Button prompts: couldn't hook texture loading");
+	}
+
+	// dmc3.exe+2F0F76 - 4C 8B 7C 24 58 - mov r15,[rsp+58h]
+	// dmc3.exe+2F0F7B - 4C 8B 74 24 50 - mov r14,[rsp+50h]
+	// FlushMenuTextSegment_sub_1402F0EA0 restores its r14/r15 right after FontPrintf_sub_1402EB1F0,
+	// when r14d/r15d still hold the segment start x/y. Only feeds the menu mouse debug overlay.
+	static std::unique_ptr<Detour_t> menuTextRectHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2F0F76, &MenuTextRectDetour, 10);
+	g_MenuTextRect_ReturnAddr = menuTextRectHook->GetReturnAddress();
+	g_MenuTextRect_Call = (uintptr_t)&CrimsonMouseMenu::OnMenuTextSegment;
+	if (!menuTextRectHook->Toggle(true)) {
+		Log("Menu mouse: couldn't hook FlushMenuTextSegment");
 	}
 
 	// dmc3_main, stock RenderFrame at loop top, we skip it and pace here instead, right before UpdatePostFrame polls input

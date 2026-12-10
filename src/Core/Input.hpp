@@ -14,7 +14,7 @@ struct InputDevice {
 
     bool Create(const GUID& guid, const DIDATAFORMAT* dataFormat, DWORD setCooperativeLevelFlags);
 
-    void Update(DWORD size, void* addr);
+    bool Update(DWORD size, void* addr);
 };
 
 struct Keyboard : InputDevice {

@@ -9,6 +9,7 @@
 #include <d3dcompiler.h>
 #include "Input.hpp"
 #include "../CrimsonSDL.hpp"
+#include "../CrimsonMouseMenu.hpp"
 
 #include "Macros.h"
 
@@ -145,7 +146,11 @@ void UpdateMouse(HWND windowHandle, DIMOUSESTATE2* stateAddr) {
         io.MouseDown[index] = (state.rgbButtons[index]) ? true : false;
     }
 
-    io.MouseWheel += (static_cast<float>(state.lZ) / static_cast<float>(WHEEL_DELTA));
+    // The wheel drives the game menus while the menu mouse layer is on and no ImGui mouse window
+    // is up, otherwise ImGui keeps it as before.
+    if (CrimsonMouseMenu::ImGuiGetsWheel()) {
+        io.MouseWheel += (static_cast<float>(state.lZ) / static_cast<float>(WHEEL_DELTA));
+    }
 }
 }; // namespace DI8
 

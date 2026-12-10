@@ -11,12 +11,14 @@
 #include "Config.hpp"
 #include "DMC3Input.hpp"
 #include "Vars.hpp"
+#include "CrimsonMouseMenu.hpp"
 #include "CrimsonGameplay.hpp"
 
 // Every UI reader asks the pad block for pad 0 (GetPad* accessors at dmc3.exe+32CC10..32CCF0, ENGINE_GAMEPAD
 // array at PadInputHandle_140D54A10+0x550, 0x2C each). For callers outside gameplay code the accessors answer
 // with all players' pads combined, so any player can advance messages, skip cutscenes and drive menus.
-// Gameplay readers (camera, player input, interact) keep their own pad, except the shared camera, which every player can rotate.
+// The gameplay side is excluded by broad RVA ranges (camera, player actors, lock-on) plus the pause check,
+// not an exact UI/gameplay split, so a gameplay read outside those ranges still gets the combined pads.
 
 namespace CrimsonMenuInput {
 
@@ -34,6 +36,13 @@ struct Range {
 constexpr Range PAUSE_RANGE = { 0x23B060, 0x23B220 };
 constexpr uint64_t PAUSE_MASK = 0x800;
 constexpr uint64_t ALL_BITS   = ~0ull;
+
+// UpdateOptionsPageToggles_sub_140291270 reads the pressed word twice, up at +291307 and
+// down at +291354. Wheel notches answer those two reads only, no other menu accessor.
+constexpr uintptr_t OPTIONS_TOGGLES_UP_RETURN   = 0x291307;
+constexpr uintptr_t OPTIONS_TOGGLES_DOWN_RETURN = 0x291354;
+constexpr uint64_t PAD_UP   = 0x1000;
+constexpr uint64_t PAD_DOWN = 0x4000;
 
 // Not merged: gameplay code that is tied to one player.
 constexpr Range GAMEPLAY_RANGES[] = {
@@ -75,6 +84,12 @@ std::unique_ptr<Utility::Detour_t> s_updateCameraCtrlHook;
 // True while the shared camera updates: its pad reads (including the Camera.cpp code caves) answer for all pads.
 bool s_sharedCameraUpdating = false;
 
+// Set while a pad read outside the excluded ranges runs, CrimsonMouseMenu consumes it every present.
+bool s_menuActivity = false;
+
+// Set by the options toggles page reads, CrimsonMouseMenu consumes it every present.
+bool s_optionsPageActive = false;
+
 // A pad holding a weapon switch button uses its right stick for the wheel, not the camera.
 bool PadDrivesCamera(int pad) {
 	if (!s_sharedCameraUpdating) {
@@ -112,6 +127,55 @@ bool InPauseRange(uintptr_t returnAddress) {
 	return rva < IMAGE_SIZE && rva >= PAUSE_RANGE.begin && rva < PAUSE_RANGE.end;
 }
 
+// Mouse clicks are kept out of the pause shortcut and the broad gameplay ranges above, not
+// an exact caller map, so a gameplay read outside those ranges can still receive them.
+bool MenuCaller(uintptr_t returnAddress, int pad) {
+	if (pad != 0) {
+		return false;
+	}
+	const uintptr_t rva = returnAddress - reinterpret_cast<uintptr_t>(appBaseAddr);
+	if (rva >= IMAGE_SIZE || (rva >= PAUSE_RANGE.begin && rva < PAUSE_RANGE.end)) {
+		return false;
+	}
+	for (const auto& range : GAMEPLAY_RANGES) {
+		if (rva >= range.begin && rva < range.end) {
+			return false;
+		}
+	}
+	s_menuActivity = true;
+	return true;
+}
+
+// Wheel notches only ever answer the options toggles page reads, never another menu accessor.
+uint64_t OptionsTogglesWheel(uintptr_t returnAddress, int pad) {
+	const uintptr_t base = reinterpret_cast<uintptr_t>(appBaseAddr);
+	if (returnAddress < base) {
+		return 0;
+	}
+
+	const uintptr_t rva = returnAddress - base;
+	if (rva != OPTIONS_TOGGLES_UP_RETURN && rva != OPTIONS_TOGGLES_DOWN_RETURN) {
+		return 0;
+	}
+
+	s_optionsPageActive = true;
+
+	// Checked on the read itself, a notch queued before focus or the GUI changed must not fire.
+	if (pad != 0 || !CrimsonMouseMenu::MenuInputAllowed()) {
+		return 0;
+	}
+
+	const int pulse = CrimsonMouseMenu::OptionsWheelPulse();
+	if (rva == OPTIONS_TOGGLES_UP_RETURN && pulse > 0) {
+		return PAD_UP;
+	}
+	if (rva == OPTIONS_TOGGLES_DOWN_RETURN && pulse < 0) {
+		return PAD_DOWN;
+	}
+
+	return 0;
+}
+
 template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 	const auto original = s_hooks[A]->GetTrampoline<WordFn>();
 	uint64_t result = original(pads, pad);
@@ -127,6 +191,25 @@ template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 			result |= original(pads, other) & mask;
 		}
 	}
+	if (MenuCaller(returnAddress, pad) && CrimsonMouseMenu::MenuInputAllowed()) {
+		if constexpr (A == HELD || A == COMBINED_A) {
+			result |= CrimsonMouseMenu::HeldMask();
+			result |= CrimsonMouseMenu::DirectionHeldMask();
+		} else if constexpr (A == PRESSED || A == COMBINED_B) {
+			result |= CrimsonMouseMenu::PressedMask();
+			result |= CrimsonMouseMenu::DirectionPressedMask();
+		} else if constexpr (A == COMBINED_C) {
+			result |= CrimsonMouseMenu::DirectionPressedMask();
+			result |= CrimsonMouseMenu::DirectionRepeatMask();
+		} else if constexpr (A == RELEASED_OR_REPEAT_A) {
+			result |= CrimsonMouseMenu::DirectionRepeatMask();
+		}
+	}
+
+	if constexpr (A == COMBINED_B) {
+		result |= OptionsTogglesWheel(returnAddress, pad);
+	}
+
 	return result;
 }
 
@@ -200,6 +283,19 @@ int64_t __fastcall UpdateCameraCtrlHook(void* cameraCtrl) {
 }
 
 } // namespace
+
+// True when a menu reader asked for a pad word since the last call, gameplay reads never mark.
+bool ConsumeMenuActivity() {
+	const bool activity = s_menuActivity;
+	s_menuActivity = false;
+	return activity;
+}
+
+bool ConsumeOptionsPageActivity() {
+	const bool active = s_optionsPageActive;
+	s_optionsPageActive = false;
+	return active;
+}
 
 void InitHooks() {
 	static bool run = false;

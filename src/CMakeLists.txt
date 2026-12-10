@@ -92,6 +92,7 @@ set(MASM_SRC
     masm/SplitScreenShakeUpdate.asm
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm
+    masm/MenuTextRect.asm
     masm/SkipCutscenes.asm
     masm/MultiplayerGameOver.asm
     masm/MultiplayerLift.asm
@@ -341,6 +342,8 @@ file(GLOB MAIN_SRC
     CrimsonSplitscreen.hpp
     CrimsonMenuInput.cpp
     CrimsonMenuInput.hpp
+    CrimsonMouseMenu.cpp
+    CrimsonMouseMenu.hpp
     CrimsonMenuAnimation.cpp
     CrimsonMenuAnimation.hpp
     CrimsonStageInteraction.cpp

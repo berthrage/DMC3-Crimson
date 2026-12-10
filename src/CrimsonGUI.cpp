@@ -95,6 +95,7 @@
 #include "CrimsonHUD.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonMenuAnimation.hpp"
+#include "CrimsonMouseMenu.hpp"
 #include "CrimsonReversedCalls.hpp"
 
 #define SDL_FUNCTION_DECLRATION(X) decltype(X)* fn_##X
@@ -8460,66 +8461,78 @@ void DebugSection() {
 		ImGui::Text("");
 
 
-		if (GUI_Button("Actor")) {
-			showActorWindow = true;
-		}
-		ImGui::SameLine();
+		if (ImGui::BeginTable("DebugWindowButtons", 5, ImGuiTableFlags_SizingFixedFit)) {
+			ImGui::TableNextColumn();
+			if (GUI_Button("Actor")) {
+				showActorWindow = true;
+			}
 
-		if (GUI_Button("EventData")) {
-			showEventDataWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Menu Rects")) {
+				CrimsonMouseMenu::g_showMenuRectsWindow = true;
+			}
 
-		if (GUI_Button("Exp Stuff")) {
-			showExpWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("EventData")) {
+				showEventDataWindow = true;
+			}
 
-		if (GUI_Button("File Data")) {
-			showFileDataWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Exp Stuff")) {
+				showExpWindow = true;
+			}
 
-		if (GUI_Button("Mission Data")) {
-			showMissionDataWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("File Data")) {
+				showFileDataWindow = true;
+			}
 
-		if (GUI_Button("Region Data")) {
-			showRegionDataWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Mission Data")) {
+				showMissionDataWindow = true;
+			}
 
-		if (GUI_Button("Sound")) {
-			showSoundWindow = true;
-		}
-		if (GUI_Button("Splitscreen HUD")) {
-			showSplitscreenHudWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Region Data")) {
+				showRegionDataWindow = true;
+			}
 
-		if (GUI_Button("Single Player HUD")) {
-			showSinglePlayerHudWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Sound")) {
+				showSoundWindow = true;
+			}
 
-		if (GUI_Button("Multiplayer HUD")) {
-			showMultiplayerHudWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Splitscreen HUD")) {
+				showSplitscreenHudWindow = true;
+			}
 
-		if (GUI_Button("Lock-On HUD")) {
-			showLockOnHudWindow = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Single Player HUD")) {
+				showSinglePlayerHudWindow = true;
+			}
 
-		if (GUI_Button("Crimson HUD 2.0")) {
-			showDanteHUD2Window = true;
-		}
-		ImGui::SameLine();
+			ImGui::TableNextColumn();
+			if (GUI_Button("Multiplayer HUD")) {
+				showMultiplayerHudWindow = true;
+			}
 
-		if (GUI_Button("Crimson HUD 2.0 Multiplayer")) {
-			showDanteHUD2SplitWindow = true;
+			ImGui::TableNextColumn();
+			if (GUI_Button("Lock-On HUD")) {
+				showLockOnHudWindow = true;
+			}
+
+			ImGui::TableNextColumn();
+			if (GUI_Button("Crimson HUD 2.0")) {
+				showDanteHUD2Window = true;
+			}
+
+			ImGui::TableNextColumn();
+			if (GUI_Button("Crimson HUD 2.0 Multiplayer")) {
+				showDanteHUD2SplitWindow = true;
+			}
+
+			ImGui::EndTable();
 		}
 		ImGui::Text("");
 
@@ -8537,6 +8550,7 @@ void DebugSection() {
 			showMissionDataWindow = false;
 			showRegionDataWindow = false;
 			showSoundWindow = false;
+			CrimsonMouseMenu::g_showMenuRectsWindow = false;
 		}
 		ImGui::Text("");
 

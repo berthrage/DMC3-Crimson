@@ -3,6 +3,7 @@
 #include "CrimsonStageInteraction.hpp"
 #include "CrimsonCostume.hpp"
 #include "CrimsonMenuInput.hpp"
+#include "CrimsonMouseMenu.hpp"
 #include "Core/Core.hpp"
 #include "Core/Input.hpp"
 #include "CrimsonDetours.hpp"
@@ -346,6 +347,7 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
 		CrimsonStageInteraction::InitHooks();
 		CrimsonCostume::InitHooks();
 		CrimsonMenuInput::InitHooks();
+		CrimsonMouseMenu::InitHooks();
         
         CrimsonDetours::ToggleGreenOrbsMPRegen(true);
 

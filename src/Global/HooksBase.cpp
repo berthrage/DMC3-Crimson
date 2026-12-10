@@ -16,6 +16,7 @@
 #include "../CrimsonEfk.hpp"
 #include "../CrimsonEfkPreload.hpp"
 #include "../CrimsonHUD.hpp"
+#include "../CrimsonMouseMenu.hpp"
 #include "../CrimsonResolution.hpp"
 #include "../CrimsonVibration.hpp"
 #include <dxgi1_3.h>
@@ -153,6 +154,8 @@ void CreateMouse() {
 
 void UpdateMouse() {
     mouse.Update();
+
+    CrimsonMouseMenu::Update();
 
     CoreImGui::DI8::UpdateMouse(appWindow, &mouse.state);
 }
@@ -444,7 +447,10 @@ LRESULT WindowProc(HWND windowHandle, UINT message, WPARAM wParameter, LPARAM lP
 
     // Let ImGui's Win32 backend handle the message first - this is CRITICAL for proper text input
     // This handles WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_MOUSEMOVE, etc. internally
-    if (ImGui_ImplWin32_WndProcHandler(windowHandle, message, wParameter, lParameter)) {
+    // The wheel goes to ImGui while one of its mouse windows is up, or whenever the menu mouse
+    // layer is off and it keeps its old behavior. Otherwise the game's menus use it.
+    if ((message != WM_MOUSEWHEEL || CrimsonMouseMenu::ImGuiGetsWheel()) &&
+        ImGui_ImplWin32_WndProcHandler(windowHandle, message, wParameter, lParameter)) {
         // ImGui handled the message and consumed it - don't pass it to the game
         return true;
     }

@@ -2478,6 +2478,159 @@ static_assert(sizeof(EventData) == 48);
 
 // $EventDataEnd
 
+// $GameFontObjectStart
+
+// dmc3.exe+0xCAC970, the text shader used by FontPrintf_sub_1402EB1F0.
+struct GameFontObject {
+    _(1);
+    uint8 drawEnabled; // 0x01 set while glyphs are being emitted
+    uint8 measureOnly; // 0x02 set while only measuring, no glyphs drawn
+    _(1);
+    uint8 fontType;    // 0x04 8 = the taller font, glyph height comes out at 12/10
+    _(0x8F);
+    int32 sizeX;       // 0x94
+    int32 sizeY;       // 0x98
+    uint8 altSize;     // 0x9C non zero uses altSizeX/altSizeY
+    _(3);
+    int32 altSizeX;    // 0xA0
+    int32 altSizeY;    // 0xA4
+    int32 penX;        // 0xA8 advances as glyphs are emitted
+    int32 penY;        // 0xAC
+};
+
+static_assert(offsetof(GameFontObject, drawEnabled) == 0x01);
+static_assert(offsetof(GameFontObject, measureOnly) == 0x02);
+static_assert(offsetof(GameFontObject, fontType) == 0x04);
+static_assert(offsetof(GameFontObject, sizeX) == 0x94);
+static_assert(offsetof(GameFontObject, sizeY) == 0x98);
+static_assert(offsetof(GameFontObject, altSize) == 0x9C);
+static_assert(offsetof(GameFontObject, altSizeX) == 0xA0);
+static_assert(offsetof(GameFontObject, altSizeY) == 0xA4);
+static_assert(offsetof(GameFontObject, penX) == 0xA8);
+static_assert(offsetof(GameFontObject, penY) == 0xAC);
+
+static_assert(sizeof(GameFontObject) == 0xB0);
+
+// $GameFontObjectEnd
+
+// $MenuHitRectStart
+
+// Frame-pixel hit rect for the menu mouse tables, one index per row.
+struct MenuHitRect {
+    int16 x;
+    int16 y;
+    int16 w;
+    int16 h;
+};
+
+static_assert(offsetof(MenuHitRect, x) == 0x00);
+static_assert(offsetof(MenuHitRect, y) == 0x02);
+static_assert(offsetof(MenuHitRect, w) == 0x04);
+static_assert(offsetof(MenuHitRect, h) == 0x06);
+
+static_assert(sizeof(MenuHitRect) == 8);
+
+// $MenuHitRectEnd
+
+// $MeshDrawPacketStart
+
+// One display list mesh packet, the draw DrawMeshPacket_sub_140044310 submits.
+struct MeshDrawPacket {
+    void* indices;       // 0x00
+    void* positions;     // 0x08 stream 0
+    void* stream2;       // 0x10
+    void* stream8;       // 0x18
+    void* blendIndices;  // 0x20 stream 7
+    void* colours;       // 0x28
+    void* vertexFlags;   // 0x30 u16 per vertex
+    uint32 flags;        // 0x38
+    _(4);                // 0x3C
+    uint32 topology;     // 0x40
+    uint32 indexCount;   // 0x44
+    uint32 vertexCount;  // 0x48
+    _(4);                // 0x4C
+    void* colourPacket;  // 0x50
+};
+
+static_assert(offsetof(MeshDrawPacket, indices) == 0x00);
+static_assert(offsetof(MeshDrawPacket, positions) == 0x08);
+static_assert(offsetof(MeshDrawPacket, stream2) == 0x10);
+static_assert(offsetof(MeshDrawPacket, stream8) == 0x18);
+static_assert(offsetof(MeshDrawPacket, blendIndices) == 0x20);
+static_assert(offsetof(MeshDrawPacket, colours) == 0x28);
+static_assert(offsetof(MeshDrawPacket, vertexFlags) == 0x30);
+static_assert(offsetof(MeshDrawPacket, flags) == 0x38);
+static_assert(offsetof(MeshDrawPacket, topology) == 0x40);
+static_assert(offsetof(MeshDrawPacket, indexCount) == 0x44);
+static_assert(offsetof(MeshDrawPacket, vertexCount) == 0x48);
+static_assert(offsetof(MeshDrawPacket, colourPacket) == 0x50);
+
+static_assert(sizeof(MeshDrawPacket) == 0x58);
+
+// $MeshDrawPacketEnd
+
+// $CDrawMeshHeaderStart
+
+// Head of one mesh in the model mesh array (stride 0x380, or 0x3C0 with the large flag).
+struct CDrawMeshHeader {
+    uint32 flags;       // 0x00 bit0 used, bit1 shown
+    _(0x4C);            // 0x04
+    void* cmdPacket[2]; // 0x50
+    void* cmdTail[2];   // 0x60
+};
+
+static_assert(offsetof(CDrawMeshHeader, flags) == 0x00);
+static_assert(offsetof(CDrawMeshHeader, cmdPacket) == 0x50);
+static_assert(offsetof(CDrawMeshHeader, cmdTail) == 0x60);
+
+// $CDrawMeshHeaderEnd
+
+// $DmaTagStart
+
+// PS2 DMA tag, as walked by ExecuteDisplayList_sub_140029880.
+struct DmaTag {
+    uint32 qwcId; // low 16 bits qwc, bits 28..30 id
+    uint32 addr;  // offset from GlobalRenderTable_qword_1405D9EA8, odd means null
+    uint32 vif[2];
+};
+
+static_assert(offsetof(DmaTag, qwcId) == 0x00);
+static_assert(offsetof(DmaTag, addr) == 0x04);
+static_assert(offsetof(DmaTag, vif) == 0x08);
+
+static_assert(sizeof(DmaTag) == 0x10);
+
+// $DmaTagEnd
+
+// $CMcAppliStart
+
+// Global CMcAppli at dmc3.exe+0xCF3310, the memory card save/load screen state.
+struct CMcAppli {
+    _(0x08);
+    uint32 flags;      // 0x08 0x10000000 = the slot list is taking input
+    int32 yesNo;       // 0x0C
+    int32 messageId;   // 0x10
+    int32 choice;      // 0x14
+    int32 slot;        // 0x18 0..9 with wrap
+    _(0x25C);
+    uint8 slotHasData; // 0x278 recomputed by sub_14032AB60 every frame
+    _(0x07);
+    uint32 step;       // 0x280
+    _(0xBC);
+};
+
+static_assert(offsetof(CMcAppli, flags) == 0x08);
+static_assert(offsetof(CMcAppli, yesNo) == 0x0C);
+static_assert(offsetof(CMcAppli, messageId) == 0x10);
+static_assert(offsetof(CMcAppli, choice) == 0x14);
+static_assert(offsetof(CMcAppli, slot) == 0x18);
+static_assert(offsetof(CMcAppli, slotHasData) == 0x278);
+static_assert(offsetof(CMcAppli, step) == 0x280);
+
+static_assert(sizeof(CMcAppli) == 0x340);
+
+// $CMcAppliEnd
+
 // DMC3::PCFullMotionVideo (vtable 0x1403713B8), the .wmv cutscene player.
 struct PCFullMotionVideo {
     _(0x274);
