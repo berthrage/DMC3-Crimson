@@ -142,6 +142,9 @@ void FixMPXinputVibrationDetour();
 void AdjustAirWhirlwindLaunchHeightDetour();
 // Air Taunt Rose: delayed spawn wrapper (defined in masm/AirTauntRoseSwingDetours.asm)
 void SpawnNevanShlRose(uintptr_t playerAddr);
+
+// SkipCutscenes
+extern bool g_SkipCutscenes_Enabled;
 }
 
 bool g_HoldToCrazyComboFuncA(PlayerActorData& actorData, uint16 stepBind);

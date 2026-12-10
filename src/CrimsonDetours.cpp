@@ -604,6 +604,18 @@ namespace CrimsonDetours {
 		std::uint64_t g_NevanRoseShlExpireFX_ReturnAddr;
 		void* g_NevanRoseShlExpireFX_HitFXCall;
 		void NevanRoseShlExpireFXDetour();
+
+		// SkipCutscenes
+		bool g_SkipCutscenes_Enabled;
+		bool g_SkipCutscenes_Active;
+		std::uint64_t g_SkipCutscenesFontRelease_ReturnAddr;
+		std::uint64_t g_SkipCutscenesFontLoad_ReturnAddr;
+		std::uint64_t g_SkipCutscenesPlay_ReturnAddr;
+		std::uint64_t g_SkipCutscenesEnd_ReturnAddr;
+		void SkipCutscenesFontReleaseDetour();
+		void SkipCutscenesFontLoadDetour();
+		void SkipCutscenesPlayDetour();
+		void SkipCutscenesEndDetour();
 }
 
 bool g_HoldToCrazyComboFuncA(PlayerActorData& actorData, uint16 stepBind) {
@@ -2022,6 +2034,34 @@ void InitDetours() {
 	g_CutsceneCameraFOV_GameplayReturnAddr = (uintptr_t)appBaseAddr + 0x5614D;
 	g_CutsceneCameraFOV_PreviewReturnAddr = (uintptr_t)appBaseAddr + 0x243EC7;
 	cutsceneCameraFOVHook->Toggle(true);
+
+	// SkipCutscenes, these make Dante take Vergil's no-cutscene path in CSceneDemo_Update_sub_140238AD0 so the font never gets swapped out
+	// dmc3.exe+238B97 - 80 3D C6 66 A5 00 03 - cmp byte ptr [dmc3.exe+C8F264],03 { font reset, latches the skip }
+	// dmc3.exe+238B9E - 75 11 - jne dmc3.exe+238BB1
+	static std::unique_ptr<Utility::Detour_t> skipCutscenesFontReleaseHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x238B97, &SkipCutscenesFontReleaseDetour, 7);
+	g_SkipCutscenesFontRelease_ReturnAddr = skipCutscenesFontReleaseHook->GetReturnAddress();
+	skipCutscenesFontReleaseHook->Toggle(true);
+
+	// dmc3.exe+238BD0 - 80 3D 8D 66 A5 00 03 - cmp byte ptr [dmc3.exe+C8F264],03 { cutscene font load }
+	static std::unique_ptr<Utility::Detour_t> skipCutscenesFontLoadHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x238BD0, &SkipCutscenesFontLoadDetour, 7);
+	g_SkipCutscenesFontLoad_ReturnAddr = skipCutscenesFontLoadHook->GetReturnAddress();
+	skipCutscenesFontLoadHook->Toggle(true);
+
+	// dmc3.exe+238CC3 - 80 3D 9A 65 A5 00 03 - cmp byte ptr [dmc3.exe+C8F264],03
+	// dmc3.exe+238CCA - 0F 85 92 01 00 00 - jne dmc3.exe+238E62
+	static std::unique_ptr<Utility::Detour_t> skipCutscenesPlayHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x238CC3, &SkipCutscenesPlayDetour, 7);
+	g_SkipCutscenesPlay_ReturnAddr = skipCutscenesPlayHook->GetReturnAddress();
+	skipCutscenesPlayHook->Toggle(true);
+
+	// dmc3.exe+239184 - 38 05 DA 60 A5 00 - cmp [dmc3.exe+C8F264],al
+	// dmc3.exe+23918A - 75 18 - jne dmc3.exe+2391A4
+	static std::unique_ptr<Utility::Detour_t> skipCutscenesEndHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x239184, &SkipCutscenesEndDetour, 6);
+	g_SkipCutscenesEnd_ReturnAddr = skipCutscenesEndHook->GetReturnAddress();
+	skipCutscenesEndHook->Toggle(true);
 
 	// CutsceneLetterbox
 	// dmc3.exe+329380 - 48 89 5C 24 08       - mov [rsp+08],rbx { the two black bars, called from UpdateSessionInGame_sub_14004F260 }

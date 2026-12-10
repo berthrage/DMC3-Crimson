@@ -92,6 +92,7 @@ set(MASM_SRC
     masm/SplitScreenShakeUpdate.asm
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm
+    masm/SkipCutscenes.asm
     masm/MultiplayerGameOver.asm
     masm/MultiplayerLift.asm
 )
