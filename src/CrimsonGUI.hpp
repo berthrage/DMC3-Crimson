@@ -30,3 +30,4 @@ extern const char* styleNamesDanteGameplay[];
 extern const char* styleNamesVergilGameplay[];
 void GUI_Render(IDXGISwapChain* pSwapChain);
 void GUI_Init();
+void GUI_OnTitleStep(void* titleStep);

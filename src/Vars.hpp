@@ -5513,6 +5513,27 @@ public:
 
 static_assert(offsetof(CUIDLockOnCursor, CDrawStart) == 0x80);
 
+// Screen fade at dmc3.exe+5CFA90, ticked by UpdateCFadeControl_sub_1402E8B10
+struct CFadeControl {
+    void* vtable;        // 0x00
+    uint32 startColour;  // 0x08
+    uint32 colour;       // 0x0C live ARGB, alpha 0x80 means the screen is fully black
+    uint32 targetColour; // 0x10
+    float elapsed;       // 0x14
+    float duration;      // 0x18
+    bool done;           // 0x1C
+    byte8 pad_1D[3];     // 0x1D
+    uint32 layer;        // 0x20
+};
+
+static_assert(offsetof(CFadeControl, startColour) == 0x08);
+static_assert(offsetof(CFadeControl, colour) == 0x0C);
+static_assert(offsetof(CFadeControl, targetColour) == 0x10);
+static_assert(offsetof(CFadeControl, elapsed) == 0x14);
+static_assert(offsetof(CFadeControl, duration) == 0x18);
+static_assert(offsetof(CFadeControl, done) == 0x1C);
+static_assert(offsetof(CFadeControl, layer) == 0x20);
+
 // $EnemyVectorDataEnd
 
 // struct ExperienceData

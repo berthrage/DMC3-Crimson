@@ -22,6 +22,7 @@
 #include "CrimsonAnimation.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonYamato.hpp"
+#include "CrimsonGUI.hpp"
 #include "SoundRelocations.hpp"
 using namespace Utility;
 namespace CrimsonFastcallDetours{
@@ -907,6 +908,29 @@ namespace CrimsonFastcallDetours{
      assert(res);
  }
 
+ static constexpr auto TITLE_STEP_OFFSET() { return 0x2431B0; }
+ static std::unique_ptr<Utility::Detour_t> s_TitleStepHook;
+
+ // CSceneStartMenu's title step, runs every frame while we're on CUIDTitle
+ static void __fastcall CSceneStartMenu_TitleStep_sub_1402431B0(void* titleStep) {
+     typedef void(__fastcall* TitleStepTrampoline)(void*);
+     uintptr_t trampoline_raw = s_TitleStepHook->GetTrampoline();
+     TitleStepTrampoline trampoline = (TitleStepTrampoline)trampoline_raw;
+
+     trampoline(titleStep);
+     GUI_OnTitleStep(titleStep);
+ }
+
+ void TitleStepDetour() {
+     s_TitleStepHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + TITLE_STEP_OFFSET(),
+             (uintptr_t)&CSceneStartMenu_TitleStep_sub_1402431B0,
+             NULL, "title_step_detour");
+     bool res = s_TitleStepHook->Toggle();
+     assert(res);
+ }
+
  void InitDetours() {
      ModdedTauntDetour();
      ModdedTauntVergilDetour();
@@ -920,6 +944,7 @@ namespace CrimsonFastcallDetours{
      DarkslayerDetours();
      PlayAnimationDetour();
      UpdateActorLightDetour();
+     TitleStepDetour();
  }
 }
 

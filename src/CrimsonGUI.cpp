@@ -1987,6 +1987,46 @@ ImVec4 LerpFadeToBlack(ImVec4 color) {
 	return ImLerp(color, ImVec4(0, 0, 0, color.w), GetFadeToBlackProgress()); // default is white
 }
 
+// Follows the game's live screen fade, any length and both directions
+float GetScreenFadeBlackness() {
+	const auto& fade = *reinterpret_cast<CFadeControl*>(appBaseAddr + 0x5CFA90);
+	return (std::min)(1.0f, static_cast<float>(fade.colour >> 24) / 128.0f);
+}
+ImVec4 LerpScreenFade(ImVec4 color) {
+	return ImLerp(color, ImVec4(0, 0, 0, color.w), GetScreenFadeBlackness());
+}
+
+// Fed by the CSceneStartMenu_TitleStep_sub_1402431B0 detour, so the overlay only shows on CUIDTitle.
+static std::chrono::steady_clock::time_point s_titleStepTime{};
+static bool s_titleShown = false;
+static bool s_titleLeaving = false;
+
+void GUI_OnTitleStep(void* titleStep) {
+	const auto bytes = static_cast<uint8*>(titleStep);
+	const uint32 step = *reinterpret_cast<uint32*>(bytes + 0x18);
+	const auto title = *reinterpret_cast<uint8**>(bytes + 0x20);
+	// step 2 is the title running, CUIDTitle +0x4561 gets set when the demo timeout kicks in
+	s_titleStepTime = std::chrono::steady_clock::now();
+	s_titleShown = step == 2 && title && title[0x4561] == 0;
+}
+
+static bool TitleScreenShown() {
+	if (s_titleShown && (std::chrono::steady_clock::now() - s_titleStepTime) < std::chrono::milliseconds(100)) {
+		s_titleLeaving = true;
+		return true;
+	}
+	if (!s_titleLeaving) {
+		return false;
+	}
+	// Leaving the title starts the game's fade the same frame, so hold on until it reaches black
+	const auto& fade = *reinterpret_cast<CFadeControl*>(appBaseAddr + 0x5CFA90);
+	if (!fade.done && (fade.targetColour >> 24) > (fade.colour >> 24)) {
+		return true;
+	}
+	s_titleLeaving = false;
+	return false;
+}
+
 void PauseWhenGUIOpened() {
 	if (activeCrimsonConfig.GUI.pauseWhenOpened) {
 		if (g_show) {
@@ -14651,7 +14691,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		g_Image_CrimsonMainLogo.Resize(1924.0f, 509.0f);
 		resized = true;
 	}
-	auto textColor = ImColor(LerpFadeToBlack(UI::ColorToImVec4(IM_COL32(255, 255, 255, 255))));
+	auto textColor = ImColor(LerpScreenFade(UI::ColorToImVec4(IM_COL32(255, 255, 255, 255))));
 	if (g_inMainMenu != 1) {
 		// Reset fade when not in menu
 		wasInMenu = false;
@@ -14694,7 +14734,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	// Fade from white to normal color
 	ImVec4 tintColor = ImLerp(ImVec4(1, 1, 1, 1), ImVec4(1, 1, 1, 1), fadeProgress); // default is white
 	tintColor = ImVec4(1, 1, 1, fadeProgress);
-	tintColor = LerpFadeToBlack(tintColor);
+	tintColor = LerpScreenFade(tintColor);
 	ImGui::GetWindowDrawList()->AddImage(
 		logo,
 		logoWindowPos,
@@ -14800,7 +14840,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 				gameModeGradientPos,
 				ImVec2(gameModeGradientPos.x + gameModeGradientSize.x, gameModeGradientPos.y + gameModeGradientSize.y),
 				ImVec2(0, 0), ImVec2(1, 1),
-				ImColor(LerpFadeToBlack(UI::ColorToImVec4(gradientColor)))
+				ImColor(LerpScreenFade(UI::ColorToImVec4(gradientColor)))
 
 			);
 		}
@@ -14816,7 +14856,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 			UI::g_ImGuiFont_Benguiat256,
 			gameModeFontSize * scaleFactorY,
 			gameModeTextSizeWindowPos + gamemodePadding,
-			ImColor(LerpFadeToBlack(ImVec4(1, 1, 1, 1))),
+			ImColor(LerpScreenFade(ImVec4(1, 1, 1, 1))),
 			gameModeText.c_str()
 		);
 
@@ -14885,7 +14925,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		versionFont,
 		versionScaledFontSize,
 		versionTextScreenPos,
-		ImColor(LerpFadeToBlack(ImVec4(0.46f, 0.46f, 0.46f, 1.0f))),
+		ImColor(LerpScreenFade(ImVec4(0.46f, 0.46f, 0.46f, 1.0f))),
 		versionText.c_str()
 	);
 
@@ -14959,7 +14999,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		guiHotkeyFont,
 		guiHotkeyScaledFontSize,
 		guiHotkeyTextScreenPos,
-		ImColor(LerpFadeToBlack(ImVec4(0.46, 0.46, 0.46, 1))),
+		ImColor(LerpScreenFade(ImVec4(0.46, 0.46, 0.46, 1))),
 		guiHotkeyTextFinal
 	);
 
@@ -15038,7 +15078,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		creditsFont,
 		creditsScaledFontSize,
 		OGcreditsTextScreenPos,
-		ImColor(LerpFadeToBlack(ImGui::GetStyleColorVec4(ImGuiCol_Text))),
+		ImColor(LerpScreenFade(ImGui::GetStyleColorVec4(ImGuiCol_Text))),
 		(const char*)OGcreditsText
 	);
 
@@ -15054,7 +15094,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		creditsFont,
 		creditsScaledFontSize,
 		creditsTextScreenPos,
-		ImColor(LerpFadeToBlack(ImGui::GetStyleColorVec4(ImGuiCol_Text))),
+		ImColor(LerpScreenFade(ImGui::GetStyleColorVec4(ImGuiCol_Text))),
 		(const char*)creditsText
 	);
 
@@ -15075,7 +15115,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		capcoFont,
 		capcoScaledFontSize,
 		capcoTextScreenPos,
-		ImColor(LerpFadeToBlack(ImGui::GetStyleColorVec4(ImGuiCol_Text))),
+		ImColor(LerpScreenFade(ImGui::GetStyleColorVec4(ImGuiCol_Text))),
 		creditsCapCo
 	);
 
@@ -18305,7 +18345,7 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
     if (g_scene != SCENE::GAME) {
         devilTriggerReadyPlayed = !activeConfig.playDTReadySFXAtMissionStart;
     }
-	g_inMainMenu = *reinterpret_cast<bool*>(appBaseAddr + 0x5D9213);
+	g_inMainMenu = TitleScreenShown();
 
 	UI::ResetID(0);
 
