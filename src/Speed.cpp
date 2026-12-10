@@ -41,7 +41,9 @@ void ApplyRuntimeGlobalSpeed() {
 	// No game scene yet (boot, title, loading screens): the UI and particle work still steps
 	// from the master channel, and nothing else writes it, so it silently stays at 1.0 and
 	// every animation there runs at the render rate.
-	if (!pool_C90E10 || !pool_C90E10[5]) {
+	// Gallery videos leave a small non-pointer value in that slot, so anything under 0x10000 counts as no scene too
+	if (!pool_C90E10 || reinterpret_cast<uintptr_t>(pool_C90E10) < 0x10000 ||
+		!pool_C90E10[5] || reinterpret_cast<uintptr_t>(pool_C90E10[5]) < 0x10000) {
 		speeds[SPEED::GLOBAL] = g_effectiveCutsceneSpeed;
 
 		static bool s_logged = false;
