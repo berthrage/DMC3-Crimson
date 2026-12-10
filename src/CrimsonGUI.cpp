@@ -4117,11 +4117,13 @@ void CharacterSection(size_t defaultFontSize) {
 
 			ImGui::Text("");
 
+			GUI_PopDisable(actorCondition);
 			if (GUI_Button("BUTTON CONFIGURATION")) {
 				g_showControllerRemap = true;
 			}
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Open the controller button remapping window to customize button bindings for each player and character.");
+			GUI_PushDisable(actorCondition);
 
 			ImGui::TableNextColumn();
 
