@@ -72,12 +72,42 @@ class CUIDControl;
 extern CUIDControl* g_control_ui;
 bool IsControlUIOpen();
 
+// The profile the game reads this frame, picked by the live 1P main actor.
+CrimsonInput::InputProfile& GetRuntimeProfile(CrimsonInput& input);
+uint8 GetRuntimeCharacterSlot();
+
+inline CrimsonInput::BindPair* ActiveKeyboardBinds(CrimsonInput& input) {
+	return GetRuntimeProfile(input).binds;
+}
+
+inline CrimsonInput::BindPair* ActiveDirectWeaponBinds(CrimsonInput& input) {
+	return GetRuntimeProfile(input).directWeaponBinds;
+}
+
+// Pushes the runtime profile into the game's scancode table, at startup and whenever the actor or
+// the selected profile changes.
+void ApplySelectedKeyboardProfile();
+void SyncRuntimeInputProfile();
+
 void InitBindings();
 void SwapXInputButtonsCoop(uint8 index, XINPUT_STATE* gamepad);
 void ShowButtonConfigWindow();
 void CloseButtonConfigWindow();
-void UpdateKeyboardConfigCapture(byte8* state);
+void UpdateBindCapture(byte8* state);
 void UpdateGamepadConfigCapture();
+// Keyboard key or mouse button/wheel, from a CrimsonInput bind value.
+bool IsBindDown(uint32 bind);
+
+// Gamepad-only read of one switch action. The typed wrapper passes the actor's index fields
+// through, so every actor layout can use it without a cast.
+bool IsControllerSwitchPressedImpl(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, uint8 character,
+	uint8 binding, uint16 buttons, bool forHotswap);
+
+template <typename ActorT>
+inline bool IsControllerSwitchPressed(const ActorT& actorData, uint8 binding, uint16 buttons, bool forHotswap = false) {
+	return IsControllerSwitchPressedImpl(actorData.newPlayerIndex, actorData.newCharacterIndex,
+		actorData.newEntityIndex, static_cast<uint8>(actorData.character), binding, buttons, forHotswap);
+}
 void StoreHDCKeybinds();
 void OverrideHDCKeybinds();
 extern bool g_showControllerRemap;

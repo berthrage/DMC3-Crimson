@@ -3931,11 +3931,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 
 	{
 		// Doppelganger StyleSwitch
-		const CrimsonInput::BindPair& switchBind = (*activeConfigInputs[playerIndex][0])[BINDING::SWITCH_BUTTON];
-		bool switchButtonTouchpadActive = CrimsonSDL::IsTouchpadBindingActive(playerIndex, switchBind.slotA, switchBind.slotB);
-		bool condition = (actorData.buttons[2] & GetBinding(BINDING::SWITCH_BUTTON)) || switchButtonTouchpadActive;
-
-		if (condition) {
+		if (IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON, actorData.buttons[2])) {
 			return;
 		}
 	}
@@ -4339,23 +4335,8 @@ static bool IsBackwardsSwitchActive(T& actorData) {
     const auto pi = actorData.newPlayerIndex;
     if (pi >= PLAYER_COUNT) return false;
 
-    // Read from slot 0 (Dante) — shared across characters, like Doppel Switch Button.
-    const auto& bind = (*activeConfigInputs[pi][0])[BINDING::BACKWARDS_SWITCH];
-    const uint32 slotA = bind.slotA;
-    const uint32 slotB = bind.slotB;
-
-    // Standard buttons (≤ 0xFFFF) — check actorData.buttons[0] (raw frame state)
-    const uint16 gpState = static_cast<uint16>(actorData.buttons[0]);
-    if (slotA <= 0xFFFF && (gpState & static_cast<uint16>(slotA)) != 0) return true;
-    if (slotB <= 0xFFFF && (gpState & static_cast<uint16>(slotB)) != 0) return true;
-
-    // Touchpad zones (> 0xFFFF)
-    if (slotA > 0xFFFF || slotB > 0xFFFF) {
-        if (CrimsonSDL::IsTouchpadBindingActive(pi, slotA, slotB))
-            return true;
-    }
-
-    return false;
+    return IsControllerSwitchPressed(actorData, BINDING::BACKWARDS_SWITCH,
+        static_cast<uint16>(actorData.buttons[0]));
 }
 
 // @Todo: Update Nero Angelo fix.
@@ -4369,11 +4350,8 @@ template <typename T> void LinearMeleeWeaponSwitchController(T& actorData) {
     bool back    = false;
 
     {
-        const CrimsonInput::BindPair& switchBind = (*activeConfigInputs[actorData.newPlayerIndex][0])[BINDING::SWITCH_BUTTON];
-        bool switchButtonTouchpadActive = CrimsonSDL::IsTouchpadBindingActive(actorData.newPlayerIndex, switchBind.slotA, switchBind.slotB);
-        bool condition = (actorData.buttons[0] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            (actorData.buttons[2] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            switchButtonTouchpadActive;
+        bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
 
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
@@ -4482,12 +4460,8 @@ template <typename T> void LinearRangedWeaponSwitchController(T& actorData) {
     bool update = false;
 
     {
-        const CrimsonInput::BindPair& switchBind = (*activeConfigInputs[actorData.newPlayerIndex][0])[BINDING::SWITCH_BUTTON];
-        bool switchButtonTouchpadActive = CrimsonSDL::IsTouchpadBindingActive(actorData.newPlayerIndex, switchBind.slotA, switchBind.slotB);
-        bool condition =
-            (actorData.buttons[0] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            (actorData.buttons[2] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            switchButtonTouchpadActive;
+        bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
 
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
@@ -4611,11 +4585,8 @@ template <typename T> void AnalogMeleeWeaponSwitchController(T& actorData) {
     };
     auto& playerData = GetPlayerData(actorData);
     {
-        const CrimsonInput::BindPair& switchBind = (*activeConfigInputs[playerIndex][0])[BINDING::SWITCH_BUTTON];
-        bool switchButtonTouchpadActive = CrimsonSDL::IsTouchpadBindingActive(playerIndex, switchBind.slotA, switchBind.slotB);
-        bool condition = (actorData.buttons[0] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            (actorData.buttons[2] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            switchButtonTouchpadActive;
+        bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
@@ -4803,11 +4774,8 @@ template <typename T> void AnalogRangedWeaponSwitchController(T& actorData) {
 
     auto& playerData = GetPlayerData(actorData);
     {
-        const CrimsonInput::BindPair& switchBind = (*activeConfigInputs[playerIndex][0])[BINDING::SWITCH_BUTTON];
-        bool switchButtonTouchpadActive = CrimsonSDL::IsTouchpadBindingActive(playerIndex, switchBind.slotA, switchBind.slotB);
-        bool condition = (actorData.buttons[0] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            (actorData.buttons[2] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-            switchButtonTouchpadActive;
+        bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
@@ -4934,11 +4902,10 @@ template <typename T> void AnalogRangedWeaponSwitchController(T& actorData) {
 }
 
 // Keyboard-specific direct weapon select — bypasses the linear cycling buttons.
-// Checks raw DI8 key state against directWeaponKeybinds[] and jumps directly to the target slot.
+// Checks the raw key and mouse state against the profile's direct weapon binds and jumps straight to the target slot.
 template <typename T> void DirectWeaponSwitchKeyboardController(T& actorData) {
     auto& characterData = GetCharacterData(actorData);
-    const auto& ks       = keyboard.state.keys;
-    const uint32* dwBinds = activeCrimsonInput.KeyboardConfig.directWeaponKeybinds;
+    const CrimsonInput::BindPair* dwBinds = ActiveDirectWeaponBinds(activeCrimsonInput);
 
     // Edge-detection state: true = key was down last frame, so we ignore it this frame.
     static bool s_prevDown_melee[5] = {};
@@ -4950,12 +4917,7 @@ template <typename T> void DirectWeaponSwitchKeyboardController(T& actorData) {
     // --- Melee weapon binds (indices 0-4) ---
     if (!switched) {
         for (int i = 0; i < 5; i++) {
-            uint32 key = dwBinds[i];
-            if (key == 0 || key >= 256) {
-                s_prevDown_melee[i] = false;
-                continue;
-            }
-            bool down = (ks[key] & 0x80) != 0;
+            bool down = IsBindDown(dwBinds[i].slotA) || IsBindDown(dwBinds[i].slotB);
             if (down) {
                 bool wasDown = s_prevDown_melee[i];
                 s_prevDown_melee[i] = true;
@@ -4977,12 +4939,7 @@ template <typename T> void DirectWeaponSwitchKeyboardController(T& actorData) {
     // --- Ranged weapon binds (indices 5-9) ---
     if (!switched) {
         for (int i = 0; i < 5; i++) {
-            uint32 key = dwBinds[5 + i];
-            if (key == 0 || key >= 256) {
-                s_prevDown_ranged[i] = false;
-                continue;
-            }
-            bool down = (ks[key] & 0x80) != 0;
+            bool down = IsBindDown(dwBinds[5 + i].slotA) || IsBindDown(dwBinds[5 + i].slotB);
             if (down) {
                 bool wasDown = s_prevDown_ranged[i];
                 s_prevDown_ranged[i] = true;
@@ -5632,31 +5589,15 @@ void CharacterSwitchController() {
         if (activeCrimsonInput.switchButtonCharSwitch[playerIndex]) {
             auto& playerData = GetPlayerData(playerIndex);
 
-            auto& leadNewActorData = GetNewActorData(playerIndex, 0, ENTITY::MAIN);
+            auto& leadNewActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
             if (!leadNewActorData.baseAddr) {
                 continue;
             }
             auto& leadActorData = *reinterpret_cast<PlayerActorData*>(leadNewActorData.baseAddr);
             auto& gamepad = GetGamepad(leadActorData.newGamepad);
 
-            const CrimsonInput::BindPair& switchBind = (*activeConfigInputs[playerIndex][0])[BINDING::SWITCH_BUTTON];
-            byte16 switchBtn = (byte16)(switchBind.slotA & 0xFFFF);
-
-            // Check if either slot has a touchpad binding and the touchpad is pressed
-            bool touchpadActive = CrimsonSDL::IsTouchpadBindingActive(playerIndex, switchBind.slotA, switchBind.slotB);
-
-            bool condition = false;
-            if (!activeCrimsonConfig.GUI.disableGamepadShortcut) {
-                condition = ((gamepad.buttons[0] & switchBtn) || touchpadActive) &&
-                    !(gamepad.buttons[0] & GetBinding(BINDING::CHANGE_TARGET));
-            } else {
-                if (switchBtn == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK) {
-                    condition = (gamepad.buttons[0] & GetBinding(BINDING::DEFAULT_CAMERA)) &&
-                        (gamepad.buttons[0] & GetBinding(BINDING::CHANGE_TARGET));
-                } else {
-                    condition = (gamepad.buttons[0] & switchBtn) || touchpadActive;
-                }
-            }
+            bool condition = IsControllerSwitchPressed(leadActorData, BINDING::SWITCH_BUTTON,
+                gamepad.buttons[0], true);
 
             // Time-based edge-trigger with cooldown to prevent rapid cycling.
             // Uses steady_clock (like Method A) so input noise after cooldown
@@ -10405,11 +10346,8 @@ void ToggleStyleFixes(bool enable) {
 
 bool DevilButtonCheck(PlayerActorData& actorData) {
     auto& playerData = GetPlayerData(actorData);
-    uint8 playerIndex = actorData.newPlayerIndex;
-        const CrimsonInput::BindPair& switchBind = (*activeConfigInputs[playerIndex][0])[BINDING::SWITCH_BUTTON];
-    bool switchButtonTouchpadActive = CrimsonSDL::IsTouchpadBindingActive(playerIndex, switchBind.slotA, switchBind.slotB);
 
-    bool condition = (actorData.buttons[0] & GetBinding(BINDING::SWITCH_BUTTON) || switchButtonTouchpadActive);
+    bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON, actorData.buttons[0]);
 
     if (actorData.newEntityIndex == ENTITY::MAIN) {
         if (condition) {

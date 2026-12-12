@@ -17,6 +17,8 @@
 #include "../CrimsonEfkPreload.hpp"
 #include "../CrimsonHUD.hpp"
 #include "../CrimsonMouseMenu.hpp"
+#include "../CrimsonMouse.hpp"
+#include "../CrimsonMouseCamera.hpp"
 #include "../CrimsonResolution.hpp"
 #include "../CrimsonVibration.hpp"
 #include <dxgi1_3.h>
@@ -88,7 +90,7 @@ void UpdateKeyboard() {
 
     auto& state = keyboard.state;
 
-    UpdateKeyboardConfigCapture(state.keys);
+    UpdateBindCapture(state.keys);
 
     // Block game input when ImGui wants keyboard input
     if (ImGui::GetIO().WantCaptureKeyboard) {
@@ -154,6 +156,12 @@ void CreateMouse() {
 
 void UpdateMouse() {
     mouse.Update();
+
+    SyncRuntimeInputProfile();
+
+    CrimsonMouse::Update();
+
+    CrimsonMouseCamera::Update();
 
     CrimsonMouseMenu::Update();
 
@@ -433,6 +441,7 @@ static void ActivateWindow(HWND hWnd, bool active) {
 
         // Unconfine cursor so the user can interact with other windows.
         ClipCursor(nullptr);
+        CrimsonMouseCamera::OnFocusLost();
     }
 }
 
@@ -443,6 +452,7 @@ namespace Hook::Windows {
 LRESULT WindowProc(HWND windowHandle, UINT message, WPARAM wParameter, LPARAM lParameter) {
     if (message == WM_DESTROY || (message == WM_ENDSESSION && wParameter)) {
         CrimsonVibration::Shutdown();
+        CrimsonMouseCamera::OnFocusLost();
     }
 
     // Let ImGui's Win32 backend handle the message first - this is CRITICAL for proper text input

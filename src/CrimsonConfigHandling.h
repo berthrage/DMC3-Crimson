@@ -6,6 +6,12 @@ namespace JSON {
 
 using namespace rapidjson;
 
+template <typename T>
+struct IsVector : std::false_type {};
+
+template <typename T, typename Allocator>
+struct IsVector<std::vector<T, Allocator>> : std::true_type {};
+
 // General function to serialize the config
 template <typename ConfigT>
 void SerializeConfig(Value& obj, const ConfigT& config, Document::AllocatorType& allocator);
@@ -101,6 +107,13 @@ void SerializeField(Value& obj, Document::AllocatorType& allocator, const char* 
 	}
 	else if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, const char*>) {
 		member.SetString(StringRef(value.c_str()), allocator);
+	}
+	else if constexpr (IsVector<T>::value) {
+		Value arr(kArrayType);
+		for (const auto& elem : value) {
+			serializeArrayElement(arr, elem);
+		}
+		member = arr;
 	}
 	else if constexpr (std::is_array_v<T>) {
 		Value arr(kArrayType);
@@ -210,6 +223,26 @@ void ParseField(const Value& obj, const char* name, T& value) {
 	else if constexpr (std::is_same_v<T, std::string>) {
 		if (memberValue.IsString()) {
 			value = memberValue.GetString();
+		}
+	}
+	else if constexpr (IsVector<T>::value) {
+		if (memberValue.IsArray()) {
+			using ElementType = typename T::value_type;
+			value.clear();
+			for (const auto& elemValue : memberValue.GetArray()) {
+				ElementType elem{};
+				if constexpr (std::is_same_v<ElementType, std::string>) {
+					if (elemValue.IsString()) {
+						elem = elemValue.GetString();
+					}
+				}
+				else if constexpr (std::is_class_v<ElementType>) {
+					if (elemValue.IsObject()) {
+						ParseConfig(elemValue, elem);
+					}
+				}
+				value.push_back(std::move(elem));
+			}
 		}
 	}
 	else if constexpr (std::is_array_v<T>) {
@@ -387,6 +420,7 @@ void ParseField(const Value& obj, const char* name, T& value) {
 // General function to parse the config
 template <typename ConfigT>
 void ParseConfig(const Value& obj, ConfigT& config) {
+	if (!obj.IsObject()) return;
 	if constexpr (requires { ConfigT::Metadata(); }) {
 		// Assuming Metadata returns a tuple of member names and pointers
 		std::apply([&](const auto&... members) {

@@ -148,6 +148,11 @@ void MenuTextRectDetour();
 extern std::uint64_t g_MenuTextRect_Call;
 extern std::uint64_t g_MenuTextRect_ReturnAddr;
 
+// MouseButtons
+void MouseButtonsDetour();
+extern std::uint64_t g_MouseButtons_Call;
+extern std::uint64_t g_MouseButtons_ReturnAddr;
+
 // SkipCutscenes
 extern bool g_SkipCutscenes_Enabled;
 }

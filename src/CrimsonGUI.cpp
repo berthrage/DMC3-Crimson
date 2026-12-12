@@ -2379,8 +2379,8 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 	pWeaponWheel->OnUpdate(deltaTimeGameSpeed);
 
 	bool isSwitchingButtonDown = actorData.buttons[1] & GetBinding(isMelee ? BINDING::CHANGE_DEVIL_ARMS : BINDING::CHANGE_GUN);
-	bool isSwitchButtonDown = (actorData.buttons[0] & GetBinding(BINDING::SWITCH_BUTTON)) ||
-		(actorData.buttons[2] & GetBinding(BINDING::SWITCH_BUTTON));
+	bool isSwitchButtonDown = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
+		static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
 
 	auto GetDanteDoppelSwitchCondition = [](PlayerActorData& actorData) {
 		if (!activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync)
@@ -6372,8 +6372,10 @@ void ShopWindow() {
 	}
 	
 	//Keyboard back key handling
-	int keyboardBackKey = activeCrimsonInput.KeyboardConfig.keybinds[11]; // L key is default, but can be rebound in the config.
-	if (io.KeysDown[keyboardBackKey] && (io.KeysDownDuration[keyboardBackKey] == 0.0f)) {
+	int keyboardBackKey = static_cast<int>(CrimsonInput::PrimaryKey(ActiveKeyboardBinds(activeCrimsonInput)[11])); // L key is default, but can be rebound in the config.
+	const bool backKeyDown = keyboardBackKey > 0 && keyboardBackKey < 256
+		&& io.KeysDown[keyboardBackKey] && (io.KeysDownDuration[keyboardBackKey] == 0.0f);
+	if (backKeyDown || (io.KeysDown[DI8::KEY::ESCAPE] && (io.KeysDownDuration[DI8::KEY::ESCAPE] == 0.0f))) {
 		if (!shopCooldownActive) {
 			CloseShop();
 			run = false;
@@ -15683,7 +15685,6 @@ void Main(IDXGISwapChain* pSwapChain) {
 	static std::thread versionCheckerThread;
 
 	auto& io = ImGui::GetIO();
-	int keyboardBackKey = activeCrimsonInput.KeyboardConfig.keybinds[11];
 
 	// Allow keyboard exit
 	if ((io.KeysDown[DI8::KEY::ESCAPE] && (io.KeysDownDuration[DI8::KEY::ESCAPE] == 0.0f))) {

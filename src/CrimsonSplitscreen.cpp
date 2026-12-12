@@ -25,6 +25,7 @@
 #include "Vars.hpp"
 #include "CrimsonEnemyAITarget.hpp"
 #include "CrimsonCameraController.hpp"
+#include "CrimsonMouseCamera.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonYamato.hpp"
 #include "Camera.hpp"
@@ -1079,8 +1080,11 @@ __int64 UpdateCameraForPlayer(UpdateCameraFn original, __int64 camera, bool foll
 // UpdateCameraOrbit_sub_140057520: third person camera, includes the lock-on camera mode.
 __int64 __fastcall UpdateCameraOrbitHook(__int64 cameraData) {
 	const bool restored = CrimsonCameraController::OrbitBegin(cameraData);
+	const bool mouseOrbit = CrimsonMouseCamera::BeginOrbit(*reinterpret_cast<CameraData*>(cameraData), CrimsonSplitscreen::CameraPlayer());
 	g_cameraUpdateSteps = (std::max)(1, CrimsonSplitscreen::ViewCount()); // each view only gets an orbit update every N ticks
 	const __int64 result = UpdateCameraForPlayer(s_updateCameraOrbitHook->GetTrampoline<UpdateCameraFn>(), cameraData, true);
+	g_cameraUpdateSteps = 1;
+	CrimsonMouseCamera::EndOrbit(*reinterpret_cast<CameraData*>(cameraData), mouseOrbit);
 	CrimsonCameraController::OrbitEnd(cameraData, restored);
 	return result;
 }

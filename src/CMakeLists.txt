@@ -93,9 +93,11 @@ set(MASM_SRC
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm
     masm/MenuTextRect.asm
-    masm/SkipCutscenes.asm
     masm/MultiplayerGameOver.asm
     masm/MultiplayerLift.asm
+    masm/MouseButtons.asm
+    masm/MouseCameraYaw.asm
+    masm/SkipCutscenes.asm
 )
 
 set (ASM_LIBS)
@@ -343,6 +345,10 @@ file(GLOB MAIN_SRC
     CrimsonMenuInput.hpp
     CrimsonMouseMenu.cpp
     CrimsonMouseMenu.hpp
+    CrimsonMouse.cpp
+    CrimsonMouse.hpp
+    CrimsonMouseCamera.cpp
+    CrimsonMouseCamera.hpp
     CrimsonMenuAnimation.cpp
     CrimsonMenuAnimation.hpp
     CrimsonStageInteraction.cpp

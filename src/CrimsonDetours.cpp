@@ -42,6 +42,8 @@
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonButtonPrompts.hpp"
 #include "CrimsonMouseMenu.hpp"
+#include "CrimsonMouse.hpp"
+#include "CrimsonMouseCamera.hpp"
 #include "CrimsonStageInteraction.hpp"
 
 namespace CrimsonDetours {
@@ -610,6 +612,16 @@ namespace CrimsonDetours {
 		std::uint64_t g_MenuTextRect_ReturnAddr;
 		std::uint64_t g_MenuTextRect_Call;
 		void MenuTextRectDetour();
+
+		// MouseButtons
+		std::uint64_t g_MouseButtons_ReturnAddr;
+		std::uint64_t g_MouseButtons_Call;
+		void MouseButtonsDetour();
+
+		// MouseCameraYaw
+		std::uint64_t g_MouseCameraYaw_ReturnAddr;
+		std::uint64_t g_MouseCameraYaw_Call;
+		void MouseCameraYawDetour();
 
 		// SkipCutscenes
 		bool g_SkipCutscenes_Enabled;
@@ -2102,6 +2114,28 @@ void InitDetours() {
 	g_DrawCollisionsCall = &DebugDrawCollisions;
 	g_InterceptCollisionsCall = &InterceptingCollisions;
 	InterceptCollisionsHook->Toggle(true);
+
+	// dmc3.exe+41FEE - 4C 8B AC 24 58 01 00 00 - mov r13,[rsp+158]
+	// XinputSomeUpdate_sub_140041BC0, the common exit after the keyboard merge (al = 1 when it ran).
+	// The callback only presses into slot 0's record.
+	static std::unique_ptr<Utility::Detour_t> mouseButtonsHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x41FEE, &MouseButtonsDetour, 8);
+	g_MouseButtons_ReturnAddr = mouseButtonsHook->GetReturnAddress();
+	g_MouseButtons_Call = (uintptr_t)&CrimsonMouse::InjectPadRecord;
+	if (!mouseButtonsHook->Toggle(true)) {
+		Log("Mouse: couldn't hook XinputSomeUpdate");
+	}
+
+	// dmc3.exe+577FF - 80 BF D8 01 00 00 00 - cmp byte ptr [rdi+1D8],0
+	// UpdateCameraOrbit_sub_140057520, the orbit mode check the original jnz right after it reads.
+	// The mouse yaw goes in before the orbit apply block, the stub replays the cmp last.
+	static std::unique_ptr<Utility::Detour_t> mouseCameraYawHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x577FF, &MouseCameraYawDetour, 7);
+	g_MouseCameraYaw_ReturnAddr = mouseCameraYawHook->GetReturnAddress();
+	g_MouseCameraYaw_Call = (uintptr_t)&CrimsonMouseCamera::ApplyYaw;
+	if (!mouseCameraYawHook->Toggle(true)) {
+		Log("Mouse camera: couldn't hook the camera orbit");
+	}
 
     // VergilNeutralTrick // func is already detoured, Crimson.MobilityFunction<27>+B1
     // static std::unique_ptr<Utility::Detour_t> VergilNeutralTrickHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x0,

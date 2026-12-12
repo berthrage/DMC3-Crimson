@@ -21,6 +21,7 @@
 #include "Camera.hpp"
 #include "CrimsonSDL.hpp"
 #include "CrimsonVibration.hpp"
+#include "CrimsonMouse.hpp"
 #include "Actor.hpp"
 
 #define NUM_BINDS_WITHOUT_START 18
@@ -193,12 +194,9 @@ static const char* s_gamepadActionNames[NUM_BINDS_WITHOUT_START] = {
 	"DOPPEL SWITCH", "BACKWARDS SWITCH",
 };
 
-static uint8_t GetCharacterBindSlot(const PlayerActorData* actorData) {
-    if (!actorData) {
-        return 0;
-    }
-
-    const auto characterIndex = static_cast<uint8_t>(actorData->character);
+// 0 = Dante, 1 = Vergil bind set.
+static uint8_t GetCharacterBindSlot(uint8 character) {
+    const auto characterIndex = character;
 
     // Only Dante/Vergil are relevant for activeButtonConfig switching.
     if (characterIndex == static_cast<uint8_t>(CHARACTER::VERGIL)) {
@@ -221,6 +219,63 @@ static uint8_t GetCharacterBindSlot(const PlayerActorData* actorData) {
     return 0;
 }
 
+bool IsControllerSwitchPressedImpl(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, uint8 character,
+    uint8 binding, uint16 buttons, bool forHotswap) {
+    const bool validPlayer = playerIndex < PLAYER_COUNT;
+
+    // Advanced Doppel can run another character's model but replays its paired main's input,
+    // so it reads the main's bind set.
+    if (entityIndex == ENTITY::CLONE && validPlayer && characterIndex < CHARACTER_COUNT) {
+        auto& mainActorData = GetNewActorData(playerIndex, characterIndex, ENTITY::MAIN);
+        if (mainActorData.baseAddr) {
+            character = static_cast<uint8>(reinterpret_cast<PlayerActorDataBase*>(mainActorData.baseAddr)->character);
+        }
+    }
+
+    if (!validPlayer) {
+        playerIndex = 0;
+    }
+
+    const auto characterSlot = GetCharacterBindSlot(character);
+    const CrimsonInput::BindPair* binds = activeCrimsonInput.GamepadBinds(playerIndex, characterSlot);
+    const CrimsonInput::BindPair& bind = binds[binding];
+
+    // Pad bits only, touchpad zones are above the mask.
+    auto standardMask = [](const CrimsonInput::BindPair& pair) -> uint16 {
+        return static_cast<uint16>((pair.slotA <= 0xFFFF ? pair.slotA : 0) | (pair.slotB <= 0xFFFF ? pair.slotB : 0));
+    };
+
+    // Hotswap shortcut, the L3+R3 chord is a combo of the actor's own camera and change target
+    // buttons, the other slot still fires on its own.
+    CrimsonInput::BindPair alternate = bind;
+    if (forHotswap && activeCrimsonConfig.GUI.disableGamepadShortcut
+        && (alternate.slotA == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK || alternate.slotB == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK)) {
+        if ((buttons & standardMask(binds[BINDING::DEFAULT_CAMERA])) != 0
+            && (buttons & standardMask(binds[BINDING::CHANGE_TARGET])) != 0) return true;
+        if (alternate.slotA == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK) alternate.slotA = 0;
+        if (alternate.slotB == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK) alternate.slotB = 0;
+    }
+
+    // The pad drops START when the START action no longer includes it, so a START-only bind
+    // falls back to the action's default button, same as the BindTable correction.
+    uint16 mask = standardMask(alternate);
+    if (mask == GAMEPAD::START && (standardMask(binds[BINDING::START]) & GAMEPAD::START) == 0) {
+        mask = static_cast<uint16>(s_defaultBinds[binding].slotA);
+    }
+
+    bool pressed = (buttons & mask) != 0;
+    if (!pressed && (alternate.slotA > 0xFFFF || alternate.slotB > 0xFFFF)) {
+        pressed = CrimsonSDL::IsTouchpadBindingActive(playerIndex, alternate.slotA, alternate.slotB);
+    }
+    if (!pressed) return false;
+
+    // Change target owns the pad shortcut, pressing switch while it is held does nothing.
+    if (forHotswap && !activeCrimsonConfig.GUI.disableGamepadShortcut
+        && (buttons & standardMask(binds[BINDING::CHANGE_TARGET])) != 0) return false;
+
+    return true;
+}
+
 static uint8_t GetCharacterBindSlotFromPlayerIndex(uint8 playerIndex) {
 	PlayerActorData* actorDataPtr = nullptr;
 	auto& playerData = GetPlayerData(playerIndex);
@@ -238,30 +293,103 @@ static uint8_t GetCharacterBindSlotFromPlayerIndex(uint8 playerIndex) {
 		return 0;
 	}
 	auto& actorData = *actorDataPtr;
-	uint8 character = actorData.character;
 
+	return GetCharacterBindSlot(static_cast<uint8>(actorData.character));
+}
 
-	const auto characterIndex = static_cast<uint8_t>(actorData.character);
+static uint32& SelectedProfileIndex(CrimsonInput& input, int characterSlot) {
+	return (characterSlot == 1) ? input.vergilInputProfile : input.danteInputProfile;
+}
 
-	// Only Dante/Vergil are relevant for activeButtonConfig switching.
-	if (characterIndex == static_cast<uint8_t>(CHARACTER::VERGIL)) {
-		return 1;
+static CrimsonInput::InputProfile* FindProfile(CrimsonInput& input, int characterSlot, int profileIndex) {
+	if (profileIndex < 0 || profileIndex >= static_cast<int>(input.inputProfiles.size())) {
+		return nullptr;
 	}
-	if (characterIndex == static_cast<uint8_t>(CHARACTER::DANTE)) {
-		return 0;
+	return &input.inputProfiles[profileIndex];
+}
+
+static CrimsonInput::InputProfile* SelectedProfileFor(CrimsonInput& input, int characterSlot) {
+	if (input.inputProfiles.empty()) input.inputProfiles.push_back(CrimsonInput::MakeDefaultProfile());
+	auto& selected = SelectedProfileIndex(input, characterSlot);
+	if (selected >= input.inputProfiles.size()) selected = 0;
+	return &input.inputProfiles[selected];
+}
+
+static void CommitInputProfile(int characterSlot, uint32 index, CrimsonInput::InputProfile profile) {
+	if (index >= activeCrimsonInput.inputProfiles.size() || index >= queuedCrimsonInput.inputProfiles.size()
+		|| CrimsonInput::SameProfileSettings(activeCrimsonInput.inputProfiles[index], profile)) return;
+	if (index == 0) {
+		unsigned int number = 1;
+		for (;;) {
+			profile.name = "New Profile " + std::to_string(number++);
+			bool exists = false;
+			for (const auto& entry : activeCrimsonInput.inputProfiles) if (entry.name == profile.name) { exists = true; break; }
+			if (!exists) break;
+		}
+		activeCrimsonInput.inputProfiles.push_back(profile);
+		queuedCrimsonInput.inputProfiles.push_back(profile);
+		index = static_cast<uint32>(activeCrimsonInput.inputProfiles.size() - 1);
+		SelectedProfileIndex(activeCrimsonInput, characterSlot) = index;
+		SelectedProfileIndex(queuedCrimsonInput, characterSlot) = index;
+	} else {
+		activeCrimsonInput.inputProfiles[index] = profile;
+		queuedCrimsonInput.inputProfiles[index] = profile;
+	}
+	ApplySelectedKeyboardProfile();
+	GUI::save = true;
+}
+
+static void CommitControllerProfile(int player, int character, uint32 index, CrimsonInput::ControllerProfile profile) {
+	if (index >= activeCrimsonInput.controllerProfiles.size() || index >= queuedCrimsonInput.controllerProfiles.size()
+		|| CrimsonInput::SameControllerBinds(activeCrimsonInput.controllerProfiles[index], profile)) return;
+	if (index == 0) {
+		unsigned int number = 1;
+		for (;;) {
+			profile.name = "New Profile " + std::to_string(number++);
+			bool exists = false;
+			for (const auto& entry : activeCrimsonInput.controllerProfiles) if (entry.name == profile.name) { exists = true; break; }
+			if (!exists) break;
+		}
+		activeCrimsonInput.controllerProfiles.push_back(profile);
+		queuedCrimsonInput.controllerProfiles.push_back(profile);
+		index = static_cast<uint32>(activeCrimsonInput.controllerProfiles.size() - 1);
+		activeCrimsonInput.ControllerProfileIndex(player, character) = index;
+		queuedCrimsonInput.ControllerProfileIndex(player, character) = index;
+	} else {
+		activeCrimsonInput.controllerProfiles[index] = profile;
+		queuedCrimsonInput.controllerProfiles[index] = profile;
+	}
+	activeCrimsonInput.ApplyControllerProfiles();
+	queuedCrimsonInput.ApplyControllerProfiles();
+	GUI::save = true;
+}
+
+uint8 GetRuntimeCharacterSlot() {
+	static uint8 s_lastSlot = 0;
+
+	PlayerActorData* actorData = nullptr;
+	auto& playerData = GetPlayerData(0);
+
+	if (activeConfig.Actor.enable) {
+		auto& newActorData = GetNewActorData(0, playerData.activeCharacterIndex, ENTITY::MAIN);
+		if (newActorData.baseAddr) {
+			actorData = reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+		}
+	} else {
+		actorData = GetVanillaPlayerActor();
 	}
 
-	// Fallback: if the game uses raw 0/1 slots, honor them.
-	if (characterIndex == 1) {
-		return 1;
+	if (!actorData) {
+		// Nothing spawned yet, keep the last character we saw.
+		return s_lastSlot;
 	}
 
-	// If CHARACTER_COUNT is a constexpr/enum (not a macro), #if won't work. Use a runtime check.
-	if (CHARACTER_COUNT > 1 && characterIndex < CHARACTER_COUNT) {
-		return characterIndex;
-	}
+	s_lastSlot = (actorData->character == CHARACTER::VERGIL) ? 1 : 0;
+	return s_lastSlot;
+}
 
-	return 0;
+CrimsonInput::InputProfile& GetRuntimeProfile(CrimsonInput& input) {
+	return *SelectedProfileFor(input, GetRuntimeCharacterSlot());
 }
 
 uint16 g_crimsonExtraBinds[2] = {};
@@ -277,7 +405,7 @@ static void __fastcall sub_1401EB170(PlayerActorData* a1) {
     BindTable* mainBinds = &resolvedBinds;
 
     const auto playerIndex = (static_cast<uint32_t>(a1->newPlayerIndex) < PLAYER_COUNT) ? a1->newPlayerIndex : 0;
-    const auto characterSlot = GetCharacterBindSlot(a1);
+    const auto characterSlot = GetCharacterBindSlot(static_cast<uint8>(a1->character));
 
     if (characterSlot >= 2) {
         s_ButtonToActionHook->GetTrampoline<decltype(&sub_1401EB170)>()(a1);
@@ -630,47 +758,140 @@ static const char* s_directWeaponActionNames[NUM_DIRECT_WEAPON_BINDS] = {
     "GUN SLOT 5",
 };
 
-struct KBCaptureState {
-    bool   open        = false;
-    int    index       = -1;
-    uint32 previewKey  = 0;
-    bool   executes[256] = {};
-    bool   isDirectWeapon = false;
-    bool   hasConflict = false;
-    char   conflictText[96] = {};
+static const char* s_mouseButtonNames[CrimsonMouse::ACTION_COUNT] = {
+    "Left Click",
+    "Right Click",
+    "Middle Click",
+    "Mouse 4",
+    "Mouse 5",
+    "Wheel Up",
+    "Wheel Down",
 };
 
-static KBCaptureState s_kbCapture;
-bool g_showKeyboardConfig = false;
+static const char* BindName(uint32 bind) {
+    if (bind == 0) {
+        return "UNBOUND";
+    }
+    if (CrimsonInput::IsKeyBind(bind)) {
+        return DI8::keyNames[bind];
+    }
+    if (CrimsonInput::IsMouseBind(bind)) {
+        return s_mouseButtonNames[bind - CrimsonInput::MOUSE_BIND];
+    }
+    return "???";
+}
 
-static bool FindKeyboardBindConflict(uint32 key, bool isDirectWeapon, int index, const char** outName) {
-    if (key == 0 || key >= 256) {
+// Names of the other actions already on this bind, comma separated. Used for the warning only, a
+// shared bind is still allowed.
+static bool FindBindUsers(const CrimsonInput::InputProfile& profile, uint32 bind, bool isDirectWeapon, int index, char* out, size_t size) {
+    if (bind == 0 || !out || size == 0) {
         return false;
     }
+    out[0] = '\0';
+    bool any = false;
 
-    const uint32* keybinds = activeCrimsonInput.KeyboardConfig.keybinds;
+    auto appendName = [&](const char* name) {
+        size_t used = strlen(out);
+        if (used + 1 >= size) {
+            return;
+        }
+        if (any) {
+            strncat(out, ", ", size - used - 1);
+            used = strlen(out);
+            if (used + 1 >= size) {
+                return;
+            }
+        }
+        strncat(out, name, size - used - 1);
+        any = true;
+    };
+
     for (int i = 0; i < NUM_KEYBINDS; i++) {
         if (!isDirectWeapon && i == index) {
             continue;
         }
-        if (keybinds[i] == key) {
-            *outName = s_keybindActionNames[i];
-            return true;
+        if (profile.binds[i].slotA == bind || profile.binds[i].slotB == bind) {
+            appendName(s_keybindActionNames[i]);
         }
     }
-
-    const uint32* directBinds = activeCrimsonInput.KeyboardConfig.directWeaponKeybinds;
     for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; i++) {
         if (isDirectWeapon && i == index) {
             continue;
         }
-        if (directBinds[i] == key) {
-            *outName = s_directWeaponActionNames[i];
-            return true;
+        if (profile.directWeaponBinds[i].slotA == bind || profile.directWeaponBinds[i].slotB == bind) {
+            appendName(s_directWeaponActionNames[i]);
         }
     }
 
-    return false;
+    return any;
+}
+
+// Same as FindBindUsers, for the pad's bind list.
+static bool FindGamepadBindUsers(const CrimsonInput::BindPair* binds, uint32 bind, int index, char* out, size_t size) {
+    if (bind == 0 || !out || size == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    bool any = false;
+
+    auto appendName = [&](const char* name) {
+        size_t used = strlen(out);
+        if (used + 1 >= size) {
+            return;
+        }
+        if (any) {
+            strncat(out, ", ", size - used - 1);
+            used = strlen(out);
+            if (used + 1 >= size) {
+                return;
+            }
+        }
+        strncat(out, name, size - used - 1);
+        any = true;
+    };
+
+    for (int j = 0; j < NUM_GAMEPADBINDS; j++) {
+        if (j == index) {
+            continue;
+        }
+        if (binds[j].slotA == bind || binds[j].slotB == bind) {
+            appendName(s_gamepadActionNames[j]);
+        }
+    }
+
+    return any;
+}
+
+// One capture for both slots, keys and mouse buttons alike.
+struct BindCaptureState {
+    bool   open           = false;
+    int    index          = -1;
+    int    slot           = 0;
+    bool   isDirectWeapon = false;
+    uint32 preview        = 0;
+    bool   armed          = false;
+    bool   buttonWasDown[5] = {};
+    int    wheelRemainder = 0;
+    bool   executes[256]  = {};
+    char   warning[160]   = {};
+    int    characterSlot  = 0;
+    int    profileIndex   = 0;
+};
+
+static BindCaptureState s_bindCapture;
+bool g_showKeyboardConfig = false;
+
+static uint32& BindSlot(CrimsonInput::BindPair& bind, int slot) {
+    return (slot == 0) ? bind.slotA : bind.slotB;
+}
+
+// Copies the selected controller profile, writes one bind and commits it back.
+static void CommitControllerBind(int player, int character, int action, int slot, uint32 value) {
+    const uint32 profileIndex = activeCrimsonInput.ControllerProfileIndex(player, character);
+    if (profileIndex >= activeCrimsonInput.controllerProfiles.size()) return;
+    auto profile = activeCrimsonInput.controllerProfiles[profileIndex];
+    BindSlot(profile.binds[action], slot) = value;
+    CommitControllerProfile(player, character, profileIndex, profile);
 }
 
 struct GPCaptureState {
@@ -678,6 +899,7 @@ struct GPCaptureState {
     int    playerIndex   = -1;
     int    actionIndex   = -1;
     int    slotIndex     = 0;     // 0 = A (primary), 1 = B (secondary)
+    int    characterSlot = 0;     // panel character when the capture started
     uint32_t previewButton = 0;
     bool   waitingForRelease = false; // skip the button that opened the popup
     std::chrono::steady_clock::time_point bHoldStart;
@@ -685,8 +907,6 @@ struct GPCaptureState {
 };
 
 static GPCaptureState s_gpCapture;
-
-static std::array<int, PLAYER_COUNT> s_selectedCharacterSlotByPlayer = {};
 
 void CloseButtonConfigWindow() {
 	if (IsControlUIOpen()) {
@@ -705,13 +925,50 @@ static void PlayerPanelTitle(const char* title) {
 	ImGui::Text("");
 }
 
+// Dante/Vergil selector, shared by the controller panels and the Mouse & Keyboard tab.
+// Returns true when the view switched character.
+static bool CharacterSelector(int& characterSlot, const ImVec4& activeColor) {
+	const int previous = characterSlot;
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[UI::g_UIContext.DefaultFontSize * 1.1f]);
+	ImGui::PushStyleColor(ImGuiCol_Button, characterSlot == 0 ? activeColor : ImGui::GetStyle().Colors[ImGuiCol_Button]);
+	if (ImGui::Button("DANTE")) { characterSlot = 0; }
+	ImGui::PopStyleColor();
+	ImGui::SameLine();
+	ImGui::PushStyleColor(ImGuiCol_Button, characterSlot == 1 ? activeColor : ImGui::GetStyle().Colors[ImGuiCol_Button]);
+	if (ImGui::Button("VERGIL")) { characterSlot = 1; }
+	ImGui::PopStyleColor();
+	ImGui::PopFont();
+	return characterSlot != previous;
+}
+
 void ShowButtonConfigWindow() {
 	static bool s_wasOpen = false;
+	// Which character's profiles the Mouse & Keyboard tab is editing, 0 = Dante, 1 = Vergil.
+	static int s_mkCharacterSlot = 0;
+	static char s_newProfileName[64] = {};
+	static char s_profileError[128] = {};
+	static char s_gpNewProfileName[PLAYER_COUNT][64] = {};
+	static char s_gpProfileError[PLAYER_COUNT][128] = {};
+	// Which character each player's controller panel is editing, 0 = Dante, 1 = Vergil.
+	static int s_gpCharacterSlots[PLAYER_COUNT] = {};
+
 	bool isOpen = (IsControlUIOpen() || g_showControllerRemap || g_showKeyboardConfig);
 
 	if (isOpen != s_wasOpen) {
 		s_wasOpen = isOpen;
 		ToggleCursor();
+		s_mkCharacterSlot = GetRuntimeCharacterSlot();
+		s_gpCharacterSlots[0] = GetRuntimeCharacterSlot();
+		for (int i = 1; i < PLAYER_COUNT; ++i) {
+			s_gpCharacterSlots[i] = (GetCharacterBindSlotFromPlayerIndex(static_cast<uint8>(i)) == 1) ? 1 : 0;
+		}
+		s_gpCapture.open = false;
+		s_gpCapture.actionIndex = -1;
+		s_gpCapture.playerIndex = -1;
+		s_profileError[0] = '\0';
+		for (int i = 0; i < PLAYER_COUNT; ++i) {
+			s_gpProfileError[i][0] = '\0';
+		}
 	}
 
 	if (!isOpen) {
@@ -721,8 +978,8 @@ void ShowButtonConfigWindow() {
 	// Poll gamepad capture state while window is open
 	UpdateGamepadConfigCapture();
 
-	// If opened specifically via g_showKeyboardConfig, start on the keyboard tab.
-	static int s_tab = 0; // 0 = Controller, 1 = Keyboard
+	// If opened specifically via g_showKeyboardConfig, start on the mouse & keyboard tab.
+	static int s_tab = 0; // 0 = Controller, 1 = Mouse & Keyboard
 	if (g_showKeyboardConfig && !g_showControllerRemap && !IsControlUIOpen()) {
 		s_tab = 1;
 	}
@@ -736,6 +993,8 @@ void ShowButtonConfigWindow() {
 	static constexpr uint8 s_weaponWheelStickMap[2] = { RIGHT_STICK, LEFT_STICK };
 
 	static const char* s_cameraSensitivityNames[] = { "Low (Vanilla Default)", "Medium", "High", "Highest" };
+	// The mouse has no vanilla default to fall back to, it is a Crimson-only setting.
+	static const char* s_mouseSensitivityNames[] = { "Low", "Medium", "High", "Highest" };
 	static const char* s_styleSwitchModeNames[] = { "Double Tap", "Cycling" };
 
 	const float scaleY      = CrimsonGUI::scaleFactorY;
@@ -753,7 +1012,10 @@ void ShowButtonConfigWindow() {
 	ImGui::SetNextWindowPos(ImVec2(g_uiSize.x * 0.5f, g_uiSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 
     auto& io = ImGui::GetIO();
-    int keyboardBackKey = activeCrimsonInput.KeyboardConfig.keybinds[11];
+    // The tab edits the selected profile, so the back key has to follow the same one.
+    const int keyboardBackKey = static_cast<int>(CrimsonInput::PrimaryKey(ActiveKeyboardBinds(activeCrimsonInput)[11]));
+    const bool backKeyDown = keyboardBackKey > 0 && keyboardBackKey < 256
+        && io.KeysDown[keyboardBackKey] && (io.KeysDownDuration[keyboardBackKey] == 0.0f);
 
 	ImGui::Begin("Button Configuration", &shouldClose, ImGuiWindowFlags_NoTitleBar); {
 		ImGui::SetWindowFontScale(scaleY);
@@ -777,7 +1039,7 @@ void ShowButtonConfigWindow() {
 			);
 		}
 
-		if (GUI_CloseX() || (io.KeysDown[keyboardBackKey] && (io.KeysDownDuration[keyboardBackKey] == 0.0f))
+		if (GUI_CloseX() || backKeyDown
             || (io.KeysDown[DI8::KEY::ESCAPE] && (io.KeysDownDuration[DI8::KEY::ESCAPE] == 0.0f))) {
 			if (IsControlUIOpen()) {
 				CUIDControl_Close();
@@ -797,7 +1059,7 @@ void ShowButtonConfigWindow() {
 		ImGui::PopStyleColor();
 		ImGui::SameLine();
 		ImGui::PushStyleColor(ImGuiCol_Button, s_tab == 1 ? tabActiveColor : ImGui::GetStyle().Colors[ImGuiCol_Button]);
-		if (ImGui::Button("KEYBOARD - 1P")) { s_tab = 1; }
+		if (ImGui::Button("MOUSE & KEYBOARD")) { s_tab = 1; }
 		ImGui::PopStyleColor();
 		ImGui::PopFont();
 
@@ -810,7 +1072,7 @@ void ShowButtonConfigWindow() {
 			const float gpRowLabelX = 170.0f * scaleY;
 			const float gpSlotButtonW = 172.5f * scaleY;
 			const float gpClearButtonW = 22.0f * scaleY;
-			const float gpListHeight = height - 280.0f * scaleY;
+			const float gpListHeight = height - 280.0f * scaleY - 45.0f * scaleY;
 
 			ImGui::BeginChild("##gp_scroll", ImVec2(0, gpListHeight), false); {
 
@@ -819,6 +1081,7 @@ void ShowButtonConfigWindow() {
 
 			for (int i = 0; i < nplayers && i < PLAYER_COUNT; i++) {
 				ImGui::TableNextColumn();
+				ImGui::PushID(i);
 				sprintf(buffer, "%dP", i + 1);
 				ImGui::Separator();
 				ImGui::Text(buffer);
@@ -902,43 +1165,129 @@ void ShowButtonConfigWindow() {
 				}
 
 
-				// Dante/Vergil character tabs
-				int& selectedSlot = s_selectedCharacterSlotByPlayer[i];
-				if (selectedSlot < 0 || selectedSlot >= CHARACTER_COUNT) {
-					selectedSlot = 0;
+				// Each player picks the character whose profile this panel edits.
+				if (CharacterSelector(s_gpCharacterSlots[i], tabActiveColor) && s_gpCapture.playerIndex == i) {
+					s_gpCapture.open = false;
 				}
-				if (CHARACTER_COUNT > 1) {
-					ImGui::Spacing();
-					ImGui::PushID(i);
-					ImGui::Text("Character:");
+
+				// Dante/Vergil share one profile library, each player picks their own per character.
+				{
+					auto& activeProfiles = activeCrimsonInput.controllerProfiles;
+					auto& queuedProfiles = queuedCrimsonInput.controllerProfiles;
+					auto& activeSelected = activeCrimsonInput.ControllerProfileIndex(i, s_gpCharacterSlots[i]);
+					auto& queuedSelected = queuedCrimsonInput.ControllerProfileIndex(i, s_gpCharacterSlots[i]);
+					if (activeSelected >= activeProfiles.size()) activeSelected = 0;
+					if (queuedSelected >= queuedProfiles.size()) queuedSelected = 0;
+
+					std::vector<std::string> profileNames;
+					profileNames.reserve(activeProfiles.size());
+					for (const auto& profile : activeProfiles) {
+						profileNames.push_back(profile.name);
+					}
+
+					ImGui::Text("Profile");
+					ImGui::SameLine(gpRowLabelX);
+					ImGui::PushItemWidth(240.0f * scaleY);
+					int selectedProfile = static_cast<int>(activeSelected);
+					if (UI::ComboVectorString("##gp_profile", profileNames, selectedProfile)) {
+						activeSelected = static_cast<uint32>(selectedProfile);
+						queuedSelected = static_cast<uint32>(selectedProfile);
+						s_gpCapture.open = false;
+						activeCrimsonInput.ApplyControllerProfiles();
+						queuedCrimsonInput.ApplyControllerProfiles();
+						GUI::save = true;
+					}
+					ImGui::PopItemWidth();
 					ImGui::SameLine();
-					if (ImGui::BeginTabBar("##CharacterTabs")) {
-						if (ImGui::BeginTabItem("Dante")) {
-							selectedSlot = 0;
-							ImGui::EndTabItem();
+					ImGui::PushItemFlag(ImGuiItemFlags_Disabled, activeSelected == 0);
+					if (GUI_Button("Delete Profile")) {
+						const auto index = activeSelected;
+						if (index > 0 && index < activeProfiles.size() && index < queuedProfiles.size()) {
+							activeProfiles.erase(activeProfiles.begin() + index);
+							queuedProfiles.erase(queuedProfiles.begin() + index);
+							for (int player = 0; player < PLAYER_COUNT; ++player) {
+								for (int character = 0; character < 2; ++character) {
+									auto adjust = [index](uint32& selected) {
+										if (selected == index) selected = 0;
+										else if (selected > index) --selected;
+									};
+									adjust(activeCrimsonInput.ControllerProfileIndex(player, character));
+									adjust(queuedCrimsonInput.ControllerProfileIndex(player, character));
+								}
+							}
+							s_gpCapture.open = false;
+							activeCrimsonInput.ApplyControllerProfiles();
+							queuedCrimsonInput.ApplyControllerProfiles();
+							GUI::save = true;
 						}
-						if (ImGui::BeginTabItem("Vergil")) {
-							selectedSlot = 1;
-							ImGui::EndTabItem();
-						}
-						ImGui::EndTabBar();
 					}
-					ImGui::PopID();
+					ImGui::PopItemFlag();
+
+					ImGui::Text("Profile Name");
+					ImGui::SameLine(gpRowLabelX);
+					ImGui::PushItemWidth(240.0f * scaleY);
+					ImGui::InputText("##gp_new_profile", s_gpNewProfileName[i], (int)sizeof(s_gpNewProfileName[i]));
+					ImGui::PopItemWidth();
+					ImGui::SameLine();
+					if (GUI_Button("Add Profile")) {
+						const std::string name = s_gpNewProfileName[i];
+						bool valid = !name.empty();
+						for (const auto& profile : activeProfiles) {
+							if (profile.name == name) {
+								valid = false;
+								break;
+							}
+						}
+						if (!valid) {
+							snprintf(s_gpProfileError[i], sizeof(s_gpProfileError[i]), "%s",
+								name.empty() ? "Enter a profile name" : "That profile name is already in use");
+						} else {
+							CrimsonInput::ControllerProfile copy = activeProfiles[activeSelected];
+							copy.name = name;
+							activeProfiles.push_back(copy);
+							queuedProfiles.push_back(copy);
+							activeSelected = static_cast<uint32>(activeProfiles.size() - 1);
+							queuedSelected = activeSelected;
+							s_gpCapture.open = false;
+							s_gpNewProfileName[i][0] = '\0';
+							s_gpProfileError[i][0] = '\0';
+							activeCrimsonInput.ApplyControllerProfiles();
+							queuedCrimsonInput.ApplyControllerProfiles();
+							GUI::save = true;
+						}
+					}
+					ImGui::SameLine();
+					ImGui::PushItemFlag(ImGuiItemFlags_Disabled, activeSelected == 0);
+					if (GUI_Button("Rename")) {
+						const std::string name = s_gpNewProfileName[i];
+						bool valid = !name.empty();
+						for (size_t index = 0; index < activeProfiles.size(); ++index) {
+							if (index != activeSelected && activeProfiles[index].name == name) {
+								valid = false;
+								break;
+							}
+						}
+						if (!valid) {
+							snprintf(s_gpProfileError[i], sizeof(s_gpProfileError[i]), "%s",
+								name.empty() ? "Enter a profile name" : "That profile name is already in use");
+						} else if (activeSelected < activeProfiles.size() && activeSelected < queuedProfiles.size()) {
+							activeProfiles[activeSelected].name = name;
+							queuedProfiles[activeSelected].name = name;
+							s_gpNewProfileName[i][0] = '\0';
+							s_gpProfileError[i][0] = '\0';
+							GUI::save = true;
+						}
+					}
+					ImGui::PopItemFlag();
+					if (s_gpProfileError[i][0] != '\0') {
+						ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", s_gpProfileError[i]);
+					}
 				}
 
-				CrimsonInput::BindPair* activeButtonConfig  = (*activeConfigInputs[i][selectedSlot]);
-				CrimsonInput::BindPair* queuedButtonConfig  = (*queuedConfigInputs[i][selectedSlot]);
+				CrimsonInput::BindPair* activeButtonConfig  = (*activeConfigInputs[i][s_gpCharacterSlots[i]]);
 
-				for (int j = 0; j < NUM_BINDS_WITHOUT_START; j++) {
-					const bool isSharedAction = (j >= 16); // DOPPEL_SWITCH_BUTTON and BACKWARDS_SWITCH
-
-					if (j == 16) { // separator before DOPPEL_SWITCH_BUTTON
-						ImGui::Spacing();
-						ImGui::Separator();
-						ImGui::TextDisabled("Per-Player (shared across characters)");
-					}
-
-					ImGui::PushID(i * 100 + j);
+				for (int j = 0; j < NUM_GAMEPADBINDS; j++) {
+					ImGui::PushID(j);
 
 					// Action label
 					ImGui::Text("%s", s_gamepadActionNames[j]);
@@ -953,10 +1302,13 @@ void ShowButtonConfigWindow() {
 					// Slot A button
 					ImGui::SameLine(gpRowLabelX);
 					ImGui::PushID(0); // slot 0
-					uint32* slotAPtr = isSharedAction
-						? &(*activeConfigInputs[i][0])[j].slotA  // shared binds always read Dante
-						: &activeButtonConfig[j].slotA;
+					uint32* slotAPtr = &activeButtonConfig[j].slotA;
 					const char* slotAName = GAMEPAD::ButtonName(*slotAPtr);
+					char usersA[128] = {};
+					const bool sharedA = FindGamepadBindUsers(activeButtonConfig, *slotAPtr, j, usersA, sizeof(usersA));
+					if (sharedA) {
+						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.2f, 1.0f));
+					}
 					sprintf(buffer, "%s##A", slotAName);
 					if (GUI_Button(buffer, ImVec2(gpSlotButtonW, 0))) {
 						if (!s_gpCapture.open) {
@@ -964,38 +1316,43 @@ void ShowButtonConfigWindow() {
 							s_gpCapture.playerIndex   = i;
 							s_gpCapture.actionIndex   = j;
 							s_gpCapture.slotIndex     = 0;
+							s_gpCapture.characterSlot = s_gpCharacterSlots[i];
 							s_gpCapture.previewButton = *slotAPtr;
 							s_gpCapture.waitingForRelease = true;
 						}
 					}
-					if (j == 16 && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
-							"Double Tap D-pad Up to switch characters. The Doppel Switch Button can also be set to Switch Characters with a toggle.");
-					}
-					if (j == 17 && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Hold this button while switching weapons to reverse direction.");
+					if (sharedA) {
+						ImGui::PopStyleColor();
+						if (ImGui::IsItemHovered()) {
+							ImGui::SetTooltip("Also bound to: %s", usersA);
+						}
+					} else {
+						if (j == 16 && ImGui::IsItemHovered()) {
+							ImGui::SetTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
+								"Double Tap D-pad Up to switch characters. The Doppel Switch Button can also be set to Switch Characters with a toggle.");
+						}
+						if (j == 17 && ImGui::IsItemHovered()) {
+							ImGui::SetTooltip("Hold this button while switching weapons to reverse direction.");
+						}
 					}
 					ImGui::SameLine();
 					// Clear slot A
 					sprintf(buffer, "X##clrA");
 					if (GUI_Button(buffer, ImVec2(gpClearButtonW, 0))) {
-						*slotAPtr = 0;
-						if (isSharedAction) {
-							(*activeConfigInputs[i][1])[j].slotA = 0;
-							(*queuedConfigInputs[i][1])[j].slotA = 0;
-						}
-						queuedButtonConfig[j].slotA = 0;
-						GUI::save = true;
+						CommitControllerBind(i, s_gpCharacterSlots[i], j, 0, 0);
 					}
 					ImGui::PopID();
 
 					// Slot B button
 					ImGui::SameLine(gpRowLabelX + gpSlotButtonW + gpClearButtonW + 10.0f * scaleF);
 					ImGui::PushID(1); // slot 1
-					uint32* slotBPtr = isSharedAction
-						? &(*activeConfigInputs[i][0])[j].slotB
-						: &activeButtonConfig[j].slotB;
+					uint32* slotBPtr = &activeButtonConfig[j].slotB;
 					const char* slotBName = GAMEPAD::ButtonName(*slotBPtr);
+					char usersB[128] = {};
+					const bool sharedB = FindGamepadBindUsers(activeButtonConfig, *slotBPtr, j, usersB, sizeof(usersB));
+					if (sharedB) {
+						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.2f, 1.0f));
+					}
 					sprintf(buffer, "%s##B", slotBName);
 					if (GUI_Button(buffer, ImVec2(gpSlotButtonW, 0))) {
 						if (!s_gpCapture.open) {
@@ -1003,34 +1360,37 @@ void ShowButtonConfigWindow() {
 							s_gpCapture.playerIndex   = i;
 							s_gpCapture.actionIndex   = j;
 							s_gpCapture.slotIndex     = 1;
+							s_gpCapture.characterSlot = s_gpCharacterSlots[i];
 							s_gpCapture.previewButton = *slotBPtr;
 							s_gpCapture.waitingForRelease = true;
 						}
 					}
-					if (j == 16 && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
-							"Double Tap D-pad Up to switch characters. The Doppel Switch Button can also be set to Switch Characters with a toggle.");
-					}
-					if (j == 17 && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Hold this button while switching weapons to reverse direction.");
+					if (sharedB) {
+						ImGui::PopStyleColor();
+						if (ImGui::IsItemHovered()) {
+							ImGui::SetTooltip("Also bound to: %s", usersB);
+						}
+					} else {
+						if (j == 16 && ImGui::IsItemHovered()) {
+							ImGui::SetTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
+								"Double Tap D-pad Up to switch characters. The Doppel Switch Button can also be set to Switch Characters with a toggle.");
+						}
+						if (j == 17 && ImGui::IsItemHovered()) {
+							ImGui::SetTooltip("Hold this button while switching weapons to reverse direction.");
+						}
 					}
 					ImGui::SameLine();
 					// Clear slot B
 					sprintf(buffer, "X##clrB");
 					if (GUI_Button(buffer, ImVec2(gpClearButtonW, 0))) {
-						*slotBPtr = 0;
-						if (isSharedAction) {
-							(*activeConfigInputs[i][1])[j].slotB = 0;
-							(*queuedConfigInputs[i][1])[j].slotB = 0;
-						}
-						queuedButtonConfig[j].slotB = 0;
-						GUI::save = true;
+						CommitControllerBind(i, s_gpCharacterSlots[i], j, 1, 0);
 					}
 					ImGui::PopID();
 
-					ImGui::PopID(); // i*100 + j
+					ImGui::PopID();
 				}
 
+				ImGui::PushItemWidth(240.0f * scaleY);
 				// Doppel Switch character switch toggle
 				GUI_Checkbox2("Use Doppel Switch Button for Hotswap Action",
 					activeCrimsonInput.switchButtonCharSwitch[i],
@@ -1105,20 +1465,16 @@ void ShowButtonConfigWindow() {
 				UI::Combo2("Darkslayer Switch", s_styleSwitchModeNames,
 					activeCrimsonInput.darkslayerSwitchMode[i], queuedCrimsonInput.darkslayerSwitchMode[i]);
 
+				ImGui::PopItemWidth();
 				// Restore Defaults
 				if (GUI_Button("Restore Defaults")) {
-					for (int j = 0; j < NUM_BINDS_WITHOUT_START; j++) {
-						activeButtonConfig[j].slotA = s_defaultBinds[j].slotA;
-						activeButtonConfig[j].slotB = s_defaultBinds[j].slotB;
-						queuedButtonConfig[j].slotA = s_defaultBinds[j].slotA;
-						queuedButtonConfig[j].slotB = s_defaultBinds[j].slotB;
-					}
-					// Sync shared actions (DOPPEL_SWITCH_BUTTON and BACKWARDS_SWITCH) to Vergil
-					for (int j = 16; j < NUM_GAMEPADBINDS; j++) {
-						(*activeConfigInputs[i][1])[j].slotA = s_defaultBinds[j].slotA;
-						(*activeConfigInputs[i][1])[j].slotB = s_defaultBinds[j].slotB;
-						(*queuedConfigInputs[i][1])[j].slotA = s_defaultBinds[j].slotA;
-						(*queuedConfigInputs[i][1])[j].slotB = s_defaultBinds[j].slotB;
+					// The whole bind set lives in the profile, so the reset edits that profile.
+					const uint32 profileIndex = activeCrimsonInput.ControllerProfileIndex(i, s_gpCharacterSlots[i]);
+					if (profileIndex > 0 && profileIndex < activeCrimsonInput.controllerProfiles.size()) {
+						auto profile = activeCrimsonInput.controllerProfiles[profileIndex];
+						const auto defaults = CrimsonInput::MakeDefaultControllerProfile();
+						for (int j = 0; j < NUM_GAMEPADBINDS; ++j) profile.binds[j] = defaults.binds[j];
+						CommitControllerProfile(i, s_gpCharacterSlots[i], profileIndex, profile);
 					}
 
 					activeCrimsonInput.switchButtonCharSwitch[i] = defaultCrimsonInput.switchButtonCharSwitch[i];
@@ -1156,6 +1512,7 @@ void ShowButtonConfigWindow() {
 					}
 					GUI::save = true;
 				}
+				ImGui::PopID();
 			}
 
 			ImGui::EndTable();
@@ -1165,111 +1522,234 @@ void ShowButtonConfigWindow() {
 			ImGui::EndChild();
 
 		} else {
-			// ======================== KEYBOARD TAB ========================
-			uint32* activeKeybinds  = activeCrimsonInput.KeyboardConfig.keybinds;
-			uint32* queuedKeybinds  = queuedCrimsonInput.KeyboardConfig.keybinds;
-			uint32* defaultKeybinds = defaultCrimsonInput.KeyboardConfig.keybinds;
-
-            uint32* dwActiveKeybinds = activeCrimsonInput.KeyboardConfig.directWeaponKeybinds;
-            uint32* dwQueuedKeybinds = queuedCrimsonInput.KeyboardConfig.directWeaponKeybinds;
-
-            const float kbRowLabelX = 210.0f * scaleY;
-            const float kbButtonW   = 150.0f * scaleY;
-            const float kbListHeight = height - 230.0f * scaleY;
-
-            if (ImGui::BeginTable("##kb_table", 2)) {
-                ImGui::TableSetupColumn("KeyboardBinds", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableSetupColumn("DirectWeaponBinds", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableNextRow();
-
-                ImGui::TableNextColumn();
-                ImGui::BeginChild("##kb_scroll", ImVec2(0, kbListHeight), false); {
-                    for (int i = 0; i < NUM_KEYBINDS; i++) {
-                        ImGui::PushID(i);
-                        ImGui::Text(s_keybindActionNames[i]);
-                        ImGui::SameLine(kbRowLabelX);
-                        const char* keyName = (activeKeybinds[i] > 0 && activeKeybinds[i] < 256) ? DI8::keyNames[activeKeybinds[i]] : "UNBOUND";
-                        if (GUI_Button(keyName, ImVec2(kbButtonW, 0))) {
-                            s_kbCapture.open       = true;
-                            s_kbCapture.index      = i;
-                            s_kbCapture.previewKey = activeKeybinds[i];
-                            s_kbCapture.hasConflict = false;
-                            s_kbCapture.conflictText[0] = '\0';
-                            memset(s_kbCapture.executes, 0, sizeof(s_kbCapture.executes));
-                        }
-                        ImGui::SameLine();
-                        if (GUI_Button("X", ImVec2(22.0f * scaleY, 0))) {
-                            activeKeybinds[i] = 0;
-                            queuedKeybinds[i] = 0;
-                            byte8* addr = (appBaseAddr + 0x5611A0) + (i * 4);
-                            protectionHelper.Push(addr, 4);
-                            *(uint32_t*)addr = 0;
-                            protectionHelper.Pop();
-                            GUI::save = true;
-                        }
-                        ImGui::PopID();
-                    }
-                }
-                ImGui::EndChild();
-
-                ImGui::TableNextColumn();
-                ImGui::BeginChild("##dw_scroll", ImVec2(0, kbListHeight), false); {
-                    ImGui::Text("DIRECT WEAPON SELECTION");
-                    ImGui::Separator();
-                    for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; i++) {
-                        ImGui::PushID(1000 + i);
-                        ImGui::Text(s_directWeaponActionNames[i]);
-                        ImGui::SameLine(kbRowLabelX);
-                        const char* keyName = (dwActiveKeybinds[i] > 0 && dwActiveKeybinds[i] < 256) ? DI8::keyNames[dwActiveKeybinds[i]] : "UNBOUND";
-                        if (GUI_Button(keyName, ImVec2(kbButtonW, 0))) {
-                            s_kbCapture.open          = true;
-                            s_kbCapture.index         = i;
-                            s_kbCapture.isDirectWeapon = true;
-                            s_kbCapture.previewKey    = dwActiveKeybinds[i];
-                            s_kbCapture.hasConflict = false;
-                            s_kbCapture.conflictText[0] = '\0';
-                            memset(s_kbCapture.executes, 0, sizeof(s_kbCapture.executes));
-                        }
-                        ImGui::SameLine();
-                        if (GUI_Button("X", ImVec2(22.0f * scaleY, 0))) {
-                            dwActiveKeybinds[i] = 0;
-                            dwQueuedKeybinds[i] = 0;
-                            GUI::save = true;
-                        }
-                        ImGui::PopID();
-                    }
-                }
-                ImGui::EndChild();
-
-                ImGui::EndTable();
-            }
+			// ======================== MOUSE & KEYBOARD TAB ========================
+			// Character tabs pick which selection this window edits.
+			CharacterSelector(s_mkCharacterSlot, tabActiveColor);
 
 			ImGui::Separator();
 
-			if (GUI_Button("Reset All to Crimson Defaults")) {
-				memcpy(activeKeybinds,  defaultKeybinds, sizeof(uint32) * NUM_KEYBINDS);
-				memcpy(queuedKeybinds, defaultKeybinds, sizeof(uint32) * NUM_KEYBINDS);
-				byte8* baseAddr = appBaseAddr + 0x5611A0;
-				protectionHelper.Push(baseAddr, NUM_KEYBINDS * 4);
-				for (int i = 0; i < NUM_KEYBINDS; i++) {
-					*(uint32_t*)(baseAddr + (i * 4)) = defaultKeybinds[i];
-				}
-				protectionHelper.Pop();
-				memset(dwActiveKeybinds, 0, sizeof(uint32) * NUM_DIRECT_WEAPON_BINDS);
-				memset(dwQueuedKeybinds, 0, sizeof(uint32) * NUM_DIRECT_WEAPON_BINDS);
+			auto& activeProfiles = activeCrimsonInput.inputProfiles;
+			auto& queuedProfiles = queuedCrimsonInput.inputProfiles;
+			SelectedProfileFor(activeCrimsonInput, s_mkCharacterSlot);
+			SelectedProfileFor(queuedCrimsonInput, s_mkCharacterSlot);
+			auto& activeSelected = SelectedProfileIndex(activeCrimsonInput, s_mkCharacterSlot);
+			auto& queuedSelected = SelectedProfileIndex(queuedCrimsonInput, s_mkCharacterSlot);
+
+			std::vector<std::string> profileNames;
+			profileNames.reserve(activeProfiles.size());
+			for (const auto& profile : activeProfiles) {
+				profileNames.push_back(profile.name);
+			}
+			ImGui::Text("Profile");
+			ImGui::SameLine(170.0f * scaleY);
+			ImGui::PushItemWidth(240.0f * scaleY);
+			int selectedProfile = activeSelected;
+			if (UI::ComboVectorString("##mk_profile", profileNames, selectedProfile)) {
+				activeSelected = static_cast<uint32>(selectedProfile);
+				queuedSelected = static_cast<uint32>(selectedProfile);
+				s_bindCapture.open = false;
+				ApplySelectedKeyboardProfile();
 				GUI::save = true;
 			}
+			ImGui::PopItemWidth();
 			ImGui::SameLine();
-			if (GUI_Button("Reset All to HDC Launcher Configs")) {
-				memcpy(activeKeybinds,  g_hdcKeybinds, sizeof(uint32) * NUM_KEYBINDS);
-				memcpy(queuedKeybinds, g_hdcKeybinds, sizeof(uint32) * NUM_KEYBINDS);
-				byte8* baseAddr = appBaseAddr + 0x5611A0;
-				protectionHelper.Push(baseAddr, NUM_KEYBINDS * 4);
-				for (int i = 0; i < NUM_KEYBINDS; i++) {
-					*(uint32_t*)(baseAddr + (i * 4)) = g_hdcKeybinds[i];
+			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, activeSelected == 0);
+			if (GUI_Button("Delete Profile")) {
+				const auto index = activeSelected;
+				if (index > 0 && index < activeProfiles.size() && index < queuedProfiles.size()) {
+					activeProfiles.erase(activeProfiles.begin() + index);
+					queuedProfiles.erase(queuedProfiles.begin() + index);
+					for (int character = 0; character < 2; ++character) {
+						auto adjust = [index](uint32& selected) {
+							if (selected == index) selected = 0;
+							else if (selected > index) --selected;
+						};
+						adjust(SelectedProfileIndex(activeCrimsonInput, character));
+						adjust(SelectedProfileIndex(queuedCrimsonInput, character));
+					}
+					s_bindCapture.open = false;
+					ApplySelectedKeyboardProfile();
+					GUI::save = true;
 				}
-				protectionHelper.Pop();
-				GUI::save = true;
+			}
+			ImGui::PopItemFlag();
+
+			ImGui::Text("Profile Name");
+			ImGui::SameLine(170.0f * scaleY);
+			ImGui::PushItemWidth(240.0f * scaleY);
+			ImGui::InputText("##mk_new_profile", s_newProfileName, (int)sizeof(s_newProfileName));
+			ImGui::PopItemWidth();
+			ImGui::SameLine();
+			if (GUI_Button("Add Profile")) {
+				const std::string name = s_newProfileName;
+				bool valid = !name.empty();
+				for (const auto& profile : activeProfiles) {
+					if (profile.name == name) {
+						valid = false;
+						break;
+					}
+				}
+				if (!valid) {
+					snprintf(s_profileError, sizeof(s_profileError), "%s",
+						name.empty() ? "Enter a profile name" : "That profile name is already in use");
+				} else {
+					CrimsonInput::InputProfile copy = activeProfiles[activeSelected];
+					copy.name = name;
+					activeProfiles.push_back(copy);
+					queuedProfiles.push_back(copy);
+					activeSelected = static_cast<uint32>(activeProfiles.size() - 1);
+					queuedSelected = activeSelected;
+					s_bindCapture.open = false;
+					s_newProfileName[0] = '\0';
+					s_profileError[0] = '\0';
+					ApplySelectedKeyboardProfile();
+					GUI::save = true;
+				}
+			}
+			ImGui::SameLine();
+			ImGui::PushItemFlag(ImGuiItemFlags_Disabled, activeSelected == 0);
+			if (GUI_Button("Rename")) {
+				const std::string name = s_newProfileName;
+				bool valid = !name.empty();
+				for (size_t index = 0; index < activeProfiles.size(); ++index) {
+					if (index != activeSelected && activeProfiles[index].name == name) {
+						valid = false;
+						break;
+					}
+				}
+				if (!valid) {
+					snprintf(s_profileError, sizeof(s_profileError), "%s",
+						name.empty() ? "Enter a profile name" : "That profile name is already in use");
+				} else if (activeSelected < activeProfiles.size() && activeSelected < queuedProfiles.size()) {
+					activeProfiles[activeSelected].name = name;
+					queuedProfiles[activeSelected].name = name;
+					s_newProfileName[0] = '\0';
+					s_profileError[0] = '\0';
+					GUI::save = true;
+				}
+			}
+			ImGui::PopItemFlag();
+			if (s_profileError[0] != '\0') {
+				ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", s_profileError);
+			}
+
+			const uint32 editIndex = activeSelected;
+			CrimsonInput::InputProfile activeEdit = activeProfiles[editIndex];
+			CrimsonInput::InputProfile queuedEdit = queuedProfiles[editIndex];
+			CrimsonInput::InputProfile* activeProfile = &activeEdit;
+			CrimsonInput::InputProfile* queuedProfile = &queuedEdit;
+			if (activeProfile && queuedProfile) {
+				ImGui::Separator();
+
+				GUI_Checkbox2("Enable Mouse Controls", activeProfile->mouseSupport, queuedProfile->mouseSupport);
+				ImGui::SameLine();
+				GUI_Checkbox2("Invert Mouse X", activeProfile->mouseInvertX, queuedProfile->mouseInvertX);
+				ImGui::SameLine();
+				GUI_Checkbox2("Invert Mouse Y", activeProfile->mouseInvertY, queuedProfile->mouseInvertY);
+				GUI_Checkbox2("Auto-Center Mouse Camera Vertically", activeProfile->mouseAutoCenterVertical, queuedProfile->mouseAutoCenterVertical);
+
+				ImGui::PushItemWidth(210.0f * scaleY);
+				UI::Combo2("Camera Sensitivity (Mouse)", s_mouseSensitivityNames, activeProfile->mouseSensitivity, queuedProfile->mouseSensitivity);
+				ImGui::PopItemWidth();
+
+				ImGui::Text("");
+
+				// One list for every bind, mouse buttons are just another bind value.
+				CrimsonInput::BindPair* activeBinds = activeProfile->binds;
+				CrimsonInput::BindPair* queuedBinds = queuedProfile->binds;
+				CrimsonInput::BindPair* dwActiveBinds = activeProfile->directWeaponBinds;
+				CrimsonInput::BindPair* dwQueuedBinds = queuedProfile->directWeaponBinds;
+
+				const float bindRowLabelX = 210.0f * scaleY;
+				const float bindButtonW = 150.0f * scaleY;
+				const float bindClearW = 22.0f * scaleY;
+				const float bindClearX = bindRowLabelX + bindButtonW + 6.0f * scaleY;
+				const float bind2X = bindClearX + bindClearW + 24.0f * scaleY;
+				const float bindClear2X = bind2X + bindButtonW + 6.0f * scaleY;
+				// Whatever is left after the header, minus the separator and reset row drawn below the list.
+				const float resetRowHeight = ImGui::GetFrameHeightWithSpacing() * 2.0f;
+				float bindListHeight = ImGui::GetContentRegionAvail().y - resetRowHeight;
+				if (bindListHeight < 120.0f * scaleY) {
+					bindListHeight = 120.0f * scaleY;
+				}
+
+				auto drawBind = [&](CrimsonInput::BindPair& activeBind, CrimsonInput::BindPair& queuedBind, int index, bool isDirectWeapon) {
+					for (int slot = 0; slot < 2; slot++) {
+						ImGui::PushID(slot);
+						const uint32 bind = BindSlot(activeBind, slot);
+						char users[128] = {};
+						const bool shared = FindBindUsers(*activeProfile, bind, isDirectWeapon, index, users, sizeof(users));
+						if (shared) {
+							ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.2f, 1.0f));
+						}
+						ImGui::SameLine((slot == 0) ? bindRowLabelX : bind2X);
+						if (GUI_Button(BindName(bind), ImVec2(bindButtonW, 0))) {
+							s_bindCapture.open = true;
+							s_bindCapture.index = index;
+							s_bindCapture.slot = slot;
+							s_bindCapture.isDirectWeapon = isDirectWeapon;
+							s_bindCapture.preview = bind;
+							s_bindCapture.armed = false;
+							s_bindCapture.wheelRemainder = 0;
+							s_bindCapture.warning[0] = '\0';
+							s_bindCapture.characterSlot = s_mkCharacterSlot;
+							s_bindCapture.profileIndex = editIndex;
+							memset(s_bindCapture.buttonWasDown, 0, sizeof(s_bindCapture.buttonWasDown));
+							memset(s_bindCapture.executes, 0, sizeof(s_bindCapture.executes));
+						}
+						if (shared) {
+							ImGui::PopStyleColor();
+							if (ImGui::IsItemHovered()) {
+								ImGui::SetTooltip("Also bound to: %s", users);
+							}
+						}
+						ImGui::SameLine((slot == 0) ? bindClearX : bindClear2X);
+						if (GUI_Button("X", ImVec2(bindClearW, 0))) {
+							BindSlot(activeBind, slot) = 0;
+							BindSlot(queuedBind, slot) = 0;
+						}
+						ImGui::PopID();
+					}
+				};
+
+				ImGui::BeginChild("##binds_scroll", ImVec2(0, bindListHeight), false); {
+					for (int i = 0; i < NUM_KEYBINDS; i++) {
+						ImGui::PushID(i);
+						ImGui::Text("%s", s_keybindActionNames[i]);
+						drawBind(activeBinds[i], queuedBinds[i], i, false);
+						ImGui::PopID();
+					}
+					ImGui::Text("");
+					ImGui::Text("DIRECT WEAPON SELECTION");
+					ImGui::Separator();
+					for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; i++) {
+						ImGui::PushID(1000 + i);
+						ImGui::Text("%s", s_directWeaponActionNames[i]);
+						drawBind(dwActiveBinds[i], dwQueuedBinds[i], i, true);
+						ImGui::PopID();
+					}
+				}
+				ImGui::EndChild();
+
+				ImGui::Separator();
+
+				if (GUI_Button("Reset All to Crimson Defaults")) {
+					const std::string name = activeProfile->name;
+					*activeProfile = CrimsonInput::MakeDefaultProfile();
+					*queuedProfile = *activeProfile;
+					activeProfile->name = name;
+					queuedProfile->name = name;
+				}
+				ImGui::SameLine();
+				if (GUI_Button("Reset All to HDC Launcher Configs")) {
+					for (int i = 0; i < NUM_KEYBINDS; i++) {
+						activeBinds[i].slotA = g_hdcKeybinds[i];
+						queuedBinds[i].slotA = g_hdcKeybinds[i];
+						activeBinds[i].slotB = 0;
+						queuedBinds[i].slotB = 0;
+					}
+				}
+				CommitInputProfile(s_mkCharacterSlot, editIndex, activeEdit);
 			}
 		}
 	}
@@ -1277,11 +1757,11 @@ void ShowButtonConfigWindow() {
 	ImGui::PopStyleVar(4);
 	ImGui::PopStyleColor();
 
-	// Keyboard capture popup (shown above the main window when capturing a key)
-	if (s_kbCapture.open && s_kbCapture.index >= 0) {
+	// Bind capture popup (shown above the main window when capturing a bind)
+	if (s_bindCapture.open && s_bindCapture.index >= 0) {
 		const float popupScale = scaleF;
 		float popupWidth  = 500.0f * popupScale;
-		float popupHeight = 260.0f * popupScale;
+		float popupHeight = 280.0f * popupScale;
 
 		ImGui::SetNextWindowSize(ImVec2(popupWidth, popupHeight));
 		ImGui::SetNextWindowPos(ImVec2((g_uiSize.x - popupWidth) * 0.5f, (g_uiSize.y - popupHeight) * 0.5f));
@@ -1292,50 +1772,53 @@ void ShowButtonConfigWindow() {
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0, 0));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.1f, 0.1f, 0.1f, 0.92f));
 
-		bool popupOpen = s_kbCapture.open;
-		if (ImGui::Begin("KBRebind", &popupOpen, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
+		bool popupOpen = s_bindCapture.open;
+		if (ImGui::Begin("BindRebind", &popupOpen, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
 			ImGui::SetWindowFontScale(popupScale);
 
-			auto kbFontSize = UI::g_UIContext.DefaultFontSize;
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[kbFontSize * 1.2f]);
-			const char* rebindName = s_kbCapture.isDirectWeapon
-				? s_directWeaponActionNames[s_kbCapture.index]
-				: s_keybindActionNames[s_kbCapture.index];
-			ImGui::Text("Rebinding: %s", rebindName);
+			auto bindFontSize = UI::g_UIContext.DefaultFontSize;
+			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[bindFontSize * 1.2f]);
+			const char* rebindName = s_bindCapture.isDirectWeapon
+				? s_directWeaponActionNames[s_bindCapture.index]
+				: s_keybindActionNames[s_bindCapture.index];
+			ImGui::Text("Rebinding: %s (Bind %d)", rebindName, s_bindCapture.slot + 1);
 			ImGui::SameLine();
 			if (GUI_CloseX()) {
-				s_kbCapture.open          = false;
-				s_kbCapture.index         = -1;
-				s_kbCapture.isDirectWeapon = false;
+				s_bindCapture.open = false;
+				s_bindCapture.index = -1;
+				s_bindCapture.isDirectWeapon = false;
 			}
 			ImGui::PopFont();
 
 			ImGui::Text("");
 			ImGui::Text("");
 
-			const char* previewName = (s_kbCapture.previewKey < 256) ? DI8::keyNames[s_kbCapture.previewKey] : "---";
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[kbFontSize * 1.3f]);
-			CenterText(previewName);
+			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[bindFontSize * 1.3f]);
+			CenterText(BindName(s_bindCapture.preview));
 			ImGui::PopFont();
 
-            if (s_kbCapture.hasConflict) {
-                ImGui::Text("");
-                ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "%s", s_kbCapture.conflictText);
-            }
+			if (s_bindCapture.warning[0] != '\0') {
+				ImGui::Text("");
+				ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", s_bindCapture.warning);
+			}
 
 			ImGui::Text("");
 			ImGui::Text("");
 
-			CenterText("Press a key, then ENTER to confirm or ESCAPE to cancel.");
+			if (!s_bindCapture.armed) {
+				CenterText("Release the mouse buttons to start.");
+			} else {
+				CenterText("Press a key, mouse button or wheel, then ENTER to confirm or ESCAPE to cancel.");
+			}
 		}
 		ImGui::End();
 		ImGui::PopStyleColor();
 		ImGui::PopStyleVar(4);
 
 		if (!popupOpen) {
-			s_kbCapture.open          = false;
-			s_kbCapture.index         = -1;
-			s_kbCapture.isDirectWeapon = false;
+			s_bindCapture.open = false;
+			s_bindCapture.index = -1;
+			s_bindCapture.isDirectWeapon = false;
 		}
 	}
 
@@ -1364,8 +1847,9 @@ void ShowButtonConfigWindow() {
 			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[gpFontSize * 1.2f]);
 			const char* actionName = (s_gpCapture.actionIndex >= 0 && s_gpCapture.actionIndex < NUM_BINDS_WITHOUT_START)
 				? s_gamepadActionNames[s_gpCapture.actionIndex] : "???";
-			ImGui::Text("Rebinding: %s (Slot %c) for %dP", actionName,
-				s_gpCapture.slotIndex == 0 ? 'A' : 'B', s_gpCapture.playerIndex + 1);
+			ImGui::Text("Rebinding: %s (Slot %c) for %dP %s", actionName,
+				s_gpCapture.slotIndex == 0 ? 'A' : 'B', s_gpCapture.playerIndex + 1,
+				s_gpCapture.characterSlot == 1 ? "VERGIL" : "DANTE");
 			ImGui::SameLine();
 			if (GUI_CloseX()) {
 				s_gpCapture.open = false;
@@ -1485,36 +1969,8 @@ void UpdateGamepadConfigCapture() {
 
 	// ── Confirm helper: apply the captured binding and close the popup ──
 	auto ApplyBinding = [&](uint32_t capturedButton) {
-		int j = s_gpCapture.actionIndex;
-		int slot = s_gpCapture.slotIndex;
-
-		int charSlot = s_selectedCharacterSlotByPlayer[pi];
-		if (charSlot < 0 || charSlot >= 2) charSlot = 0;
-		CrimsonInput::BindPair* activeCfg = (*activeConfigInputs[pi][charSlot]);
-		CrimsonInput::BindPair* queuedCfg = (*queuedConfigInputs[pi][charSlot]);
-
-		if (j >= 16) {
-			if (slot == 0) {
-				(*activeConfigInputs[pi][0])[j].slotA = capturedButton;
-				(*activeConfigInputs[pi][1])[j].slotA = capturedButton;
-				(*queuedConfigInputs[pi][0])[j].slotA = capturedButton;
-				(*queuedConfigInputs[pi][1])[j].slotA = capturedButton;
-			} else {
-				(*activeConfigInputs[pi][0])[j].slotB = capturedButton;
-				(*activeConfigInputs[pi][1])[j].slotB = capturedButton;
-				(*queuedConfigInputs[pi][0])[j].slotB = capturedButton;
-				(*queuedConfigInputs[pi][1])[j].slotB = capturedButton;
-			}
-		} else {
-			if (slot == 0) {
-				activeCfg[j].slotA = capturedButton;
-				queuedCfg[j].slotA = capturedButton;
-			} else {
-				activeCfg[j].slotB = capturedButton;
-				queuedCfg[j].slotB = capturedButton;
-			}
-		}
-		GUI::save = true;
+		CommitControllerBind(s_gpCapture.playerIndex, s_gpCapture.characterSlot,
+			s_gpCapture.actionIndex, s_gpCapture.slotIndex, capturedButton);
 		s_gpCapture.open = false;
 		s_gpCapture.actionIndex = -1;
 		s_gpCapture.bHoldTracking = false;
@@ -1841,101 +2297,184 @@ void StoreHDCKeybinds() {
 	runOnce = true;
 }
 
+static bool s_keyboardProfileApplied = false;
+
+// Pushes the selected keyboard profile into the game's scancode table. The direct weapon binds are
+// read from that same profile by their own controller.
+void ApplySelectedKeyboardProfile() {
+	byte8* baseAddr = appBaseAddr + 0x5611A0;
+	protectionHelper.Push(baseAddr, NUM_KEYBINDS * 4);
+
+	const CrimsonInput::BindPair* binds = ActiveKeyboardBinds(activeCrimsonInput);
+	for (int i = 0; i < NUM_KEYBINDS; i++) {
+		*(uint32_t*)(baseAddr + (i * 4)) = CrimsonInput::PrimaryKey(binds[i]);
+	}
+
+	protectionHelper.Pop();
+}
+
+// The actor changes on character switch, the profile on a dropdown pick. Both need the game's
+// scancode table rewritten, so one comparison per frame covers them.
+void SyncRuntimeInputProfile() {
+	// OverrideHDCKeybinds runs once the launcher binds have been stored, don't write the table
+	// before that or StoreHDCKeybinds would capture our binds instead.
+	if (!s_keyboardProfileApplied) {
+		return;
+	}
+
+	static int s_lastCharacterSlot = -1;
+	static int s_lastProfile = -1;
+
+	const uint8 characterSlot = GetRuntimeCharacterSlot();
+	const int selected = SelectedProfileIndex(activeCrimsonInput, characterSlot);
+	if (characterSlot == s_lastCharacterSlot && selected == s_lastProfile) {
+		return;
+	}
+
+	s_lastCharacterSlot = characterSlot;
+	s_lastProfile = selected;
+	ApplySelectedKeyboardProfile();
+}
+
 void OverrideHDCKeybinds() {
 	static bool runOnce = false;
 	if (!runOnce) {
 		Log("=== Overriding HDC Keybinds with CrimsonConfig values ===");
-
-		byte8* baseAddr = appBaseAddr + 0x5611A0;
-		protectionHelper.Push(baseAddr, NUM_KEYBINDS * 4); 
-
-		for (int i = 0; i < NUM_KEYBINDS; i++) {
-			byte8* currentAddr = baseAddr + (i * 4);
-			*(uint32_t*)currentAddr = activeCrimsonInput.KeyboardConfig.keybinds[i];
-			Log("  keybind[%2d] = 0x%08X = int: %d", i, *(uint32_t*)currentAddr,
-                *(uint32_t*)currentAddr);
-		}
-
-		protectionHelper.Pop();  
+		ApplySelectedKeyboardProfile();
+		s_keyboardProfileApplied = true;
 	}
     runOnce = true;
 }
 
-void UpdateKeyboardConfigCapture(byte8* state) {
-    if (!s_kbCapture.open || s_kbCapture.index < 0) {
-        return;
-    }
+void UpdateBindCapture(byte8* state) {
+	if (!s_bindCapture.open || s_bindCapture.index < 0) {
+		return;
+	}
 
-    auto& exec    = s_kbCapture.executes;
-    auto& preview = s_kbCapture.previewKey;
+	// Wait for the click that opened the popup to be released, so held keys need a fresh press.
+	if (!s_bindCapture.armed) {
+		bool anyDown = false;
+		for (int i = 0; i < 5; i++) {
+			anyDown = anyDown || mouse.state.rgbButtons[i] != 0;
+		}
+		s_bindCapture.wheelRemainder = 0;
+		if (!anyDown) {
+			s_bindCapture.armed = true;
+			memset(s_bindCapture.executes, 0, sizeof(s_bindCapture.executes));
+		}
+		return;
+	}
 
-    // Escape = cancel
-    if (state[DI8::KEY::ESCAPE] & 0x80) {
-        if (exec[DI8::KEY::ESCAPE]) {
-            exec[DI8::KEY::ESCAPE] = false;
-            s_kbCapture.open          = false;
-            s_kbCapture.index         = -1;
-            s_kbCapture.isDirectWeapon = false;
-            s_kbCapture.hasConflict = false;
-            s_kbCapture.conflictText[0] = '\0';
-        }
-    } else {
-        exec[DI8::KEY::ESCAPE] = true;
-    }
+	auto& exec = s_bindCapture.executes;
 
-    // Enter = confirm
-    if (state[DI8::KEY::ENTER] & 0x80) {
-        if (exec[DI8::KEY::ENTER] && preview != 0) {
-            exec[DI8::KEY::ENTER] = false;
+	auto updateWarning = [&]() {
+		s_bindCapture.warning[0] = '\0';
+		const auto* profile = FindProfile(activeCrimsonInput, s_bindCapture.characterSlot, s_bindCapture.profileIndex);
+		if (!profile) {
+			return;
+		}
+		char users[128] = {};
+		if (FindBindUsers(*profile, s_bindCapture.preview, s_bindCapture.isDirectWeapon, s_bindCapture.index, users, sizeof(users))) {
+			snprintf(s_bindCapture.warning, sizeof(s_bindCapture.warning), "Also bound to: %s", users);
+		}
+	};
 
-            const char* conflictName = nullptr;
-            if (FindKeyboardBindConflict(preview, s_kbCapture.isDirectWeapon, s_kbCapture.index, &conflictName)) {
-                s_kbCapture.hasConflict = true;
-                snprintf(s_kbCapture.conflictText, sizeof(s_kbCapture.conflictText),
-                    "Keybind already assigned to %s", conflictName);
-                return;
-            }
+	// Escape = cancel
+	if (state[DI8::KEY::ESCAPE] & 0x80) {
+		if (exec[DI8::KEY::ESCAPE]) {
+			exec[DI8::KEY::ESCAPE] = false;
+			s_bindCapture.open = false;
+			s_bindCapture.index = -1;
+			s_bindCapture.isDirectWeapon = false;
+			s_bindCapture.warning[0] = '\0';
+			return;
+		}
+	} else {
+		exec[DI8::KEY::ESCAPE] = true;
+	}
 
-            if (s_kbCapture.isDirectWeapon) {
-                activeCrimsonInput.KeyboardConfig.directWeaponKeybinds[s_kbCapture.index] = preview;
-                queuedCrimsonInput.KeyboardConfig.directWeaponKeybinds[s_kbCapture.index] = preview;
-            } else {
-                activeCrimsonInput.KeyboardConfig.keybinds[s_kbCapture.index] = preview;
-                queuedCrimsonInput.KeyboardConfig.keybinds[s_kbCapture.index] = preview;
+	// Enter = confirm, a bind shared with another action only warns.
+	if (state[DI8::KEY::ENTER] & 0x80) {
+		if (exec[DI8::KEY::ENTER] && s_bindCapture.preview != 0) {
+			exec[DI8::KEY::ENTER] = false;
 
-                byte8* currentAddr = (appBaseAddr + 0x5611A0) + (s_kbCapture.index * 4);
-                protectionHelper.Push(currentAddr, 4);
-                *(uint32_t*)currentAddr = preview;
-                protectionHelper.Pop();
-            }
+			auto* profile = FindProfile(activeCrimsonInput, s_bindCapture.characterSlot, s_bindCapture.profileIndex);
+			if (!profile || !FindProfile(queuedCrimsonInput, s_bindCapture.characterSlot, s_bindCapture.profileIndex)) {
+				s_bindCapture.open = false;
+				s_bindCapture.index = -1;
+				return;
+			}
 
-            s_kbCapture.open  = false;
-            s_kbCapture.index = -1;
-            s_kbCapture.isDirectWeapon = false;
-            s_kbCapture.hasConflict = false;
-            s_kbCapture.conflictText[0] = '\0';
-            GUI::save = true;
-  
-        }
-    } else {
-        exec[DI8::KEY::ENTER] = true;
-    }
+			const int slot = s_bindCapture.slot;
+			CrimsonInput::InputProfile edited = *profile;
+			CrimsonInput::BindPair& bind = s_bindCapture.isDirectWeapon
+				? edited.directWeaponBinds[s_bindCapture.index]
+				: edited.binds[s_bindCapture.index];
 
-    // Any other key = preview
-    for (int i = 1; i < 256; i++) {
-        if (i == DI8::KEY::ESCAPE || i == DI8::KEY::ENTER) {
-            continue;
-        }
-        if (state[i] & 0x80) {
-            if (exec[i]) {
-                exec[i]  = false;
-                preview  = static_cast<uint32>(i);
-                s_kbCapture.hasConflict = false;
-                s_kbCapture.conflictText[0] = '\0';
-            }
-        } else {
-            exec[i] = true;
-        }
-    }
+			BindSlot(bind, slot) = s_bindCapture.preview;
+
+			// The same action can't hold the same bind twice.
+			if (BindSlot(bind, 1 - slot) == s_bindCapture.preview) {
+				BindSlot(bind, 1 - slot) = 0;
+			}
+
+			CommitInputProfile(s_bindCapture.characterSlot, s_bindCapture.profileIndex, edited);
+
+			s_bindCapture.open = false;
+			s_bindCapture.index = -1;
+			s_bindCapture.isDirectWeapon = false;
+			s_bindCapture.warning[0] = '\0';
+		}
+	} else {
+		exec[DI8::KEY::ENTER] = true;
+	}
+
+	// Any other key edge becomes the preview.
+	for (int i = 1; i < 256; i++) {
+		if (i == DI8::KEY::ESCAPE || i == DI8::KEY::ENTER) {
+			continue;
+		}
+		if (state[i] & 0x80) {
+			if (exec[i]) {
+				exec[i] = false;
+				s_bindCapture.preview = static_cast<uint32>(i);
+				updateWarning();
+			}
+		} else {
+			exec[i] = true;
+		}
+	}
+
+	// Mouse button press edges, then wheel notches.
+	for (int i = 0; i < 5; i++) {
+		const bool down = mouse.state.rgbButtons[i] != 0;
+		if (down && !s_bindCapture.buttonWasDown[i]) {
+			s_bindCapture.preview = CrimsonInput::MOUSE_BIND + i;
+			updateWarning();
+		}
+		s_bindCapture.buttonWasDown[i] = down;
+	}
+
+	s_bindCapture.wheelRemainder += mouse.state.lZ;
+	while (s_bindCapture.wheelRemainder >= WHEEL_DELTA) {
+		s_bindCapture.wheelRemainder -= WHEEL_DELTA;
+		s_bindCapture.preview = CrimsonInput::MOUSE_BIND + CrimsonMouse::WHEEL_UP;
+		updateWarning();
+	}
+	while (s_bindCapture.wheelRemainder <= -WHEEL_DELTA) {
+		s_bindCapture.wheelRemainder += WHEEL_DELTA;
+		s_bindCapture.preview = CrimsonInput::MOUSE_BIND + CrimsonMouse::WHEEL_DOWN;
+		updateWarning();
+	}
+}
+
+bool IsBindDown(uint32 bind) {
+	if (CrimsonInput::IsKeyBind(bind)) {
+		return (keyboard.state.keys[bind] & 0x80) != 0;
+	}
+	if (CrimsonInput::IsMouseBind(bind)) {
+		return CrimsonMouse::IsHeld(static_cast<int>(bind - CrimsonInput::MOUSE_BIND));
+	}
+	return false;
 }
 

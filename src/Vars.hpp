@@ -4147,8 +4147,8 @@ struct PlayerActorDataBase : ActorDataBase {
     uint16 inertiaRotation2; // 0x3ED2
     _(4);
     uint16 cameraDirection; // 0x3ED8
-    _(2);
-    float var_3EDC; // 0x3EDC
+    uint16 cameraDirectionHoldStick; // 0x3EDA
+    float cameraDirectionHold; // 0x3EDC
     _(49);
     uint8 airHikeCount;  // 0x3F11
     uint8 kickJumpCount; // 0x3F12
@@ -4321,7 +4321,8 @@ static_assert(offsetof(PlayerActorDataBase, var_3EC8) == 0x3EC8);
 static_assert(offsetof(PlayerActorDataBase, inertiaRotation) == 0x3ED0);
 static_assert(offsetof(PlayerActorDataBase, inertiaRotation2) == 0x3ED2);
 static_assert(offsetof(PlayerActorDataBase, cameraDirection) == 0x3ED8);
-static_assert(offsetof(PlayerActorDataBase, var_3EDC) == 0x3EDC);
+static_assert(offsetof(PlayerActorDataBase, cameraDirectionHoldStick) == 0x3EDA);
+static_assert(offsetof(PlayerActorDataBase, cameraDirectionHold) == 0x3EDC);
 static_assert(offsetof(PlayerActorDataBase, airHikeCount) == 0x3F11);
 static_assert(offsetof(PlayerActorDataBase, kickJumpCount) == 0x3F12);
 static_assert(offsetof(PlayerActorDataBase, wallHikeCount) == 0x3F13);
@@ -6302,6 +6303,8 @@ extern bool styleChanged[6];
 extern float g_FrameRate;
 extern "C" float g_deltaTime;
 extern "C" float g_FrameRateTimeMultiplier;
+extern "C" float g_cameraUpdateTimeMultiplier;
+extern "C" int g_cameraUpdateSteps;
 extern "C" float g_cerbDamageValue;
 extern "C" float g_FrameRateTimeMultiplierRounded;
 extern "C" float g_missionTimer;

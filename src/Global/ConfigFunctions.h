@@ -62,6 +62,8 @@ void SaveConfigGameplay() {
 	fclose(fp_g);
 }
 
+static bool s_removeLegacyInputProfiles = true;
+
 void SaveConfigInput() {
 #ifndef NO_SAVE
 	LogFunction();
@@ -70,6 +72,10 @@ void SaveConfigInput() {
 	using namespace JSON;
 
 	SerializeConfig(crimsonInputRoot, queuedCrimsonInput, crimsonInputRoot.GetAllocator());
+	if (s_removeLegacyInputProfiles) {
+		crimsonInputRoot.RemoveMember("danteInputProfiles");
+		crimsonInputRoot.RemoveMember("vergilInputProfiles");
+	}
 
 	FILE* fp_i = fopen(locationConfigInput, "w");
 	if (!fp_i) {
@@ -85,6 +91,280 @@ void SaveConfigInput() {
 	fclose(fp_i);
 }
 
+
+static void SeedProfilesFromLegacyInput(CrimsonInput& input) {
+	auto profile = CrimsonInput::MakeDefaultProfile();
+	profile.name = "Imported Keyboard";
+	for (int i = 0; i < NUM_KEYBINDS; ++i) profile.binds[i] = { input.KeyboardConfig.keybinds[i], 0 };
+	for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; ++i) profile.directWeaponBinds[i] = { input.KeyboardConfig.directWeaponKeybinds[i], 0 };
+	input.inputProfiles.push_back(profile);
+	input.danteInputProfile = input.vergilInputProfile = static_cast<uint32>(input.inputProfiles.size() - 1);
+}
+
+// Anything outside the scancode range and the mouse button range reads as unbound.
+static void SanitizeBind(uint32& bind) {
+	const bool valid = bind == 0
+		|| CrimsonInput::IsKeyBind(bind)
+		|| CrimsonInput::IsMouseBind(bind);
+	if (!valid) {
+		bind = 0;
+	}
+}
+
+template <typename ProfileT>
+static std::string UniqueInputProfileName(const std::vector<ProfileT>& profiles, const std::string& requested) {
+	const std::string base = requested.empty() ? "New Profile" : requested;
+	std::string name = base;
+	for (unsigned int n = 1;; ++n) {
+		bool found = false;
+		for (const auto& profile : profiles) if (profile.name == name) { found = true; break; }
+		if (!found) return name;
+		name = base + " " + std::to_string(n);
+	}
+}
+
+static std::string NumberedControllerProfileName(const std::vector<CrimsonInput::ControllerProfile>& profiles) {
+	unsigned int number = 1;
+	for (;;) {
+		const std::string name = "New Profile " + std::to_string(number++);
+		bool exists = false;
+		for (const auto& entry : profiles) if (entry.name == name) { exists = true; break; }
+		if (!exists) return name;
+	}
+}
+
+static void ValidateInputProfiles(CrimsonInput& input) {
+	auto old = std::move(input.inputProfiles);
+	input.inputProfiles = { CrimsonInput::MakeDefaultProfile() };
+	std::vector<uint32> remap(old.size(), 0);
+	for (size_t i = 0; i < old.size(); ++i) {
+		auto& profile = old[i];
+		if (i == 0 && profile.name == input.inputProfiles[0].name
+			&& CrimsonInput::SameProfileSettings(profile, input.inputProfiles[0])) continue;
+		profile.name = UniqueInputProfileName(input.inputProfiles, profile.name);
+		input.inputProfiles.push_back(profile);
+		remap[i] = static_cast<uint32>(input.inputProfiles.size() - 1);
+	}
+	input.danteInputProfile = input.danteInputProfile < remap.size() ? remap[input.danteInputProfile] : 0;
+	input.vergilInputProfile = input.vergilInputProfile < remap.size() ? remap[input.vergilInputProfile] : 0;
+	for (auto& profile : input.inputProfiles) {
+		if (profile.mouseSensitivity > 3) profile.mouseSensitivity = 3;
+		for (auto& bind : profile.binds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
+		for (auto& bind : profile.directWeaponBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
+	}
+}
+
+// Configs saved before controller profiles hold the binds straight in ButtonConfig.
+static void MigrateControllerProfiles(CrimsonInput& input) {
+	const auto defaults = CrimsonInput::MakeDefaultControllerProfile();
+	for (int player = 0; player < PLAYER_COUNT; ++player) {
+		for (int character = 0; character < 2; ++character) {
+			CrimsonInput::ControllerProfile profile;
+			const CrimsonInput::BindPair* binds = input.GamepadBinds(player, character);
+			for (int j = 0; j < NUM_GAMEPADBINDS; ++j) profile.binds[j] = binds[j];
+
+			uint32& selected = input.ControllerProfileIndex(player, character);
+			selected = 0;
+			if (CrimsonInput::SameControllerBinds(profile, defaults)) continue;
+
+			bool found = false;
+			for (size_t i = 0; i < input.controllerProfiles.size(); ++i) {
+				if (CrimsonInput::SameControllerBinds(input.controllerProfiles[i], profile)) {
+					selected = static_cast<uint32>(i);
+					found = true;
+					break;
+				}
+			}
+			if (found) continue;
+
+			profile.name = NumberedControllerProfileName(input.controllerProfiles);
+			input.controllerProfiles.push_back(profile);
+			selected = static_cast<uint32>(input.controllerProfiles.size() - 1);
+		}
+	}
+}
+
+static void ValidateControllerProfiles(CrimsonInput& input) {
+	auto old = std::move(input.controllerProfiles);
+	input.controllerProfiles = { CrimsonInput::MakeDefaultControllerProfile() };
+	std::vector<uint32> remap(old.size(), 0);
+	for (size_t i = 0; i < old.size(); ++i) {
+		auto& profile = old[i];
+		if (i == 0 && profile.name == input.controllerProfiles[0].name
+			&& CrimsonInput::SameControllerBinds(profile, input.controllerProfiles[0])) continue;
+		profile.name = UniqueInputProfileName(input.controllerProfiles, profile.name);
+		input.controllerProfiles.push_back(profile);
+		remap[i] = static_cast<uint32>(input.controllerProfiles.size() - 1);
+	}
+	for (int player = 0; player < PLAYER_COUNT; ++player) {
+		for (int character = 0; character < 2; ++character) {
+			uint32& selected = input.ControllerProfileIndex(player, character);
+			selected = selected < remap.size() ? remap[selected] : 0;
+			if (selected >= input.controllerProfiles.size()) selected = 0;
+		}
+	}
+}
+
+// Older drafts hold 16 rows per profile, Doppel and Backwards came from ButtonConfig per player.
+// Finish those rows and split a profile whose selections saved different tails.
+static void CompleteControllerProfiles(CrimsonInput& input, const rapidjson::Value& root) {
+	using namespace rapidjson;
+	if (!root.HasMember("controllerProfiles") || !root["controllerProfiles"].IsArray()) return;
+
+	const auto& drafts = root["controllerProfiles"];
+	const size_t originalSize = drafts.Size();
+	if (originalSize == 0 || originalSize > input.controllerProfiles.size()) return;
+
+	auto isDraft = [&drafts](uint32 index) {
+		const auto& item = drafts[index];
+		return item.IsObject() && item.HasMember("binds") && item["binds"].IsArray()
+			&& item["binds"].Size() == static_cast<SizeType>(BINDING::SWITCH_BUTTON);
+	};
+
+	bool anyDraft = false;
+	for (uint32 i = 0; i < originalSize && !anyDraft; ++i) {
+		anyDraft = isDraft(i);
+	}
+	if (!anyDraft) return;
+
+	const auto defaults = CrimsonInput::MakeDefaultControllerProfile();
+	struct Variant {
+		CrimsonInput::BindPair tail[2];
+		uint32 index;
+	};
+	std::vector<std::vector<Variant>> variants(originalSize);
+	std::vector<bool> completed(originalSize, false);
+
+	auto tailMatches = [](const CrimsonInput::BindPair* binds, const CrimsonInput::BindPair (&tail)[2]) {
+		return binds[BINDING::SWITCH_BUTTON].slotA == tail[0].slotA
+			&& binds[BINDING::SWITCH_BUTTON].slotB == tail[0].slotB
+			&& binds[BINDING::BACKWARDS_SWITCH].slotA == tail[1].slotA
+			&& binds[BINDING::BACKWARDS_SWITCH].slotB == tail[1].slotB;
+	};
+
+	auto applyVariant = [&](uint32 source, const CrimsonInput::BindPair (&tail)[2]) -> uint32 {
+		for (const auto& variant : variants[source]) {
+			if (variant.tail[0].slotA == tail[0].slotA && variant.tail[0].slotB == tail[0].slotB
+				&& variant.tail[1].slotA == tail[1].slotA && variant.tail[1].slotB == tail[1].slotB) {
+				return variant.index;
+			}
+		}
+
+		CrimsonInput::ControllerProfile profile = input.controllerProfiles[source];
+		profile.binds[BINDING::SWITCH_BUTTON] = tail[0];
+		profile.binds[BINDING::BACKWARDS_SWITCH] = tail[1];
+		profile.name = (source == 0) ? NumberedControllerProfileName(input.controllerProfiles)
+			: UniqueInputProfileName(input.controllerProfiles, profile.name);
+		input.controllerProfiles.push_back(profile);
+		const uint32 index = static_cast<uint32>(input.controllerProfiles.size() - 1);
+		variants[source].push_back({ { tail[0], tail[1] }, index });
+		return index;
+	};
+
+	// The old Default keeps its name and index, so its tail is the canonical one.
+	if (isDraft(0)) {
+		input.controllerProfiles[0].binds[BINDING::SWITCH_BUTTON] = defaults.binds[BINDING::SWITCH_BUTTON];
+		input.controllerProfiles[0].binds[BINDING::BACKWARDS_SWITCH] = defaults.binds[BINDING::BACKWARDS_SWITCH];
+	}
+
+	for (int player = 0; player < PLAYER_COUNT; ++player) {
+		for (int character = 0; character < 2; ++character) {
+			uint32& selected = input.ControllerProfileIndex(player, character);
+			if (selected >= originalSize || !isDraft(selected)) continue;
+
+			const CrimsonInput::BindPair* saved = input.GamepadBinds(player, character);
+			const CrimsonInput::BindPair tail[2] = { saved[BINDING::SWITCH_BUTTON], saved[BINDING::BACKWARDS_SWITCH] };
+
+			if (selected == 0) {
+				if (!tailMatches(input.controllerProfiles[0].binds, tail)) selected = applyVariant(0, tail);
+				continue;
+			}
+
+			if (!completed[selected]) {
+				input.controllerProfiles[selected].binds[BINDING::SWITCH_BUTTON] = tail[0];
+				input.controllerProfiles[selected].binds[BINDING::BACKWARDS_SWITCH] = tail[1];
+				completed[selected] = true;
+				continue;
+			}
+
+			if (!tailMatches(input.controllerProfiles[selected].binds, tail)) selected = applyVariant(selected, tail);
+		}
+	}
+
+	for (uint32 i = 1; i < originalSize; ++i) {
+		if (completed[i] || !isDraft(i)) continue;
+		input.controllerProfiles[i].binds[BINDING::SWITCH_BUTTON] = defaults.binds[BINDING::SWITCH_BUTTON];
+		input.controllerProfiles[i].binds[BINDING::BACKWARDS_SWITCH] = defaults.binds[BINDING::BACKWARDS_SWITCH];
+	}
+}
+
+static bool CanMigrateInputProfiles(const rapidjson::Value& root, const char* key) {
+	if (!root.HasMember(key)) return true;
+	const auto& group = root[key];
+	if (!group.IsObject() || !group.HasMember("profiles") || !group["profiles"].IsArray()) return false;
+	if (group.HasMember("selected") && !group["selected"].IsUint()) return false;
+	for (const auto& item : group["profiles"].GetArray()) {
+		if (!item.IsObject() || !item.HasMember("name") || !item["name"].IsString()) return false;
+		for (const char* field : { "mousePreset", "mouseSupport", "mouseInvertX", "mouseInvertY", "mouseAutoCenterVertical" })
+			if (item.HasMember(field) && !item[field].IsBool()) return false;
+		if (item.HasMember("mouseSensitivity") && (!item["mouseSensitivity"].IsUint() || item["mouseSensitivity"].GetUint() > 255)) return false;
+		for (const char* field : { "binds", "directWeaponBinds" }) {
+			if (!item.HasMember(field)) continue;
+			if (!item[field].IsArray()) return false;
+			const size_t maxSize = strcmp(field, "binds") == 0 ? NUM_KEYBINDS : NUM_DIRECT_WEAPON_BINDS;
+			if (item[field].Size() > maxSize) return false;
+			for (const auto& bind : item[field].GetArray()) {
+				if (!bind.IsObject()) return false;
+				if (bind.HasMember("slotA") && !bind["slotA"].IsUint()) return false;
+				if (bind.HasMember("slotB") && !bind["slotB"].IsUint()) return false;
+			}
+		}
+	}
+	return true;
+}
+
+static void MigrateInputProfiles(CrimsonInput& input, const rapidjson::Value& root) {
+	input.inputProfiles = { CrimsonInput::MakeDefaultProfile() };
+	struct ImportedProfile {
+		std::string name;
+		CrimsonInput::InputProfile profile;
+		uint32 index;
+	};
+	std::vector<ImportedProfile> imported;
+	auto migrate = [&](const char* key, uint32& selected) {
+		selected = 0;
+		if (!root.HasMember(key)) return;
+		if (!CanMigrateInputProfiles(root, key)) {
+			Log("Input profile group %s could not be migrated; its raw data will be retained and its selection defaults to Hybrid", key);
+			return;
+		}
+		CrimsonInput::CharacterProfiles old;
+		JSON::ParseConfig(root[key], old);
+		for (size_t i = 0; i < old.profiles.size(); ++i) {
+			auto profile = old.profiles[i];
+			if (profile.name == "Keyboard Only" || profile.name == "Mouse & Keyboard") continue;
+			uint32 target = 0;
+			if (profile.name != "Experimental" || !CrimsonInput::SameProfileSettings(profile, input.inputProfiles[0])) {
+				for (const auto& entry : imported) {
+					if (entry.name == profile.name && CrimsonInput::SameProfileSettings(entry.profile, profile)) {
+						target = entry.index;
+						break;
+					}
+				}
+				if (!target) {
+					const auto original = profile;
+					profile.name = UniqueInputProfileName(input.inputProfiles, profile.name);
+					input.inputProfiles.push_back(profile);
+					target = static_cast<uint32>(input.inputProfiles.size() - 1);
+					imported.push_back({ original.name, original, target });
+				}
+			}
+			if (i == old.selected) selected = target;
+		}
+	};
+	migrate("danteInputProfiles", input.danteInputProfile);
+	migrate("vergilInputProfiles", input.vergilInputProfile);
+}
 
 // Configs from before player profiles hold a single "playerData" per player.
 // Seed both profile slots from it once, the next save writes "playerProfileData".
@@ -238,7 +518,7 @@ void LoadConfig()
 
 				// ButtonConfig format is incompatible (old flat ints vs new BindPair objects).
 				// Use defaults, gamepad binds will be reset. Keyboard/xinputSlots are migrated.
-				CopyMemory(&queuedCrimsonInput, &defaultCrimsonInput, sizeof(queuedCrimsonInput));
+				queuedCrimsonInput = defaultCrimsonInput;
 				SerializeConfig(crimsonInputRoot, queuedCrimsonInput, inputAlloc);
 
 				if (sys.HasMember("KeyboardConfig")) {
@@ -256,7 +536,9 @@ void LoadConfig()
 				}
 
 				ParseConfig(crimsonInputRoot, queuedCrimsonInput);
-				CopyMemory(&activeCrimsonInput, &queuedCrimsonInput, sizeof(activeCrimsonInput));
+				// The old main-config keyboard binds become the Keyboard Only profile.
+				SeedProfilesFromLegacyInput(queuedCrimsonInput);
+				activeCrimsonInput = queuedCrimsonInput;
 
 				SerializeConfig(crimsonInputRoot, queuedCrimsonInput, inputAlloc);
 				SaveConfigInput();
@@ -363,8 +645,8 @@ void LoadConfigInput() {
 			g_input_allocator = &crimsonInputRoot.GetAllocator();
 
 			SerializeConfig(crimsonInputRoot, defaultCrimsonInput, crimsonInputRoot.GetAllocator());
-			CopyMemory(&queuedCrimsonInput, &defaultCrimsonInput, sizeof(queuedCrimsonInput));
-			CopyMemory(&activeCrimsonInput, &queuedCrimsonInput, sizeof(activeCrimsonInput));
+			queuedCrimsonInput = defaultCrimsonInput;
+			activeCrimsonInput = queuedCrimsonInput;
 
 			SaveConfigInput();
 		}
@@ -388,28 +670,48 @@ void LoadConfigInput() {
 
 		return;
 	}
+	if (!crimsonInputRoot.IsObject()) {
+		Log("Input config root is not an object");
+		return;
+	}
 
 	// Check if the file has the old flat-array format (pre-BindPair migration).
 	// Old:  "dante1P": [17, 0, 18, 0, ...]
 	// New:  "dante1P": [{"slotA":17,"slotB":0}, ...]
-	// If elements are NOT objects, rebuild the file with defaults.
+	// If elements are not objects, use the default gamepad binds.
 	if (crimsonInputRoot.HasMember("ButtonConfig") && crimsonInputRoot["ButtonConfig"].IsObject()) {
 		auto& bc = crimsonInputRoot["ButtonConfig"];
-		if (bc.HasMember("dante1P") && bc["dante1P"].IsArray() && bc["dante1P"][0].IsObject() == false) {
-			Log("LoadConfigInput: old flat-array format detected, recreating file with defaults");
-			crimsonInputRoot.SetObject();
-			g_input_allocator = &crimsonInputRoot.GetAllocator();
-			SerializeConfig(crimsonInputRoot, defaultCrimsonInput, crimsonInputRoot.GetAllocator());
-			CopyMemory(&queuedCrimsonInput, &defaultCrimsonInput, sizeof(queuedCrimsonInput));
-			CopyMemory(&activeCrimsonInput, &queuedCrimsonInput, sizeof(activeCrimsonInput));
-			SaveConfigInput();
+		if (bc.HasMember("dante1P") && bc["dante1P"].IsArray() && !bc["dante1P"].Empty() && !bc["dante1P"][0].IsObject()) {
+			Log("LoadConfigInput: old flat-array button binds detected, using defaults for gamepad binds");
+			rapidjson::Document copy;
+			copy.CopyFrom(crimsonInputRoot, copy.GetAllocator());
+			copy.RemoveMember("ButtonConfig");
+			ParseConfig(copy, queuedCrimsonInput);
 		} else {
 			ParseConfig(crimsonInputRoot, queuedCrimsonInput);
 		}
 	} else {
 		ParseConfig(crimsonInputRoot, queuedCrimsonInput);
 	}
-	CopyMemory(&activeCrimsonInput, &queuedCrimsonInput, sizeof(activeCrimsonInput));
+
+	s_removeLegacyInputProfiles = CanMigrateInputProfiles(crimsonInputRoot, "danteInputProfiles")
+		&& CanMigrateInputProfiles(crimsonInputRoot, "vergilInputProfiles");
+	if (!crimsonInputRoot.HasMember("inputProfiles")) {
+		if (crimsonInputRoot.HasMember("danteInputProfiles") || crimsonInputRoot.HasMember("vergilInputProfiles")) {
+			MigrateInputProfiles(queuedCrimsonInput, crimsonInputRoot);
+		} else if (crimsonInputRoot.HasMember("KeyboardConfig")) {
+			SeedProfilesFromLegacyInput(queuedCrimsonInput);
+		}
+	}
+	ValidateInputProfiles(queuedCrimsonInput);
+	if (!crimsonInputRoot.HasMember("controllerProfiles")) {
+		MigrateControllerProfiles(queuedCrimsonInput);
+	}
+	CompleteControllerProfiles(queuedCrimsonInput, crimsonInputRoot);
+	ValidateControllerProfiles(queuedCrimsonInput);
+	queuedCrimsonInput.ApplyControllerProfiles();
+
+	activeCrimsonInput = queuedCrimsonInput;
 }
 
 #ifdef NO_INIT
