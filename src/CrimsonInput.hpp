@@ -24,10 +24,12 @@ struct CrimsonInput {
 		uint32 slotA = 0;
 		uint32 slotB = 0;
 
+		// Templated so the metadata tuple only gets built in TUs that actually use it
+		template <typename Self = BindPair>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("slotA", &BindPair::slotA),
-				std::make_pair("slotB", &BindPair::slotB)
+				std::make_pair("slotA", &Self::slotA),
+				std::make_pair("slotB", &Self::slotB)
 			);
 		}
 	};
@@ -124,16 +126,17 @@ struct CrimsonInput {
 			{GAMEPAD::BACK, GAMEPAD::TOUCHPAD_RIGHT}  // BACKWARDS_SWITCH
 		};
 
+		template <typename Self = ButtonConfig>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("dante1P", &ButtonConfig::dante1P),
-				std::make_pair("vergil1P", &ButtonConfig::vergil1P),
-				std::make_pair("dante2P", &ButtonConfig::dante2P),
-				std::make_pair("vergil2P", &ButtonConfig::vergil2P),
-				std::make_pair("dante3P", &ButtonConfig::dante3P),
-				std::make_pair("vergil3P", &ButtonConfig::vergil3P),
-				std::make_pair("dante4P", &ButtonConfig::dante4P),
-				std::make_pair("vergil4P", &ButtonConfig::vergil4P)
+				std::make_pair("dante1P", &Self::dante1P),
+				std::make_pair("vergil1P", &Self::vergil1P),
+				std::make_pair("dante2P", &Self::dante2P),
+				std::make_pair("vergil2P", &Self::vergil2P),
+				std::make_pair("dante3P", &Self::dante3P),
+				std::make_pair("vergil3P", &Self::vergil3P),
+				std::make_pair("dante4P", &Self::dante4P),
+				std::make_pair("vergil4P", &Self::vergil4P)
 			);
 		}
 	} ButtonConfig;
@@ -179,10 +182,11 @@ struct CrimsonInput {
 			DI8::KEY::N, // GUN SLOT 5
 		};
 
+		template <typename Self = KeyboardConfig>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("keybinds", &KeyboardConfig::keybinds),
-				std::make_pair("directWeaponKeybinds", &KeyboardConfig::directWeaponKeybinds)
+				std::make_pair("keybinds", &Self::keybinds),
+				std::make_pair("directWeaponKeybinds", &Self::directWeaponKeybinds)
 			);
 		}
 
@@ -201,17 +205,18 @@ struct CrimsonInput {
 		BindPair binds[NUM_KEYBINDS] = {};
 		BindPair directWeaponBinds[NUM_DIRECT_WEAPON_BINDS] = {};
 
+		template <typename Self = InputProfile>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("name", &InputProfile::name),
-				std::make_pair("mousePreset", &InputProfile::mousePreset),
-				std::make_pair("mouseSupport", &InputProfile::mouseSupport),
-				std::make_pair("mouseSensitivity", &InputProfile::mouseSensitivity),
-				std::make_pair("mouseInvertX", &InputProfile::mouseInvertX),
-				std::make_pair("mouseInvertY", &InputProfile::mouseInvertY),
-				std::make_pair("mouseAutoCenterVertical", &InputProfile::mouseAutoCenterVertical),
-				std::make_pair("binds", &InputProfile::binds),
-				std::make_pair("directWeaponBinds", &InputProfile::directWeaponBinds)
+				std::make_pair("name", &Self::name),
+				std::make_pair("mousePreset", &Self::mousePreset),
+				std::make_pair("mouseSupport", &Self::mouseSupport),
+				std::make_pair("mouseSensitivity", &Self::mouseSensitivity),
+				std::make_pair("mouseInvertX", &Self::mouseInvertX),
+				std::make_pair("mouseInvertY", &Self::mouseInvertY),
+				std::make_pair("mouseAutoCenterVertical", &Self::mouseAutoCenterVertical),
+				std::make_pair("binds", &Self::binds),
+				std::make_pair("directWeaponBinds", &Self::directWeaponBinds)
 			);
 		}
 	};
@@ -220,10 +225,11 @@ struct CrimsonInput {
 		std::vector<InputProfile> profiles;
 		uint32 selected = 0;
 
+		template <typename Self = CharacterProfiles>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("profiles", &CharacterProfiles::profiles),
-				std::make_pair("selected", &CharacterProfiles::selected)
+				std::make_pair("profiles", &Self::profiles),
+				std::make_pair("selected", &Self::selected)
 			);
 		}
 	};
@@ -267,10 +273,11 @@ struct CrimsonInput {
 		std::string name;
 		BindPair binds[NUM_GAMEPADBINDS] = {};
 
+		template <typename Self = ControllerProfile>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("name", &ControllerProfile::name),
-				std::make_pair("binds", &ControllerProfile::binds)
+				std::make_pair("name", &Self::name),
+				std::make_pair("binds", &Self::binds)
 			);
 		}
 	};
@@ -355,29 +362,30 @@ struct CrimsonInput {
 	uint8 quicksilverSwitchMode[PLAYER_COUNT] = {};
 	uint8 darkslayerSwitchMode[PLAYER_COUNT] = {};
 
+	template <typename Self = CrimsonInput>
 	static constexpr auto Metadata() {
 		return std::make_tuple(
-			std::make_pair("ButtonConfig", &CrimsonInput::ButtonConfig),
-			std::make_pair("KeyboardConfig", &CrimsonInput::KeyboardConfig),
-			std::make_pair("inputProfiles", &CrimsonInput::inputProfiles),
-			std::make_pair("danteInputProfile", &CrimsonInput::danteInputProfile),
-			std::make_pair("vergilInputProfile", &CrimsonInput::vergilInputProfile),
-			std::make_pair("controllerProfiles", &CrimsonInput::controllerProfiles),
-			std::make_pair("danteControllerProfile", &CrimsonInput::danteControllerProfile),
-			std::make_pair("vergilControllerProfile", &CrimsonInput::vergilControllerProfile),
-			std::make_pair("xinputSlots", &CrimsonInput::xinputSlots),
-			std::make_pair("switchButtonCharSwitch", &CrimsonInput::switchButtonCharSwitch),
-			std::make_pair("vibrationIntensity", &CrimsonInput::vibrationIntensity),
-			std::make_pair("weaponWheelAnalogSwitching", &CrimsonInput::weaponWheelAnalogSwitching),
-			std::make_pair("weaponWheelDisableCameraRotation", &CrimsonInput::weaponWheelDisableCameraRotation),
-			std::make_pair("weaponWheelStick", &CrimsonInput::weaponWheelStick),
-			std::make_pair("cameraSensitivity", &CrimsonInput::cameraSensitivity),
-			std::make_pair("cameraInvertX", &CrimsonInput::cameraInvertX),
-			std::make_pair("cameraInvertY", &CrimsonInput::cameraInvertY),
-			std::make_pair("styleSwitchRebound", &CrimsonInput::styleSwitchRebound),
-			std::make_pair("doppelgangerSwitchMode", &CrimsonInput::doppelgangerSwitchMode),
-			std::make_pair("quicksilverSwitchMode", &CrimsonInput::quicksilverSwitchMode),
-			std::make_pair("darkslayerSwitchMode", &CrimsonInput::darkslayerSwitchMode)
+			std::make_pair("ButtonConfig", &Self::ButtonConfig),
+			std::make_pair("KeyboardConfig", &Self::KeyboardConfig),
+			std::make_pair("inputProfiles", &Self::inputProfiles),
+			std::make_pair("danteInputProfile", &Self::danteInputProfile),
+			std::make_pair("vergilInputProfile", &Self::vergilInputProfile),
+			std::make_pair("controllerProfiles", &Self::controllerProfiles),
+			std::make_pair("danteControllerProfile", &Self::danteControllerProfile),
+			std::make_pair("vergilControllerProfile", &Self::vergilControllerProfile),
+			std::make_pair("xinputSlots", &Self::xinputSlots),
+			std::make_pair("switchButtonCharSwitch", &Self::switchButtonCharSwitch),
+			std::make_pair("vibrationIntensity", &Self::vibrationIntensity),
+			std::make_pair("weaponWheelAnalogSwitching", &Self::weaponWheelAnalogSwitching),
+			std::make_pair("weaponWheelDisableCameraRotation", &Self::weaponWheelDisableCameraRotation),
+			std::make_pair("weaponWheelStick", &Self::weaponWheelStick),
+			std::make_pair("cameraSensitivity", &Self::cameraSensitivity),
+			std::make_pair("cameraInvertX", &Self::cameraInvertX),
+			std::make_pair("cameraInvertY", &Self::cameraInvertY),
+			std::make_pair("styleSwitchRebound", &Self::styleSwitchRebound),
+			std::make_pair("doppelgangerSwitchMode", &Self::doppelgangerSwitchMode),
+			std::make_pair("quicksilverSwitchMode", &Self::quicksilverSwitchMode),
+			std::make_pair("darkslayerSwitchMode", &Self::darkslayerSwitchMode)
 		);
 	}
 };

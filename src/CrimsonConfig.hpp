@@ -137,9 +137,11 @@ struct CrimsonConfig {
 	struct MultiplayerHUD {
 		uint8 showPlayerTags = HUDELEMENTSHOWSTATE::ONLY_IN_MP;
 
+		// Templated so the metadata tuple only gets built in TUs that actually use it
+		template <typename Self = MultiplayerHUD>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("showPlayerTags", &MultiplayerHUD::showPlayerTags)
+				std::make_pair("showPlayerTags", &Self::showPlayerTags)
 			);
 		}
 	} MultiplayerHUD;
@@ -150,12 +152,13 @@ struct CrimsonConfig {
         bool showOutOfViewIcons = true;
 		bool showPlayerNames = true;
 
+		template <typename Self = MultiplayerBarsWorldSpace>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("show", &MultiplayerBarsWorldSpace::show),
-				std::make_pair("show1PBar", &MultiplayerBarsWorldSpace::show1PBar),
-                std::make_pair("showOutOfViewIcons", &MultiplayerBarsWorldSpace::showOutOfViewIcons),
-				std::make_pair("showPlayerNames", &MultiplayerBarsWorldSpace::showPlayerNames)
+				std::make_pair("show", &Self::show),
+				std::make_pair("show1PBar", &Self::show1PBar),
+                std::make_pair("showOutOfViewIcons", &Self::showOutOfViewIcons),
+				std::make_pair("showPlayerNames", &Self::showPlayerNames)
 			);
 		}
 	} MultiplayerBarsWorldSpace;
@@ -168,14 +171,15 @@ struct CrimsonConfig {
 		bool cheatsPopup = true;
 		bool disableGamepadShortcut = false;
 
+		template <typename Self = GUI>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("transparencyMode", &GUI::transparencyMode),
-				std::make_pair("opacity", &GUI::opacity),
-				std::make_pair("pauseWhenOpened", &GUI::pauseWhenOpened),
-				std::make_pair("sounds", &GUI::sounds),
-				std::make_pair("cheatsPopup", &GUI::cheatsPopup),
-				std::make_pair("disableGamepadShortcut", &GUI::disableGamepadShortcut)
+				std::make_pair("transparencyMode", &Self::transparencyMode),
+				std::make_pair("opacity", &Self::opacity),
+				std::make_pair("pauseWhenOpened", &Self::pauseWhenOpened),
+				std::make_pair("sounds", &Self::sounds),
+				std::make_pair("cheatsPopup", &Self::cheatsPopup),
+				std::make_pair("disableGamepadShortcut", &Self::disableGamepadShortcut)
 			);
 		}
 	} GUI;
@@ -190,16 +194,17 @@ struct CrimsonConfig {
 		uint8 worldSpaceAlwaysShow = HUDELEMENTSHOWSTATE::OFF;
 		uint8 splitscreenWheels = SPLITSCREENWHEELS::NORMAL;
 
+		template <typename Self = WeaponWheel>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("theme", &WeaponWheel::theme),
-				std::make_pair("scale", &WeaponWheel::scale),
-				std::make_pair("alwaysShow", &WeaponWheel::alwaysShow),
-				std::make_pair("force1PMultiplayerPosScale", &WeaponWheel::force1PMultiplayerPosScale),
-				std::make_pair("hide", &WeaponWheel::hide),
-				std::make_pair("worldSpaceWheels", &WeaponWheel::worldSpaceWheels),
-				std::make_pair("worldSpaceAlwaysShow", &WeaponWheel::worldSpaceAlwaysShow),
-				std::make_pair("splitscreenWheels", &WeaponWheel::splitscreenWheels)
+				std::make_pair("theme", &Self::theme),
+				std::make_pair("scale", &Self::scale),
+				std::make_pair("alwaysShow", &Self::alwaysShow),
+				std::make_pair("force1PMultiplayerPosScale", &Self::force1PMultiplayerPosScale),
+				std::make_pair("hide", &Self::hide),
+				std::make_pair("worldSpaceWheels", &Self::worldSpaceWheels),
+				std::make_pair("worldSpaceAlwaysShow", &Self::worldSpaceAlwaysShow),
+				std::make_pair("splitscreenWheels", &Self::splitscreenWheels)
 			);
 		}
 
@@ -221,22 +226,23 @@ struct CrimsonConfig {
 		std::string selectedStyleRanks = "Crimson";
 		std::string selectedStyleRanksAccolades = "1 - DMC3Default";
 
+		template <typename Self = CrimsonHudAddons>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("positionings", &CrimsonHudAddons::positionings),
-				std::make_pair("stylesDisplay", &CrimsonHudAddons::stylesDisplay),
-				std::make_pair("displayStyleNames", &CrimsonHudAddons::displayStyleNames),
-				std::make_pair("styleNamesSet", &CrimsonHudAddons::styleNamesSet),
-                std::make_pair("redOrbCounter", &CrimsonHudAddons::redOrbCounter),
-                std::make_pair("styleRanksMeter", &CrimsonHudAddons::styleRanksMeter),
-				std::make_pair("missionTimerDisplay", &CrimsonHudAddons::missionTimerDisplay),
-				std::make_pair("stylishPtsCounter", &CrimsonHudAddons::stylishPtsCounter),
-                std::make_pair("lockOn", &CrimsonHudAddons::lockOn),
-				std::make_pair("lockOnStunDisplacement", &CrimsonHudAddons::lockOnStunDisplacement),
-				std::make_pair("stunDisplacementNumericHud", &CrimsonHudAddons::stunDisplacementNumericHud),
-				std::make_pair("lockOnColorsCharacter", &CrimsonHudAddons::lockOnColorsCharacter),
-				std::make_pair("selectedStyleRanks", &CrimsonHudAddons::selectedStyleRanks),
-				std::make_pair("selectedStyleRanksAccolades", &CrimsonHudAddons::selectedStyleRanksAccolades)
+				std::make_pair("positionings", &Self::positionings),
+				std::make_pair("stylesDisplay", &Self::stylesDisplay),
+				std::make_pair("displayStyleNames", &Self::displayStyleNames),
+				std::make_pair("styleNamesSet", &Self::styleNamesSet),
+                std::make_pair("redOrbCounter", &Self::redOrbCounter),
+                std::make_pair("styleRanksMeter", &Self::styleRanksMeter),
+				std::make_pair("missionTimerDisplay", &Self::missionTimerDisplay),
+				std::make_pair("stylishPtsCounter", &Self::stylishPtsCounter),
+                std::make_pair("lockOn", &Self::lockOn),
+				std::make_pair("lockOnStunDisplacement", &Self::lockOnStunDisplacement),
+				std::make_pair("stunDisplacementNumericHud", &Self::stunDisplacementNumericHud),
+				std::make_pair("lockOnColorsCharacter", &Self::lockOnColorsCharacter),
+				std::make_pair("selectedStyleRanks", &Self::selectedStyleRanks),
+				std::make_pair("selectedStyleRanksAccolades", &Self::selectedStyleRanksAccolades)
 			);
 		}
 	} CrimsonHudAddons;
@@ -252,17 +258,18 @@ struct CrimsonConfig {
 		uint8 hudScale = HUDSCALE::SMALLER; // single player only
 		uint8 hudAnchoring = HUDANCHORING::CENTERED_16_9; // ultrawide only
 
+		template <typename Self = HudOptions>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("hideStyleMeter", &HudOptions::hideStyleMeter),
-				std::make_pair("hideMainHUD", &HudOptions::hideMainHUD),
-				std::make_pair("hideLockOn", &HudOptions::hideLockOn),
-				std::make_pair("hideBossHUD", &HudOptions::hideBossHUD),
-				std::make_pair("forceVisibleHUD", &HudOptions::forceVisibleHUD),
-				std::make_pair("disableStyleRankHudFadeout", &HudOptions::disableStyleRankHudFadeout),
-				std::make_pair("selectedHUD", &HudOptions::selectedHUD),
-				std::make_pair("hudScale", &HudOptions::hudScale),
-				std::make_pair("hudAnchoring", &HudOptions::hudAnchoring)
+				std::make_pair("hideStyleMeter", &Self::hideStyleMeter),
+				std::make_pair("hideMainHUD", &Self::hideMainHUD),
+				std::make_pair("hideLockOn", &Self::hideLockOn),
+				std::make_pair("hideBossHUD", &Self::hideBossHUD),
+				std::make_pair("forceVisibleHUD", &Self::forceVisibleHUD),
+				std::make_pair("disableStyleRankHudFadeout", &Self::disableStyleRankHudFadeout),
+				std::make_pair("selectedHUD", &Self::selectedHUD),
+				std::make_pair("hudScale", &Self::hudScale),
+				std::make_pair("hudAnchoring", &Self::hudAnchoring)
 			);
 		}
 	} HudOptions;
@@ -271,10 +278,11 @@ struct CrimsonConfig {
 		uint8 preset = VISUALSTYLEPRESETS::MODERN;
 		bool tieVisualStyleToGameMode = false;
 
+		template <typename Self = VisualStyle>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("preset", &VisualStyle::preset),
-				std::make_pair("tieVisualStyleToGameMode", &VisualStyle::tieVisualStyleToGameMode)
+				std::make_pair("preset", &Self::preset),
+				std::make_pair("tieVisualStyleToGameMode", &Self::tieVisualStyleToGameMode)
 			);
 		}
 	} VisualStyle;
@@ -300,27 +308,28 @@ struct CrimsonConfig {
 		bool thirdPersonCamera = true;
 		bool wallPullIn = true;
 
+		template <typename Self = Camera>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("fovMultiplier", &Camera::fovMultiplier),
-				std::make_pair("cutsceneFovMultiplier", &Camera::cutsceneFovMultiplier),
-				std::make_pair("sensitivity", &Camera::sensitivity),
-                std::make_pair("followUpSpd", &Camera::followUpSpd),
-                std::make_pair("distance", &Camera::distance),
-                std::make_pair("lockOnDistance", &Camera::lockOnDistance),
-                std::make_pair("verticalTilt", &Camera::verticalTilt),
-                std::make_pair("lockedOff", &Camera::lockedOff),
-                std::make_pair("invertX", &Camera::invertX),
-                std::make_pair("invertY", &Camera::invertY),
-                std::make_pair("autoAdjust", &Camera::autoAdjust),
-                std::make_pair("rightStickCameraCentering", &Camera::rightStickCameraCentering),
-				std::make_pair("cameraShake", &Camera::cameraShake),
-                std::make_pair("disableBossCamera", &Camera::disableBossCamera),
-				std::make_pair("multiplayerCameraMode", &Camera::multiplayerCameraMode),
-				std::make_pair("singlePlayerSharedCamera", &Camera::singlePlayerSharedCamera),
-				std::make_pair("panoramicCam", &Camera::panoramicCam),
-                std::make_pair("thirdPersonCamera", &Camera::thirdPersonCamera),
-                std::make_pair("wallPullIn", &Camera::wallPullIn)
+				std::make_pair("fovMultiplier", &Self::fovMultiplier),
+				std::make_pair("cutsceneFovMultiplier", &Self::cutsceneFovMultiplier),
+				std::make_pair("sensitivity", &Self::sensitivity),
+                std::make_pair("followUpSpd", &Self::followUpSpd),
+                std::make_pair("distance", &Self::distance),
+                std::make_pair("lockOnDistance", &Self::lockOnDistance),
+                std::make_pair("verticalTilt", &Self::verticalTilt),
+                std::make_pair("lockedOff", &Self::lockedOff),
+                std::make_pair("invertX", &Self::invertX),
+                std::make_pair("invertY", &Self::invertY),
+                std::make_pair("autoAdjust", &Self::autoAdjust),
+                std::make_pair("rightStickCameraCentering", &Self::rightStickCameraCentering),
+				std::make_pair("cameraShake", &Self::cameraShake),
+                std::make_pair("disableBossCamera", &Self::disableBossCamera),
+				std::make_pair("multiplayerCameraMode", &Self::multiplayerCameraMode),
+				std::make_pair("singlePlayerSharedCamera", &Self::singlePlayerSharedCamera),
+				std::make_pair("panoramicCam", &Self::panoramicCam),
+                std::make_pair("thirdPersonCamera", &Self::thirdPersonCamera),
+                std::make_pair("wallPullIn", &Self::wallPullIn)
 			);
 		}
 	} Camera;
@@ -356,13 +365,14 @@ struct CrimsonConfig {
 			};
 			bool customSwooshColors = true;
 
+			template <typename Self = Flux>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("enable", &StyleSwitchFX::Flux::enable),
-					std::make_pair("type", &StyleSwitchFX::Flux::type),
-                    std::make_pair("fluxColor", &StyleSwitchFX::Flux::fluxColor),
-					std::make_pair("fluxSwooshColor", &StyleSwitchFX::Flux::fluxSwooshColor),
-					std::make_pair("customSwooshColors", &StyleSwitchFX::Flux::customSwooshColors)
+					std::make_pair("enable", &Self::enable),
+					std::make_pair("type", &Self::type),
+                    std::make_pair("fluxColor", &Self::fluxColor),
+					std::make_pair("fluxSwooshColor", &Self::fluxSwooshColor),
+					std::make_pair("customSwooshColors", &Self::customSwooshColors)
 				);
 			}
 
@@ -386,12 +396,13 @@ struct CrimsonConfig {
 				{ 255, 255, 255, 255 }, //ready  
 			};
 
+			template <typename Self = Text>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("textEnabled", &StyleSwitchFX::Text::textEnabled),
-					std::make_pair("maxAlpha", &StyleSwitchFX::Text::maxAlpha),
-					std::make_pair("size", &StyleSwitchFX::Text::size),
-                    std::make_pair("color", &StyleSwitchFX::Text::color)
+					std::make_pair("textEnabled", &Self::textEnabled),
+					std::make_pair("maxAlpha", &Self::maxAlpha),
+					std::make_pair("size", &Self::size),
+                    std::make_pair("color", &Self::color)
 				);
 			}
 
@@ -403,22 +414,24 @@ struct CrimsonConfig {
 			float attackSeconds = 0.06f;
 			float releaseSeconds = 0.4f; // fade out duration in seconds
 
+			template <typename Self = Overlay>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("enable", &StyleSwitchFX::Overlay::enable),
-					std::make_pair("intensity", &StyleSwitchFX::Overlay::intensity),
-					std::make_pair("attackSeconds", &StyleSwitchFX::Overlay::attackSeconds),
-					std::make_pair("releaseSeconds", &StyleSwitchFX::Overlay::releaseSeconds)
+					std::make_pair("enable", &Self::enable),
+					std::make_pair("intensity", &Self::intensity),
+					std::make_pair("attackSeconds", &Self::attackSeconds),
+					std::make_pair("releaseSeconds", &Self::releaseSeconds)
 				);
 			}
 
 		} Overlay;
 
+		template <typename Self = StyleSwitchFX>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("Flux", &StyleSwitchFX::Flux),
-				std::make_pair("Text", &StyleSwitchFX::Text),
-				std::make_pair("Overlay", &StyleSwitchFX::Overlay)
+				std::make_pair("Flux", &Self::Flux),
+				std::make_pair("Text", &Self::Text),
+				std::make_pair("Overlay", &Self::Overlay)
 				);
 		}
 
@@ -436,9 +449,10 @@ struct CrimsonConfig {
 		struct Trickster {
 			uint8 skyStar[4] = { 128, 0, 16, 200 };
 
+			template <typename Self = Trickster>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("skyStar", &Color::Trickster::skyStar)
+					std::make_pair("skyStar", &Self::skyStar)
 				);
 			}
 		} Trickster;
@@ -446,9 +460,10 @@ struct CrimsonConfig {
 		struct Royalguard {
 			uint8 ultimate[4] = { 128, 0, 16, 200 };
 
+			template <typename Self = Royalguard>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("ultimate", &Color::Royalguard::ultimate)
+					std::make_pair("ultimate", &Self::ultimate)
 				);
 			}
 		} Royalguard;
@@ -457,10 +472,11 @@ struct CrimsonConfig {
 			uint8 clone[4] = { 92, 11, 11, 48 };
 			uint8 vergilClone[4] = { 11, 56, 92, 48 };
 
+			template <typename Self = Doppelganger>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("clone", &Color::Doppelganger::clone),
-					std::make_pair("vergilClone", &Color::Doppelganger::vergilClone)
+					std::make_pair("clone", &Self::clone),
+					std::make_pair("vergilClone", &Self::vergilClone)
 				);
 			}
 		} Doppelganger;
@@ -481,23 +497,25 @@ struct CrimsonConfig {
 			};
 			uint8 neroAngelo[4] = { 64, 0, 255, 200 };
 
+			template <typename Self = Aura>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("dante", &Color::Aura::dante),
-					std::make_pair("sparda", &Color::Aura::sparda),
-					std::make_pair("vergil", &Color::Aura::vergil),
-					std::make_pair("neroAngelo", &Color::Aura::neroAngelo)
+					std::make_pair("dante", &Self::dante),
+					std::make_pair("sparda", &Self::sparda),
+					std::make_pair("vergil", &Self::vergil),
+					std::make_pair("neroAngelo", &Self::neroAngelo)
 				);
 			}
 		} Aura;
 
+		template <typename Self = Color>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("airHike", &Color::airHike),
-				std::make_pair("Trickster", &Color::Trickster),
-				std::make_pair("Royalguard", &Color::Royalguard),
-				std::make_pair("Doppelganger", &Color::Doppelganger),
-				std::make_pair("Aura", &Color::Aura)
+				std::make_pair("airHike", &Self::airHike),
+				std::make_pair("Trickster", &Self::Trickster),
+				std::make_pair("Royalguard", &Self::Royalguard),
+				std::make_pair("Doppelganger", &Self::Doppelganger),
+				std::make_pair("Aura", &Self::Aura)
 			);
 		}
 	} Color;
@@ -513,17 +531,18 @@ struct CrimsonConfig {
 		bool dtActivationVibration = true;
 		bool originalJDCReference = false;
 
+		template <typename Self = VFX>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("delayedComboVFX", &VFX::delayedComboVFX),
-				std::make_pair("delayedComboColor", &VFX::delayedComboColor),
-				std::make_pair("royalBlockVFX", &VFX::royalBlockVFX),
-				std::make_pair("royalBlockColor", &VFX::royalBlockColor),
-				std::make_pair("dtExplosionVFX", &VFX::dtExplosionVFX),
-				std::make_pair("dtExplosionColorDante", &VFX::dtExplosionColorDante),
-				std::make_pair("dtExplosionColorVergil", &VFX::dtExplosionColorVergil),
-				std::make_pair("dtActivationVibration", &VFX::dtActivationVibration),
-				std::make_pair("originalJDCReference", &VFX::originalJDCReference)
+				std::make_pair("delayedComboVFX", &Self::delayedComboVFX),
+				std::make_pair("delayedComboColor", &Self::delayedComboColor),
+				std::make_pair("royalBlockVFX", &Self::royalBlockVFX),
+				std::make_pair("royalBlockColor", &Self::royalBlockColor),
+				std::make_pair("dtExplosionVFX", &Self::dtExplosionVFX),
+				std::make_pair("dtExplosionColorDante", &Self::dtExplosionColorDante),
+				std::make_pair("dtExplosionColorVergil", &Self::dtExplosionColorVergil),
+				std::make_pair("dtActivationVibration", &Self::dtActivationVibration),
+				std::make_pair("originalJDCReference", &Self::originalJDCReference)
 			);
 		}
 	} VFX;
@@ -542,13 +561,14 @@ struct CrimsonConfig {
 		bool disableRenderPools = false;
 		bool legacyFileMemory = false;
 
+		template <typename Self = Memlimit>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("disableD3DBuffers", &Memlimit::disableD3DBuffers),
-				std::make_pair("disableHeapSizes", &Memlimit::disableHeapSizes),
-				std::make_pair("disableBlockSizes", &Memlimit::disableBlockSizes),
-				std::make_pair("disableRenderPools", &Memlimit::disableRenderPools),
-				std::make_pair("legacyFileMemory", &Memlimit::legacyFileMemory)
+				std::make_pair("disableD3DBuffers", &Self::disableD3DBuffers),
+				std::make_pair("disableHeapSizes", &Self::disableHeapSizes),
+				std::make_pair("disableBlockSizes", &Self::disableBlockSizes),
+				std::make_pair("disableRenderPools", &Self::disableRenderPools),
+				std::make_pair("legacyFileMemory", &Self::legacyFileMemory)
 			);
 		}
 	} Memlimit;
@@ -581,34 +601,35 @@ struct CrimsonConfig {
 		uint8 dTEFinishVolume = 100;
 		uint8 dTEReleaseVolume = 100;
 
+		template <typename Self = SFX>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("changeGunNew", &SFX::changeGunNew),
-                std::make_pair("changeDevilArmNew", &SFX::changeDevilArmNew),
-                std::make_pair("changeWeaponEffectVolume", &SFX::changeWeaponEffectVolume),
-				std::make_pair("styleChangeNew", &SFX::styleChangeNew),
-                std::make_pair("styleChangeVolume", &SFX::styleChangeVolume),
-				std::make_pair("styleChangeSnapVolume", &SFX::styleChangeSnapVolume),
-                std::make_pair("styleChangeVoiceOverVolume", &SFX::styleChangeVoiceOverVolume),
-                std::make_pair("sprintEffectVolume", &SFX::sprintEffectVolume),
-                std::make_pair("dTInL1Volume", &SFX::dTInL1Volume),
-                std::make_pair("dTInL2Volume", &SFX::dTInL2Volume),
-                std::make_pair("dTOutVolume", &SFX::dTOutVolume),
-                std::make_pair("dTReadyVolume", &SFX::dTReadyVolume),
-                std::make_pair("doppelInVolume", &SFX::doppelInVolume),
-                std::make_pair("doppelOutVolume", &SFX::doppelOutVolume),
-                std::make_pair("quickInVolume", &SFX::quickInVolume),
-				std::make_pair("quickOutVolume", &SFX::quickOutVolume),
-                std::make_pair("announcerVolume", &SFX::announcerVolume),
-                std::make_pair("styleRankAnnouncerCooldownSec", &SFX::styleRankAnnouncerCooldownSec),
-				std::make_pair("onlyResetAnnouncerWhenHit", &SFX::onlyResetAnnouncerWhenHit),
-				std::make_pair("delayedComboIndicatorVolume", &SFX::delayedComboIndicatorVolume),
-				std::make_pair("delayedComboEffectType", &SFX::delayedComboEffectType),
-				std::make_pair("royalBlockVolume", &SFX::royalBlockVolume),
-				std::make_pair("normalBlockVolume", &SFX::normalBlockVolume),
-				std::make_pair("dTEStartLoopVolume", &SFX::dTEStartLoopVolume),
-				std::make_pair("dTEFinishVolume", &SFX::dTEFinishVolume),
-				std::make_pair("dTEReleaseVolume", &SFX::dTEReleaseVolume)
+				std::make_pair("changeGunNew", &Self::changeGunNew),
+                std::make_pair("changeDevilArmNew", &Self::changeDevilArmNew),
+                std::make_pair("changeWeaponEffectVolume", &Self::changeWeaponEffectVolume),
+				std::make_pair("styleChangeNew", &Self::styleChangeNew),
+                std::make_pair("styleChangeVolume", &Self::styleChangeVolume),
+				std::make_pair("styleChangeSnapVolume", &Self::styleChangeSnapVolume),
+                std::make_pair("styleChangeVoiceOverVolume", &Self::styleChangeVoiceOverVolume),
+                std::make_pair("sprintEffectVolume", &Self::sprintEffectVolume),
+                std::make_pair("dTInL1Volume", &Self::dTInL1Volume),
+                std::make_pair("dTInL2Volume", &Self::dTInL2Volume),
+                std::make_pair("dTOutVolume", &Self::dTOutVolume),
+                std::make_pair("dTReadyVolume", &Self::dTReadyVolume),
+                std::make_pair("doppelInVolume", &Self::doppelInVolume),
+                std::make_pair("doppelOutVolume", &Self::doppelOutVolume),
+                std::make_pair("quickInVolume", &Self::quickInVolume),
+				std::make_pair("quickOutVolume", &Self::quickOutVolume),
+                std::make_pair("announcerVolume", &Self::announcerVolume),
+                std::make_pair("styleRankAnnouncerCooldownSec", &Self::styleRankAnnouncerCooldownSec),
+				std::make_pair("onlyResetAnnouncerWhenHit", &Self::onlyResetAnnouncerWhenHit),
+				std::make_pair("delayedComboIndicatorVolume", &Self::delayedComboIndicatorVolume),
+				std::make_pair("delayedComboEffectType", &Self::delayedComboEffectType),
+				std::make_pair("royalBlockVolume", &Self::royalBlockVolume),
+				std::make_pair("normalBlockVolume", &Self::normalBlockVolume),
+				std::make_pair("dTEStartLoopVolume", &Self::dTEStartLoopVolume),
+				std::make_pair("dTEFinishVolume", &Self::dTEFinishVolume),
+				std::make_pair("dTEReleaseVolume", &Self::dTEReleaseVolume)
 			);
 		}
 	} SFX;
@@ -618,11 +639,12 @@ struct CrimsonConfig {
 		bool moreTauntsAnimations = true;
 		uint8 danteAmulet = 0; // DANTE_AMULET
 
+		template <typename Self = Visual>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("clothPhysicsEnhancement", &Visual::clothPhysicsEnhancement),
-				std::make_pair("moreTauntsAnimations", &Visual::moreTauntsAnimations),
-				std::make_pair("danteAmulet", &Visual::danteAmulet)
+				std::make_pair("clothPhysicsEnhancement", &Self::clothPhysicsEnhancement),
+				std::make_pair("moreTauntsAnimations", &Self::moreTauntsAnimations),
+				std::make_pair("danteAmulet", &Self::danteAmulet)
 			);
 		}
 	} Visual;
@@ -644,11 +666,12 @@ struct CrimsonConfig {
 		bool overrideMissionStartSong = false;
 		bool crimsonModeChangesMusic = true;
 
+		template <typename Self = Sound>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("channelVolumes", &Sound::channelVolumes),
-				std::make_pair("overrideMissionStartSong", &Sound::overrideMissionStartSong),
-				std::make_pair("crimsonModeChangesMusic", &Sound::crimsonModeChangesMusic)
+				std::make_pair("channelVolumes", &Self::channelVolumes),
+				std::make_pair("overrideMissionStartSong", &Self::overrideMissionStartSong),
+				std::make_pair("crimsonModeChangesMusic", &Self::crimsonModeChangesMusic)
 			);
 		}
 	} Sound;
@@ -679,24 +702,25 @@ struct CrimsonConfig {
 		float bannerSeconds = 4.0f;
 		bool bannerShowArtwork = true;
 
+		template <typename Self = MusicSwitcher>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("enabled", &MusicSwitcher::enabled),
-				std::make_pair("battlePlaylist", &MusicSwitcher::battlePlaylist),
-				std::make_pair("danteBattlePlaylist", &MusicSwitcher::danteBattlePlaylist),
-				std::make_pair("vergilBattlePlaylist", &MusicSwitcher::vergilBattlePlaylist),
-				std::make_pair("perCharacterPools", &MusicSwitcher::perCharacterPools),
+				std::make_pair("enabled", &Self::enabled),
+				std::make_pair("battlePlaylist", &Self::battlePlaylist),
+				std::make_pair("danteBattlePlaylist", &Self::danteBattlePlaylist),
+				std::make_pair("vergilBattlePlaylist", &Self::vergilBattlePlaylist),
+				std::make_pair("perCharacterPools", &Self::perCharacterPools),
 				std::make_pair("switchPlaylistOnCharacterSwap",
-					&MusicSwitcher::switchPlaylistOnCharacterSwap),
-				std::make_pair("includeVanillaSongs", &MusicSwitcher::includeVanillaSongs),
-				std::make_pair("randomStartDefault", &MusicSwitcher::randomStartDefault),
-				std::make_pair("defaultStartMinPercent", &MusicSwitcher::defaultStartMinPercent),
-				std::make_pair("defaultStartMaxPercent", &MusicSwitcher::defaultStartMaxPercent),
-				std::make_pair("keepPlayingInBloodyPalace", &MusicSwitcher::keepPlayingInBloodyPalace),
-				std::make_pair("normalizeTargetLufs", &MusicSwitcher::normalizeTargetLufs),
-				std::make_pair("nowPlayingBanner", &MusicSwitcher::nowPlayingBanner),
-				std::make_pair("bannerSeconds", &MusicSwitcher::bannerSeconds),
-				std::make_pair("bannerShowArtwork", &MusicSwitcher::bannerShowArtwork)
+					&Self::switchPlaylistOnCharacterSwap),
+				std::make_pair("includeVanillaSongs", &Self::includeVanillaSongs),
+				std::make_pair("randomStartDefault", &Self::randomStartDefault),
+				std::make_pair("defaultStartMinPercent", &Self::defaultStartMinPercent),
+				std::make_pair("defaultStartMaxPercent", &Self::defaultStartMaxPercent),
+				std::make_pair("keepPlayingInBloodyPalace", &Self::keepPlayingInBloodyPalace),
+				std::make_pair("normalizeTargetLufs", &Self::normalizeTargetLufs),
+				std::make_pair("nowPlayingBanner", &Self::nowPlayingBanner),
+				std::make_pair("bannerSeconds", &Self::bannerSeconds),
+				std::make_pair("bannerShowArtwork", &Self::bannerShowArtwork)
 			);
 		}
 	} MusicSwitcher;
@@ -718,10 +742,11 @@ struct CrimsonConfig {
 			"Player 4", // 4P
 		};
 
+		template <typename Self = PlayerProperties>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("playerColor", &PlayerProperties::playerColor),
-				std::make_pair("playerName", &PlayerProperties::playerName)
+				std::make_pair("playerColor", &Self::playerColor),
+				std::make_pair("playerName", &Self::playerName)
 			);
 		}
 	} PlayerProperties;
@@ -778,14 +803,15 @@ struct CrimsonConfig {
 			bool warp = true;
 			bool disableAll = false;
 
+			template <typename Self = BlendingEffects>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("ghosting", &BlendingEffects::ghosting),
-					std::make_pair("colorFilter", &BlendingEffects::colorFilter),
-					std::make_pair("bloom", &BlendingEffects::bloom),
-					std::make_pair("fogMist", &BlendingEffects::fogMist),
-					std::make_pair("warp", &BlendingEffects::warp),
-					std::make_pair("disableAll", &BlendingEffects::disableAll)
+					std::make_pair("ghosting", &Self::ghosting),
+					std::make_pair("colorFilter", &Self::colorFilter),
+					std::make_pair("bloom", &Self::bloom),
+					std::make_pair("fogMist", &Self::fogMist),
+					std::make_pair("warp", &Self::warp),
+					std::make_pair("disableAll", &Self::disableAll)
 				);
 			}
 		} BlendingEffects;
@@ -795,31 +821,32 @@ struct CrimsonConfig {
 		float windowPosX = 9999.0f;
 		float windowPosY = 9999.0f;
 
+		template <typename Self = System>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("windowMode", &System::windowMode),
-				std::make_pair("legacyFullscreen", &System::legacyFullscreen),
-				std::make_pair("monitorIndex", &System::monitorIndex),
-				std::make_pair("resolutionWidth", &System::resolutionWidth),
-				std::make_pair("resolutionHeight", &System::resolutionHeight),
-				std::make_pair("internalResolutionPercent", &System::internalResolutionPercent),
-				std::make_pair("gpu", &System::gpu),
-				std::make_pair("fpsCap", &System::fpsCap),
-				std::make_pair("fpsUnlocked", &System::fpsUnlocked),
-				std::make_pair("nvidiaReflex", &System::nvidiaReflex),
-				std::make_pair("nvidiaReflexBoost", &System::nvidiaReflexBoost),
-				std::make_pair("disableMenuFadeouts", &System::disableMenuFadeouts),
-				std::make_pair("menuAnimationSpeed", &System::menuAnimationSpeed),
-				std::make_pair("antiAliasing", &System::antiAliasing),
-				std::make_pair("disableCutsceneLetterbox", &System::disableCutsceneLetterbox),
-				std::make_pair("ultrawideFix", &System::ultrawideFix),
-				std::make_pair("cullingFix", &System::cullingFix),
-				std::make_pair("buttonPrompts", &System::buttonPrompts),
-				std::make_pair("BlendingEffects", &System::BlendingEffects),
-				std::make_pair("windowSizeX",&System::windowSizeX),
-				std::make_pair("windowSizeY", &System::windowSizeY),
-				std::make_pair("windowPosX", &System::windowPosX),
-				std::make_pair("windowPosY", &System::windowPosY)
+				std::make_pair("windowMode", &Self::windowMode),
+				std::make_pair("legacyFullscreen", &Self::legacyFullscreen),
+				std::make_pair("monitorIndex", &Self::monitorIndex),
+				std::make_pair("resolutionWidth", &Self::resolutionWidth),
+				std::make_pair("resolutionHeight", &Self::resolutionHeight),
+				std::make_pair("internalResolutionPercent", &Self::internalResolutionPercent),
+				std::make_pair("gpu", &Self::gpu),
+				std::make_pair("fpsCap", &Self::fpsCap),
+				std::make_pair("fpsUnlocked", &Self::fpsUnlocked),
+				std::make_pair("nvidiaReflex", &Self::nvidiaReflex),
+				std::make_pair("nvidiaReflexBoost", &Self::nvidiaReflexBoost),
+				std::make_pair("disableMenuFadeouts", &Self::disableMenuFadeouts),
+				std::make_pair("menuAnimationSpeed", &Self::menuAnimationSpeed),
+				std::make_pair("antiAliasing", &Self::antiAliasing),
+				std::make_pair("disableCutsceneLetterbox", &Self::disableCutsceneLetterbox),
+				std::make_pair("ultrawideFix", &Self::ultrawideFix),
+				std::make_pair("cullingFix", &Self::cullingFix),
+				std::make_pair("buttonPrompts", &Self::buttonPrompts),
+				std::make_pair("BlendingEffects", &Self::BlendingEffects),
+				std::make_pair("windowSizeX",&Self::windowSizeX),
+				std::make_pair("windowSizeY", &Self::windowSizeY),
+				std::make_pair("windowPosX", &Self::windowPosX),
+				std::make_pair("windowPosY", &Self::windowPosY)
 			);
 		}
 	} System;
@@ -915,14 +942,15 @@ struct CrimsonConfig {
 			}
 		};
 
+		template <typename Self = CachedSettings>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("lastMaxMeleeWeaponCount", &CachedSettings::lastMaxMeleeWeaponCount),
-				std::make_pair("lastMaxRangedWeaponCount", &CachedSettings::lastMaxRangedWeaponCount),
-				std::make_pair("lastMaxMeleeWeaponCountVergil", &CachedSettings::lastMaxMeleeWeaponCountVergil),
-				std::make_pair("lastEquippedMeleeWeapons", &CachedSettings::lastEquippedMeleeWeapons),
-				std::make_pair("lastEquippedRangedWeapons", &CachedSettings::lastEquippedRangedWeapons),
-				std::make_pair("lastEquippedMeleeWeaponsVergil", &CachedSettings::lastEquippedMeleeWeaponsVergil)
+				std::make_pair("lastMaxMeleeWeaponCount", &Self::lastMaxMeleeWeaponCount),
+				std::make_pair("lastMaxRangedWeaponCount", &Self::lastMaxRangedWeaponCount),
+				std::make_pair("lastMaxMeleeWeaponCountVergil", &Self::lastMaxMeleeWeaponCountVergil),
+				std::make_pair("lastEquippedMeleeWeapons", &Self::lastEquippedMeleeWeapons),
+				std::make_pair("lastEquippedRangedWeapons", &Self::lastEquippedRangedWeapons),
+				std::make_pair("lastEquippedMeleeWeaponsVergil", &Self::lastEquippedMeleeWeaponsVergil)
 			);
 		}
 	} CachedSettings;
@@ -930,35 +958,37 @@ struct CrimsonConfig {
 	struct Onboarding {
 		uint8 welcomeStage = 0; // 0=text welcome, 1=game mode, 2=visual style, 3=camera, 4=done
 
+		template <typename Self = Onboarding>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("welcomeStage", &Onboarding::welcomeStage)
+				std::make_pair("welcomeStage", &Self::welcomeStage)
 			);
 		}
 	} Onboarding;
 
+	template <typename Self = CrimsonConfig>
 	static constexpr auto Metadata() {
 		return std::make_tuple(
-			std::make_pair("MultiplayerHUD", &CrimsonConfig::MultiplayerHUD),
-			std::make_pair("MultiplayerBarsWorldSpace", &CrimsonConfig::MultiplayerBarsWorldSpace),
-			std::make_pair("GUI", &CrimsonConfig::GUI),
-			std::make_pair("WeaponWheel", &CrimsonConfig::WeaponWheel),
-            std::make_pair("CrimsonHudAddons", &CrimsonConfig::CrimsonHudAddons),
-			std::make_pair("HudOptions", &CrimsonConfig::HudOptions),
-			std::make_pair("VisualStyle", &CrimsonConfig::VisualStyle),
-            std::make_pair("Camera", &CrimsonConfig::Camera),
-            std::make_pair("StyleSwitchFX", &CrimsonConfig::StyleSwitchFX),
-			std::make_pair("Color", &CrimsonConfig::Color),
-			std::make_pair("VFX", &CrimsonConfig::VFX),
-			std::make_pair("Memlimit", &CrimsonConfig::Memlimit),
-            std::make_pair("SFX", &CrimsonConfig::SFX),
-			std::make_pair("Visual", &CrimsonConfig::Visual),
-			std::make_pair("Sound", &CrimsonConfig::Sound),
-			std::make_pair("MusicSwitcher", &CrimsonConfig::MusicSwitcher),
-			std::make_pair("PlayerProperties", &CrimsonConfig::PlayerProperties),
-			std::make_pair("System", &CrimsonConfig::System),
-			std::make_pair("CachedSettings", &CrimsonConfig::CachedSettings),
-			std::make_pair("Onboarding", &CrimsonConfig::Onboarding)
+			std::make_pair("MultiplayerHUD", &Self::MultiplayerHUD),
+			std::make_pair("MultiplayerBarsWorldSpace", &Self::MultiplayerBarsWorldSpace),
+			std::make_pair("GUI", &Self::GUI),
+			std::make_pair("WeaponWheel", &Self::WeaponWheel),
+            std::make_pair("CrimsonHudAddons", &Self::CrimsonHudAddons),
+			std::make_pair("HudOptions", &Self::HudOptions),
+			std::make_pair("VisualStyle", &Self::VisualStyle),
+            std::make_pair("Camera", &Self::Camera),
+            std::make_pair("StyleSwitchFX", &Self::StyleSwitchFX),
+			std::make_pair("Color", &Self::Color),
+			std::make_pair("VFX", &Self::VFX),
+			std::make_pair("Memlimit", &Self::Memlimit),
+            std::make_pair("SFX", &Self::SFX),
+			std::make_pair("Visual", &Self::Visual),
+			std::make_pair("Sound", &Self::Sound),
+			std::make_pair("MusicSwitcher", &Self::MusicSwitcher),
+			std::make_pair("PlayerProperties", &Self::PlayerProperties),
+			std::make_pair("System", &Self::System),
+			std::make_pair("CachedSettings", &Self::CachedSettings),
+			std::make_pair("Onboarding", &Self::Onboarding)
 		);
 	}
 };

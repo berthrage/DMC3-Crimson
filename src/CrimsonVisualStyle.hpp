@@ -22,17 +22,19 @@ struct VisualStyleTracking {
 	bool lockOn = true;
 	std::string selectedHUD = "Crimson HUD 2.0";
 
+	// Templated so the metadata tuple only gets built in TUs that actually use it
+	template <typename Self = VisualStyleTracking>
 	static constexpr auto Metadata() {
 		return std::make_tuple(
-			std::make_pair("positionings", &VisualStyleTracking::positionings),
-			std::make_pair("redOrbCounter", &VisualStyleTracking::redOrbCounter),
-			std::make_pair("stylesDisplay", &VisualStyleTracking::stylesDisplay),
-			std::make_pair("styleNamesSet", &VisualStyleTracking::styleNamesSet),
-			std::make_pair("displayStyleNames", &VisualStyleTracking::displayStyleNames),
-			std::make_pair("styleRanksMeter", &VisualStyleTracking::styleRanksMeter),
-			std::make_pair("stylishPtsCounter", &VisualStyleTracking::stylishPtsCounter),
-			std::make_pair("lockOn", &VisualStyleTracking::lockOn),
-			std::make_pair("selectedHUD", &VisualStyleTracking::selectedHUD)
+			std::make_pair("positionings", &Self::positionings),
+			std::make_pair("redOrbCounter", &Self::redOrbCounter),
+			std::make_pair("stylesDisplay", &Self::stylesDisplay),
+			std::make_pair("styleNamesSet", &Self::styleNamesSet),
+			std::make_pair("displayStyleNames", &Self::displayStyleNames),
+			std::make_pair("styleRanksMeter", &Self::styleRanksMeter),
+			std::make_pair("stylishPtsCounter", &Self::stylishPtsCounter),
+			std::make_pair("lockOn", &Self::lockOn),
+			std::make_pair("selectedHUD", &Self::selectedHUD)
 		);
 	}
 };

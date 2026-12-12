@@ -55,28 +55,30 @@ struct CrimsonConfigGameplay {
 			bool consecutiveDirectionalMoves = true;
             
 
+			// Templated so the metadata tuple only gets built in TUs that actually use it
+			template <typename Self = General>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("inertia", &General::inertia),
-					std::make_pair("extramoves", &General::extramoves),
-					std::make_pair("sprint", &General::sprint),
-					std::make_pair("freeformSoftLock", &General::freeformSoftLock),
-					std::make_pair("bufferlessReversals", &General::bufferlessReversals),
-					std::make_pair("reversalWindow", &General::reversalWindow),
-					std::make_pair("dmc4LockOnDirection", &General::dmc4LockOnDirection),
-                    std::make_pair("holdToCrazyCombo", &General::holdToCrazyCombo),
-					std::make_pair("holdToShoot", &General::holdToShoot),
-					std::make_pair("crazyComboMashRequirement", &General::crazyComboMashRequirement),
-					std::make_pair("disableHeightRestriction", &General::disableHeightRestriction),
-					std::make_pair("improvedBufferedReversals", &General::improvedBufferedReversals),
-					std::make_pair("increasedJCSpheres", &General::increasedJCSpheres),
-					std::make_pair("disableJCRestriction", &General::disableJCRestriction),
-					std::make_pair("increasedEnemyJuggleTime", &General::increasedEnemyJuggleTime),
-					std::make_pair("fasterTurnRate", &General::fasterTurnRate),
-					std::make_pair("vanillaWeaponSwitchDelay", &General::vanillaWeaponSwitchDelay),
-					std::make_pair("disableSoulEaterInvis", &General::disableSoulEaterInvis),
-					std::make_pair("multiplayerDamageScaling", &General::multiplayerDamageScaling),
-					std::make_pair("consecutiveDirectionalMoves", &General::consecutiveDirectionalMoves)
+					std::make_pair("inertia", &Self::inertia),
+					std::make_pair("extramoves", &Self::extramoves),
+					std::make_pair("sprint", &Self::sprint),
+					std::make_pair("freeformSoftLock", &Self::freeformSoftLock),
+					std::make_pair("bufferlessReversals", &Self::bufferlessReversals),
+					std::make_pair("reversalWindow", &Self::reversalWindow),
+					std::make_pair("dmc4LockOnDirection", &Self::dmc4LockOnDirection),
+                    std::make_pair("holdToCrazyCombo", &Self::holdToCrazyCombo),
+					std::make_pair("holdToShoot", &Self::holdToShoot),
+					std::make_pair("crazyComboMashRequirement", &Self::crazyComboMashRequirement),
+					std::make_pair("disableHeightRestriction", &Self::disableHeightRestriction),
+					std::make_pair("improvedBufferedReversals", &Self::improvedBufferedReversals),
+					std::make_pair("increasedJCSpheres", &Self::increasedJCSpheres),
+					std::make_pair("disableJCRestriction", &Self::disableJCRestriction),
+					std::make_pair("increasedEnemyJuggleTime", &Self::increasedEnemyJuggleTime),
+					std::make_pair("fasterTurnRate", &Self::fasterTurnRate),
+					std::make_pair("vanillaWeaponSwitchDelay", &Self::vanillaWeaponSwitchDelay),
+					std::make_pair("disableSoulEaterInvis", &Self::disableSoulEaterInvis),
+					std::make_pair("multiplayerDamageScaling", &Self::multiplayerDamageScaling),
+					std::make_pair("consecutiveDirectionalMoves", &Self::consecutiveDirectionalMoves)
 				);
 			}
         } General;
@@ -114,39 +116,40 @@ struct CrimsonConfigGameplay {
 			bool quickGrapple = true;
 			bool darkslayerStyle = false;
 
+			template <typename Self = Dante>
 			static constexpr auto Metadata() {
                 return std::make_tuple(
-				    std::make_pair("improvedCancels", &Dante::improvedCancels),
-					std::make_pair("bulletStop", &Dante::bulletStop),
-					std::make_pair("rainstormLift", &Dante::rainstormLift),
-					std::make_pair("infiniteRainstorm", &Dante::infiniteRainstorm),
-					std::make_pair("foursomeTime", &Dante::foursomeTime),
-					std::make_pair("aerialMovesTweaks", &Dante::aerialMovesTweaks),
-					std::make_pair("downertiaD", &Dante::downertiaD),
-					std::make_pair("shotgunAirShotTweaks", &Dante::shotgunAirShotTweaks),
-					std::make_pair("driveRework", &Dante::driveRework),
-					std::make_pair("disableAirSlashKnockback", &Dante::disableAirSlashKnockback),
-					std::make_pair("airStinger", &Dante::airStinger),
-					std::make_pair("airRevolver", &Dante::airRevolver),
-					std::make_pair("airTornado", &Dante::airTornado),
-					std::make_pair("airRisingDragonLaunch", &Dante::airRisingDragonLaunch),
-					std::make_pair("airAgniRudraWhirlwind", &Dante::airAgniRudraWhirlwind),
-					std::make_pair("ecstasyAirTaunt", &Dante::ecstasyAirTaunt),
-					std::make_pair("dmc4Mobility", &Dante::dmc4Mobility),
-					std::make_pair("dTInfusedRoyalguard", &Dante::dTInfusedRoyalguard),
-					std::make_pair("airHikeCoreAbility", &Dante::airHikeCoreAbility),
-					std::make_pair("altNevanVortex", &Dante::altNevanVortex),
-					std::make_pair("artemisRework", &Dante::artemisRework),
-					std::make_pair("artemisFixCloseRange", &Dante::artemisFixCloseRange),
-					std::make_pair("groundTrick", &Dante::groundTrick),
-					std::make_pair("swapArtemisMultiLockNormalShot", &Dante::swapArtemisMultiLockNormalShot),
-					std::make_pair("swapDancePierceInputs", &Dante::swapDancePierceInputs),
-					std::make_pair("swapHammerVocalnoInputs", &Dante::swapHammerVocalnoInputs),
-					std::make_pair("chargedShotgunLaunches", &Dante::chargedShotgunLaunches),
-					std::make_pair("doppelgangerSplitSync", &Dante::doppelgangerSplitSync),
-					std::make_pair("advDoppelganger", &Dante::advDoppelganger),
-					std::make_pair("quickGrapple", &Dante::quickGrapple),
-					std::make_pair("darkslayerStyle", &Dante::darkslayerStyle)
+				    std::make_pair("improvedCancels", &Self::improvedCancels),
+					std::make_pair("bulletStop", &Self::bulletStop),
+					std::make_pair("rainstormLift", &Self::rainstormLift),
+					std::make_pair("infiniteRainstorm", &Self::infiniteRainstorm),
+					std::make_pair("foursomeTime", &Self::foursomeTime),
+					std::make_pair("aerialMovesTweaks", &Self::aerialMovesTweaks),
+					std::make_pair("downertiaD", &Self::downertiaD),
+					std::make_pair("shotgunAirShotTweaks", &Self::shotgunAirShotTweaks),
+					std::make_pair("driveRework", &Self::driveRework),
+					std::make_pair("disableAirSlashKnockback", &Self::disableAirSlashKnockback),
+					std::make_pair("airStinger", &Self::airStinger),
+					std::make_pair("airRevolver", &Self::airRevolver),
+					std::make_pair("airTornado", &Self::airTornado),
+					std::make_pair("airRisingDragonLaunch", &Self::airRisingDragonLaunch),
+					std::make_pair("airAgniRudraWhirlwind", &Self::airAgniRudraWhirlwind),
+					std::make_pair("ecstasyAirTaunt", &Self::ecstasyAirTaunt),
+					std::make_pair("dmc4Mobility", &Self::dmc4Mobility),
+					std::make_pair("dTInfusedRoyalguard", &Self::dTInfusedRoyalguard),
+					std::make_pair("airHikeCoreAbility", &Self::airHikeCoreAbility),
+					std::make_pair("altNevanVortex", &Self::altNevanVortex),
+					std::make_pair("artemisRework", &Self::artemisRework),
+					std::make_pair("artemisFixCloseRange", &Self::artemisFixCloseRange),
+					std::make_pair("groundTrick", &Self::groundTrick),
+					std::make_pair("swapArtemisMultiLockNormalShot", &Self::swapArtemisMultiLockNormalShot),
+					std::make_pair("swapDancePierceInputs", &Self::swapDancePierceInputs),
+					std::make_pair("swapHammerVocalnoInputs", &Self::swapHammerVocalnoInputs),
+					std::make_pair("chargedShotgunLaunches", &Self::chargedShotgunLaunches),
+					std::make_pair("doppelgangerSplitSync", &Self::doppelgangerSplitSync),
+					std::make_pair("advDoppelganger", &Self::advDoppelganger),
+					std::make_pair("quickGrapple", &Self::quickGrapple),
+					std::make_pair("darkslayerStyle", &Self::darkslayerStyle)
 				);
 			}
         } Dante;
@@ -169,24 +172,25 @@ struct CrimsonConfigGameplay {
 			uint8 swordFormationsShortcut = SWORDFORMATIONSHORTCUT::ON;
 			bool stormSwordsDownedEnemyFix = true;
 
+			template <typename Self = Vergil>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("darkslayerTrickCancels", &Vergil::darkslayerTrickCancels),
-					std::make_pair("fasterDTRapidSlash", &Vergil::fasterDTRapidSlash),
-					std::make_pair("roundTripTweaks", &Vergil::roundTripTweaks),
-					std::make_pair("airStinger", &Vergil::airStinger),
-					std::make_pair("airRisingSun", &Vergil::airRisingSun),
-					std::make_pair("airLunarPhase", &Vergil::airLunarPhase),
-					std::make_pair("judgementCutRework", &Vergil::judgementCutRework),
-					std::make_pair("yamatoRisingStar", &Vergil::yamatoRisingStar),
-					std::make_pair("yamatoHighTime", &Vergil::yamatoHighTime),
-					std::make_pair("airTauntRisingSun", &Vergil::airTauntRisingSun),
-					std::make_pair("mirageTrigger", &Vergil::mirageTrigger),
-					std::make_pair("downertia", &Vergil::downertia),
-					std::make_pair("trickUpNoLockOn", &Vergil::trickUpNoLockOn),
-					std::make_pair("noAirLunarPhaseLift", &Vergil::noAirLunarPhaseLift),
-					std::make_pair("swordFormationsShortcut", &Vergil::swordFormationsShortcut),
-					std::make_pair("stormSwordsDownedEnemyFix", &Vergil::stormSwordsDownedEnemyFix)
+					std::make_pair("darkslayerTrickCancels", &Self::darkslayerTrickCancels),
+					std::make_pair("fasterDTRapidSlash", &Self::fasterDTRapidSlash),
+					std::make_pair("roundTripTweaks", &Self::roundTripTweaks),
+					std::make_pair("airStinger", &Self::airStinger),
+					std::make_pair("airRisingSun", &Self::airRisingSun),
+					std::make_pair("airLunarPhase", &Self::airLunarPhase),
+					std::make_pair("judgementCutRework", &Self::judgementCutRework),
+					std::make_pair("yamatoRisingStar", &Self::yamatoRisingStar),
+					std::make_pair("yamatoHighTime", &Self::yamatoHighTime),
+					std::make_pair("airTauntRisingSun", &Self::airTauntRisingSun),
+					std::make_pair("mirageTrigger", &Self::mirageTrigger),
+					std::make_pair("downertia", &Self::downertia),
+					std::make_pair("trickUpNoLockOn", &Self::trickUpNoLockOn),
+					std::make_pair("noAirLunarPhaseLift", &Self::noAirLunarPhaseLift),
+					std::make_pair("swordFormationsShortcut", &Self::swordFormationsShortcut),
+					std::make_pair("stormSwordsDownedEnemyFix", &Self::stormSwordsDownedEnemyFix)
 				);
 			}
         } Vergil;
@@ -198,25 +202,27 @@ struct CrimsonConfigGameplay {
 			bool betterArkham2 = false;
 			uint32 forceDifficultyMode = DIFFICULTY_MODE::FORCE_DIFFICULTY_OFF;
 
+			template <typename Self = ExtraDifficulty>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("ldkMode", &ExtraDifficulty::ldkMode),
-					std::make_pair("mustStyleMode", &ExtraDifficulty::mustStyleMode),
-					std::make_pair("enemyDTMode", &ExtraDifficulty::enemyDTMode),
-					std::make_pair("betterArkham2",&ExtraDifficulty::betterArkham2),
-					std::make_pair("forceDifficultyMode", &ExtraDifficulty::forceDifficultyMode)
+					std::make_pair("ldkMode", &Self::ldkMode),
+					std::make_pair("mustStyleMode", &Self::mustStyleMode),
+					std::make_pair("enemyDTMode", &Self::enemyDTMode),
+					std::make_pair("betterArkham2",&Self::betterArkham2),
+					std::make_pair("forceDifficultyMode", &Self::forceDifficultyMode)
 				);
 			}
 
 		} ExtraDifficulty;
 
 
+		template <typename Self = Gameplay>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-                std::make_pair("General", &Gameplay::General),
-                std::make_pair("Dante", &Gameplay::Dante),
-                std::make_pair("Vergil", &Gameplay::Vergil),
-				std::make_pair("ExtraDifficulty", &Gameplay::ExtraDifficulty)
+                std::make_pair("General", &Self::General),
+                std::make_pair("Dante", &Self::Dante),
+                std::make_pair("Vergil", &Self::Vergil),
+				std::make_pair("ExtraDifficulty", &Self::ExtraDifficulty)
 				
 			);
 		}
@@ -235,15 +241,16 @@ struct CrimsonConfigGameplay {
 			bool teleporterTool = false;
 			bool enemySpawnerTool = false;
 
+			template <typename Self = General>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("customMobility", &General::customMobility),
-					std::make_pair("customDamage", &General::customDamage),
-					std::make_pair("customSpeed", &General::customSpeed),
-					std::make_pair("miscCheats", &General::miscCheats),
-					std::make_pair("legacyDDMKCharacters", &General::legacyDDMKCharacters),
-					std::make_pair("teleporterTool", &General::teleporterTool),
-					std::make_pair("enemySpawnerTool", &General::enemySpawnerTool)
+					std::make_pair("customMobility", &Self::customMobility),
+					std::make_pair("customDamage", &Self::customDamage),
+					std::make_pair("customSpeed", &Self::customSpeed),
+					std::make_pair("miscCheats", &Self::miscCheats),
+					std::make_pair("legacyDDMKCharacters", &Self::legacyDDMKCharacters),
+					std::make_pair("teleporterTool", &Self::teleporterTool),
+					std::make_pair("enemySpawnerTool", &Self::enemySpawnerTool)
 				);
 			}
 		} General;
@@ -255,13 +262,14 @@ struct CrimsonConfigGameplay {
 			bool disableTimers = false;
 			bool infiniteBossLadyBullets = false;
 
+			template <typename Self = Training>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("infiniteHP", &Training::infiniteHP),
-					std::make_pair("infiniteDT", &Training::infiniteDT),
-					std::make_pair("disableRegularEnemyAttacks", &Training::disableRegularEnemyAttacks),
-					std::make_pair("disableTimers", &Training::disableTimers),
-					std::make_pair("infiniteBossLadyBullets", &Training::infiniteBossLadyBullets)
+					std::make_pair("infiniteHP", &Self::infiniteHP),
+					std::make_pair("infiniteDT", &Self::infiniteDT),
+					std::make_pair("disableRegularEnemyAttacks", &Self::disableRegularEnemyAttacks),
+					std::make_pair("disableTimers", &Self::disableTimers),
+					std::make_pair("infiniteBossLadyBullets", &Self::infiniteBossLadyBullets)
 				);
 			}
 		} Training;
@@ -271,12 +279,13 @@ struct CrimsonConfigGameplay {
 			float enemyReceivedDmgMult = 1.0f;
 			bool playerReceiveDmgDisable = false;
 			bool enemyRecieveDmgDisable = false;
+			template <typename Self = Damage>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("playerReceivedDmgMult", &Damage::playerReceivedDmgMult),
-					std::make_pair("enemyReceivedDmgMult", &Damage::enemyReceivedDmgMult),
-					std::make_pair("playerReceiveDmgDisable", &Damage::playerReceiveDmgDisable),
-					std::make_pair("enemyRecieveDmgDisable", &Damage::enemyRecieveDmgDisable)
+					std::make_pair("playerReceivedDmgMult", &Self::playerReceivedDmgMult),
+					std::make_pair("enemyReceivedDmgMult", &Self::enemyReceivedDmgMult),
+					std::make_pair("playerReceiveDmgDisable", &Self::playerReceiveDmgDisable),
+					std::make_pair("enemyRecieveDmgDisable", &Self::enemyRecieveDmgDisable)
 				);
 			}
 		} Damage;
@@ -304,16 +313,17 @@ struct CrimsonConfigGameplay {
 			float quicksilverPlayer = 1.05f;
 			float quicksilverEnemy = 0.33f;
 
+			template <typename Self = Speed>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("defaultGame", &Speed::defaultGame),
-					std::make_pair("turboGame", &Speed::turboGame),
-					std::make_pair("enemy", &Speed::enemy),
-					std::make_pair("human", &Speed::human),
-					std::make_pair("dTDante", &Speed::dTDante),
-					std::make_pair("dTVergil", &Speed::dTVergil),
-					std::make_pair("quicksilverPlayer", &Speed::quicksilverPlayer),
-					std::make_pair("quicksilverEnemy", &Speed::quicksilverEnemy)
+					std::make_pair("defaultGame", &Self::defaultGame),
+					std::make_pair("turboGame", &Self::turboGame),
+					std::make_pair("enemy", &Self::enemy),
+					std::make_pair("human", &Self::human),
+					std::make_pair("dTDante", &Self::dTDante),
+					std::make_pair("dTVergil", &Self::dTVergil),
+					std::make_pair("quicksilverPlayer", &Self::quicksilverPlayer),
+					std::make_pair("quicksilverEnemy", &Self::quicksilverEnemy)
 				);
 			}
 		} Speed;
@@ -329,17 +339,18 @@ struct CrimsonConfigGameplay {
 			uint8 trickUpCount[2] = { 1, 1 };
 			uint8 trickDownCount[2] = { 1, 1 };
 
+			template <typename Self = Mobility>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("airHikeCount", &Mobility::airHikeCount),
-					std::make_pair("kickJumpCount", &Mobility::kickJumpCount),
-					std::make_pair("wallHikeCount", &Mobility::wallHikeCount),
-					std::make_pair("dashCount", &Mobility::dashCount),
-					std::make_pair("skyStarCount", &Mobility::skyStarCount),
-					std::make_pair("danteAirTrickCount", &Mobility::danteAirTrickCount),
-					std::make_pair("vergilAirTrickCount", &Mobility::vergilAirTrickCount),
-					std::make_pair("trickUpCount", &Mobility::trickUpCount),
-					std::make_pair("trickDownCount", &Mobility::trickDownCount)
+					std::make_pair("airHikeCount", &Self::airHikeCount),
+					std::make_pair("kickJumpCount", &Self::kickJumpCount),
+					std::make_pair("wallHikeCount", &Self::wallHikeCount),
+					std::make_pair("dashCount", &Self::dashCount),
+					std::make_pair("skyStarCount", &Self::skyStarCount),
+					std::make_pair("danteAirTrickCount", &Self::danteAirTrickCount),
+					std::make_pair("vergilAirTrickCount", &Self::vergilAirTrickCount),
+					std::make_pair("trickUpCount", &Self::trickUpCount),
+					std::make_pair("trickDownCount", &Self::trickDownCount)
 				);
 			}
 		} Mobility;
@@ -351,13 +362,14 @@ struct CrimsonConfigGameplay {
 			float orbReach = 300.0f;
 			bool resetMotionState = false;
 
+			template <typename Self = Misc>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("quicksilverDepletion", &Misc::quicksilverDepletion),
-					std::make_pair("doppelgangerDepletion", &Misc::doppelgangerDepletion),
-					std::make_pair("dTDepletion", &Misc::dTDepletion),
-					std::make_pair("orbReach", &Misc::orbReach),
-					std::make_pair("resetMotionState", &Misc::resetMotionState)
+					std::make_pair("quicksilverDepletion", &Self::quicksilverDepletion),
+					std::make_pair("doppelgangerDepletion", &Self::doppelgangerDepletion),
+					std::make_pair("dTDepletion", &Self::dTDepletion),
+					std::make_pair("orbReach", &Self::orbReach),
+					std::make_pair("resetMotionState", &Self::resetMotionState)
 				);
 			}
 		} Misc;
@@ -367,11 +379,12 @@ struct CrimsonConfigGameplay {
 			bool infiniteShredder = false;
 			bool infiniteSwordPierce = false;
 
+			template <typename Self = Dante>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("forceRoyalRelease", &Dante::forceRoyalRelease),
-					std::make_pair("infiniteShredder", &Dante::infiniteShredder),
-					std::make_pair("infiniteSwordPierce", &Dante::infiniteSwordPierce)
+					std::make_pair("forceRoyalRelease", &Self::forceRoyalRelease),
+					std::make_pair("infiniteShredder", &Self::infiniteShredder),
+					std::make_pair("infiniteSwordPierce", &Self::infiniteSwordPierce)
 				);
 			}
 		} Dante;
@@ -383,27 +396,29 @@ struct CrimsonConfigGameplay {
 			uint8 airRisingSunCount[2] = { 1, 1 };
 			uint8 judgementCutCount[2] = { 2, 2 };
 
+			template <typename Self = Vergil>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
-					std::make_pair("quicksilverStyle", &Vergil::quicksilverStyle),
-					std::make_pair("chronoSwords", &Vergil::chronoSwords),
-					std::make_pair("infiniteRoundTrip", &Vergil::infiniteRoundTrip),
-					std::make_pair("airRisingSunCount", &Vergil::airRisingSunCount),
-					std::make_pair("judgementCutCount", &Vergil::judgementCutCount)
+					std::make_pair("quicksilverStyle", &Self::quicksilverStyle),
+					std::make_pair("chronoSwords", &Self::chronoSwords),
+					std::make_pair("infiniteRoundTrip", &Self::infiniteRoundTrip),
+					std::make_pair("airRisingSunCount", &Self::airRisingSunCount),
+					std::make_pair("judgementCutCount", &Self::judgementCutCount)
 				);
 			}
 		} Vergil;
 
+		template <typename Self = Cheats>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("General", &Cheats::General),
-				std::make_pair("Training", &Cheats::Training),
-				std::make_pair("Damage", &Cheats::Damage),
-				std::make_pair("Speed", &Cheats::Speed),
-				std::make_pair("Mobility", &Cheats::Mobility),
-				std::make_pair("Misc", &Cheats::Misc),
-				std::make_pair("Dante", &Cheats::Dante),
-				std::make_pair("Vergil", &Cheats::Vergil)
+				std::make_pair("General", &Self::General),
+				std::make_pair("Training", &Self::Training),
+				std::make_pair("Damage", &Self::Damage),
+				std::make_pair("Speed", &Self::Speed),
+				std::make_pair("Mobility", &Self::Mobility),
+				std::make_pair("Misc", &Self::Misc),
+				std::make_pair("Dante", &Self::Dante),
+				std::make_pair("Vergil", &Self::Vergil)
 			);
 		}
 	} Cheats;
@@ -412,10 +427,11 @@ struct CrimsonConfigGameplay {
 		bool debugTools = false;
 		bool showHitboxes = false;
 
+		template <typename Self = Debug>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("debugTools", &Debug::debugTools),
-				std::make_pair("showHitboxes", &Debug::showHitboxes)
+				std::make_pair("debugTools", &Self::debugTools),
+				std::make_pair("showHitboxes", &Self::showHitboxes)
 			);
 		}
 	} Debug;
@@ -423,19 +439,21 @@ struct CrimsonConfigGameplay {
 	struct GameMode {
 		uint8 preset = GAMEMODEPRESETS::CRIMSON;
 
+		template <typename Self = GameMode>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("preset", &GameMode::preset)
+				std::make_pair("preset", &Self::preset)
 			);
 		}
 	} GameMode;
 
+	template <typename Self = CrimsonConfigGameplay>
 	static constexpr auto Metadata() {
 		return std::make_tuple(
-            std::make_pair("Gameplay", &CrimsonConfigGameplay::Gameplay),
-			std::make_pair("Cheats", &CrimsonConfigGameplay::Cheats),
-			std::make_pair("Debug", &CrimsonConfigGameplay::Debug),
-			std::make_pair("GameMode", &CrimsonConfigGameplay::GameMode)
+            std::make_pair("Gameplay", &Self::Gameplay),
+			std::make_pair("Cheats", &Self::Cheats),
+			std::make_pair("Debug", &Self::Debug),
+			std::make_pair("GameMode", &Self::GameMode)
 		);
 	}
 };
