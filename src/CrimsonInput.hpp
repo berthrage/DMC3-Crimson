@@ -51,6 +51,23 @@ struct CrimsonInput {
 		return IsKeyBind(bind.slotA) ? bind.slotA : (IsKeyBind(bind.slotB) ? bind.slotB : 0);
 	}
 
+	// Menu and interaction actions, M&K only.
+	enum MENU_BIND {
+		MENU_BIND_CONFIRM,
+		MENU_BIND_BACK,
+		MENU_BIND_PAUSE,
+		MENU_BIND_TAB_L1,
+		MENU_BIND_TAB_R1,
+		MENU_BIND_INFO,
+	};
+
+	// Direct style actions, M&K only.
+	enum STYLE_BIND {
+		STYLE_BIND_QUICKSILVER,
+		STYLE_BIND_DOPPELGANGER,
+		STYLE_BIND_DARKSLAYER,
+	};
+
 	struct ButtonConfig {
 		// Each bind has two slots (primary A, secondary B). Touchpad zone values > 0xFFFF.
 		// Taunt (index 14) defaults to slot B = TOUCHPAD_LEFT on all characters.
@@ -204,6 +221,16 @@ struct CrimsonInput {
 
 		BindPair binds[NUM_KEYBINDS] = {};
 		BindPair directWeaponBinds[NUM_DIRECT_WEAPON_BINDS] = {};
+		// Defaults live here so profiles saved before these existed still load with them.
+		BindPair menuBinds[NUM_MENU_BINDS] = {
+			{MOUSE_BIND + 0, DI8::KEY::E},
+			{MOUSE_BIND + 1, DI8::KEY::ESCAPE},
+			{DI8::KEY::ESCAPE, 0},
+			{DI8::KEY::ONE, MOUSE_BIND + 3},
+			{DI8::KEY::THREE, MOUSE_BIND + 4},
+			{DI8::KEY::F, 0}
+		};
+		BindPair styleBinds[NUM_STYLE_BINDS] = {};
 
 		template <typename Self = InputProfile>
 		static constexpr auto Metadata() {
@@ -216,7 +243,9 @@ struct CrimsonInput {
 				std::make_pair("mouseInvertY", &Self::mouseInvertY),
 				std::make_pair("mouseAutoCenterVertical", &Self::mouseAutoCenterVertical),
 				std::make_pair("binds", &Self::binds),
-				std::make_pair("directWeaponBinds", &Self::directWeaponBinds)
+				std::make_pair("directWeaponBinds", &Self::directWeaponBinds),
+				std::make_pair("menuBinds", &Self::menuBinds),
+				std::make_pair("styleBinds", &Self::styleBinds)
 			);
 		}
 	};
@@ -239,11 +268,11 @@ struct CrimsonInput {
 		profile.name = "Default, Hybrid";
 		profile.mouseSensitivity = 1;
 		const BindPair binds[NUM_KEYBINDS] = {
-			{DI8::KEY::LEFT_SHIFT, 0}, {DI8::KEY::U, 0}, {DI8::KEY::T, 0},
+			{DI8::KEY::LEFT_SHIFT, DI8::KEY::TAB}, {DI8::KEY::U, MOUSE_BIND + 4}, {DI8::KEY::T, 0},
 			{DI8::KEY::ONE, 0}, {DI8::KEY::TWO, 0}, {DI8::KEY::FOUR, 0}, {DI8::KEY::THREE, 0},
-			{DI8::KEY::M, 0}, {DI8::KEY::SPACE, 0}, {DI8::KEY::R, 0},
+			{DI8::KEY::M, 0}, {DI8::KEY::LEFT_CONTROL, 0}, {DI8::KEY::R, 0},
 			{DI8::KEY::I, MOUSE_BIND + 0}, {DI8::KEY::L, MOUSE_BIND + 1},
-			{DI8::KEY::K, DI8::KEY::LEFT_CONTROL}, {DI8::KEY::J, MOUSE_BIND + 3},
+			{DI8::KEY::K, DI8::KEY::SPACE}, {DI8::KEY::J, MOUSE_BIND + 3},
 			{DI8::KEY::W, 0}, {DI8::KEY::D, 0}, {DI8::KEY::S, 0}, {DI8::KEY::A, 0},
 			{DI8::KEY::UP, 0}, {DI8::KEY::RIGHT, 0}, {DI8::KEY::DOWN, 0}, {DI8::KEY::LEFT, 0},
 			{DI8::KEY::Q, 0}, {DI8::KEY::E, 0}
@@ -265,6 +294,10 @@ struct CrimsonInput {
 			if (a.binds[i].slotA != b.binds[i].slotA || a.binds[i].slotB != b.binds[i].slotB) return false;
 		for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; ++i)
 			if (a.directWeaponBinds[i].slotA != b.directWeaponBinds[i].slotA || a.directWeaponBinds[i].slotB != b.directWeaponBinds[i].slotB) return false;
+		for (int i = 0; i < NUM_MENU_BINDS; ++i)
+			if (a.menuBinds[i].slotA != b.menuBinds[i].slotA || a.menuBinds[i].slotB != b.menuBinds[i].slotB) return false;
+		for (int i = 0; i < NUM_STYLE_BINDS; ++i)
+			if (a.styleBinds[i].slotA != b.styleBinds[i].slotA || a.styleBinds[i].slotB != b.styleBinds[i].slotB) return false;
 		return true;
 	}
 
@@ -362,6 +395,11 @@ struct CrimsonInput {
 	uint8 quicksilverSwitchMode[PLAYER_COUNT] = {};
 	uint8 darkslayerSwitchMode[PLAYER_COUNT] = {};
 
+	// M&K versions for 1P, used while keyboard/mouse was the last device. 2 is Off, only valid while that style has a direct bind.
+	uint8 mkQuicksilverSwitchMode = 0;
+	uint8 mkDoppelgangerSwitchMode = 0;
+	uint8 mkDarkslayerSwitchMode = 0;
+
 	template <typename Self = CrimsonInput>
 	static constexpr auto Metadata() {
 		return std::make_tuple(
@@ -385,7 +423,10 @@ struct CrimsonInput {
 			std::make_pair("styleSwitchRebound", &Self::styleSwitchRebound),
 			std::make_pair("doppelgangerSwitchMode", &Self::doppelgangerSwitchMode),
 			std::make_pair("quicksilverSwitchMode", &Self::quicksilverSwitchMode),
-			std::make_pair("darkslayerSwitchMode", &Self::darkslayerSwitchMode)
+			std::make_pair("darkslayerSwitchMode", &Self::darkslayerSwitchMode),
+			std::make_pair("mkQuicksilverSwitchMode", &Self::mkQuicksilverSwitchMode),
+			std::make_pair("mkDoppelgangerSwitchMode", &Self::mkDoppelgangerSwitchMode),
+			std::make_pair("mkDarkslayerSwitchMode", &Self::mkDarkslayerSwitchMode)
 		);
 	}
 };

@@ -89,10 +89,25 @@ inline CrimsonInput::BindPair* ActiveDirectWeaponBinds(CrimsonInput& input) {
 void ApplySelectedKeyboardProfile();
 void SyncRuntimeInputProfile();
 
+namespace IMGUI_BACK {
+enum {
+	NONE,
+	BUTTON_CONFIG,
+	SHOP,
+	MAIN,
+};
+}
+
+// One Back press per frame, resolved topmost window first. UpdateImGuiBack runs at the top of
+// GUI_Render, each window then asks about itself.
+void UpdateImGuiBack();
+bool ImGuiBackFor(int target);
+
 void InitBindings();
 void SwapXInputButtonsCoop(uint8 index, XINPUT_STATE* gamepad);
 void ShowButtonConfigWindow();
 void CloseButtonConfigWindow();
+bool IsBindCaptureOpen();
 void UpdateBindCapture(byte8* state);
 void UpdateGamepadConfigCapture();
 // Keyboard key or mouse button/wheel, from a CrimsonInput bind value.

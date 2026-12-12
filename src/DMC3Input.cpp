@@ -758,6 +758,56 @@ static const char* s_directWeaponActionNames[NUM_DIRECT_WEAPON_BINDS] = {
     "GUN SLOT 5",
 };
 
+static const char* s_menuActionNames[NUM_MENU_BINDS] = {
+    "CONFIRM",
+    "BACK",
+    "PAUSE",
+    "TAB LEFT (L1)",
+    "TAB RIGHT (R1)",
+    "INFO",
+};
+
+static const char* s_styleActionNames[NUM_STYLE_BINDS] = {
+    "QUICKSILVER",
+    "DOPPELGANGER",
+    "DARKSLAYER",
+};
+
+// The four M&K bind lists a bind can live in.
+enum {
+    BIND_GROUP_KEYS,
+    BIND_GROUP_DIRECT_WEAPON,
+    BIND_GROUP_MENU,
+    BIND_GROUP_STYLE,
+};
+
+static const char* BindActionName(int group, int index) {
+    switch (group) {
+        case BIND_GROUP_DIRECT_WEAPON: return s_directWeaponActionNames[index];
+        case BIND_GROUP_MENU: return s_menuActionNames[index];
+        case BIND_GROUP_STYLE: return s_styleActionNames[index];
+        default: return s_keybindActionNames[index];
+    }
+}
+
+static CrimsonInput::BindPair& BindAt(CrimsonInput::InputProfile& profile, int group, int index) {
+    switch (group) {
+        case BIND_GROUP_DIRECT_WEAPON: return profile.directWeaponBinds[index];
+        case BIND_GROUP_MENU: return profile.menuBinds[index];
+        case BIND_GROUP_STYLE: return profile.styleBinds[index];
+        default: return profile.binds[index];
+    }
+}
+
+// The mk*SwitchMode that belongs to a style bind.
+static uint8& MkStyleSwitchMode(CrimsonInput& input, int styleBind) {
+    switch (styleBind) {
+        case CrimsonInput::STYLE_BIND_QUICKSILVER: return input.mkQuicksilverSwitchMode;
+        case CrimsonInput::STYLE_BIND_DOPPELGANGER: return input.mkDoppelgangerSwitchMode;
+        default: return input.mkDarkslayerSwitchMode;
+    }
+}
+
 static const char* s_mouseButtonNames[CrimsonMouse::ACTION_COUNT] = {
     "Left Click",
     "Right Click",
@@ -782,8 +832,10 @@ static const char* BindName(uint32 bind) {
 }
 
 // Names of the other actions already on this bind, comma separated. Used for the warning only, a
-// shared bind is still allowed.
-static bool FindBindUsers(const CrimsonInput::InputProfile& profile, uint32 bind, bool isDirectWeapon, int index, char* out, size_t size) {
+// shared bind is still allowed. Menu binds only warn against other menu binds, the gameplay groups
+// (keys, direct weapon, style) warn among themselves and ignore the menu ones, Left Click being
+// Confirm and Melee is intended.
+static bool FindBindUsers(const CrimsonInput::InputProfile& profile, uint32 bind, int group, int index, char* out, size_t size) {
     if (bind == 0 || !out || size == 0) {
         return false;
     }
@@ -806,20 +858,30 @@ static bool FindBindUsers(const CrimsonInput::InputProfile& profile, uint32 bind
         any = true;
     };
 
-    for (int i = 0; i < NUM_KEYBINDS; i++) {
-        if (!isDirectWeapon && i == index) {
+    struct Group {
+        int id;
+        const CrimsonInput::BindPair* binds;
+        int count;
+    };
+    const Group groups[] = {
+        {BIND_GROUP_KEYS, profile.binds, NUM_KEYBINDS},
+        {BIND_GROUP_DIRECT_WEAPON, profile.directWeaponBinds, NUM_DIRECT_WEAPON_BINDS},
+        {BIND_GROUP_MENU, profile.menuBinds, NUM_MENU_BINDS},
+        {BIND_GROUP_STYLE, profile.styleBinds, NUM_STYLE_BINDS},
+    };
+
+    const bool menuGroup = (group == BIND_GROUP_MENU);
+    for (const auto& entry : groups) {
+        if (menuGroup != (entry.id == BIND_GROUP_MENU)) {
             continue;
         }
-        if (profile.binds[i].slotA == bind || profile.binds[i].slotB == bind) {
-            appendName(s_keybindActionNames[i]);
-        }
-    }
-    for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; i++) {
-        if (isDirectWeapon && i == index) {
-            continue;
-        }
-        if (profile.directWeaponBinds[i].slotA == bind || profile.directWeaponBinds[i].slotB == bind) {
-            appendName(s_directWeaponActionNames[i]);
+        for (int i = 0; i < entry.count; i++) {
+            if (entry.id == group && i == index) {
+                continue;
+            }
+            if (entry.binds[i].slotA == bind || entry.binds[i].slotB == bind) {
+                appendName(BindActionName(entry.id, i));
+            }
         }
     }
 
@@ -867,7 +929,7 @@ struct BindCaptureState {
     bool   open           = false;
     int    index          = -1;
     int    slot           = 0;
-    bool   isDirectWeapon = false;
+    int    group          = BIND_GROUP_KEYS;
     uint32 preview        = 0;
     bool   armed          = false;
     bool   buttonWasDown[5] = {};
@@ -883,6 +945,35 @@ bool g_showKeyboardConfig = false;
 
 static uint32& BindSlot(CrimsonInput::BindPair& bind, int slot) {
     return (slot == 0) ? bind.slotA : bind.slotB;
+}
+
+// Writes a bind into the capture's slot and closes the popup.
+static bool CommitBindCapture(uint32 value) {
+    auto* profile = FindProfile(activeCrimsonInput, s_bindCapture.characterSlot, s_bindCapture.profileIndex);
+    if (!profile || !FindProfile(queuedCrimsonInput, s_bindCapture.characterSlot, s_bindCapture.profileIndex)) {
+        s_bindCapture.open = false;
+        s_bindCapture.index = -1;
+        return false;
+    }
+
+    const int slot = s_bindCapture.slot;
+    CrimsonInput::InputProfile edited = *profile;
+    CrimsonInput::BindPair& bind = BindAt(edited, s_bindCapture.group, s_bindCapture.index);
+
+    BindSlot(bind, slot) = value;
+
+    // The same action can't hold the same bind twice.
+    if (BindSlot(bind, 1 - slot) == value) {
+        BindSlot(bind, 1 - slot) = 0;
+    }
+
+    CommitInputProfile(s_bindCapture.characterSlot, s_bindCapture.profileIndex, edited);
+
+    s_bindCapture.open = false;
+    s_bindCapture.index = -1;
+    s_bindCapture.group = BIND_GROUP_KEYS;
+    s_bindCapture.warning[0] = '\0';
+    return true;
 }
 
 // Copies the selected controller profile, writes one bind and commits it back.
@@ -914,6 +1005,65 @@ void CloseButtonConfigWindow() {
 	}
 	g_showControllerRemap = false;
 	g_showKeyboardConfig  = false;
+}
+
+bool IsBindCaptureOpen() {
+	return s_bindCapture.open || s_gpCapture.open;
+}
+
+static int s_imguiBackTarget = IMGUI_BACK::NONE;
+static bool s_imguiBackPressed = false;
+
+// A fresh press on either slot of the M&K Back bind this frame.
+static bool IsMenuBackPressed() {
+	auto& io = ImGui::GetIO();
+	const auto& bind = GetRuntimeProfile(activeCrimsonInput).menuBinds[CrimsonInput::MENU_BIND_BACK];
+	for (int slot = 0; slot < 2; slot++) {
+		const uint32 value = (slot == 0) ? bind.slotA : bind.slotB;
+		if (CrimsonInput::IsKeyBind(value)) {
+			const int key = static_cast<int>(value);
+			if (io.KeysDown[key] && io.KeysDownDuration[key] == 0.0f) {
+				return true;
+			}
+		} else if (CrimsonInput::IsMouseBind(value)) {
+			const int button = static_cast<int>(value - CrimsonInput::MOUSE_BIND);
+			if (button < 5 && io.MouseClicked[button]) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void UpdateImGuiBack() {
+	auto& io = ImGui::GetIO();
+	s_imguiBackTarget = IMGUI_BACK::NONE;
+	s_imguiBackPressed = false;
+
+	// Typing, an active item or a popup owns the keyboard and mouse.
+	if (IsBindCaptureOpen() || io.WantTextInput || ImGui::IsAnyItemActive()
+		|| ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+		return;
+	}
+
+	if (IsControlUIOpen() || g_showControllerRemap || g_showKeyboardConfig) {
+		s_imguiBackTarget = IMGUI_BACK::BUTTON_CONFIG;
+	} else if (g_showShop) {
+		s_imguiBackTarget = IMGUI_BACK::SHOP;
+	} else if (g_showMain) {
+		s_imguiBackTarget = IMGUI_BACK::MAIN;
+	}
+
+	if (s_imguiBackTarget != IMGUI_BACK::NONE) {
+		// Cancel clears the nav highlight on the first press, then closes, same as the shop used to.
+		const bool padBack = io.NavInputs[ImGuiNavInput_Cancel] > 0.0f
+			&& io.NavInputsDownDuration[ImGuiNavInput_Cancel] == 0.0f && !io.NavVisible;
+		s_imguiBackPressed = IsMenuBackPressed() || padBack;
+	}
+}
+
+bool ImGuiBackFor(int target) {
+	return s_imguiBackTarget == target && s_imguiBackPressed;
 }
 
 // Column header, ImGui::Separator spans the current table cell so every player's panel gets its divider.
@@ -1011,12 +1161,6 @@ void ShowButtonConfigWindow() {
 	ImGui::SetNextWindowSize(ImVec2(width, height));
 	ImGui::SetNextWindowPos(ImVec2(g_uiSize.x * 0.5f, g_uiSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 
-    auto& io = ImGui::GetIO();
-    // The tab edits the selected profile, so the back key has to follow the same one.
-    const int keyboardBackKey = static_cast<int>(CrimsonInput::PrimaryKey(ActiveKeyboardBinds(activeCrimsonInput)[11]));
-    const bool backKeyDown = keyboardBackKey > 0 && keyboardBackKey < 256
-        && io.KeysDown[keyboardBackKey] && (io.KeysDownDuration[keyboardBackKey] == 0.0f);
-
 	ImGui::Begin("Button Configuration", &shouldClose, ImGuiWindowFlags_NoTitleBar); {
 		ImGui::SetWindowFontScale(scaleY);
 
@@ -1039,8 +1183,7 @@ void ShowButtonConfigWindow() {
 			);
 		}
 
-		if (GUI_CloseX() || backKeyDown
-            || (io.KeysDown[DI8::KEY::ESCAPE] && (io.KeysDownDuration[DI8::KEY::ESCAPE] == 0.0f))) {
+		if (GUI_CloseX() || ImGuiBackFor(IMGUI_BACK::BUTTON_CONFIG)) {
 			if (IsControlUIOpen()) {
 				CUIDControl_Close();
 			}
@@ -1659,6 +1802,10 @@ void ShowButtonConfigWindow() {
 				CrimsonInput::BindPair* queuedBinds = queuedProfile->binds;
 				CrimsonInput::BindPair* dwActiveBinds = activeProfile->directWeaponBinds;
 				CrimsonInput::BindPair* dwQueuedBinds = queuedProfile->directWeaponBinds;
+				CrimsonInput::BindPair* menuActiveBinds = activeProfile->menuBinds;
+				CrimsonInput::BindPair* menuQueuedBinds = queuedProfile->menuBinds;
+				CrimsonInput::BindPair* styleActiveBinds = activeProfile->styleBinds;
+				CrimsonInput::BindPair* styleQueuedBinds = queuedProfile->styleBinds;
 
 				const float bindRowLabelX = 210.0f * scaleY;
 				const float bindButtonW = 150.0f * scaleY;
@@ -1666,19 +1813,20 @@ void ShowButtonConfigWindow() {
 				const float bindClearX = bindRowLabelX + bindButtonW + 6.0f * scaleY;
 				const float bind2X = bindClearX + bindClearW + 24.0f * scaleY;
 				const float bindClear2X = bind2X + bindButtonW + 6.0f * scaleY;
-				// Whatever is left after the header, minus the separator and reset row drawn below the list.
+				// Whatever is left after the header, minus the style section and the reset row drawn below the list.
 				const float resetRowHeight = ImGui::GetFrameHeightWithSpacing() * 2.0f;
-				float bindListHeight = ImGui::GetContentRegionAvail().y - resetRowHeight;
+				const float styleSectionHeight = ImGui::GetFrameHeightWithSpacing() * 3.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f;
+				float bindListHeight = ImGui::GetContentRegionAvail().y - resetRowHeight - styleSectionHeight;
 				if (bindListHeight < 120.0f * scaleY) {
 					bindListHeight = 120.0f * scaleY;
 				}
 
-				auto drawBind = [&](CrimsonInput::BindPair& activeBind, CrimsonInput::BindPair& queuedBind, int index, bool isDirectWeapon) {
+				auto drawBind = [&](CrimsonInput::BindPair& activeBind, CrimsonInput::BindPair& queuedBind, int index, int group) {
 					for (int slot = 0; slot < 2; slot++) {
 						ImGui::PushID(slot);
 						const uint32 bind = BindSlot(activeBind, slot);
 						char users[128] = {};
-						const bool shared = FindBindUsers(*activeProfile, bind, isDirectWeapon, index, users, sizeof(users));
+						const bool shared = FindBindUsers(*activeProfile, bind, group, index, users, sizeof(users));
 						if (shared) {
 							ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.6f, 0.2f, 1.0f));
 						}
@@ -1687,7 +1835,7 @@ void ShowButtonConfigWindow() {
 							s_bindCapture.open = true;
 							s_bindCapture.index = index;
 							s_bindCapture.slot = slot;
-							s_bindCapture.isDirectWeapon = isDirectWeapon;
+							s_bindCapture.group = group;
 							s_bindCapture.preview = bind;
 							s_bindCapture.armed = false;
 							s_bindCapture.wheelRemainder = 0;
@@ -1707,6 +1855,13 @@ void ShowButtonConfigWindow() {
 						if (GUI_Button("X", ImVec2(bindClearW, 0))) {
 							BindSlot(activeBind, slot) = 0;
 							BindSlot(queuedBind, slot) = 0;
+							// Off needs a bind, so an unbound style can't stay off.
+							if (group == BIND_GROUP_STYLE && activeBind.slotA == 0 && activeBind.slotB == 0
+								&& MkStyleSwitchMode(activeCrimsonInput, index) == 2) {
+								MkStyleSwitchMode(activeCrimsonInput, index) = 0;
+								MkStyleSwitchMode(queuedCrimsonInput, index) = 0;
+								GUI::save = true;
+							}
 						}
 						ImGui::PopID();
 					}
@@ -1716,7 +1871,7 @@ void ShowButtonConfigWindow() {
 					for (int i = 0; i < NUM_KEYBINDS; i++) {
 						ImGui::PushID(i);
 						ImGui::Text("%s", s_keybindActionNames[i]);
-						drawBind(activeBinds[i], queuedBinds[i], i, false);
+						drawBind(activeBinds[i], queuedBinds[i], i, BIND_GROUP_KEYS);
 						ImGui::PopID();
 					}
 					ImGui::Text("");
@@ -1725,11 +1880,61 @@ void ShowButtonConfigWindow() {
 					for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; i++) {
 						ImGui::PushID(1000 + i);
 						ImGui::Text("%s", s_directWeaponActionNames[i]);
-						drawBind(dwActiveBinds[i], dwQueuedBinds[i], i, true);
+						drawBind(dwActiveBinds[i], dwQueuedBinds[i], i, BIND_GROUP_DIRECT_WEAPON);
+						ImGui::PopID();
+					}
+					ImGui::Text("");
+					ImGui::Text("MENU / INTERACTION");
+					ImGui::Separator();
+					for (int i = 0; i < NUM_MENU_BINDS; i++) {
+						ImGui::PushID(2000 + i);
+						ImGui::Text("%s", s_menuActionNames[i]);
+						drawBind(menuActiveBinds[i], menuQueuedBinds[i], i, BIND_GROUP_MENU);
+						ImGui::PopID();
+					}
+					ImGui::Text("");
+					ImGui::Text("STYLE BINDS");
+					ImGui::Separator();
+					for (int i = 0; i < NUM_STYLE_BINDS; i++) {
+						ImGui::PushID(3000 + i);
+						ImGui::Text("%s", s_styleActionNames[i]);
+						drawBind(styleActiveBinds[i], styleQueuedBinds[i], i, BIND_GROUP_STYLE);
 						ImGui::PopID();
 					}
 				}
 				ImGui::EndChild();
+
+				ImGui::Separator();
+
+				PlayerPanelTitle("STYLE SWITCHING CONTROL");
+
+				{
+					static const char* s_mkStyleModeNames[] = { "Double Tap", "Cycling", "Off" };
+					static const char* s_mkStyleLabels[NUM_STYLE_BINDS] = { "Quicksilver Switch", "Doppelganger Switch", "Darkslayer Switch" };
+					ImGui::PushItemWidth(210.0f * scaleY);
+					for (int i = 0; i < NUM_STYLE_BINDS; i++) {
+						const bool noStyleBind = activeProfile->styleBinds[i].slotA == 0 && activeProfile->styleBinds[i].slotB == 0;
+						uint8& mode = MkStyleSwitchMode(activeCrimsonInput, i);
+						const int shown = mode < 3 ? mode : 0;
+						if (UI::BeginCombo(s_mkStyleLabels[i], s_mkStyleModeNames[shown], ImVec2{ 0.0f, 0.0f }, 0.6f)) {
+							for (int entry = 0; entry < 3; entry++) {
+								const bool offEntry = (entry == 2);
+								// Off is only selectable while the style has a direct bind.
+								if (ImGui::Selectable(s_mkStyleModeNames[entry], entry == shown,
+									(offEntry && noStyleBind) ? ImGuiSelectableFlags_Disabled : 0)) {
+									mode = static_cast<uint8>(entry);
+									MkStyleSwitchMode(queuedCrimsonInput, i) = mode;
+									GUI::save = true;
+								}
+								if (offEntry && noStyleBind && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+									ImGui::SetTooltip("Off needs a direct style bind.");
+								}
+							}
+							ImGui::EndCombo();
+						}
+					}
+					ImGui::PopItemWidth();
+				}
 
 				ImGui::Separator();
 
@@ -1778,15 +1983,13 @@ void ShowButtonConfigWindow() {
 
 			auto bindFontSize = UI::g_UIContext.DefaultFontSize;
 			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[bindFontSize * 1.2f]);
-			const char* rebindName = s_bindCapture.isDirectWeapon
-				? s_directWeaponActionNames[s_bindCapture.index]
-				: s_keybindActionNames[s_bindCapture.index];
+			const char* rebindName = BindActionName(s_bindCapture.group, s_bindCapture.index);
 			ImGui::Text("Rebinding: %s (Bind %d)", rebindName, s_bindCapture.slot + 1);
 			ImGui::SameLine();
 			if (GUI_CloseX()) {
 				s_bindCapture.open = false;
 				s_bindCapture.index = -1;
-				s_bindCapture.isDirectWeapon = false;
+				s_bindCapture.group = BIND_GROUP_KEYS;
 			}
 			ImGui::PopFont();
 
@@ -1810,6 +2013,16 @@ void ShowButtonConfigWindow() {
 			} else {
 				CenterText("Press a key, mouse button or wheel, then ENTER to confirm or ESCAPE to cancel.");
 			}
+
+			// ESC can't be captured since it cancels, so the menu binds that want it get a button.
+			const bool wantsEsc = s_bindCapture.group == BIND_GROUP_MENU
+				&& (s_bindCapture.index == CrimsonInput::MENU_BIND_BACK || s_bindCapture.index == CrimsonInput::MENU_BIND_PAUSE);
+			if (wantsEsc) {
+				ImGui::Text("");
+				if (GUI_Button("Set ESC")) {
+					CommitBindCapture(DI8::KEY::ESCAPE);
+				}
+			}
 		}
 		ImGui::End();
 		ImGui::PopStyleColor();
@@ -1818,7 +2031,7 @@ void ShowButtonConfigWindow() {
 		if (!popupOpen) {
 			s_bindCapture.open = false;
 			s_bindCapture.index = -1;
-			s_bindCapture.isDirectWeapon = false;
+			s_bindCapture.group = BIND_GROUP_KEYS;
 		}
 	}
 
@@ -2137,6 +2350,11 @@ static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pStat
 			}
 		}
 
+		// 1P pad activity keeps the mouse as the last used device, see CrimsonMouse.
+		if (dwUserIndex == 0) {
+			CrimsonMouse::NotePadState(pState->Gamepad);
+		}
+
 		// Bidirectional START remapping 
 		// The game's pause menu reads raw gamepad state (System B), bypassing
 		// the BindTable (System A). We bridge both directions:
@@ -2374,7 +2592,7 @@ void UpdateBindCapture(byte8* state) {
 			return;
 		}
 		char users[128] = {};
-		if (FindBindUsers(*profile, s_bindCapture.preview, s_bindCapture.isDirectWeapon, s_bindCapture.index, users, sizeof(users))) {
+		if (FindBindUsers(*profile, s_bindCapture.preview, s_bindCapture.group, s_bindCapture.index, users, sizeof(users))) {
 			snprintf(s_bindCapture.warning, sizeof(s_bindCapture.warning), "Also bound to: %s", users);
 		}
 	};
@@ -2385,7 +2603,7 @@ void UpdateBindCapture(byte8* state) {
 			exec[DI8::KEY::ESCAPE] = false;
 			s_bindCapture.open = false;
 			s_bindCapture.index = -1;
-			s_bindCapture.isDirectWeapon = false;
+			s_bindCapture.group = BIND_GROUP_KEYS;
 			s_bindCapture.warning[0] = '\0';
 			return;
 		}
@@ -2397,33 +2615,7 @@ void UpdateBindCapture(byte8* state) {
 	if (state[DI8::KEY::ENTER] & 0x80) {
 		if (exec[DI8::KEY::ENTER] && s_bindCapture.preview != 0) {
 			exec[DI8::KEY::ENTER] = false;
-
-			auto* profile = FindProfile(activeCrimsonInput, s_bindCapture.characterSlot, s_bindCapture.profileIndex);
-			if (!profile || !FindProfile(queuedCrimsonInput, s_bindCapture.characterSlot, s_bindCapture.profileIndex)) {
-				s_bindCapture.open = false;
-				s_bindCapture.index = -1;
-				return;
-			}
-
-			const int slot = s_bindCapture.slot;
-			CrimsonInput::InputProfile edited = *profile;
-			CrimsonInput::BindPair& bind = s_bindCapture.isDirectWeapon
-				? edited.directWeaponBinds[s_bindCapture.index]
-				: edited.binds[s_bindCapture.index];
-
-			BindSlot(bind, slot) = s_bindCapture.preview;
-
-			// The same action can't hold the same bind twice.
-			if (BindSlot(bind, 1 - slot) == s_bindCapture.preview) {
-				BindSlot(bind, 1 - slot) = 0;
-			}
-
-			CommitInputProfile(s_bindCapture.characterSlot, s_bindCapture.profileIndex, edited);
-
-			s_bindCapture.open = false;
-			s_bindCapture.index = -1;
-			s_bindCapture.isDirectWeapon = false;
-			s_bindCapture.warning[0] = '\0';
+			CommitBindCapture(s_bindCapture.preview);
 		}
 	} else {
 		exec[DI8::KEY::ENTER] = true;

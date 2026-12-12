@@ -15,6 +15,8 @@
 #define NUM_GAMEPADBINDS 18
 #define NUM_KEYBINDS 24
 #define NUM_DIRECT_WEAPON_BINDS 10
+#define NUM_MENU_BINDS 6
+#define NUM_STYLE_BINDS 3
 
 // What the game actually does. Derived from System::windowMode and System::legacyFullscreen.
 namespace DISPLAYMODE {

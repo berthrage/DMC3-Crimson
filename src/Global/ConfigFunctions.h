@@ -151,6 +151,8 @@ static void ValidateInputProfiles(CrimsonInput& input) {
 		if (profile.mouseSensitivity > 3) profile.mouseSensitivity = 3;
 		for (auto& bind : profile.binds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
 		for (auto& bind : profile.directWeaponBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
+		for (auto& bind : profile.menuBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
+		for (auto& bind : profile.styleBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
 	}
 }
 
@@ -308,10 +310,13 @@ static bool CanMigrateInputProfiles(const rapidjson::Value& root, const char* ke
 		for (const char* field : { "mousePreset", "mouseSupport", "mouseInvertX", "mouseInvertY", "mouseAutoCenterVertical" })
 			if (item.HasMember(field) && !item[field].IsBool()) return false;
 		if (item.HasMember("mouseSensitivity") && (!item["mouseSensitivity"].IsUint() || item["mouseSensitivity"].GetUint() > 255)) return false;
-		for (const char* field : { "binds", "directWeaponBinds" }) {
+		for (const char* field : { "binds", "directWeaponBinds", "menuBinds", "styleBinds" }) {
 			if (!item.HasMember(field)) continue;
 			if (!item[field].IsArray()) return false;
-			const size_t maxSize = strcmp(field, "binds") == 0 ? NUM_KEYBINDS : NUM_DIRECT_WEAPON_BINDS;
+			const size_t maxSize = (strcmp(field, "binds") == 0) ? NUM_KEYBINDS
+				: (strcmp(field, "directWeaponBinds") == 0) ? NUM_DIRECT_WEAPON_BINDS
+				: (strcmp(field, "menuBinds") == 0) ? NUM_MENU_BINDS
+				: NUM_STYLE_BINDS;
 			if (item[field].Size() > maxSize) return false;
 			for (const auto& bind : item[field].GetArray()) {
 				if (!bind.IsObject()) return false;

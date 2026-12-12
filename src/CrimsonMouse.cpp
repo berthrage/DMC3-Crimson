@@ -1,5 +1,9 @@
 #include "CrimsonMouse.hpp"
 
+#include <atomic>
+#include <chrono>
+#include <cstdlib>
+
 #include "CrimsonInput.hpp"
 #include "CrimsonMouseMenu.hpp"
 #include "DMC3Input.hpp"
@@ -7,6 +11,8 @@
 #include "Vars.hpp"
 
 namespace CrimsonMouse {
+
+bool RawBindDown(uint32 bind);
 
 namespace {
 
@@ -61,6 +67,22 @@ int s_wheelRemainder = 0;
 int s_wheelPending = 0;
 int s_wheelRelease = 0;
 
+std::atomic<bool> s_keyboardLastUsed{ true };
+uint32 s_keyWas[256] = {};
+bool s_buttonWas[5] = {};
+bool s_padSeen = false;
+XINPUT_GAMEPAD s_padPrev = {};
+
+bool s_pauseArmed = false;
+bool s_pauseHeld = false;
+
+bool s_stylePending[NUM_STYLE_BINDS] = {};
+std::chrono::steady_clock::time_point s_stylePendingAt[NUM_STYLE_BINDS] = {};
+bool s_styleSlotWas[NUM_STYLE_BINDS][2] = {};
+
+// An unread press goes stale, someone can hold the actor off the style switch for a while.
+constexpr std::chrono::milliseconds STYLE_BIND_LIFETIME(150);
+
 void ReleaseAll() {
 	for (int i = 0; i < ACTION_COUNT; i++) {
 		s_held[i] = false;
@@ -74,6 +96,124 @@ void ReleaseAll() {
 	s_wheelRelease = 0;
 }
 
+// Only fresh edges count, movement and held keys say nothing about the device in use.
+void TrackLastDevice() {
+	bool used = false;
+
+	for (int i = 1; i < 256; i++) {
+		const uint32 down = (keyboard.state.keys[i] & 0x80) ? 1u : 0u;
+		if (down && !s_keyWas[i]) {
+			used = true;
+		}
+		s_keyWas[i] = down;
+	}
+
+	for (int i = 0; i < 5; i++) {
+		const bool down = mouse.state.rgbButtons[i] != 0;
+		if (down && !s_buttonWas[i]) {
+			used = true;
+		}
+		s_buttonWas[i] = down;
+	}
+
+	if (used) {
+		s_keyboardLastUsed = true;
+	}
+}
+
+bool IsMenuSlot(uint32 value, int action) {
+	const CrimsonInput::BindPair& bind = GetRuntimeProfile(activeCrimsonInput).menuBinds[action];
+	return value != 0 && (value == bind.slotA || value == bind.slotB);
+}
+
+// True when this bind shares a key with a menu action that's down, so the menu keeps it.
+bool MenuBindOwns(const CrimsonInput::BindPair& bind) {
+	const auto& menuBinds = GetRuntimeProfile(activeCrimsonInput).menuBinds;
+	for (int action = 0; action < NUM_MENU_BINDS; action++) {
+		if (action == CrimsonInput::MENU_BIND_PAUSE) {
+			continue;
+		}
+		for (int slot = 0; slot < 2; slot++) {
+			const uint32 value = (slot == 0) ? menuBinds[action].slotA : menuBinds[action].slotB;
+			if (value == 0 || (value != bind.slotA && value != bind.slotB)) {
+				continue;
+			}
+			if (RawBindDown(value)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// The ESC that closed a window is still down when the gate opens, so arming waits for a clean frame.
+void UpdatePause(bool gated) {
+	if (!gated) {
+		s_pauseArmed = false;
+		s_pauseHeld = false;
+		return;
+	}
+
+	const CrimsonInput::BindPair& bind = GetRuntimeProfile(activeCrimsonInput).menuBinds[CrimsonInput::MENU_BIND_PAUSE];
+	bool down = false;
+	for (int slot = 0; slot < 2; slot++) {
+		const uint32 value = (slot == 0) ? bind.slotA : bind.slotB;
+		if (value == 0 || !RawBindDown(value)) {
+			continue;
+		}
+		// Back closes the menu on its own, no pause on top of it.
+		if (CrimsonMouseMenu::MenuActive() && IsMenuSlot(value, CrimsonInput::MENU_BIND_BACK)) {
+			continue;
+		}
+		down = true;
+	}
+
+	if (!down) {
+		s_pauseArmed = true;
+		s_pauseHeld = false;
+	} else {
+		s_pauseHeld = s_pauseArmed;
+	}
+}
+
+void UpdateStyleBinds(bool focused, bool mouseAllowed) {
+	const bool gate = InGame()
+		&& !InCutscene()
+		&& !g_inGameCutscene
+		&& focused
+		&& !CrimsonMouseMenu::ImGuiMouseOpen()
+		&& !CrimsonMouseMenu::MenuActive();
+	const auto& profile = GetRuntimeProfile(activeCrimsonInput);
+
+	for (int style = 0; style < NUM_STYLE_BINDS; style++) {
+		if (!gate) {
+			s_stylePending[style] = false;
+		}
+
+		const CrimsonInput::BindPair& bind = profile.styleBinds[style];
+		for (int slot = 0; slot < 2; slot++) {
+			const uint32 value = (slot == 0) ? bind.slotA : bind.slotB;
+			bool down = false;
+			bool fires = false;
+
+			if (CrimsonInput::IsMouseBind(value)) {
+				down = mouseAllowed && s_held[value - CrimsonInput::MOUSE_BIND];
+				fires = down;
+			} else if (CrimsonInput::IsKeyBind(value)) {
+				// Read while gated too, a key held through the gate opening is no press.
+				down = RawBindDown(value);
+				fires = down && gate;
+			}
+
+			if (fires && !s_styleSlotWas[style][slot]) {
+				s_stylePending[style] = true;
+				s_stylePendingAt[style] = std::chrono::steady_clock::now();
+			}
+			s_styleSlotWas[style][slot] = down;
+		}
+	}
+}
+
 } // namespace
 
 bool GameplayAllowed() {
@@ -85,9 +225,57 @@ bool GameplayAllowed() {
 		&& GetRuntimeProfile(activeCrimsonInput).mouseSupport;
 }
 
+bool RawBindDown(uint32 bind) {
+	if (CrimsonInput::IsKeyBind(bind)) {
+		return (keyboard.state.keys[bind] & 0x80) != 0;
+	}
+	if (CrimsonInput::IsMouseBind(bind)) {
+		const uint32 button = bind - CrimsonInput::MOUSE_BIND;
+		return button < 5 && mouse.state.rgbButtons[button] != 0;
+	}
+	return false;
+}
+
+void NotePadState(const XINPUT_GAMEPAD& pad) {
+	if (!s_padSeen) {
+		s_padSeen = true;
+		s_padPrev = pad;
+		return;
+	}
+
+	auto outward = [](SHORT now, SHORT was) {
+		return std::abs(static_cast<int>(now)) >= 16000 && std::abs(static_cast<int>(was)) < 16000;
+	};
+
+	const bool buttonEdge  = (pad.wButtons & ~s_padPrev.wButtons) != 0;
+	const bool triggerEdge = (s_padPrev.bLeftTrigger < 30 && pad.bLeftTrigger >= 30)
+		|| (s_padPrev.bRightTrigger < 30 && pad.bRightTrigger >= 30);
+	const bool stickEdge = outward(pad.sThumbLX, s_padPrev.sThumbLX)
+		|| outward(pad.sThumbLY, s_padPrev.sThumbLY)
+		|| outward(pad.sThumbRX, s_padPrev.sThumbRX)
+		|| outward(pad.sThumbRY, s_padPrev.sThumbRY);
+
+	s_padPrev = pad;
+
+	if (buttonEdge || triggerEdge || stickEdge) {
+		s_keyboardLastUsed = false;
+	}
+}
+
+bool KeyboardLastUsed() {
+	return s_keyboardLastUsed.load();
+}
+
 void Update() {
+	TrackLastDevice();
+
+	const bool focused = (GetForegroundWindow() == appWindow);
+	// Cutscenes are included so the Pause bind's START can skip them.
+	UpdatePause((g_scene == SCENE::GAME || g_scene == SCENE::CUTSCENE) && focused && !CrimsonMouseMenu::ImGuiMouseOpen());
+
 	if (!GameplayAllowed()) {
 		ReleaseAll();
+		UpdateStyleBinds(focused, false);
 		return;
 	}
 
@@ -126,10 +314,22 @@ void Update() {
 		s_held[(up) ? WHEEL_UP : WHEEL_DOWN] = true;
 		s_wheelRelease = 1;
 	}
+
+	UpdateStyleBinds(focused, true);
 }
 
 bool IsHeld(int button) {
 	return button >= 0 && button < ACTION_COUNT && GameplayAllowed() && s_held[button];
+}
+
+bool ConsumeStyleBind(int style) {
+	if (style < 0 || style >= NUM_STYLE_BINDS || !s_stylePending[style]) {
+		return false;
+	}
+
+	const bool fresh = (std::chrono::steady_clock::now() - s_stylePendingAt[style]) < STYLE_BIND_LIFETIME;
+	s_stylePending[style] = false;
+	return fresh;
 }
 
 void InjectPadRecord(byte8* record) {
@@ -177,6 +377,19 @@ void InjectPadRecord(byte8* record) {
 		}
 	}
 
+	if (CrimsonMouseMenu::MenuActive()) {
+		// Menu binds win over the game action while a menu is up.
+		for (int i = 0; i < NUM_KEYBINDS; i++) {
+			const PadKeyEffect& effect = PAD_KEY_EFFECTS[i];
+			if (effect.mask == 0 || !MenuBindOwns(profile.binds[i])) {
+				continue;
+			}
+			const uint16 bit = (effect.offset == 0x0A) ? effect.mask : static_cast<uint16>(effect.mask) << 8;
+			buttonMask &= ~bit;
+			record[effect.offset] = static_cast<byte8>(record[effect.offset] | effect.mask);
+		}
+	}
+
 	for (int i = 0; i < 4; i++) {
 		if (stickValue[i] >= 0) {
 			record[STICK_OFFSETS[i]] = static_cast<byte8>(stickValue[i]);
@@ -186,6 +399,11 @@ void InjectPadRecord(byte8* record) {
 	// Both button bytes are active low.
 	record[0x0A] = static_cast<byte8>(record[0x0A] & ~(buttonMask & 0xFF));
 	record[0x0B] = static_cast<byte8>(record[0x0B] & ~(buttonMask >> 8));
+
+	// START, active low, the same bit the pad merge writes. Co-op revive reads it back out of the record.
+	if (s_pauseHeld) {
+		record[0x0A] = static_cast<byte8>(record[0x0A] & ~0x08);
+	}
 }
 
 } // namespace CrimsonMouse

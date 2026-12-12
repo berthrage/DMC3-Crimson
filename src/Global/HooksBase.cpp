@@ -1133,9 +1133,85 @@ namespace Hook::XI {
 DWORD XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState) {
 	SwapXInputButtonsCoop(dwUserIndex, pState);
 
+	static bool s_wasShown[4] = {};
+	static WORD s_heldButtons[4] = {};
+	static bool s_heldTriggers[4][2] = {};
+	static ULONGLONG s_thumbSince[4] = {};
+	static bool s_thumbSwallow[4] = {};
+	static WORD s_thumbPassed[4] = {};
+	const bool tracked = dwUserIndex < 4;
+
 	// Blocks XInput Gamepad Input while GUI is Open
 	if (g_show) {
 		SetMemory(pState, 0, sizeof(XINPUT_STATE));
+		if (tracked) {
+			s_wasShown[dwUserIndex] = true;
+		}
+		return 0;
+	}
+
+	if (tracked) {
+		XINPUT_GAMEPAD& pad = pState->Gamepad;
+
+		// Buttons held when the overlay closes stay hidden from the game until released, so the B that closed it doesn't Style.
+		if (s_wasShown[dwUserIndex]) {
+			s_heldButtons[dwUserIndex] = pad.wButtons;
+			s_heldTriggers[dwUserIndex][0] = pad.bLeftTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+			s_heldTriggers[dwUserIndex][1] = pad.bRightTrigger >= XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+			s_wasShown[dwUserIndex] = false;
+		} else {
+			s_heldButtons[dwUserIndex] &= pad.wButtons;
+		}
+
+		pad.wButtons &= ~s_heldButtons[dwUserIndex];
+
+		auto latchTrigger = [](bool& latched, BYTE& value) {
+			if (!latched) {
+				return;
+			}
+			if (value < XINPUT_GAMEPAD_TRIGGER_THRESHOLD) {
+				latched = false;
+			} else {
+				value = 0;
+			}
+		};
+
+		latchTrigger(s_heldTriggers[dwUserIndex][0], pad.bLeftTrigger);
+		latchTrigger(s_heldTriggers[dwUserIndex][1], pad.bRightTrigger);
+
+		if (!activeCrimsonConfig.GUI.disableGamepadShortcut) {
+			constexpr WORD THUMBS = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+			const WORD thumbs = static_cast<WORD>(pad.wButtons & THUMBS);
+
+			// Lone L3/R3 waits 33ms in case it's the L3+R3 overlay combo, so the combo doesn't also hit the game.
+			if (s_thumbSwallow[dwUserIndex]) {
+				if (thumbs == 0) {
+					s_thumbSwallow[dwUserIndex] = false;
+				} else {
+					pad.wButtons = static_cast<WORD>(pad.wButtons & ~THUMBS);
+				}
+			} else if (thumbs == THUMBS) {
+				s_thumbSwallow[dwUserIndex] = true;
+				pad.wButtons = static_cast<WORD>(pad.wButtons & ~THUMBS);
+			} else {
+				s_thumbPassed[dwUserIndex] = static_cast<WORD>(s_thumbPassed[dwUserIndex] & thumbs);
+
+				if (thumbs == 0) {
+					s_thumbSince[dwUserIndex] = 0;
+				} else {
+					if (s_thumbSince[dwUserIndex] == 0) {
+						s_thumbSince[dwUserIndex] = GetTickCount64();
+					}
+
+					const WORD waiting = static_cast<WORD>(thumbs & ~s_thumbPassed[dwUserIndex]);
+					if (GetTickCount64() - s_thumbSince[dwUserIndex] < 33) {
+						pad.wButtons = static_cast<WORD>(pad.wButtons & ~waiting);
+					} else {
+						s_thumbPassed[dwUserIndex] = static_cast<WORD>(s_thumbPassed[dwUserIndex] | waiting);
+					}
+				}
+			}
+		}
 	}
 
 	return 0;

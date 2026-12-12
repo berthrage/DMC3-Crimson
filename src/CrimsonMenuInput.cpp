@@ -44,6 +44,18 @@ constexpr uintptr_t OPTIONS_TOGGLES_DOWN_RETURN = 0x291354;
 constexpr uint64_t PAD_UP   = 0x1000;
 constexpr uint64_t PAD_DOWN = 0x4000;
 
+// The pressed reads in the in-game message boxes, RVA of the call after each one. They wait on the
+// confirm or cancel masks (or any button), so the menu binds advance the text like the pad does.
+constexpr uintptr_t TEXT_ADVANCE_RETURNS[] = {
+	0x1ABAA9, 0x1ABBEE,
+	0x1B4864,
+	0x1B515F,
+	0x1B541F,
+	0x2415DD,
+	0x27913D,
+	0x2F0492, 0x2F0527, 0x2F0666,
+};
+
 // Not merged: gameplay code that is tied to one player.
 constexpr Range GAMEPLAY_RANGES[] = {
 	{ 0x0501F0, 0x058000 }, // camera (the Yes/No prompt right below it, sub_14004FED0, must be merged)
@@ -176,6 +188,28 @@ uint64_t OptionsTogglesWheel(uintptr_t returnAddress, int pad) {
 	return 0;
 }
 
+// Menu bind edges take the place of the pad presses the message boxes are waiting for.
+uint64_t TextAdvance(uintptr_t returnAddress, int pad) {
+	const uintptr_t base = reinterpret_cast<uintptr_t>(appBaseAddr);
+	if (returnAddress < base) {
+		return 0;
+	}
+
+	const uintptr_t rva = returnAddress - base;
+	bool listed = false;
+	for (const uintptr_t candidate : TEXT_ADVANCE_RETURNS) {
+		if (rva == candidate) {
+			listed = true;
+			break;
+		}
+	}
+	if (!listed || pad != 0 || !CrimsonMouseMenu::MenuInputAllowed()) {
+		return 0;
+	}
+
+	return CrimsonMouseMenu::TextAdvanceMask();
+}
+
 template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 	const auto original = s_hooks[A]->GetTrampoline<WordFn>();
 	uint64_t result = original(pads, pad);
@@ -208,6 +242,10 @@ template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 
 	if constexpr (A == COMBINED_B) {
 		result |= OptionsTogglesWheel(returnAddress, pad);
+	}
+
+	if constexpr (A == PRESSED) {
+		result |= TextAdvance(returnAddress, pad);
 	}
 
 	return result;

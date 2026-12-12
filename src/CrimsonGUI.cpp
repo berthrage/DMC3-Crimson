@@ -6327,7 +6327,6 @@ void ShopWindow() {
 		shopCooldownActive = false;
 		return;
 	}
-	auto& io = ImGui::GetIO();
 
 	auto missionDataPtr = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
 	if (!missionDataPtr) {
@@ -6362,20 +6361,7 @@ void ShopWindow() {
 	ImGui::SetNextWindowSize(ImVec2(width, height));
 	ImGui::SetNextWindowPos(ImVec2(((g_uiSize.x - width) / 2), ((g_uiSize.y - height) / 2)));
 
-	if (io.NavInputs[ImGuiNavInput_Cancel] && (io.NavInputsDownDuration[ImGuiNavInput_Cancel] == 0.0f)) {
-		Log("controller back button");
-		if (!io.NavVisible && !shopCooldownActive) {
-			CloseShop();
-			run = false;
-			shopCooldownActive = false;
-		}
-	}
-	
-	//Keyboard back key handling
-	int keyboardBackKey = static_cast<int>(CrimsonInput::PrimaryKey(ActiveKeyboardBinds(activeCrimsonInput)[11])); // L key is default, but can be rebound in the config.
-	const bool backKeyDown = keyboardBackKey > 0 && keyboardBackKey < 256
-		&& io.KeysDown[keyboardBackKey] && (io.KeysDownDuration[keyboardBackKey] == 0.0f);
-	if (backKeyDown || (io.KeysDown[DI8::KEY::ESCAPE] && (io.KeysDownDuration[DI8::KEY::ESCAPE] == 0.0f))) {
+	if (ImGuiBackFor(IMGUI_BACK::SHOP)) {
 		if (!shopCooldownActive) {
 			CloseShop();
 			run = false;
@@ -15684,10 +15670,7 @@ void Main(IDXGISwapChain* pSwapChain) {
     static bool doOnce = false;
 	static std::thread versionCheckerThread;
 
-	auto& io = ImGui::GetIO();
-
-	// Allow keyboard exit
-	if ((io.KeysDown[DI8::KEY::ESCAPE] && (io.KeysDownDuration[DI8::KEY::ESCAPE] == 0.0f))) {
+	if (ImGuiBackFor(IMGUI_BACK::MAIN)) {
 		CloseMain();
 	}
 
@@ -18370,6 +18353,7 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	CrimsonOnboarding::Run(pSwapChain);
 	StoreHDCKeybinds();
 	OverrideHDCKeybinds();
+	UpdateImGuiBack();
     Main(pSwapChain);
     Shop::ShopWindow();
 	ShowButtonConfigWindow();

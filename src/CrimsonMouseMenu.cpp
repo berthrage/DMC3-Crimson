@@ -16,6 +16,7 @@
 #include "Core/Core.hpp"
 #include "Global.hpp"
 #include "CrimsonMenuInput.hpp"
+#include "CrimsonMouse.hpp"
 #include "Vars.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonUltrawide.hpp"
@@ -43,16 +44,25 @@ uint64_t s_pressed     = 0;
 uint64_t s_cancelHeld  = 0;
 uint64_t s_cancelPressed = 0;
 bool s_leftPressed     = false;
-bool s_leftHeld        = false;
-bool s_rightHeld       = false;
 bool s_wasFocused      = false;
-bool s_leftSuppressed  = false;
-bool s_rightSuppressed = false;
+bool s_menuActive      = false;
+bool s_textConfirm     = false;
+bool s_textCancel      = false;
 
-bool s_backHeld           = false;
-bool s_forwardHeld        = false;
-bool s_backSuppressed     = false;
-bool s_forwardSuppressed  = false;
+bool s_buttonHeld[5]       = {};
+bool s_buttonSuppressed[5] = {};
+
+// One per MenuAction, in the same order.
+constexpr int MENU_ACTION_COUNT = 5;
+constexpr int MENU_ACTIONS[MENU_ACTION_COUNT] = {
+	CrimsonInput::MENU_BIND_CONFIRM,
+	CrimsonInput::MENU_BIND_BACK,
+	CrimsonInput::MENU_BIND_TAB_L1,
+	CrimsonInput::MENU_BIND_TAB_R1,
+	CrimsonInput::MENU_BIND_INFO,
+};
+enum MenuAction { ACTION_CONFIRM, ACTION_BACK, ACTION_TAB_L1, ACTION_TAB_R1, ACTION_INFO };
+bool s_actionWas[NUM_MENU_BINDS] = {};
 
 long long s_wheelRemainder       = 0;
 int s_wheelQueue[WHEEL_QUEUE_SIZE] = {};
@@ -164,6 +174,10 @@ bool MenuInputAllowed() {
 	return appWindow
 		&& GetForegroundWindow() == appWindow
 		&& !ImGuiMouseOpen();
+}
+
+bool MenuActive() {
+	return s_menuActive;
 }
 
 namespace {
@@ -3555,6 +3569,40 @@ void DrawRectEditor() {
 
 } // namespace
 
+namespace {
+
+struct MenuActionState {
+	bool down  = false;
+	bool mouse = false;
+};
+
+// Mouse slots go through the refocus suppression, keys through the raw state.
+MenuActionState ReadAction(int menuBind) {
+	MenuActionState state;
+	const CrimsonInput::BindPair& bind = GetRuntimeProfile(activeCrimsonInput).menuBinds[menuBind];
+
+	for (int slot = 0; slot < 2; slot++) {
+		const uint32 value = (slot == 0) ? bind.slotA : bind.slotB;
+		if (value == 0) {
+			continue;
+		}
+		if (CrimsonInput::IsMouseBind(value)) {
+			const uint32 button = value - CrimsonInput::MOUSE_BIND;
+			if (button >= 5 || !s_buttonHeld[button] || s_buttonSuppressed[button]) {
+				continue;
+			}
+			state.down  = true;
+			state.mouse = true;
+		} else if (CrimsonMouse::RawBindDown(value)) {
+			state.down = true;
+		}
+	}
+
+	return state;
+}
+
+} // namespace
+
 void Update() {
 	const bool menuSeen  = CrimsonMenuInput::ConsumeMenuActivity();
 	const bool focused   = (appWindow && (GetForegroundWindow() == appWindow));
@@ -3562,41 +3610,39 @@ void Update() {
 	const bool eligible  = (!ImGuiMouseOpen() && focused && InMenuScene(menuSeen));
 
 	s_wasFocused = focused;
+	s_menuActive = eligible;
 
 	ImGui::GetIO().MouseDrawCursor = eligible;
 
 	UpdateWheel(focused);
 
 	// Tracked even when ineligible, so a button held across a transition doesn't click.
-	const bool left           = (mouse.state.rgbButtons[0] != 0);
-	const bool right          = (mouse.state.rgbButtons[1] != 0);
-	const bool back           = (mouse.state.rgbButtons[3] != 0);
-	const bool forward        = (mouse.state.rgbButtons[4] != 0);
-	const bool leftPressed    = (left && !s_leftHeld);
-	const bool rightPressed   = (right && !s_rightHeld);
-	const bool backPressed    = (back && !s_backHeld);
-	const bool forwardPressed = (forward && !s_forwardHeld);
-
-	s_leftHeld    = left;
-	s_rightHeld   = right;
-	s_backHeld    = back;
-	s_forwardHeld = forward;
-
-	// Whatever is down when the window comes back is the focus click, keep it dead until release.
-	if (refocused) {
-		s_leftSuppressed    = left;
-		s_rightSuppressed   = right;
-		s_backSuppressed    = back;
-		s_forwardSuppressed = forward;
-	} else {
-		s_leftSuppressed    = (s_leftSuppressed && left);
-		s_rightSuppressed   = (s_rightSuppressed && right);
-		s_backSuppressed    = (s_backSuppressed && back);
-		s_forwardSuppressed = (s_forwardSuppressed && forward);
+	for (int i = 0; i < 5; i++) {
+		const bool down = (mouse.state.rgbButtons[i] != 0);
+		if (refocused) {
+			s_buttonSuppressed[i] = down;
+		} else {
+			s_buttonSuppressed[i] = (s_buttonSuppressed[i] && down);
+		}
+		s_buttonHeld[i] = down;
 	}
 
-	const bool leftActive  = (left && !s_leftSuppressed);
-	const bool rightActive = (right && !s_rightSuppressed);
+	// Edges are found every frame, a hold across a screen change never fires.
+	bool actionDown[MENU_ACTION_COUNT]      = {};
+	bool actionEdge[MENU_ACTION_COUNT]      = {};
+	bool actionFromMouse[MENU_ACTION_COUNT] = {};
+	for (int i = 0; i < MENU_ACTION_COUNT; i++) {
+		const MenuActionState state = ReadAction(MENU_ACTIONS[i]);
+		actionDown[i]      = state.down;
+		actionEdge[i]      = state.down && !s_actionWas[MENU_ACTIONS[i]];
+		actionFromMouse[i] = actionEdge[i] && state.mouse;
+		s_actionWas[MENU_ACTIONS[i]] = state.down;
+	}
+
+	// Message boxes read the pad without ever being InMenuScene, so this one ignores eligibility.
+	const bool textAllowed = (focused && !ImGuiMouseOpen());
+	s_textConfirm = textAllowed && actionEdge[ACTION_CONFIRM];
+	s_textCancel  = textAllowed && actionEdge[ACTION_BACK];
 
 	s_held    = 0;
 	s_pressed = 0;
@@ -3612,27 +3658,34 @@ void Update() {
 	const uint32_t confirm = Mask(CONFIRM_MASK_OFFSET);
 	const uint32_t cancel  = Mask(CANCEL_MASK_OFFSET);
 
-	if (leftActive) {
+	if (actionDown[ACTION_CONFIRM]) {
 		s_held |= confirm;
 	}
-	if (rightActive) {
+	if (actionDown[ACTION_BACK]) {
 		s_held |= cancel;
 		s_cancelHeld = cancel;
 	}
-	if (leftPressed && !s_leftSuppressed) {
+	if (actionEdge[ACTION_CONFIRM]) {
 		s_pressed |= confirm;
-		s_leftPressed = true;
+		s_leftPressed = actionFromMouse[ACTION_CONFIRM];
 	}
-	if (rightPressed && !s_rightSuppressed) {
+	if (actionEdge[ACTION_BACK]) {
 		s_pressed |= cancel;
 		s_cancelPressed = cancel;
 	}
 
-	if (backPressed && !s_backSuppressed) {
+	if (actionEdge[ACTION_TAB_L1]) {
 		s_sideTab = 1;
 	}
-	if (forwardPressed && !s_forwardSuppressed) {
+	if (actionEdge[ACTION_TAB_R1]) {
 		s_sideTab = 2;
+	}
+
+	if (actionDown[ACTION_INFO]) {
+		s_held |= Mask(INFO_MASK_OFFSET);
+	}
+	if (actionEdge[ACTION_INFO]) {
+		s_pressed |= Mask(INFO_MASK_OFFSET);
 	}
 }
 
@@ -3650,6 +3703,17 @@ uint64_t PressedMask() {
 	}
 	const uint64_t pressed = s_pressed & ~static_cast<uint64_t>(Mask(CONFIRM_MASK_OFFSET));
 	return (s_currentUpdateScreen == MENU_SCREEN_COUNT + VERGILWEAPON_GENERIC_INDEX) ? pressed | s_cancelPressed : pressed;
+}
+
+uint32_t TextAdvanceMask() {
+	uint32_t mask = 0;
+	if (s_textConfirm) {
+		mask |= Mask(CONFIRM_MASK_OFFSET);
+	}
+	if (s_textCancel) {
+		mask |= Mask(CANCEL_MASK_OFFSET);
+	}
+	return mask;
 }
 
 uint32_t DirectionHeldMask() {

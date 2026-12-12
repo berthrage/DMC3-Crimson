@@ -26,6 +26,12 @@ bool ImGuiMouseOpen();
 bool ImGuiGetsWheel();
 bool MenuInputAllowed();
 
+// True while a game menu screen is up and listening, mouse and keyboard included.
+bool MenuActive();
+
+// Confirm and cancel masks on a fresh edge, for the in-game message boxes that read the pad directly.
+uint32_t TextAdvanceMask();
+
 // Options wheel, 1 up and -1 down, a zero frame between notches.
 int OptionsWheelPulse();
 

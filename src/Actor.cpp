@@ -46,6 +46,7 @@
 #include "CrimsonCostume.hpp"
 #include "CrimsonAnimation.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonMouse.hpp"
 // @Remove
 #define g_enableLockOnFixes true
 
@@ -4004,9 +4005,33 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		// Cycling decisions read the style from before this tick, StyleSwitch moves it mid-branch.
 		const auto styleBefore = actorData.style;
 		const bool darkBefore = CrimsonDarkslayer::IsActive(actorData);
-		const bool quickCycling = activeCrimsonInput.quicksilverSwitchMode[playerIndex] == 1;
-		const bool doppCycling = activeCrimsonInput.doppelgangerSwitchMode[playerIndex] == 1;
-		const bool darkCycling = activeCrimsonInput.darkslayerSwitchMode[playerIndex] == 1;
+
+		// With the mouse and keyboard in play, 1P reads the Crimson modes instead of the pad ones.
+		const auto switchMode = [&](uint8 keyboardMode, const uint8* padModes, int styleBind) {
+			if (playerIndex != 0 || !CrimsonMouse::KeyboardLastUsed()) {
+				return padModes[playerIndex];
+			}
+			const CrimsonInput::BindPair& bind = GetRuntimeProfile(activeCrimsonInput).styleBinds[styleBind];
+			// Off with no bind of its own leaves the style on double tap.
+			if (keyboardMode == 2 && bind.slotA == 0 && bind.slotB == 0) {
+				return static_cast<uint8>(0);
+			}
+			return keyboardMode;
+		};
+
+		const uint8 quickMode = switchMode(activeCrimsonInput.mkQuicksilverSwitchMode,
+			activeCrimsonInput.quicksilverSwitchMode, CrimsonInput::STYLE_BIND_QUICKSILVER);
+		const uint8 doppMode = switchMode(activeCrimsonInput.mkDoppelgangerSwitchMode,
+			activeCrimsonInput.doppelgangerSwitchMode, CrimsonInput::STYLE_BIND_DOPPELGANGER);
+		const uint8 darkMode = switchMode(activeCrimsonInput.mkDarkslayerSwitchMode,
+			activeCrimsonInput.darkslayerSwitchMode, CrimsonInput::STYLE_BIND_DARKSLAYER);
+
+		const bool quickCycling = quickMode == 1;
+		const bool doppCycling = doppMode == 1;
+		const bool darkCycling = darkMode == 1;
+		const bool quickOff = quickMode == 2;
+		const bool doppOff = doppMode == 2;
+		const bool darkOff = darkMode == 2;
 
 		// Directions come off the raw buttons, so a press eaten by the rebound doesn't come
 		// back as a fresh edge once the lockout ends mid-hold.
@@ -4102,7 +4127,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		}
 
 		// --- DOUBLE TAP HANDLING ---
-		if (quickCycling) {
+		if (quickCycling || quickOff) {
 			resetDoubleTap(quickDoubleTap[playerIndex]);
 		} else {
 			handleDoubleTap(quickDoubleTap[playerIndex],
@@ -4110,7 +4135,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 				sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER]);
 		}
 
-		if (doppCycling) {
+		if (doppCycling || doppOff) {
 			resetDoubleTap(doppDoubleTap[playerIndex]);
 		} else {
 			handleDoubleTap(doppDoubleTap[playerIndex],
@@ -4118,7 +4143,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 				sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]);
 		}
 
-		if (darkCycling) {
+		if (darkCycling || darkOff) {
 			resetDoubleTap(darkTap);
 		} else {
 			handleDoubleTap(darkTap, rightPressed, CrimsonDarkslayer::IsEnabled());
@@ -4148,6 +4173,37 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 			!CrimsonDarkslayer::IsActive(actorData) && CrimsonDarkslayer::IsEnabled()) {
 			CrimsonDarkslayer::Enter(actorBaseAddr);
 			resetDoubleTap(darkTap);
+		}
+
+		// Direct style binds, 1P main Dante only. The press is taken even when the switch can't
+		// happen so it never queues up.
+		if (playerIndex == 0 && actorData.newEntityIndex == ENTITY::MAIN && IsActiveActor(actorData)) {
+			if (CrimsonMouse::ConsumeStyleBind(CrimsonInput::STYLE_BIND_QUICKSILVER) &&
+				actorData.style != 4 &&
+				!actorData.newIsClone &&
+				sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER]) {
+
+				StyleSwitch(actorBaseAddr, 4); // QUICKSILVER
+				resetDoubleTap(quickDoubleTap[playerIndex]);
+				resetDoubleTap(doppDoubleTap[playerIndex]);
+			}
+
+			if (CrimsonMouse::ConsumeStyleBind(CrimsonInput::STYLE_BIND_DOPPELGANGER) &&
+				actorData.style != 5 &&
+				!actorData.newIsClone &&
+				sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER]) {
+
+				StyleSwitch(actorBaseAddr, 5); // DOPPELGANGER
+				resetDoubleTap(quickDoubleTap[playerIndex]);
+				resetDoubleTap(doppDoubleTap[playerIndex]);
+			}
+
+			if (CrimsonMouse::ConsumeStyleBind(CrimsonInput::STYLE_BIND_DARKSLAYER) &&
+				!CrimsonDarkslayer::IsActive(actorData) && CrimsonDarkslayer::IsEnabled()) {
+
+				CrimsonDarkslayer::Enter(actorBaseAddr);
+				resetDoubleTap(darkTap);
+			}
 		}
 
 	} else if (actorData.character == CHARACTER::VERGIL) {
