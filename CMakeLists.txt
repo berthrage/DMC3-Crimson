@@ -4,6 +4,12 @@ project(DMC3Crimson)
 
 set(CMAKE_CXX_STANDARD 20)
 
+# We don't use C++20 modules, skip the per-file module dependency scan
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+# Debug embeds debug info in the .obj (/Z7) to dodge the mspdbsrv bottleneck with /MP
+set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug>:Embedded>$<$<CONFIG:Release>:ProgramDatabase>")
+
 SET(CMAKE_CONFIGURATION_TYPES "Debug;Release")
 
 include_directories(${CMAKE_SOURCE_DIR}/ThirdParty)
@@ -50,8 +56,6 @@ set(CMAKE_MODULE_LINKER_FLAGS_RELEASE "${CMAKE_MODULE_LINKER_FLAGS_RELEASE} /DEB
 # --- Debug flags (optimized for compilation speed) -------------------------
 # /O1 (minimize size) compiles faster than /Od while still being debuggable
 set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /O1")
-# /Z7 embeds debug info in .obj files — avoids mspdbsrv.exe bottleneck on slow CPUs
-set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /Z7")
 # /DEBUG:FASTLINK for faster incremental linking in Debug
 set(CMAKE_SHARED_LINKER_FLAGS_DEBUG "${CMAKE_SHARED_LINKER_FLAGS_DEBUG} /DEBUG:FASTLINK /INCREMENTAL")
 

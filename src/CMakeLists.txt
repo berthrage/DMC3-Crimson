@@ -146,7 +146,6 @@ set(CXX_FLAGS
     #/O2
     /Oi
     /Gy
-    /Zi # make pdb file
     /EHsc
     /GS-
     /GR-
