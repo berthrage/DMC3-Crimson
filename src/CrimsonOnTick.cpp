@@ -1535,64 +1535,6 @@ void VajuraBugFix(CameraData* cameraData, EventData& eventData) {
 	}
 }
 
-void ResetCameraToNearestSide(EventData& eventData, PlayerActorData& mainActorData, CameraData* cameraData) {
-	if (activeCrimsonConfig.Camera.rightStickCameraCentering != RIGHTSTICKCENTERCAM::TO_NEAREST_SIDE) {
-		return;
-	}
-    static bool defaultCamSet[PLAYER_COUNT] = {};
-    const int camPlayer = CrimsonSplitscreen::CameraPlayer();
-    // Each splitscreen camera is reset by its own player.
-    auto* cameraActor = reinterpret_cast<PlayerActorData*>(CrimsonSplitscreen::CameraActor());
-    auto& actorData = cameraActor ? *cameraActor : mainActorData;
-    bool& camSet = defaultCamSet[camPlayer];
-    constexpr float TWO_PI = 6.283185307f;
-    constexpr float PI = 3.1415926535f;
-    float radius = 200.0f;
-    float radiusZ = 200.0f;
-    float verticalOffset = 140.0f;
-
-    if (actorData.buttons[0] & GetBinding(BINDING::DEFAULT_CAMERA) && !camSet) {
-        if (!g_inGameCutscene) {
-            // Character's forward angle in world space
-            float charAngle = (actorData.rotation / 65535.0f) * TWO_PI;
-           // charAngle += PI;
-
-            // Use -dx, -dz so angle is from camera to character (matches forward logic)
-            float dx = cameraData->data[0].x - actorData.position.x;
-            float dz = cameraData->data[0].z - actorData.position.z;
-            float camAngle = atan2f(-dx, -dz);
-
-            // Normalize angles to [-PI, PI]
-            auto NormalizeAngle = [](float angle) {
-                constexpr float PI = 3.1415926535f;
-                constexpr float TWO_PI = 6.283185307f;
-                while (angle > PI) angle -= TWO_PI;
-                while (angle < -PI) angle += TWO_PI;
-                return angle;
-            };
-
-            float diff = NormalizeAngle(camAngle - charAngle);
-
-            // If diff > 0, camera is on the left; snap to left. If diff < 0, snap to right.
-            float targetAngle = (diff > 0.0f) ? (charAngle + (PI / 2.0f)) : (charAngle - (PI / 2.0f));
-
-            vec3 offset;
-            offset.x = -sinf(targetAngle) * radius;
-            offset.z = -cosf(targetAngle) * radiusZ;
-            offset.y = verticalOffset;
-
-            cameraData->data[0].x = actorData.position.x + offset.x;
-            cameraData->data[0].y = actorData.position.y + offset.y;
-            cameraData->data[0].z = actorData.position.z + offset.z;
-            actorData.position.x = actorData.position.x + 1; // Triggers camera orbit
-
-            camSet = true;
-        }
-    } else if (!(actorData.buttons[0] & GetBinding(BINDING::DEFAULT_CAMERA))) {
-        camSet = false;
-    }
-}
-
 void GeneralCameraOptionsController() {
 	static bool setCamPos = false;
 	auto pool_C90E10 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
@@ -1620,12 +1562,10 @@ void GeneralCameraOptionsController() {
 		setCamPos = false;
 	}
 
-	g_disableRightStickCenterCamera = (activeCrimsonConfig.Camera.rightStickCameraCentering == RIGHTSTICKCENTERCAM::OFF ||
-		activeCrimsonConfig.Camera.rightStickCameraCentering == RIGHTSTICKCENTERCAM::TO_NEAREST_SIDE) ? true : false;
+	g_disableRightStickCenterCamera = (activeCrimsonConfig.Camera.rightStickCameraCentering == RIGHTSTICKCENTERCAM::OFF) ? true : false;
 
 	FixInitialCameraRotation(eventData, mainActorData, cameraData, setCamPos);
 	VajuraBugFix(cameraData, eventData);
-	ResetCameraToNearestSide(eventData, mainActorData, cameraData);
 
 	CrimsonPatches::CameraSensController();
 	

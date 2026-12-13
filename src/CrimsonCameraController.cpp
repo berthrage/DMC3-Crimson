@@ -808,3 +808,26 @@ void CameraSwitchInitDetour() {
 	bool res = cameraSwitchAccessHook->Toggle();
 	assert(res);
 }
+
+namespace CrimsonCameraController {
+	// From the CameraRecenterYaw detour, "To Nearest Side" swings to whichever side of the player the camera is already closer to.
+	float NearestSideRecenterYaw(CameraData* camera, float behindYaw) {
+		if (activeCrimsonConfig.Camera.rightStickCameraCentering != RIGHTSTICKCENTERCAM::TO_NEAREST_SIDE) {
+			return behindYaw;
+		}
+
+		constexpr float PI = 3.1415926535f;
+		constexpr float TWO_PI = 6.283185307f;
+
+		// Same yaw the orbit itself reads off the camera, eye minus lookat
+		float camYaw = atan2f(camera->camcoords1b.x - camera->camcoords1.x, camera->camcoords1b.z - camera->camcoords1.z);
+		float diff = camYaw - behindYaw;
+		while (diff > PI) diff -= TWO_PI;
+		while (diff < -PI) diff += TWO_PI;
+
+		float target = behindYaw + (diff > 0.0f ? PI / 2.0f : -PI / 2.0f);
+		while (target > PI) target -= TWO_PI;
+		while (target < -PI) target += TWO_PI;
+		return target;
+	}
+}

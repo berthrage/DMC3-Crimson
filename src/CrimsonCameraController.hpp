@@ -1,6 +1,8 @@
 #pragma once
 #include "Core/Core.hpp"
 
+struct CameraData;
+
 void CameraCtrlInitDetour();
 void CameraSwitchInitDetour();
 void CameraWallCheckDetour();
@@ -18,6 +20,7 @@ namespace CrimsonCameraController{
 	// Around UpdateCameraOrbit_sub_140057520: the orbit has to start from the eye the camera would have without walls.
 	bool OrbitBegin(int64_t camera);
 	void OrbitEnd(int64_t camera, bool restored);
+	float NearestSideRecenterYaw(CameraData* camera, float behindYaw);
 	enum CAMERA_UPDATE_TYPE {
 		ON_FIXED,
 		ON_THIRD_PERSON,

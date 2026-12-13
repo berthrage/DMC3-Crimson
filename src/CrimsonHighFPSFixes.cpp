@@ -112,6 +112,10 @@ extern "C" {
 	std::uint64_t g_CameraFollowUpEye_ReturnAddr;
 	std::uint64_t g_CameraFollowUpLookAt_ReturnAddr;
 
+	// CameraRecenterStep -- keeps the camera reset swing the same length at any frame rate.
+	void CameraRecenterStepDetour();
+	std::uint64_t g_CameraRecenterStep_ReturnAddr;
+
 	// FixStaggerGravityInertia -- Fixes Y inertia behaving weirdly when you get Staggered.
 	void FixStaggerGravityDetour();
 	std::uint64_t g_FixStaggerGravity_ReturnAddr;
@@ -590,6 +594,23 @@ void CameraFollowUpFixes(bool enable) {
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x576A1, &CameraFollowUpLookAtDetour, 20);
 	g_CameraFollowUpLookAt_ReturnAddr = lookAtStepHook->GetReturnAddress();
 	lookAtStepHook->Toggle(enable);
+
+	run = enable;
+}
+
+// The camera reset in UpdateCameraOrbit_sub_140057520 turns a sixth of the way per update, so it got quicker with the frame rate
+void CameraRecenterSpeedFix(bool enable) {
+	using namespace Utility;
+	static bool run = false;
+	if (run == enable) {
+		return;
+	}
+
+	// dmc3.exe+578F9 - F3 0F 11 87 D4 01 00 00 - movss [rdi+000001D4],xmm0
+	static std::unique_ptr<Utility::Detour_t> recenterStepHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x578F9, &CameraRecenterStepDetour, 8);
+	g_CameraRecenterStep_ReturnAddr = recenterStepHook->GetReturnAddress();
+	recenterStepHook->Toggle(enable);
 
 	run = enable;
 }
@@ -1474,6 +1495,7 @@ void ToggleAllFixes(bool enable) {
 	BossCamFixes(enable);
 	LockOnCamReleaseFixes(enable);
 	CameraFollowUpFixes(enable);
+	CameraRecenterSpeedFix(enable);
 	StaggerGravityInertiaFix(enable);
 	CStageSetGateSpawnFix(enable);
 	FixEnemyAttackCooldowns(enable);

@@ -97,6 +97,7 @@ set(MASM_SRC
     masm/MultiplayerLift.asm
     masm/MouseButtons.asm
     masm/MouseCameraYaw.asm
+    masm/CameraRecenter.asm
     masm/SkipCutscenes.asm
 )
 

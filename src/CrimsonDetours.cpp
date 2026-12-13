@@ -625,6 +625,11 @@ namespace CrimsonDetours {
 		std::uint64_t g_MouseCameraYaw_Call;
 		void MouseCameraYawDetour();
 
+		// CameraRecenterYaw
+		std::uint64_t g_CameraRecenterYaw_ReturnAddr;
+		std::uint64_t g_CameraRecenterYaw_Call;
+		void CameraRecenterYawDetour();
+
 		// SkipCutscenes
 		bool g_SkipCutscenes_Enabled;
 		bool g_SkipCutscenes_Active;
@@ -2108,6 +2113,17 @@ void InitDetours() {
 	g_MouseCameraYaw_Call = (uintptr_t)&CrimsonMouseCamera::ApplyYaw;
 	if (!mouseCameraYawHook->Toggle(true)) {
 		Log("Mouse camera: couldn't hook the camera orbit");
+	}
+
+	// dmc3.exe+577E4 - F3 0F 11 87 DC 01 00 00 - movss [rdi+1DC],xmm0
+	// UpdateCameraOrbit_sub_140057520, the camera reset stores its behind-the-player yaw here.
+	// The callback can send the swing to a side instead.
+	static std::unique_ptr<Utility::Detour_t> cameraRecenterYawHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x577E4, &CameraRecenterYawDetour, 8);
+	g_CameraRecenterYaw_ReturnAddr = cameraRecenterYawHook->GetReturnAddress();
+	g_CameraRecenterYaw_Call = (uintptr_t)&CrimsonCameraController::NearestSideRecenterYaw;
+	if (!cameraRecenterYawHook->Toggle(true)) {
+		Log("Camera reset: couldn't hook the recenter yaw");
 	}
 
     // VergilNeutralTrick // func is already detoured, Crimson.MobilityFunction<27>+B1
