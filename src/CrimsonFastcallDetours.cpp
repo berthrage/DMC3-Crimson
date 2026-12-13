@@ -287,47 +287,6 @@ namespace CrimsonFastcallDetours{
 		 modified = true;
 	 }
 
-	 // JUDGEMENT CUT (REWORK)
-	 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.jdcShl) &&
-		 activeCrimsonGameplay.Gameplay.Vergil.judgementCutRework && ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1]) {
-		 auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(actorAddr60 - 0x60);
-		 auto& playerActorDataShl = *reinterpret_cast<PlayerActorData*>(shlActorData.playerActorAddr);
-		 auto playerIndexShl = playerActorDataShl.newPlayerIndex;
-		 auto entityIndexShl = playerActorDataShl.newEntityIndex;
-		 auto& jCut = (entityIndexShl == 0) ? crimsonPlayer[playerIndexShl].jCut :
-			 crimsonPlayer[playerIndexShl].jCutClone;
-		 if (shlActorData.justFrame) {
-			 // We 1/4 the damage because Just Frame JDCs hit four times.
-			 newDmgData.knockbackAnimation = 2;
-			 newDmgData.attackReactionIdx = 4;
-			 newDmgData.displacement = 5.0f;
-			 newDmgData.dmgValue = 45.0f;
-			 newDmgData.angle = 0.0f;
-			 newDmgData.styleMeterIncrease = 80.0f;
-			 newDmgData.knockbackImpact = 10.0f;
-		 }
-		 else {
-			 newDmgData.knockbackAnimation = 0;
-			 newDmgData.attackReactionIdx = 6;
-			 newDmgData.displacement = 300.0f;
-			 newDmgData.dmgValue = 120.0f;
-			 newDmgData.angle = 10.0f;
-			 newDmgData.styleMeterIncrease = 260.0f;
-			 newDmgData.knockbackImpact = 20.0f;
-		 }
-		 modified = true;
-
-		 // defaults:
-		 /*newDmgData.knockbackAnimation = 0;
-		 newDmgData.attackReactionIdx = 6;
-		 newDmgData.displacement = 300.0f;
-		 newDmgData.dmgValue = 300.0f;
-		 newDmgData.angle = 10.0f;
-		 newDmgData.styleMeterIncrease = 300.0f;
-		 newDmgData.knockbackImpact = 20.0f;*/
-	 }
-
-
 	 // RISING STAR
 	 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.risingSunHit1)) {
 		 if (inRisingStar) {

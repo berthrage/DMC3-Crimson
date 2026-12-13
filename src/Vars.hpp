@@ -3952,7 +3952,11 @@ public:
 	float jdcRadius; //0x0130
 	float jdcDelay1; //0x0134
 	float jdcDelay2; //0x0138
-	char pad_013C[84]; //0x013C
+	float jdcConeAngle; //0x013C full width, degrees
+	float jdcMaxRange; //0x0140
+	float jdcDefaultDistance; //0x0144
+	float jdcMaxHeightDiff; //0x0148
+	char pad_014C[68]; //0x014C
 	float rainstormPop; //0x0190
 	char pad_0194[696]; //0x0194
 }; //Size: 0x044C
@@ -3965,6 +3969,10 @@ static_assert(offsetof(CharSettings2, roundTripDuration) == 0xBC);
 static_assert(offsetof(CharSettings2, jdcRadius) == 0x130);
 static_assert(offsetof(CharSettings2, jdcDelay1) == 0x134);
 static_assert(offsetof(CharSettings2, jdcDelay2) == 0x138);
+static_assert(offsetof(CharSettings2, jdcConeAngle) == 0x13C);
+static_assert(offsetof(CharSettings2, jdcMaxRange) == 0x140);
+static_assert(offsetof(CharSettings2, jdcDefaultDistance) == 0x144);
+static_assert(offsetof(CharSettings2, jdcMaxHeightDiff) == 0x148);
 static_assert(offsetof(CharSettings2, rainstormPop) == 0x190);
 
 class DamageData {

@@ -437,9 +437,13 @@ namespace CrimsonDetours {
 		void JudgementCutPositionDetour();
 		void* g_JudgementCutSetPositionCall;
 
-		std::uint64_t g_JudgementCutExtraShl_ReturnAddr;
-		void JudgementCutExtraShlDetour();
-		void* g_JudgementCutExtraShlCall;
+		std::uint64_t g_JudgementCutUpdate_ReturnAddr;
+		void JudgementCutUpdateDetour();
+		void* g_JudgementCutUpdateCall;
+
+		std::uint64_t g_JudgementCutDamageData_ReturnAddr;
+		void JudgementCutDamageDataDetour();
+		void* g_JudgementCutDamageDataCall;
 
 		// DTMustStyleArmor
 		std::uint64_t g_DTMustStyleArmor_ReturnAddr;
@@ -1087,6 +1091,60 @@ static std::unordered_map<JdcSourceKey, uint8, JdcSourceKeyHash> s_spawnedExtraC
 static std::unordered_map<JdcSourceKey, vec3, JdcSourceKeyHash> s_primaryPosBySource;
 static std::unordered_map<JdcSourceKey, vec3, JdcSourceKeyHash> s_fixedExtraPosBySource;
 static std::unordered_map<uintptr_t, JdcSourceKey> s_extraAddrToSource;
+static std::unordered_map<uintptr_t, uintptr_t> s_trackedJdcTarget;
+
+constexpr float JDC_REWORK_MAX_RANGE = 2200.0f;
+constexpr float JDC_REWORK_MAX_HEIGHT = 2200.0f;
+constexpr float JDC_FORWARD_OFFSET = 500.0f;
+constexpr float JDC_PI = 3.14159265358979323846f;
+constexpr float JDC_TWO_PI = JDC_PI * 2.0f;
+constexpr float JDC_ROTATION_TO_RADIANS = JDC_TWO_PI / 65536.0f;
+
+static bool AimJDCAtLockOn(CPl021Shl02Actor& shlActorData, PlayerActorData& actorData) {
+	if (actorData.lockOnData.targetState != 1) {
+		return false;
+	}
+
+	float heightOffset = 120.0f;
+	if (actorData.state & STATE::IN_AIR) {
+		heightOffset = 0.0f; // slightly higher spawn for airborne JDCs to avoid ground collision and look better visually
+	}
+	auto& charSettings2 = **reinterpret_cast<CharSettings2**>(shlActorData.playerActorAddr + 0x3DF8);
+
+	// Same lock-on point, cone and range rules as ExecuteJDCMove_sub_14021C8A0, with bigger limits
+	const auto& target = actorData.lockOnData.targetPosition;
+	const float dx = target.x - actorData.position.x;
+	const float dz = target.z - actorData.position.z;
+	const float dy = target.y - actorData.position.y;
+	const float flatDist = std::sqrt(dx * dx + dz * dz);
+
+	const int16 yawDiff = static_cast<int16>(actorData.rotation - actorData.lockOnData.rotationTowardsTarget);
+
+	if (std::abs(yawDiff) >= charSettings2.jdcConeAngle * 65536.0f / 360.0f * 0.5f || flatDist < 1.0f) {
+		return false;
+	}
+
+	if (std::fabs(dy) > JDC_REWORK_MAX_HEIGHT) {
+		const float pitch = std::atan2(dy - heightOffset, JDC_FORWARD_OFFSET);
+		const float flatOffset = JDC_FORWARD_OFFSET * std::cos(pitch);
+		shlActorData.position.x = actorData.position.x + (dx / flatDist) * flatOffset;
+		shlActorData.position.y = actorData.position.y + heightOffset + JDC_FORWARD_OFFSET * std::sin(pitch);
+		shlActorData.position.z = actorData.position.z + (dz / flatDist) * flatOffset;
+	}
+	else if (flatDist > JDC_REWORK_MAX_RANGE) {
+		const float scale = JDC_REWORK_MAX_RANGE / flatDist;
+		shlActorData.position.x = actorData.position.x + dx * scale;
+		shlActorData.position.y = actorData.position.y + heightOffset + (dy - heightOffset) * scale;
+		shlActorData.position.z = actorData.position.z + dz * scale;
+	}
+	else {
+		shlActorData.position.x = target.x;
+		shlActorData.position.y = target.y;
+		shlActorData.position.z = target.z;
+	}
+
+	return true;
+}
 
 void SetJDCPositionAtMatrix(uintptr_t shlAddr) {
 	auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(shlAddr - 0x60);
@@ -1124,30 +1182,23 @@ void SetJDCPositionAtMatrix(uintptr_t shlAddr) {
 	}
 
 	auto SpawnJDCInFrontOfPlayer = [](CPl021Shl02Actor& shlActorData, PlayerActorData& actorData) {
-		constexpr float jdcForwardOffset = 500.0f;
-		constexpr float rotationToRadians = 6.28318530717958647692f / 65536.0f;
-
-		const float yaw = static_cast<float>(actorData.rotation) * rotationToRadians;
+		const float yaw = static_cast<float>(actorData.rotation) * JDC_ROTATION_TO_RADIANS;
 		const float forwardX = std::sin(yaw);
 		const float forwardZ = std::cos(yaw);
 
-		shlActorData.position.x = actorData.position.x + forwardX * jdcForwardOffset;
+		shlActorData.position.x = actorData.position.x + forwardX * JDC_FORWARD_OFFSET;
 		shlActorData.position.y = actorData.position.y + 120.0f;
-		shlActorData.position.z = actorData.position.z + forwardZ * jdcForwardOffset;
+		shlActorData.position.z = actorData.position.z + forwardZ * JDC_FORWARD_OFFSET;
 		};
 
-	if (actorData.lockOnData.targetBaseAddr60) {
-		float heightOffset = 120.0f;
-		if (actorData.state & STATE::IN_AIR) {
-			heightOffset = 0.0f; // slightly higher spawn for airborne JDCs to avoid ground collision and look better visually
-		}
-		auto& enemyData = *reinterpret_cast<EnemyActorData*>(actorData.lockOnData.targetBaseAddr60 - 0x60);
-		shlActorData.position.x = enemyData.position.x;
-		shlActorData.position.y = enemyData.position.y + heightOffset;
-		shlActorData.position.z = enemyData.position.z;
-	}
-	else {
+	const bool aimed = AimJDCAtLockOn(shlActorData, actorData);
+	if (!aimed) {
 		SpawnJDCInFrontOfPlayer(shlActorData, actorData);
+	}
+
+	s_trackedJdcTarget.erase(shlActorBaseAddr);
+	if (aimed && !isJustFrameJdc) {
+		s_trackedJdcTarget[shlActorBaseAddr] = (uintptr_t)actorData.lockOnData.targetBaseAddr60;
 	}
 
 	shlActorData.matrix[12] = shlActorData.position.x;
@@ -1246,6 +1297,65 @@ void SpawnExtraJDCs(uintptr_t shlActorAddr) {
 		auto& newShlActorData = *reinterpret_cast<CPl021Shl02Actor*>(newJDC);
 		CrimsonReversedCalls::SpawnJDCShl_sub_1401DC320(newJDC + 0x60);
 	}
+}
+
+// Per frame from UpdateJDC_sub_1401DC620, regular JDCs keep following the lock-on point until they fire
+void UpdateJDCShl(uintptr_t shlActorAddr) {
+	auto trackedIt = s_trackedJdcTarget.find(shlActorAddr);
+	if (trackedIt != s_trackedJdcTarget.end()) {
+		auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(shlActorAddr);
+		if (shlActorData.aliveStatus != 1) {
+			s_trackedJdcTarget.erase(trackedIt);
+		}
+		else {
+			auto& actorData = *reinterpret_cast<PlayerActorData*>(shlActorData.playerActorAddr);
+			if (actorData.lockOnData.targetState == 1
+				&& (uintptr_t)actorData.lockOnData.targetBaseAddr60 == trackedIt->second
+				&& AimJDCAtLockOn(shlActorData, actorData)) {
+				shlActorData.matrix[12] = shlActorData.position.x;
+				shlActorData.matrix[13] = shlActorData.position.y;
+				shlActorData.matrix[14] = shlActorData.position.z;
+			}
+		}
+	}
+
+	SpawnExtraJDCs(shlActorAddr);
+}
+
+static DamageData s_jdcReworkDmgNormal;
+static DamageData s_jdcReworkDmgJustFrame;
+
+// From the SpawnJDCShl damage pick, swap the JDC DamageData for our reduced copies
+void SetJDCReworkDamageData(uintptr_t shlAddr) {
+	auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(shlAddr - 0x60);
+	auto& currentDamage = *reinterpret_cast<DamageData**>(&shlActorData.collisionDataStart.currentDamage);
+	if (currentDamage != (DamageData*)(appBaseAddr + damageDataOffsets.jdcShl)
+		|| !ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1]) {
+		return;
+	}
+
+	auto& target = shlActorData.justFrame ? s_jdcReworkDmgJustFrame : s_jdcReworkDmgNormal;
+	target = *currentDamage;
+	if (shlActorData.justFrame) {
+		// We 1/4 the damage because Just Frame JDCs hit four times.
+		target.knockbackAnimation = 2;
+		target.attackReactionIdx = 4;
+		target.displacement = 5.0f;
+		target.dmgValue = 45.0f;
+		target.angle = 0.0f;
+		target.styleMeterIncrease = 80.0f;
+		target.knockbackImpact = 10.0f;
+	}
+	else {
+		target.knockbackAnimation = 0;
+		target.attackReactionIdx = 6;
+		target.displacement = 300.0f;
+		target.dmgValue = 120.0f;
+		target.angle = 10.0f;
+		target.styleMeterIncrease = 260.0f;
+		target.knockbackImpact = 20.0f;
+	}
+	currentDamage = &target;
 }
 
 void QueueDelayPointBlankShotgunFire(uintptr_t playerAddr, uint8 fireMode, uint8 unk3) {
@@ -3329,11 +3439,18 @@ void ToggleJudgementCutDetours(bool enable) {
 
 	// dmc3.exe+1DC62E - 0F B6 53 08 - movzx edx,byte ptr [rbx+08] { Checking aliveStatus for comparisons }
 	// dmc3.exe+1DC632 - 85 D2 - test edx,edx
-	static std::unique_ptr<Utility::Detour_t> JudgementCutExtraShlHook =
-		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC62E, &JudgementCutExtraShlDetour, 6);
-	g_JudgementCutExtraShl_ReturnAddr = JudgementCutExtraShlHook->GetReturnAddress();
-	g_JudgementCutExtraShlCall = &SpawnExtraJDCs;
-	JudgementCutExtraShlHook->Toggle(enable);
+	static std::unique_ptr<Utility::Detour_t> JudgementCutUpdateHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC62E, &JudgementCutUpdateDetour, 6);
+	g_JudgementCutUpdate_ReturnAddr = JudgementCutUpdateHook->GetReturnAddress();
+	g_JudgementCutUpdateCall = &UpdateJDCShl;
+	JudgementCutUpdateHook->Toggle(enable);
+
+	// dmc3.exe+1DC480 - 48 8D 8B 80010000 - lea rcx,[rbx+00000180] { after CollisionSelectDamageData_sub_14005C840 }
+	static std::unique_ptr<Utility::Detour_t> JudgementCutDamageDataHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC480, &JudgementCutDamageDataDetour, 7);
+	g_JudgementCutDamageData_ReturnAddr = JudgementCutDamageDataHook->GetReturnAddress();
+	g_JudgementCutDamageDataCall = &SetJDCReworkDamageData;
+	JudgementCutDamageDataHook->Toggle(enable);
 
 	run = enable;
 }
