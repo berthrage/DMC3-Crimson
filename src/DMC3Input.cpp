@@ -1218,9 +1218,8 @@ void ShowButtonConfigWindow() {
 			const float gpRowLabelX = 170.0f * scaleY;
 			const float gpSlotButtonW = 172.5f * scaleY;
 			const float gpClearButtonW = 22.0f * scaleY;
-			const float gpListHeight = height - 280.0f * scaleY - 45.0f * scaleY;
 
-			ImGui::BeginChild("##gp_scroll", ImVec2(0, gpListHeight), false); {
+			ImGui::BeginChild("##gp_scroll", ImVec2(0, 0), false); {
 
 		ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(20.0f * scaleF, 20.0f * scaleF));
 			if (ImGui::BeginTable("##players", 2, ImGuiTableFlags_BordersInnerV)) {
@@ -1230,7 +1229,9 @@ void ShowButtonConfigWindow() {
 				ImGui::PushID(i);
 				sprintf(buffer, "%dP", i + 1);
 				ImGui::Separator();
+				ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 				ImGui::Text(buffer);
+				ImGui::PopFont();
 				ImGui::SameLine();
 				ImGui::TextDisabled("[%s]", GetXInputControllerName((DWORD)activeCrimsonInput.xinputSlots[i]));
 
