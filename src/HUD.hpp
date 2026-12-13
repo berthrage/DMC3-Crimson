@@ -162,6 +162,7 @@ struct LockOnHudDebug {
 	float stunRingEffectScale = 90.0f;
 	bool shieldRingEffect = true;       // draw the shield ring with the Effekseer effect instead of old sprite
 	float shieldRingEffectScale = 90.0f;
+	float lintRadius = 0.678f;           // where the lint head sits, fraction of the ring frame half size
 	bool anchorOnReticle = true;        // anchor on the position the game projected for its reticle
 	float frameScaleX = 1.0f;           // frame units -> pixels, on top of the frame width
 	float frameScaleY = 1.0f;           // frame units -> pixels, on top of the frame height

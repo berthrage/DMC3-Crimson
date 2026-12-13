@@ -173,6 +173,9 @@ static Texture2DD3D11* LockOnTexture{ nullptr };
 static Texture2DD3D11* LockOnForegroundTexture{ nullptr };
 static Texture2DD3D11* LockOnStunTexture{ nullptr };
 static Texture2DD3D11* LockOnShieldTexture{ nullptr };
+static Texture2DD3D11* LockOnLintTexture{ nullptr };
+static Texture2DD3D11* LockOnLintMidTexture{ nullptr };
+static Texture2DD3D11* LockOnLintCoreTexture{ nullptr };
 static HUD::LockOnRingEffect* s_lockOnRingEffect{ nullptr };
 static HUD::LockOnRingEffect* s_lockOnDisplacementRingEffect{ nullptr };
 static HUD::LockOnRingEffect* s_lockOnStunRingEffect{ nullptr };
@@ -381,6 +384,10 @@ void InitLockOnTexture(ID3D11Device* pd3dDevice) {
 	LockOnForegroundTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonforeground.png").c_str(), pd3dDevice);
 	LockOnStunTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonstun.png").c_str(), pd3dDevice);
 	LockOnShieldTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonshield.png").c_str(), pd3dDevice);
+	// Optional, the rings just go without the tip marker if they're missing.
+	LockOnLintTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonlintgray.png").c_str(), pd3dDevice);
+	LockOnLintMidTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonlintmid.png").c_str(), pd3dDevice);
+	LockOnLintCoreTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonlintcore.png").c_str(), pd3dDevice);
 	assert(LockOnTexture);
 	assert(LockOnForegroundTexture);
 	assert(LockOnStunTexture);
@@ -1739,6 +1746,47 @@ void DrawRotatedImagePie(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angl
 	}
 }
 
+// Tip marker for the pie rings. The art points down, so turn the full frame until it sits where the fill ends.
+static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, float fill, ImVec4 ringColor) {
+	if (!LockOnLintTexture || !LockOnLintCoreTexture
+		|| !LockOnLintTexture->IsValid() || !LockOnLintCoreTexture->IsValid()) {
+		return;
+	}
+	if (!(fill > 0.0f)) {
+		return;
+	}
+	fill = ImMin(fill, 1.0f);
+
+	const float endAngle = -IM_PI / 2.0f + ringAngle - fill * 2.0f * IM_PI;
+	const float rotation = endAngle - IM_PI / 2.0f;
+
+	// Art head sits at 0.8955 of the half size, pull it in onto the ring's centreline.
+	const float shift = (HUD_LockOnDebug().lintRadius - 0.8955f) * ringSize.x * 0.5f;
+	const ImVec2 lintPos(ringPos.x + cosf(endAngle) * shift, ringPos.y + sinf(endAngle) * shift);
+
+	float h, s, v;
+	ImGui::ColorConvertRGBtoHSV(ringColor.x, ringColor.y, ringColor.z, h, s, v);
+	// Pale ring colours take proportionally less of the shift, so stun and shield stay pastel.
+	h = fmodf(h + (20.0f / 360.0f) * ImMin(s / 0.5f, 1.0f), 1.0f);
+	ImVec4 tint;
+	ImGui::ColorConvertHSVtoRGB(h, s, v, tint.x, tint.y, tint.z);
+
+	DrawRotatedImage(LockOnLintTexture->GetTexture(), lintPos, ringSize, rotation,
+		ImColor(tint.x, tint.y, tint.z, ringColor.w));
+	// Pale halo between the streak and the white dot.
+	if (LockOnLintMidTexture && LockOnLintMidTexture->IsValid()) {
+		const ImVec4 midTint(
+			tint.x + (1.0f - tint.x) * 0.55f,
+			tint.y + (1.0f - tint.y) * 0.55f,
+			tint.z + (1.0f - tint.z) * 0.55f,
+			ringColor.w);
+		DrawRotatedImage(LockOnLintMidTexture->GetTexture(), lintPos, ringSize, rotation,
+			ImColor(midTint.x, midTint.y, midTint.z, midTint.w));
+	}
+	DrawRotatedImage(LockOnLintCoreTexture->GetTexture(), lintPos, ringSize, rotation,
+		ImColor(1.0f, 1.0f, 1.0f, ringColor.w));
+}
+
 // The Crimson counter shows exactly when the vanilla one is drawn. DrawUILayers_sub_140326870 only draws UI objects whose
 // byte +0x5D is set; UpdateCWorkEntities_sub_1403265A0 clears it every frame and CUIDCockpit00_Tick_sub_14027DEA0 marks it
 // again (MarkUIObjectVisible_sub_140326C80), except while the HUD is hidden (pause, events: PlayerActorPool+0x12).
@@ -2648,6 +2696,7 @@ void LockOnWindows() {
 		if (lockOnFade[playerIndex].alpha > 0.01f) {
 			const bool spriteRing = LockOnTexture->IsValid();
 			bool ringDrawn = false;
+			float lintFill = healthFraction;
 
 			if (ringEffect && D3D11::deviceContext) {
 				const LockOnHudDebug& d = HUD_LockOnDebug();
@@ -2674,6 +2723,7 @@ void LockOnWindows() {
 					);
 					drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 					ringDrawn = true;
+					lintFill = d.ringEffectCodePie ? pieFill : effectFill;
 				}
 			}
 
@@ -2702,6 +2752,9 @@ void LockOnWindows() {
 					healthFraction
 				);
 			}
+
+			DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight), lockOnAngle[playerIndex],
+				lintFill, poppedColor);
 		}
 
 		PopSplitscreenViewClip(viewClipped);
@@ -2896,6 +2949,7 @@ void StunDisplacementLockOnWindows() {
 			if (LockOnTexture->IsValid()) {
 				if (activeCrimsonConfig.CrimsonHudAddons.lockOnStunDisplacement) {
 					bool ringDrawn = false;
+					float lintFill = displacementFraction;
 					if (ringEffect && D3D11::deviceContext) {
 						const LockOnHudDebug& d = HUD_LockOnDebug();
 						const float effectFill = d.ringEffectCodePie ? 1.0f : displacementFraction;
@@ -2918,6 +2972,7 @@ void StunDisplacementLockOnWindows() {
 							);
 							drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 							ringDrawn = true;
+							lintFill = d.ringEffectCodePie ? pieFill : effectFill;
 						}
 					}
 
@@ -2938,6 +2993,12 @@ void StunDisplacementLockOnWindows() {
 							fgColorWithAlpha,
 							displacementFraction
 						);
+					}
+
+					// Fixed rings don't share the sprite tints, so their lint keeps its own hue.
+					if (lockedOnEnemyDisplacement > 0.0f) {
+						DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight),
+							lockOnAngle[playerIndex], lintFill, ImVec4(1.0f, 0.82f, 0.32f, lockOnFade[playerIndex].alpha));
 					}
 				}
 			} else {
@@ -3034,6 +3095,7 @@ void StunDisplacementLockOnWindows() {
 
 				if (activeCrimsonConfig.CrimsonHudAddons.lockOnStunDisplacement) {
 					bool stunRingDrawn = false;
+					float lintFill = stunFraction;
 					if (stunRingEffect && D3D11::deviceContext) {
 						const LockOnHudDebug& d = HUD_LockOnDebug();
 						const float effectFill = d.ringEffectCodePie ? 1.0f : stunFraction;
@@ -3055,6 +3117,7 @@ void StunDisplacementLockOnWindows() {
 							);
 							drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 							stunRingDrawn = true;
+							lintFill = d.ringEffectCodePie ? pieFill : effectFill;
 						}
 					}
 
@@ -3077,6 +3140,11 @@ void StunDisplacementLockOnWindows() {
 						);
 					} else if (!stunRingDrawn) {
 						ImGui::GetWindowDrawList()->AddRectFilled(texturePos, ImVec2(texturePos.x + textureWidth, texturePos.y + textureHeight), ImColor(1.0f, 1.0f, 1.0f, alpha));
+					}
+
+					if (lockedOnEnemyStun > 0.0f) {
+						DrawLockOnLint(centeredTexturePosStun, ImVec2(textureWidthStun, textureHeightStun),
+							lockOnAngle[playerIndex], lintFill, ImVec4(0.94f, 0.92f, 1.0f, lockOnFade[playerIndex].alpha));
 					}
 				}
 
@@ -3303,6 +3371,7 @@ void ShieldLockOnWindows() {
 
 		if (lockOnFade[playerIndex].alpha > 0.01f) {
 			bool shieldRingDrawn = false;
+			float lintFill = shieldFraction;
 			if (ringEffect && D3D11::deviceContext) {
 				const LockOnHudDebug& d = HUD_LockOnDebug();
 				const float effectFill = d.ringEffectCodePie ? 1.0f : shieldFraction;
@@ -3324,6 +3393,7 @@ void ShieldLockOnWindows() {
 					);
 					drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 					shieldRingDrawn = true;
+					lintFill = d.ringEffectCodePie ? pieFill : effectFill;
 				}
 			}
 
@@ -3347,6 +3417,10 @@ void ShieldLockOnWindows() {
 			} else if (!shieldRingDrawn) {
 				ImGui::GetWindowDrawList()->AddRectFilled(texturePos, ImVec2(texturePos.x + textureWidth, texturePos.y + textureHeight), ImColor(1.0f, 1.0f, 1.0f, alpha));
 			}
+
+			// The shield art is drawn white, but its lint stays blue.
+			DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight), lockOnAngle[playerIndex],
+				lintFill, ImVec4(0.60f, 0.78f, 1.0f, lockOnFade[playerIndex].alpha));
 		}
 
 		PopSplitscreenViewClip(viewClipped);

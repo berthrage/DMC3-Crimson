@@ -2582,6 +2582,7 @@ void HUD_LockOnWindow(bool* open) {
 	ImGui::Checkbox("Cut the effect with the code pie mask", &d.ringEffectCodePie);
 	ImGui::Checkbox("Colour through the effect's custom data (off: tint in code)", &d.ringEffectCustomDataColor);
 	ImGui::DragFloat("effect scale (px per unit)", &d.ringEffectScale, 0.5f, 1.0f, 512.0f, "%.1f");
+	ImGui::DragFloat("lint radius", &d.lintRadius, 0.001f, 0.5f, 1.0f, "%.3f");
 	ImGui::DragFloat("effect offset x (px)", &d.ringEffectOffsetX, 0.5f, -256.0f, 256.0f, "%.1f");
 	ImGui::DragFloat("effect offset y (px, up)", &d.ringEffectOffsetY, 0.5f, -256.0f, 256.0f, "%.1f");
 	ImGui::Checkbox("Main ring foreground sprite", &d.ringForeground);
@@ -2603,6 +2604,7 @@ void HUD_LockOnWindow(bool* open) {
 		d.ringEffectCodePie = defaults.ringEffectCodePie;
 		d.ringEffectCustomDataColor = defaults.ringEffectCustomDataColor;
 		d.ringEffectScale = defaults.ringEffectScale;
+		d.lintRadius = defaults.lintRadius;
 		d.ringEffectOffsetX = defaults.ringEffectOffsetX;
 		d.ringEffectOffsetY = defaults.ringEffectOffsetY;
 		d.ringForeground = defaults.ringForeground;
