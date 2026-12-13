@@ -170,9 +170,10 @@ VergilHUD2::VergilHUD2(ID3D11Device* pD3D11Device, ID3D11DeviceContext* pD3D11De
 	m_LastCompassStyle = GetCompassStyle();
 	for (size_t i = 0; i < (size_t)CompassStyle_t::SIZE; i++)
 		m_CompassVoid.layers[i] = makeLayer(kCompassVoidPaths[i], (CompassStyle_t)i == GetCompassStyle());
-	m_CompassStorm.layers[0] = makeLayer(kCompassStormPath, true);
+	m_CompassStorm.enabled = false;
+	m_CompassStorm.layers[0] = makeLayer(kCompassStormPath, false);
 	m_pDTLightning = makeLayer(kDTLightningPath, false);
-	m_pDTExplosion = std::make_unique<HUD::DTExplosionHUD2>(m_pD3D11Device, m_pD3D11DeviceContext);
+	m_pDTExplosion = std::make_unique<HUD::DTExplosionHUD2>(m_pD3D11Device, m_pD3D11DeviceContext, L"vergil");
 }
 
 VergilHUD2::~VergilHUD2()

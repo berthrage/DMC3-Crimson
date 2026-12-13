@@ -4,13 +4,15 @@
 
 #include <array>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 namespace Graphics { class EffekseerLayer; }
 
 namespace HUD {
 
-// DT Explosion charge over the DT orbs, the same for Dante's and Vergil's HUD 2.0.
+// DT Explosion charge over the DT orbs, shared by Dante's and Vergil's HUD 2.0.
+// The charge effects can have a per-character variant, e.g. Vergil's dt_explosion_vergil_charge_*, the release is shared.
 // Every 1000 charge is one orb; the first 3 light as soon as the charge starts since the explosion only spends orbs past them.
 // Their 1-3 effect waits for the first full orb of charge.
 class DTExplosionHUD2 {
@@ -19,7 +21,7 @@ public:
 	static constexpr size_t kFreeOrbs = 3;
 	static constexpr float kChargePerOrb = 1000.0f;
 
-	DTExplosionHUD2(ID3D11Device* pD3D11Device, ID3D11DeviceContext* pD3D11DeviceContext);
+	DTExplosionHUD2(ID3D11Device* pD3D11Device, ID3D11DeviceContext* pD3D11DeviceContext, std::wstring_view variant = {});
 	~DTExplosionHUD2();
 
 	void SetCharge(float charge);

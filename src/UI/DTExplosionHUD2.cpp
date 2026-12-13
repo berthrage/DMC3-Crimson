@@ -13,7 +13,6 @@ namespace HUD {
 
 namespace {
 
-constexpr const wchar_t* kFirstOrbsPath = LR"(Crimson\vfx\hud2\dt_explosion_charge_1-3.efkefc)";
 constexpr const wchar_t* kReleasePath = LR"(Crimson\vfx\hud2\dt_explosion_release.efkefc)";
 constexpr int kMaxSprites = 500;
 
@@ -28,7 +27,7 @@ void DrawLayerStatus(const Graphics::EffekseerLayer& layer)
 
 }
 
-DTExplosionHUD2::DTExplosionHUD2(ID3D11Device* pD3D11Device, ID3D11DeviceContext* pD3D11DeviceContext)
+DTExplosionHUD2::DTExplosionHUD2(ID3D11Device* pD3D11Device, ID3D11DeviceContext* pD3D11DeviceContext, std::wstring_view variant)
 {
 	const auto makeLayer = [&](const std::wstring& path) {
 		auto layer = std::make_unique<Graphics::EffekseerLayer>(pD3D11Device, pD3D11DeviceContext, kMaxSprites);
@@ -36,9 +35,17 @@ DTExplosionHUD2::DTExplosionHUD2(ID3D11Device* pD3D11Device, ID3D11DeviceContext
 		return layer;
 	};
 
-	m_pFirstOrbs = makeLayer(kFirstOrbsPath);
+	std::wstring prefix = LR"(Crimson\vfx\hud2\dt_explosion_)";
+	if (!variant.empty())
+	{
+		prefix += variant;
+		prefix += L'_';
+	}
+	prefix += L"charge_";
+
+	m_pFirstOrbs = makeLayer(prefix + L"1-3.efkefc");
 	for (size_t i = 0; i < m_pOrbs.size(); i++)
-		m_pOrbs[i] = makeLayer(std::format(LR"(Crimson\vfx\hud2\dt_explosion_charge_{}.efkefc)", i + kFreeOrbs + 1));
+		m_pOrbs[i] = makeLayer(std::format(L"{}{}.efkefc", prefix, i + kFreeOrbs + 1));
 	m_pRelease = makeLayer(kReleasePath);
 }
 
