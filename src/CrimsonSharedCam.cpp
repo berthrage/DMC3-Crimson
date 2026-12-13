@@ -33,7 +33,7 @@ constexpr float kEnemyFocusNear = 500.0f;
 constexpr float kEnemyFocusFar = 900.0f;
 constexpr float kEnemyFocusWeight = 0.7f;
 constexpr float kPanoramicEnemyRange = 1000.0f;
-constexpr float kPanoramicFrameRange = 900.0f;
+constexpr float kEnemyFrameRange = 900.0f;
 constexpr float kEngageDwellTime = 0.3f;
 constexpr float kReleaseHoldTime = 0.4f;
 constexpr float kFramingSafety = 0.8f;
@@ -95,7 +95,7 @@ float MaxDistance(bool shared) {
 }
 
 // The eye is on the far side of the focus, so a point ahead of the focus needs dot(o, forward) less distance.
-float RequiredDistance(const CameraData& cameraData, const glm::vec3& frameFocus, const glm::vec3& rangeCenter, bool includeEnemies) {
+float RequiredDistance(const CameraData& cameraData, const glm::vec3& frameFocus, const glm::vec3& rangeCenter, bool rangeFromPlayers) {
 	const glm::vec3 eye(cameraData.data[0].x, cameraData.data[0].y, cameraData.data[0].z);
 	const glm::vec3 lookat(cameraData.data[1].x, cameraData.data[1].y, cameraData.data[1].z);
 
@@ -136,11 +136,13 @@ float RequiredDistance(const CameraData& cameraData, const glm::vec3& frameFocus
 	for (std::size_t i = 0; i < s_playerPointCount; ++i) {
 		consider(s_playerPoints[i]);
 	}
-	if (includeEnemies) {
-		for (std::size_t i = 0; i < s_enemyPointCount; ++i) {
-			if (glm::length(s_enemyPoints[i] - rangeCenter) < kPanoramicFrameRange) {
-				consider(s_enemyPoints[i]);
-			}
+	for (std::size_t i = 0; i < s_enemyPointCount; ++i) {
+		bool inRange = glm::length(s_enemyPoints[i] - rangeCenter) < kEnemyFrameRange;
+		for (std::size_t p = 0; rangeFromPlayers && !inRange && p < s_playerPointCount; ++p) {
+			inRange = glm::length(s_enemyPoints[i] - s_playerPoints[p]) < kEnemyFrameRange;
+		}
+		if (inRange) {
+			consider(s_enemyPoints[i]);
 		}
 	}
 	return required;
@@ -502,7 +504,7 @@ bool ApplyDistance(CameraData& cameraData) {
 
 	const glm::vec3 focus = s_focusValid ? s_focus : s_mainPosition;
 	// The game puts the lookat at +0xD0 above the target we write, so frame from there.
-	const float required = RequiredDistance(cameraData, focus + glm::vec3(0.0f, cameraData.height, 0.0f), focus, panoramic);
+	const float required = RequiredDistance(cameraData, focus + glm::vec3(0.0f, cameraData.height, 0.0f), focus, shared);
 	const float target = (std::clamp)(required, baseDistance, maxDistance);
 
 	StepDistance(target, baseDistance, maxDistance, dt);
@@ -542,7 +544,7 @@ bool ApplyLockOnDistance(CameraData& cameraData) {
 		s_pullingIn = false;
 	}
 
-	const float required = RequiredDistance(cameraData, lookat, s_mainPosition, true);
+	const float required = RequiredDistance(cameraData, lookat, s_mainPosition, false);
 	StepDistance((std::clamp)(required, minDistance, maxDistance), minDistance, maxDistance, s_distanceDt);
 
 	s_lockOnWritten = s_distance - extra;
