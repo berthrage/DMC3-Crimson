@@ -109,6 +109,8 @@ void SkyLaunchAirTauntController(byte8* actorBaseAddr);
 bool IsEcstasyLocked(PlayerActorData& actorData);
 bool IsInEcstasySwing(PlayerActorData& actorData);
 bool IsEcstasyWeaponModelActive(PlayerActorData& actorData);
+void BufferEcstasyCancelInput(PlayerActorData& actorData);
+void ResetEcstasyCancelInput(PlayerActorData& actorData);
 void EcstasyLockController(byte8* actorBaseAddr);
 void CancelPendingRoseSpawn(byte8* actorBaseAddr);
 void ToggleRebellionHoldDrive(bool enable);

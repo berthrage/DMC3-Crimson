@@ -63,12 +63,13 @@ SwingRoseAirTauntInertiaAndSpawnShlDetour ENDP
 .DATA
 EXTERN g_SwingRoseAirTauntYInertia_ReturnAddr:QWORD
 EXTERN g_SwingRoseAirTauntYInertia_CheckCall:QWORD
-; Ecstasy uses E&I Air Shot's arc (CPlGunShotMove_sub_140204BD0) instead of Swing's (y 1.5, mult -0.35).
+; Ecstasy keeps E&I Air Shot's attack decay, with only a slight startup lift.
 ecstasyFirstYinertia dd 11.0f ; first attack of the air string (E&I +124)
 ecstasyFirstYinertiaMult dd -0.865f ; E&I uses -1.25 (+128)
 ecstasyYinertia dd 7.0f ; (E&I +12C)
 ecstasyYinertiaMult dd -0.865f ; E&I uses -1.2 (+130)
 ecstasyYinertiaPerAttack dd -1.5f ; added per previous air sword attack (E&I +134)
+ecstasyMaxStartupYinertia dd 3.0f ; caps the 11/7 startup lift to a small hop
 
 .CODE
 ; From ExecuteCerberusSwingMove_sub_140206F70:
@@ -105,6 +106,7 @@ ApplyAttackDecay:
     addss xmm2, xmm4
 
 ApplyEcstasyYInertia:
+    minss xmm2, dword ptr [ecstasyMaxStartupYinertia]
     jmp qword ptr [g_SwingRoseAirTauntYInertia_ReturnAddr]
 
 OriginalCode:

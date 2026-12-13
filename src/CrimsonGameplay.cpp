@@ -5245,16 +5245,60 @@ void DetectCloseToEnemy(byte8* actorBaseAddr) {
 
 #pragma region DanteAirTaunt
 
+static constexpr float ECSTASY_CANCEL_TIME = 0.3f;
+
+// Input the lock swallowed during the first 0.3s. Pending is the press waiting to be replayed,
+// replayHeld is what got replayed into held and still owes its release. One slot per player and entity.
+struct EcstasyCancelInput {
+	const PlayerActorData* owner = nullptr;
+	byte16 pending = 0;
+	byte16 replayHeld = 0;
+	static EcstasyCancelInput slots[PLAYER_COUNT][ENTITY_COUNT];
+};
+EcstasyCancelInput EcstasyCancelInput::slots[PLAYER_COUNT][ENTITY_COUNT]{};
+
+static byte16 GetEcstasyCancelButtons() {
+	return GetBinding(BINDING::MELEE_ATTACK) | GetBinding(BINDING::JUMP) |
+		GetBinding(BINDING::STYLE_ACTION) | GetBinding(BINDING::SHOOT);
+}
+
+// Only the actors WeaponSwitchController runs for, so the lock, the replay and the policy override agree.
+static bool UsesEcstasyCancelWindow(PlayerActorData& actorData) {
+	if (!activeConfig.Actor.enable || InCutscene()) return false;
+	if (actorData.character != CHARACTER::DANTE) return false;
+	// The list is empty before the first player actor is introduced and again on teardown.
+	if (g_playerActorBaseAddrs.count < 2) return false;
+	auto actorBaseAddr = reinterpret_cast<byte8*>(&actorData);
+	if (actorBaseAddr == g_playerActorBaseAddrs[0] || actorBaseAddr == g_playerActorBaseAddrs[1]) return false;
+	// Mission 18 bypasses the switch lock there too.
+	return actorData.mode == ACTOR_MODE::MISSION_18 || !actorData.weaponSwitchLocked;
+}
+
+static bool IsEcstasyAttackSwing(PlayerActorData& actorData) {
+	auto playerIndex = actorData.newPlayerIndex;
+	auto entityIndex = actorData.newEntityIndex;
+	if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) return false;
+	if (actorData.action != ACTION_DANTE::CERBERUS_SWING) return false;
+	if (actorData.eventData[0].event != ACTOR_EVENT::ATTACK) return false;
+	return (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inAirTauntRose
+		: crimsonPlayer[playerIndex].inAirTauntRoseClone;
+}
+
 // Ecstasy is locked in for its opening frames so it can't be cancelled into another move.
 bool IsEcstasyLocked(PlayerActorData& actorData) {
 	static constexpr float ECSTASY_LOCK_TIME = 0.2f;
 
 	auto playerIndex = actorData.newPlayerIndex;
-	auto& inAirTauntRose = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inAirTauntRose
+	auto entityIndex = actorData.newEntityIndex;
+	if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) return false;
+	auto& inAirTauntRose = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inAirTauntRose
 		: crimsonPlayer[playerIndex].inAirTauntRoseClone;
-	auto& actionTimer = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].actionTimer
+	auto& actionTimer = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].actionTimer
 		: crimsonPlayer[playerIndex].actionTimerClone;
-	return inAirTauntRose && actionTimer < ECSTASY_LOCK_TIME;
+	// The buffered Ecstasy keeps its input locked for the whole 0.3s window, mod checks included.
+	bool bufferedSwing = UsesEcstasyCancelWindow(actorData) && actorData.action == ACTION_DANTE::CERBERUS_SWING &&
+		actorData.eventData[0].event == ACTOR_EVENT::ATTACK;
+	return inAirTauntRose && actionTimer < (bufferedSwing ? ECSTASY_CANCEL_TIME : ECSTASY_LOCK_TIME);
 }
 
 // inAirTauntRose clears before the swing animation ends, so this holds on until the Cerberus swing motion stops.
@@ -5284,6 +5328,96 @@ bool IsEcstasyWeaponModelActive(PlayerActorData& actorData) {
 	return IsInEcstasySwing(actorData) && !actorData.devil;
 }
 
+// The swing animation only opens its action window near the end, Ecstasy opens it early.
+static void OpenEcstasyCancelWindow(PlayerActorData& actorData) {
+	using namespace NEXT_ACTION_REQUEST_POLICY;
+
+	auto playerIndex = actorData.newPlayerIndex;
+	auto& actionTimer = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].actionTimer
+		: crimsonPlayer[playerIndex].actionTimerClone;
+	if (actorData.action != ACTION_DANTE::CERBERUS_SWING || actionTimer < ECSTASY_CANCEL_TIME) return;
+
+	for (auto index : { MELEE_ATTACK, SWORDMASTER_GUNSLINGER, JUMP_ROLL, ROYALGUARD, TRICKSTER_DARK_SLAYER, RANGED_ATTACK }) {
+		actorData.nextActionRequestPolicy[index] = EXECUTE;
+	}
+	if (actorData.buttons[2] & GetEcstasyCancelButtons()) {
+		actorData.permissions = 3080; // soft Reset Permissions, lets the new move take over
+	}
+}
+
+// Presses swallowed by the lock are handed back here, before the game decodes the buttons into commands.
+void BufferEcstasyCancelInput(PlayerActorData& actorData) {
+	const auto playerIndex = actorData.newPlayerIndex;
+	const auto entityIndex = actorData.newEntityIndex;
+	if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) return;
+
+	auto& slot = EcstasyCancelInput::slots[playerIndex][entityIndex];
+	if (!UsesEcstasyCancelWindow(actorData)) {
+		if (slot.owner == &actorData) {
+			slot.pending = 0;
+			slot.replayHeld = 0;
+		}
+		return;
+	}
+	if (slot.owner != &actorData) {
+		slot = {};
+		slot.owner = &actorData;
+	}
+
+	const byte16 cancelButtons = GetEcstasyCancelButtons();
+	auto& actionTimer = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].actionTimer
+		: crimsonPlayer[playerIndex].actionTimerClone;
+	const bool isEcstasy = IsEcstasyAttackSwing(actorData);
+
+	// Last frame's replay lasted a single frame, tell the game it came back up.
+	if (slot.replayHeld) {
+		slot.replayHeld &= ~actorData.buttons[0];
+		actorData.buttons[3] |= slot.replayHeld;
+		slot.replayHeld = 0;
+	}
+
+	if (actionTimer < ECSTASY_CANCEL_TIME) {
+		if (!isEcstasy) {
+			slot.pending = 0;
+			return;
+		}
+		// Keep the latest press, the chord itself is left to the game's priority when it replays.
+		const byte16 pressed = actorData.buttons[2] & cancelButtons;
+		if (pressed) slot.pending = pressed;
+		for (auto& buttons : actorData.buttons) {
+			buttons &= ~cancelButtons;
+		}
+		return;
+	}
+
+	if (!isEcstasy || !slot.pending) {
+		slot.pending = 0;
+		return;
+	}
+	if (actorData.buttons[2] & cancelButtons) {
+		slot.pending = 0;
+		return;
+	}
+
+	const byte16 replayed = slot.pending & cancelButtons;
+	slot.pending = 0;
+	slot.replayHeld = replayed & ~actorData.buttons[0];
+	actorData.buttons[0] |= replayed;
+	actorData.buttons[2] |= replayed;
+	actorData.buttons[3] &= ~replayed;
+}
+
+void ResetEcstasyCancelInput(PlayerActorData& actorData) {
+	const auto playerIndex = actorData.newPlayerIndex;
+	const auto entityIndex = actorData.newEntityIndex;
+	if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) return;
+
+	auto& slot = EcstasyCancelInput::slots[playerIndex][entityIndex];
+	slot.pending = 0;
+	slot.replayHeld = 0;
+	slot.owner = &actorData;
+}
+
 // Eats the cancel inputs while the lock lasts. Must run before the game reads them (see WeaponSwitchController).
 void EcstasyLockController(byte8* actorBaseAddr) {
 	if (!actorBaseAddr || (uintptr_t)actorBaseAddr >= 0xFFFFFFFFFF) {
@@ -5291,12 +5425,18 @@ void EcstasyLockController(byte8* actorBaseAddr) {
 	}
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
 	if (actorData.character != CHARACTER::DANTE) return;
-	if (!IsEcstasyLocked(actorData)) return;
+	if (!IsEcstasyLocked(actorData)) {
+		if (IsInEcstasySwing(actorData)) {
+			OpenEcstasyCancelWindow(actorData);
+		}
+		return;
+	}
 
 	// 0 is NEXT_ACTION_REQUEST_POLICY::IGNORE, shadowed by the Win32 IGNORE macro.
-	// Jump is left alone: jump cancelling Ecstasy stays available, it just won't throw the rose.
+	// Jump keeps its policy outside the buffered Ecstasy, jump cancelling stays available, it just won't throw the rose.
+	bool preserveJumpPolicy = !(UsesEcstasyCancelWindow(actorData) && IsEcstasyAttackSwing(actorData));
 	for (uint8 i = NEXT_ACTION_REQUEST_POLICY::MELEE_ATTACK; i < NEXT_ACTION_REQUEST_POLICY::END; ++i) {
-		if (i == NEXT_ACTION_REQUEST_POLICY::JUMP_ROLL) {
+		if (i == NEXT_ACTION_REQUEST_POLICY::JUMP_ROLL && preserveJumpPolicy) {
 			continue;
 		}
 		actorData.nextActionRequestPolicy[i] = 0;

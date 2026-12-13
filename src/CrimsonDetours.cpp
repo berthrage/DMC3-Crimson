@@ -912,20 +912,24 @@ bool CheckEcstasyAirTauntEnabled(uintptr_t playerAddr) {
 		return false;
 	}
 
+	// Decided before the state writes: a refused taunt must not tag the swing already running as Ecstasy.
+	bool canAirTaunt = (actorData.eventData[0].event == ACTOR_EVENT::ATTACK && CrimsonGameplay::CanQueueMeleeAttack(actorData)) || 
+		actorData.eventData[0].event != ACTOR_EVENT::ATTACK;
+	bool enabled = activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::ECSTASY_AIR_TAUNT] &&
+		canAirTaunt;
+	if (!enabled) {
+		return false;
+	}
+
 	inAirTauntRose = true;
 	auto& roseSpawnFired = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].roseSpawnFired
 		: crimsonPlayer[playerIndex].roseSpawnFiredClone;
 	roseSpawnFired = false; // a new Ecstasy gets its own rose
 	actionTimer = 0.0f;
-	bool canAirTaunt = (actorData.eventData[0].event == ACTOR_EVENT::ATTACK && CrimsonGameplay::CanQueueMeleeAttack(actorData)) || 
-		actorData.eventData[0].event != ACTOR_EVENT::ATTACK;
-	bool enabled = activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::ECSTASY_AIR_TAUNT] &&
-		canAirTaunt;
-	if (enabled) {
-		CrimsonAnimation::SwapArchive((byte8*)playerAddr, MOTION_GROUP_DANTE::CERBERUS, newAirTauntRose_pl000_00_4,
-			{ ACTION_DANTE::CERBERUS_SWING });
-	}
-	return enabled;
+	CrimsonGameplay::ResetEcstasyCancelInput(actorData);
+	CrimsonAnimation::SwapArchive((byte8*)playerAddr, MOTION_GROUP_DANTE::CERBERUS, newAirTauntRose_pl000_00_4,
+		{ ACTION_DANTE::CERBERUS_SWING });
+	return true;
 }
 
 bool CheckAirTauntRisingSunEnabled() {
