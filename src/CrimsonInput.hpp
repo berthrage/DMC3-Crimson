@@ -257,7 +257,7 @@ struct CrimsonInput {
 		InputProfile profile;
 		profile.name = "Default, Hybrid";
 		const BindPair binds[NUM_KEYBINDS] = {
-			{DI8::KEY::LEFT_SHIFT, DI8::KEY::TAB}, {DI8::KEY::U, MOUSE_BIND + 4}, {DI8::KEY::T, 0},
+			{DI8::KEY::LEFT_SHIFT, DI8::KEY::TAB}, {DI8::KEY::U, MOUSE_BIND + 4}, {DI8::KEY::T, MOUSE_BIND + 2},
 			{DI8::KEY::ONE, 0}, {DI8::KEY::TWO, 0}, {DI8::KEY::FOUR, 0}, {DI8::KEY::THREE, 0},
 			{DI8::KEY::M, 0}, {DI8::KEY::LEFT_CONTROL, 0}, {DI8::KEY::R, 0},
 			{DI8::KEY::I, MOUSE_BIND + 0}, {DI8::KEY::L, MOUSE_BIND + 1},
