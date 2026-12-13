@@ -2393,9 +2393,9 @@ struct LockOnRingMotion {
 };
 static LockOnRingMotion s_lockOnRingMotion[PLAYER_COUNT];
 
-// The reticle moves in whole HUD units (~3px at 1080p) at the game's tick, so following it raw makes the rings step
-// and resize in jumps. Eased once per frame and shared, so every ring stays concentric; snaps when the ring appears
-// or moves to another enemy. ringEnemy is null on frames the reticle gave no position, which isn't a switch.
+// Position follows the reticle raw every frame, so the rings track it instantly. Only the distance-driven size is eased,
+// computed once per frame and shared so every ring stays concentric. The size snaps when the ring appears or switches
+// enemy, ringEnemy is null on frames the reticle gave no position and that isn't a switch.
 static const LockOnRingMotion& UpdateLockOnRingMotion(uint8 playerIndex, PlayerActorData& actorData, byte8* ringEnemy) {
 	LockOnRingMotion& motion = s_lockOnRingMotion[playerIndex];
 	const int frame = ImGui::GetFrameCount();
@@ -2413,15 +2413,12 @@ static const LockOnRingMotion& UpdateLockOnRingMotion(uint8 playerIndex, PlayerA
 		motion.enemy = ringEnemy;
 	}
 
+	motion.screenPos = ImVec2(rawPos.x, rawPos.y);
 	if (motion.frame != frame - 1 || (active && !motion.tracking) || switchedEnemy) {
-		motion.screenPos = ImVec2(rawPos.x, rawPos.y);
 		motion.distance = rawDist;
 	} else {
 		const float deltaTime = ImGui::GetIO().DeltaTime;
-		const float positionSpeed = 20.0f; // lower == smoother, but trails further behind fast enemies
 		const float distanceSpeed = 8.0f;
-		motion.screenPos.x = SmoothLerp(motion.screenPos.x, rawPos.x, positionSpeed, deltaTime);
-		motion.screenPos.y = SmoothLerp(motion.screenPos.y, rawPos.y, positionSpeed, deltaTime);
 		motion.distance = SmoothLerp(motion.distance, rawDist, distanceSpeed, deltaTime);
 	}
 	motion.tracking = active;
