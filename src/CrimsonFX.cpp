@@ -87,15 +87,16 @@ byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cam
 	const bool hasEntry = ReadLockOnEntryPosition(actorData.lockOnData.targetBaseAddr60, lockOnWorld);
 	byte8* entryActor = hasEntry ? actorData.lockOnData.targetBaseAddr60 - 0x60 : nullptr; // the entry is the enemy actor + 0x60
 
-	// The ring sits where the vanilla cursor put its reticle. When that is not available this frame (no cursor yet, no
-	// locked target) the previous position is kept, so the ring never alternates between two anchors. The health goes
-	// with it, from the enemy the ring is drawn on: the reticle can still sit on a dying enemy after the lock-on has
-	// moved to the next one, and the lock-on target's own health is the wrong enemy there.
+	// The ring sits where the vanilla cursor put that player's reticle, every seat of a shared view included. When
+	// that is not available this frame (no cursor yet, no locked target) the previous position is kept, so the ring
+	// never alternates between two anchors. The health goes with it, from the enemy the ring is drawn on: the reticle
+	// can still sit on a dying enemy after the lock-on has moved to the next one, and the lock-on target's own health
+	// is the wrong enemy there.
 	byte8* ringEnemy = nullptr;
 	float screenX = 0.0f;
 	float screenY = 0.0f;
 	byte8* anchorActor = nullptr;
-	if (HUD_LockOnScreenPoint(playerIndex, lockOnWorld, g_uiSize.x, g_uiSize.y, screenX, screenY, &anchorActor)) {
+	if (HUD_LockOnScreenPoint(playerIndex, hasEntry ? lockOnWorld : nullptr, g_uiSize.x, g_uiSize.y, screenX, screenY, &anchorActor)) {
 		crimsonPlayer[playerIndex].lockedEnemyScreenPosition = { screenX, screenY, 0.0f };
 		ringEnemy = anchorActor ? anchorActor : entryActor;
 	}

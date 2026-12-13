@@ -129,10 +129,12 @@ bool HUD_VergilHUD2ActiveFor(int view);
 // and Crimson HUD's top-left addons are left out while this is true.
 bool HUD_CrimsonHUD2ActiveFor(int view);
 
-// Where the original lock-on cursor puts a world point (the target's lock-on position): the game's own projection into
-// its HUD frame, then to screen pixels (the splitscreen view of `player` when it runs). False when it cannot be
-// projected (frame state unavailable, behind the camera). anchorActor receives the enemy the vanilla reticle was
-// projected for, or null when the point came from the entry's world position instead.
+// Where the Crimson ring is anchored for `player`: the game's own projection into its HUD frame, then to screen pixels
+// (the splitscreen view of `player` when it runs). Every seat follows its own vanilla reticle, shared view included,
+// only while the game had its target on screen. `world` (the player's own lock-on entry, null when there is none) is
+// only used by the debug anchor-on-entry option. False when it cannot be projected (frame state unavailable, target
+// off screen, behind the camera). anchorActor receives the enemy the vanilla reticle was projected for, or null when
+// the point came from the entry's world position instead.
 bool HUD_LockOnScreenPoint(int player, const float world[3], float screenWidth, float screenHeight, float& x, float& y,
 	byte8** anchorActor = nullptr);
 
@@ -181,9 +183,6 @@ struct LockOnHudDebug {
 	float ringCentre[HUD_LOCKON_DEBUG_PLAYERS][2] = {};
 };
 LockOnHudDebug& HUD_LockOnDebug();
-
-// The original cursor projected its reticle for that player on the last tick, i.e. the locked target is on screen.
-bool HUD_LockOnTargetOnScreen(int player);
 
 // "Lock-On HUD" debug window: shows the original lock-on cursor next to the Crimson rings and moves each by hand.
 void HUD_LockOnWindow(bool* open);

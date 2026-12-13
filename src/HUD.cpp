@@ -500,6 +500,7 @@ constexpr size_t DRAW_INTERNAL    = 0x80;
 constexpr size_t MESH_STRIDE      = 0x380;
 constexpr size_t LOCKON_RETICLE   = 0x80;
 constexpr size_t LOCKON_MARKERS   = 0x8C0;
+constexpr size_t LOCKON_CURSOR_SLOT = 0x1B080; // CUIDLockOnCursor in the UI object table
 constexpr size_t COCKPIT_BOTTOM_ICONS = 0x880;
 constexpr size_t COCKPIT_BOTTOM_ICON_COUNT = 4;
 constexpr size_t COCKPIT_BOTTOM_FRAME = 0x100;
@@ -536,7 +537,7 @@ size_t CollectHudModels(HudModel (&out)[32]) {
 			out[n++] = {bottom + hudBottomOffs[i], BOTTOM_ICON_NAMES[i]};
 		}
 	}
-	if (auto cursor = HudObject(0x1B080)) {
+	if (auto cursor = HudObject(LOCKON_CURSOR_SLOT)) {
 		out[n++] = {cursor + LOCKON_RETICLE, "LockOnReticle"};
 		out[n++] = {cursor + LOCKON_MARKERS, "LockOnMarkers"};
 	}
@@ -648,7 +649,7 @@ bool HUD_AuditModels(const char* where) {
 	static uint32 s_reported[32] = {};
 	static uint32 s_total = 0;
 
-	byte8* objects[3] = {HudObject(0x1B070), HudObject(0x1B078), HudObject(0x1B080)};
+	byte8* objects[3] = {HudObject(0x1B070), HudObject(0x1B078), HudObject(LOCKON_CURSOR_SLOT)};
 	if (std::memcmp(objects, s_objects, sizeof(objects)) != 0) {
 		std::memcpy(s_objects, objects, sizeof(objects));
 		std::memset(s_reported, 0, sizeof(s_reported));
@@ -810,7 +811,7 @@ struct ModelGroup {
 ModelGroup s_modelGroups[3] = {
 	{0x1B070, TOP_SWAPPED, std::size(TOP_SWAPPED)},
 	{0x1B078, BOTTOM_SWAPPED, std::size(BOTTOM_SWAPPED)},
-	{0x1B080, CURSOR_SWAPPED, std::size(CURSOR_SWAPPED)},
+	{LOCKON_CURSOR_SLOT, CURSOR_SWAPPED, std::size(CURSOR_SWAPPED)},
 };
 
 byte8* GroupModel(ModelGroup& group, size_t i) {
@@ -1057,7 +1058,7 @@ void HUD_UpdateLockOn(uint8 character) {
 		return;
 	}
 	name_143 -= 0x180;
-	auto lockOnCursor = *reinterpret_cast<byte8**>(name_143 + 0x1B080);
+	auto lockOnCursor = *reinterpret_cast<byte8**>(name_143 + LOCKON_CURSOR_SLOT);
 	if (!lockOnCursor) {
 		return;
 	}
@@ -1441,6 +1442,7 @@ constexpr uintptr_t MODEL_HIDE_JOINT_OFFSET = 0x2F7350; // ModelHideJoint_sub_14
 constexpr uintptr_t MATRIX_SCALE_ROWS_OFFSET = 0x3304F0; // MatrixScaleRows_sub_1403304F0
 constexpr uintptr_t STYLE_COMBO_DRAW_OFFSET = 0x2BB160; // DrawCUIDStylishCombo_sub_1402BB160
 constexpr uintptr_t SCENE_STATE_CURSOR_OFFSET = 0xCF2330; // pSceneStateCursor_140CF2330
+constexpr uintptr_t LOCKON_DISPLAY_OFFSET = 0xD6CEA8; // LockOnDisplayEnabled_140D6CEA8, the game's Lock On Display setting
 
 // The original HUD draws go through the game's model code, which faults when a model's heap block is gone. Skip that
 // draw instead of taking the game down, log what is wrong and rebuild the HUD models on the next tick.
@@ -1467,11 +1469,6 @@ bool GuardedDraw(CockpitFn draw, uint8_t* object, const char* what) {
 	}
 }
 
-// DrawCUIDLockOnCursor_sub_140297540
-void __fastcall LockOnDrawHook(uint8_t* cursor) {
-	GuardedDraw(s_lockOnDrawHook->GetTrampoline<CockpitFn>(), cursor, "lock-on cursor");
-}
-
 using LockOnReticleUpdateFn = __int64(__fastcall*)(uint8_t*);
 using LockOnMarkersUpdateFn = void(__fastcall*)(uint8_t*);
 using PlayerLockOnCountFn = uint32_t(__fastcall*)(uintptr_t);
@@ -1492,6 +1489,22 @@ constexpr size_t MARKER_ELEMENT_SIZE   = 0x80;  // flags, position +0x10, rotati
 constexpr float  LOCKON_MARKER_POP     = 4.0f;
 constexpr float  LOCKON_MARKER_POP_STEP = 0.2f;
 
+// The cursor's own projection of an entry position, the one the Artemis markers use. On success the element holds the
+// projected position at +0x10, the distance scale at +0x30 and the draw matrix at +0x40.
+static bool ProjectLockOnElement(uint8_t* cursor, float* position, uint8_t* element) {
+	if (!cursor) {
+		return false;
+	}
+	const auto isOutside = reinterpret_cast<IsOutsideHudFrameFn>(appBaseAddr + IS_OUTSIDE_HUD_FRAME_OFFSET);
+	if (isOutside(position, 0, 0)) {
+		return false;
+	}
+	std::memset(element, 0, MARKER_ELEMENT_SIZE);
+	reinterpret_cast<float*>(element + 0x20)[3] = 1.0f;
+	const auto projectMarker = reinterpret_cast<ProjectMarkerFn>(appBaseAddr + LOCKON_PROJECT_MARKER_OFFSET);
+	return projectMarker(cursor, position, element) == 1;
+}
+
 uint8_t* PlayerMainActorForHud(int player) {
 	auto& playerData = GetPlayerData(static_cast<uint8>(player));
 	return reinterpret_cast<uint8_t*>(GetNewActorData(static_cast<uint8>(player), playerData.activeCharacterIndex, ENTITY::MAIN).baseAddr);
@@ -1504,8 +1517,11 @@ static_assert(PLAYER_COUNT == HUD_LOCKON_DEBUG_PLAYERS);
 // Row 3 of a cursor element matrix (x, y, z, w): the translation. y grows upward in the game's HUD.
 constexpr size_t MATRIX_TRANSLATION = 0x30;
 constexpr size_t LOCKON_TARGET_PTR = 0x800;          // locked target actor entry, set by the reticle update
+constexpr size_t LOCKON_RETICLE_ELEMENT = 0x820;     // 0x80: position +0x10, rotation +0x20, scale +0x30, matrix +0x40
+constexpr size_t LOCKON_RETICLE_ELEMENT_SIZE = 0x80;
 constexpr size_t LOCKON_RETICLE_MATRIX = 0x860;
 constexpr size_t LOCKON_RETICLE_ELEMENT_POS = 0x830; // element +0x10: HUD position the projection produced
+constexpr size_t LOCKON_RETICLE_DRAW_SLOT = 0x198;   // reticle model's draw, called by DrawCUIDLockOnCursor_sub_140297540
 constexpr float  LOCKON_ELEMENT_Y_SCALE = 12.0f / 7.0f; // the cursor scales element y by this (ProjectMarker)
 
 // The cursor is shared and splitscreen builds each frame for one player, so its reticle and target belong to whoever's
@@ -1539,11 +1555,131 @@ void ShiftLockOnMarkers(uint8_t* cursor) {
 	}
 }
 
+// One reticle model per seat of a shared view. The cursor object is shared, so the model is swapped in for that seat's
+// update and draw and its projected matrix is kept here. Cleared every reticle update.
+struct ExtraReticle {
+	byte8* cursor = nullptr;           // the cursor object the matrix was prepared against
+	alignas(16) float matrix[16] = {};
+	uint8 character = CHARACTER::MAX;  // character loaded in this seat's cursor image
+	bool valid = false;
+};
+static ExtraReticle s_extraReticles[PLAYER_COUNT];
+
+// The one cursor only ever carries player 1's reticle, so on a shared view the other seats get their own reticle model
+// and a draw of their own. Only for the game's current cursor, and off while the vanilla reticle is hidden.
+static bool SharedVanillaReticles(const uint8_t* cursor) {
+	if (!cursor || cursor != HudObject(LOCKON_CURSOR_SLOT)) {
+		return false;
+	}
+	return HUD_SeatCount() >= 2 && !activeCrimsonConfig.HudOptions.hideLockOn
+		&& (!activeCrimsonConfig.CrimsonHudAddons.lockOn || s_lockOnDebug.showVanillaReticle);
+}
+
+static uint8 LockOnCharacterFor(int player) {
+	byte8* actor = nullptr;
+	if (player == 0) {
+		if (auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28); pool) {
+			actor = pool[3];
+		}
+	}
+	if (!actor) {
+		actor = PlayerMainActorForHud(player);
+	}
+	return actor ? reinterpret_cast<PlayerActorData*>(actor)->character : CHARACTER::MAX;
+}
+
+// Runs the original reticle update once per extra seat of a shared view with that seat's lock state, and keeps what it
+// projected, element position and target for the Crimson ring, plus the matrix when the seat draws its own reticle.
+// The cursor's reticle element belongs to player 1, so it is put back afterwards.
+static void PrepareExtraReticles(uint8_t* cursor, bool withModels) {
+	auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
+	if (!pool) {
+		return;
+	}
+	uint8_t* element = cursor + LOCKON_RETICLE_ELEMENT;
+	alignas(16) uint8_t savedElement[LOCKON_RETICLE_ELEMENT_SIZE];
+	std::memcpy(savedElement, element, sizeof(savedElement));
+	const uint64_t savedTarget = *reinterpret_cast<const uint64_t*>(cursor + LOCKON_TARGET_PTR);
+	auto* matrix = reinterpret_cast<float*>(cursor + LOCKON_RETICLE_MATRIX);
+	float* translation = matrix + MATRIX_TRANSLATION / sizeof(float);
+	const float savedX = translation[0];
+	const float savedY = translation[1];
+	const auto update = s_lockOnReticleUpdateHook->GetTrampoline<LockOnReticleUpdateFn>();
+	const int seats = HUD_SeatCount();
+
+	for (int player = 1; player < seats && player < PLAYER_COUNT; ++player) {
+		s_lockOnDebug.targetOnScreen[player] = false;
+		byte8* actor = PlayerMainActorForHud(player);
+		if (!actor) {
+			continue;
+		}
+		if (withModels) {
+			const uint8 character = reinterpret_cast<PlayerActorData*>(actor)->character;
+			const unsigned flags = HUD_ActivatePlayerModels(player, HUD_GROUP_CURSOR);
+			if ((flags & HUD_MODELS_CURSOR_BLANK) || s_extraReticles[player].character != character) {
+				HUD_UpdateLockOn(character);
+				s_extraReticles[player].character = character;
+			}
+		}
+
+		byte8* mainActor = pool[3];
+		pool[3] = actor;
+		translation[0] = std::numeric_limits<float>::quiet_NaN();
+		CrimsonEnemyAITarget::RunWithActorLockState(reinterpret_cast<uintptr_t>(actor), [&]() { update(cursor); });
+		const bool projected = !std::isnan(translation[0]);
+		if (projected) {
+			const float* position = reinterpret_cast<const float*>(cursor + LOCKON_RETICLE_ELEMENT_POS);
+			s_lockOnDebug.targetOnScreen[player] = true;
+			s_lockOnReticle[player].elementX = position[0];
+			s_lockOnReticle[player].elementY = position[1];
+			s_lockOnReticle[player].target = *reinterpret_cast<const uint64_t*>(cursor + LOCKON_TARGET_PTR);
+			if (withModels) {
+				ShiftMatrixTranslation(matrix);
+				std::memcpy(s_extraReticles[player].matrix, matrix, sizeof(s_extraReticles[player].matrix));
+				s_extraReticles[player].valid = true;
+			}
+		}
+		pool[3] = mainActor;
+		std::memcpy(element, savedElement, sizeof(savedElement));
+		*reinterpret_cast<uint64_t*>(cursor + LOCKON_TARGET_PTR) = savedTarget;
+	}
+	translation[0] = savedX;
+	translation[1] = savedY;
+
+	if (withModels) {
+		HUD_ActivatePlayerModels(0, HUD_GROUP_CURSOR);
+	}
+	const uintptr_t p1Actor = pool[3] ? reinterpret_cast<uintptr_t>(pool[3]) : reinterpret_cast<uintptr_t>(PlayerMainActorForHud(0));
+	if (p1Actor) {
+		CrimsonEnemyAITarget::RunWithActorLockState(p1Actor, []() {});
+	}
+}
+
 // CUIDLockOnCursor_UpdateTargetReticle_sub_140297320
 // The Crimson lock-on addon draws its own reticle, so the original one is blanked while the cursor itself keeps
-// running for the Artemis charge markers.
+// running for the Artemis charge markers. A shared view also runs the update once per extra seat, with that seat's
+// lock state, which is where the secondary seats get their ring anchor, see PrepareExtraReticles.
 __int64 __fastcall LockOnReticleUpdateHook(uint8_t* cursor) {
 	s_lockOnDebug.cursor = cursor;
+	for (int player = 1; player < PLAYER_COUNT; ++player) {
+		s_extraReticles[player].valid = false;
+		if (s_extraReticles[player].cursor != cursor) {
+			s_extraReticles[player].cursor = cursor;
+			s_extraReticles[player].character = CHARACTER::MAX;
+		}
+	}
+	const bool sharedNative = SharedVanillaReticles(cursor);
+	const bool sharedCapture = sharedNative || (activeCrimsonConfig.CrimsonHudAddons.lockOn
+		&& cursor == HudObject(LOCKON_CURSOR_SLOT) && HUD_SeatCount() >= 2);
+	if (sharedNative) {
+		const unsigned flags = HUD_ActivatePlayerModels(0, HUD_GROUP_CURSOR);
+		if (flags & HUD_MODELS_CURSOR_BLANK) {
+			const uint8 character = LockOnCharacterFor(0);
+			if (character != CHARACTER::MAX) {
+				HUD_UpdateLockOn(character);
+			}
+		}
+	}
 	auto* matrix = reinterpret_cast<float*>(cursor + LOCKON_RETICLE_MATRIX);
 	float* translation = matrix + MATRIX_TRANSLATION / sizeof(float);
 	const float savedX = translation[0];
@@ -1571,6 +1707,10 @@ __int64 __fastcall LockOnReticleUpdateHook(uint8_t* cursor) {
 	} else {
 		ShiftMatrixTranslation(matrix);
 	}
+	if (sharedCapture) {
+		PrepareExtraReticles(cursor, sharedNative);
+	}
+	// Last, the extra updates can run on player 1's model and show its joints again.
 	if (activeCrimsonConfig.CrimsonHudAddons.lockOn && !s_lockOnDebug.showVanillaReticle) {
 		reinterpret_cast<ModelHideAllJointsFn>(appBaseAddr + MODEL_HIDE_ALL_JOINTS_OFFSET)(cursor + LOCKON_RETICLE + DRAW_INTERNAL);
 	}
@@ -1584,8 +1724,6 @@ void UpdateLockOnMarkersAllPlayers(uint8_t* cursor, int players) {
 	const auto showJoint = reinterpret_cast<ModelShowJointFn>(appBaseAddr + MODEL_SHOW_JOINT_OFFSET);
 	const auto getCount = reinterpret_cast<PlayerLockOnCountFn>(appBaseAddr + PLAYER_LOCKON_COUNT_OFFSET);
 	const auto getTarget = reinterpret_cast<PlayerLockOnTargetFn>(appBaseAddr + PLAYER_LOCKON_TARGET_OFFSET);
-	const auto isOutside = reinterpret_cast<IsOutsideHudFrameFn>(appBaseAddr + IS_OUTSIDE_HUD_FRAME_OFFSET);
-	const auto projectMarker = reinterpret_cast<ProjectMarkerFn>(appBaseAddr + LOCKON_PROJECT_MARKER_OFFSET);
 	const auto scaleRows = reinterpret_cast<MatrixScaleRowsFn>(appBaseAddr + MATRIX_SCALE_ROWS_OFFSET);
 
 	uint8_t* model = cursor + LOCKON_MARKERS + DRAW_INTERNAL;
@@ -1597,20 +1735,57 @@ void UpdateLockOnMarkersAllPlayers(uint8_t* cursor, int players) {
 	std::memcpy(targetsPrev, targets, sizeof(uint64_t) * LOCKON_MARKER_MAX);
 	std::memset(targets, 0, sizeof(uint64_t) * LOCKON_MARKER_MAX);
 
+	// The count says how many entries are occupied in the 10 slot table, not how far it is filled, so every slot has to
+	// be probed. Only the entries the cursor can project take one of the shared output slots.
+	struct Candidate {
+		uint64_t entry;
+		alignas(16) float matrix[16];
+		float scale[4];
+	};
+	Candidate candidates[PLAYER_COUNT][LOCKON_MARKER_MAX];
 	uintptr_t actors[PLAYER_COUNT] = {};
-	int wanted[PLAYER_COUNT] = {};
-	int share[PLAYER_COUNT] = {};
+	int visible[PLAYER_COUNT] = {};
 	for (int player = 0; player < players && player < PLAYER_COUNT; ++player) {
 		actors[player] = reinterpret_cast<uintptr_t>(PlayerMainActorForHud(player));
-		wanted[player] = actors[player] ? static_cast<int>(getCount(actors[player])) : 0;
+		if (!actors[player] || getCount(actors[player]) == 0) {
+			continue;
+		}
+		CrimsonEnemyAITarget::RunWithActorLockState(actors[player], [&]() {
+			for (int input = 0; input < LOCKON_MARKER_MAX && visible[player] < LOCKON_MARKER_MAX; ++input) {
+				alignas(16) float position[4] = {};
+				void* entry = getTarget(actors[player], static_cast<uint32_t>(input), position);
+				if (!entry) {
+					continue;
+				}
+				alignas(16) uint8_t element[MARKER_ELEMENT_SIZE];
+				if (!ProjectLockOnElement(cursor, position, element)) {
+					continue;
+				}
+				Candidate& candidate = candidates[player][visible[player]];
+				candidate.entry = reinterpret_cast<uint64_t>(entry);
+				std::memcpy(candidate.matrix, element + 0x40, 0x40);
+				std::memcpy(candidate.scale, element + 0x30, sizeof(candidate.scale));
+				++visible[player];
+			}
+		});
+	}
+
+	// Leave the lock state of player 1 loaded, like the original update expects.
+	uintptr_t mainActor = actors[0];
+	if (auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28); pool && pool[3]) {
+		mainActor = reinterpret_cast<uintptr_t>(pool[3]);
+	}
+	if (mainActor) {
+		CrimsonEnemyAITarget::RunWithActorLockState(mainActor, []() {});
 	}
 
 	// Hand the slots out one per player in turn so a player with many locks cannot take them all.
+	int share[PLAYER_COUNT] = {};
 	int used = 0;
 	for (bool progress = true; progress && used < LOCKON_MARKER_MAX;) {
 		progress = false;
 		for (int player = 0; player < PLAYER_COUNT && used < LOCKON_MARKER_MAX; ++player) {
-			if (share[player] < wanted[player]) {
+			if (share[player] < visible[player]) {
 				++share[player];
 				++used;
 				progress = true;
@@ -1622,35 +1797,18 @@ void UpdateLockOnMarkersAllPlayers(uint8_t* cursor, int players) {
 	}
 
 	uint8_t* matrices = *reinterpret_cast<uint8_t**>(model + DRAW_MATRIX_BLOCK);
-	alignas(16) uint8_t element[MARKER_ELEMENT_SIZE];
+	if (!matrices) {
+		return;
+	}
 	alignas(16) float lastScale[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 	int slot = 0;
 	for (int player = 0; player < PLAYER_COUNT; ++player) {
-		if (!actors[player] || share[player] == 0) {
-			continue;
+		for (int i = 0; i < share[player]; ++i, ++slot) {
+			showJoint(model, static_cast<uint32_t>(slot));
+			targets[slot] = candidates[player][i].entry;
+			std::memcpy(lastScale, candidates[player][i].scale, sizeof(lastScale));
+			std::memcpy(matrices + (slot + 1) * 0x40, candidates[player][i].matrix, 0x40);
 		}
-		CrimsonEnemyAITarget::RunWithActorLockState(actors[player], [&]() {
-			for (int i = 0; i < share[player]; ++i, ++slot) {
-				alignas(16) float position[4] = {};
-				void* entry = getTarget(actors[player], static_cast<uint32_t>(i), position);
-				if (!entry || isOutside(position, 0, 0)) {
-					continue;
-				}
-				std::memset(element, 0, sizeof(element));
-				reinterpret_cast<float*>(element + 0x20)[3] = 1.0f;
-				const bool onScreen = projectMarker(cursor, position, element) == 1;
-				std::memcpy(lastScale, element + 0x30, sizeof(lastScale));
-				if (onScreen && matrices) {
-					showJoint(model, static_cast<uint32_t>(slot));
-					targets[slot] = reinterpret_cast<uint64_t>(entry);
-					std::memcpy(matrices + (slot + 1) * 0x40, element + 0x40, 0x40);
-				}
-			}
-		});
-	}
-	// Leave the lock state of player 1 loaded, like the original update expects.
-	if (actors[0]) {
-		CrimsonEnemyAITarget::RunWithActorLockState(actors[0], []() {});
 	}
 
 	// Pop-in animation: a new target in a slot starts big and eases to its size. The original scales every marker by
@@ -1659,9 +1817,6 @@ void UpdateLockOnMarkersAllPlayers(uint8_t* cursor, int players) {
 		if (targets[i] && targetsPrev[i] != targets[i]) {
 			popScale[i] = LOCKON_MARKER_POP;
 		}
-	}
-	if (!matrices) {
-		return;
 	}
 	for (int i = 0; i < LOCKON_MARKER_MAX; ++i) {
 		if (!targets[i]) {
@@ -1713,6 +1868,42 @@ void __fastcall LockOnMarkersUpdateHook(uint8_t* cursor) {
 	}
 	ShiftLockOnMarkers(cursor);
 	HideDuplicateLockedMarker(cursor);
+}
+
+// DrawCUIDLockOnCursor_sub_140297540 calls this slot of the reticle model with the matrix at +0x860.
+static void __fastcall DrawLockOnReticle(uint8_t* cursor) {
+	auto* model = cursor + LOCKON_RETICLE;
+	auto vtable = *reinterpret_cast<void* const**>(model);
+	const auto draw = reinterpret_cast<void(__fastcall*)(uint8_t*, const float*)>(vtable[LOCKON_RETICLE_DRAW_SLOT / sizeof(void*)]);
+	draw(model, reinterpret_cast<const float*>(cursor + LOCKON_RETICLE_MATRIX));
+}
+
+// DrawCUIDLockOnCursor_sub_140297540
+void __fastcall LockOnDrawHook(uint8_t* cursor) {
+	if (!GuardedDraw(s_lockOnDrawHook->GetTrampoline<CockpitFn>(), cursor, "lock-on cursor")) {
+		return;
+	}
+	if (!SharedVanillaReticles(cursor)) {
+		return;
+	}
+	float* matrix = reinterpret_cast<float*>(cursor + LOCKON_RETICLE_MATRIX);
+	alignas(16) float savedMatrix[16];
+	std::memcpy(savedMatrix, matrix, sizeof(savedMatrix));
+	const int seats = HUD_SeatCount();
+	for (int player = 1; player < seats && player < PLAYER_COUNT; ++player) {
+		const ExtraReticle& extra = s_extraReticles[player];
+		if (!extra.valid || extra.cursor != cursor) {
+			continue;
+		}
+		const unsigned flags = HUD_ActivatePlayerModels(player, HUD_GROUP_CURSOR);
+		if (flags & HUD_MODELS_CURSOR_BLANK) {
+			continue; // the draw never loads a model
+		}
+		std::memcpy(matrix, extra.matrix, sizeof(extra.matrix));
+		GuardedDraw(&DrawLockOnReticle, cursor, "lock-on reticle");
+	}
+	std::memcpy(matrix, savedMatrix, sizeof(savedMatrix));
+	HUD_ActivatePlayerModels(0, HUD_GROUP_CURSOR);
 }
 
 bool SplitscreenActive() {
@@ -2456,17 +2647,13 @@ LockOnHudDebug& HUD_LockOnDebug() {
 	return s_lockOnDebug;
 }
 
-bool HUD_LockOnTargetOnScreen(int player) {
-	return player >= 0 && player < PLAYER_COUNT && s_lockOnDebug.targetOnScreen[player];
-}
-
 bool HUD_LockOnScreenPoint(int player, const float world[3], float screenWidth, float screenHeight, float& x, float& y,
 	byte8** anchorActor) {
 	const HudFrameInfo frame = ReadHudFrameInfo(screenWidth, screenHeight);
 	if (anchorActor) {
 		*anchorActor = nullptr;
 	}
-	if (!frame.valid) {
+	if (!frame.valid || player < 0 || player >= PLAYER_COUNT) {
 		return false;
 	}
 	LockOnHudDebug& lockOnDebug = s_lockOnDebug;
@@ -2475,11 +2662,17 @@ bool HUD_LockOnScreenPoint(int player, const float world[3], float screenWidth, 
 	float frameX = 0.0f;
 	float frameY = 0.0f;
 
+	// Every seat anchors on its own reticle capture, secondary seats of a shared view get theirs from PrepareExtraReticles.
+	const bool sharedSeat = player > 0 && player < HUD_SeatCount();
+	if (!lockOnDebug.targetOnScreen[player]) {
+		return false;
+	}
+
 	// The vanilla reticle's own projected position: element x and the element y divided back by the 12/7 the cursor
 	// bakes into it (see CUIDLockOnCursor_ProjectMarker_sub_140296BA0), as this player's reticle update left them.
 	// One source only: the caller keeps the last position when this fails, so the ring never jumps between two anchors.
 	if (lockOnDebug.anchorOnReticle) {
-		if (!lockOnDebug.cursor || player < 0 || player >= PLAYER_COUNT || !HUD_LockOnTargetOnScreen(player)) {
+		if (!lockOnDebug.cursor) {
 			return false;
 		}
 		const LockOnReticleCapture& reticle = s_lockOnReticle[player];
@@ -2492,30 +2685,48 @@ bool HUD_LockOnScreenPoint(int player, const float world[3], float screenWidth, 
 			*anchorActor = reinterpret_cast<byte8*>(reticle.target); // CUIDLockOnCursor::target, the enemy it projected
 		}
 	} else {
-		alignas(16) float matrix[16];
-		const bool splitscreen = SplitscreenActive();
-		if (splitscreen) {
-			const uint8_t* slot = CrimsonSplitscreen::ProjectionMatrix(player);
-			if (!slot) {
-				return false;
-			}
-			std::memcpy(matrix, slot, sizeof(matrix));
-		} else {
-			const auto scene = *reinterpret_cast<const uint8_t* const*>(appBaseAddr + SCENE_STATE_CURSOR_OFFSET);
-			if (!scene) {
-				return false;
-			}
-			std::memcpy(matrix, scene + SCENE_PROJECTION_OFFSET, sizeof(matrix));
-		}
-
-		alignas(16) float point[4] = { world[0], world[1], world[2], 1.0f };
-		alignas(16) int32_t fixedPoint[4] = {};
-		reinterpret_cast<ProjectToFixedFn>(appBaseAddr + PROJECT_TO_FIXED_OFFSET)(fixedPoint, matrix, point, 1);
-		if ((fixedPoint[2] >> 4) < 0) {
+		if (!world || !std::isfinite(world[0]) || !std::isfinite(world[1]) || !std::isfinite(world[2])) {
 			return false;
 		}
-		frameX = static_cast<float>((fixedPoint[0] >> 4) - 0x800);
-		frameY = static_cast<float>((fixedPoint[1] >> 4) - 0x800);
+		alignas(16) float point[4] = { world[0], world[1], world[2], 1.0f };
+		if (sharedSeat) {
+			// One cursor, one vanilla reticle, so a secondary seat's ring follows its own entry through the cursor's own
+			// projection, gated by the same display setting as player 1's.
+			if (!*reinterpret_cast<const uint8_t*>(appBaseAddr + LOCKON_DISPLAY_OFFSET)) {
+				return false;
+			}
+			alignas(16) uint8_t element[MARKER_ELEMENT_SIZE];
+			if (!ProjectLockOnElement(HudObject(LOCKON_CURSOR_SLOT), point, element)) {
+				return false;
+			}
+			const float* projected = reinterpret_cast<const float*>(element + 0x10);
+			frameX = projected[0];
+			frameY = -projected[1] / LOCKON_ELEMENT_Y_SCALE;
+		} else {
+			alignas(16) float matrix[16];
+			const bool splitscreen = SplitscreenActive();
+			if (splitscreen) {
+				const uint8_t* slot = CrimsonSplitscreen::ProjectionMatrix(player);
+				if (!slot) {
+					return false;
+				}
+				std::memcpy(matrix, slot, sizeof(matrix));
+			} else {
+				const auto scene = *reinterpret_cast<const uint8_t* const*>(appBaseAddr + SCENE_STATE_CURSOR_OFFSET);
+				if (!scene) {
+					return false;
+				}
+				std::memcpy(matrix, scene + SCENE_PROJECTION_OFFSET, sizeof(matrix));
+			}
+
+			alignas(16) int32_t fixedPoint[4] = {};
+			reinterpret_cast<ProjectToFixedFn>(appBaseAddr + PROJECT_TO_FIXED_OFFSET)(fixedPoint, matrix, point, 1);
+			if ((fixedPoint[2] >> 4) < 0) {
+				return false;
+			}
+			frameX = static_cast<float>((fixedPoint[0] >> 4) - 0x800);
+			frameY = static_cast<float>((fixedPoint[1] >> 4) - 0x800);
+		}
 	}
 
 	// 0x800 is the centre of the HUD frame, which is as wide as the frame * 1.3 in widescreen (IsOutsideHudFrame_sub_14032E790).
@@ -2546,7 +2757,9 @@ void HUD_LockOnWindow(bool* open) {
 	const LockOnHudDebug defaults;
 
 	ImGui::TextWrapped("Both are placed from the same projected point. Vanilla: the original reticle and Artemis markers, moved in HUD "
-		"units. Crimson: every ring, moved in pixels at 1080p (scales with the resolution). y grows downward.");
+		"units. Crimson: every ring, moved in pixels at 1080p (scales with the resolution). y grows downward. With one-screen "
+		"multiplayer the extra seats draw their own reticle models from their own lock, and their Crimson rings anchor on "
+		"those reticles like player 1's.");
 	ImGui::Checkbox("Show vanilla reticle with the Crimson lock-on", &d.showVanillaReticle);
 	ImGui::SameLine();
 	ImGui::Checkbox("Projected point", &d.showProjectedPoint);

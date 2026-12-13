@@ -2441,9 +2441,9 @@ struct LockOnRingMotion {
 };
 static LockOnRingMotion s_lockOnRingMotion[PLAYER_COUNT];
 
-// Position follows the reticle raw every frame, so the rings track it instantly. Only the distance-driven size is eased,
-// computed once per frame and shared so every ring stays concentric. The size snaps when the ring appears or switches
-// enemy, ringEnemy is null on frames the reticle gave no position and that isn't a switch.
+// Position follows the anchored point raw every frame, so the rings track it instantly. Only the distance-driven size is
+// eased, computed once per frame and shared so every ring stays concentric. The size snaps when the ring appears or
+// switches enemy, ringEnemy is null on frames that gave no anchor and that isn't a switch.
 static const LockOnRingMotion& UpdateLockOnRingMotion(uint8 playerIndex, PlayerActorData& actorData, byte8* ringEnemy) {
 	LockOnRingMotion& motion = s_lockOnRingMotion[playerIndex];
 	const int frame = ImGui::GetFrameCount();
@@ -2452,7 +2452,7 @@ static const LockOnRingMotion& UpdateLockOnRingMotion(uint8 playerIndex, PlayerA
 	}
 
 	const bool active = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON)) && actorData.lockOnData.targetBaseAddr60 != 0
-		&& HUD_LockOnTargetOnScreen(playerIndex);
+		&& ringEnemy != nullptr;
 	const auto& rawPos = crimsonPlayer[playerIndex].lockedEnemyScreenPosition;
 	const float rawDist = crimsonPlayer[playerIndex].cameraLockedEnemyDistance / 20.0f;
 
@@ -2675,13 +2675,9 @@ void LockOnWindows() {
 		float maxHealth = crimsonPlayer[playerIndex].lockedOnEnemyMaxHP;
 		float healthFraction = maxHealth > 0.0f ? crimsonPlayer[playerIndex].lockedOnEnemyHP / maxHealth : 0.0f;
 
-		// The game skips its own reticle when the target leaves the frame; the ring goes with it.
-		bool lockOnActive = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON)) && actorData.lockOnData.targetBaseAddr60 != 0
-			&& HUD_LockOnTargetOnScreen(playerIndex);
-
 		const float fadeInDuration = 0.25f;
 		const float fadeOutDuration = 0.25f;
-		UpdateFade(lockOnFade[playerIndex], lockOnActive, fadeInDuration, fadeOutDuration, ImGui::GetIO().DeltaTime);
+		UpdateFade(lockOnFade[playerIndex], ringMotion.tracking, fadeInDuration, fadeOutDuration, ImGui::GetIO().DeltaTime);
 
 		// Same centering as the stun / displacement / shield rings, so they stay concentric on every player.
 		// windowPos rather than GetWindowPos(), which ImGui floors to whole pixels.
@@ -2928,13 +2924,9 @@ void StunDisplacementLockOnWindows() {
 
 		float displacementFraction = 1.0f - (lockedOnEnemyDisplacement / lockedOnEnemyMaxDisplacement);
 
-		// The game skips its own reticle when the target leaves the frame; the ring goes with it.
-		bool lockOnActive = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON)) && actorData.lockOnData.targetBaseAddr60 != 0
-			&& HUD_LockOnTargetOnScreen(playerIndex);
-
 		const float fadeInDuration = 0.25f;
 		const float fadeOutDuration = 0.25f;
-		UpdateFade(lockOnFade[playerIndex], lockOnActive, fadeInDuration, fadeOutDuration, ImGui::GetIO().DeltaTime);
+		UpdateFade(lockOnFade[playerIndex], ringMotion.tracking, fadeInDuration, fadeOutDuration, ImGui::GetIO().DeltaTime);
 
 		// Calculate centered texture position within the window
 		ImVec2 windowContentPos = windowPos;
@@ -3352,13 +3344,9 @@ void ShieldLockOnWindows() {
 
 		float shieldFraction = lockedOnEnemyShield / lockedOnEnemyMaxShield;
 
-		// The game skips its own reticle when the target leaves the frame; the ring goes with it.
-		bool lockOnActive = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON)) && actorData.lockOnData.targetBaseAddr60 != 0
-			&& HUD_LockOnTargetOnScreen(playerIndex);
-
 		const float fadeInDuration = 0.25f;
 		const float fadeOutDuration = 0.25f;
-		UpdateFade(lockOnFade[playerIndex], lockOnActive, fadeInDuration, fadeOutDuration, ImGui::GetIO().DeltaTime);
+		UpdateFade(lockOnFade[playerIndex], ringMotion.tracking, fadeInDuration, fadeOutDuration, ImGui::GetIO().DeltaTime);
 
 		// Calculate centered texture position within the window
 		ImVec2 windowContentPos = windowPos;
