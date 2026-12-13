@@ -208,7 +208,6 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         Camera::ToggleDisableBossCamera(false);
         Camera::ToggleDisableBossCamera(activeCrimsonConfig.Camera.disableBossCamera);
 
-
         ToggleNoDevilForm(false);
         ToggleNoDevilForm(activeConfig.noDevilForm);
 
