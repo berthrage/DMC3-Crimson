@@ -36,6 +36,8 @@
 #include "Internal.hpp"
 #include "CrimsonDetours.hpp"
 #include "CrimsonSDL.hpp"
+#include "CrimsonVibration.hpp"
+#include <cstring>
 #include "CrimsonGameplay.hpp"
 #include "CrimsonYamato.hpp"
 #include "DMC3VideoAudio.hpp"
@@ -518,7 +520,7 @@ namespace CrimsonDetours {
 		std::uint64_t g_FixMPXinputVibration_ReturnAddr;
 		void FixMPXinputVibrationDetour();
 		std::uint64_t g_FixMPXinputVibration_CallAddr;
-		void* g_FixMPXinputVibrationCheckCall;
+		decltype(&CrimsonVibration::SubmitNative) g_SubmitNativeVibration;
 
 		// KillWeaponMotionState
 		std::uint64_t g_KillWeaponMotionState_ReturnAddr;
@@ -1909,39 +1911,6 @@ uint8 CheckSummonedSwordFormationShortcutInput(uintptr_t playerAddr, uintptr_t s
 	}
 
 	return sf.bufferedFormation;
-}
-
-// Called from FixMPXinputVibrationDetour, playerAddr is the caller's rbx so only trust it if it's a known player actor
-int UpdatePlayerIndexVibration(uintptr_t playerAddr, int durationFrames) {
-	uint8 playerIndex = 0;
-
-	auto pool_C90E10 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
-	if (activeConfig.Actor.enable && playerAddr && pool_C90E10 && pool_C90E10[5]) {
-		auto& eventData = *reinterpret_cast<CSceneGameMain*>(pool_C90E10[5]);
-		if (eventData.event == EVENT::MAIN) {
-			for (uint64 i = 0; i < g_playerActorBaseAddrs.count; ++i) {
-				if ((uintptr_t)g_playerActorBaseAddrs[i] == playerAddr) {
-					uint8 newIndex = reinterpret_cast<PlayerActorData*>(playerAddr)->newPlayerIndex;
-					if (newIndex < PLAYER_COUNT) {
-						playerIndex = newIndex;
-					}
-					break;
-				}
-			}
-		}
-	}
-
-	g_vibrationPlayerIndex = playerIndex;
-	g_currentVibrationIntensity = activeCrimsonInput.vibrationIntensity[playerIndex] / 100.0f;
-	g_skipVibration = (g_currentVibrationIntensity < 0.04f);
-
-	if (durationFrames <= 0) {
-		return durationFrames;
-	}
-
-	float frameRateMultiplier = (g_FrameRateTimeMultiplier > 0.0f) ? g_FrameRateTimeMultiplier : 1.0f;
-	int scaledFrames = (int)(durationFrames / frameRateMultiplier * g_currentVibrationIntensity + 0.5f);
-	return (scaledFrames > 1) ? scaledFrames : 1;
 }
 
 // DrawCutsceneLetterbox_sub_140329380: returning without calling the original skips both black bars.
@@ -4027,23 +3996,82 @@ void StormSwordsDownedEnemyFix(bool enable) {
 	run = enable;
 }
 
+static std::unique_ptr<Utility::Detour_t> s_playerStartVibrationHook;
+static std::unique_ptr<Utility::Detour_t> s_playerStopVibrationHook;
+static std::unique_ptr<Utility::Detour_t> s_nativeVibrationOutputHook;
+
+static uint8 __fastcall PlayerStartVibrationDetour(uintptr_t actor, uint8 preset) {
+	CrimsonVibration::ScopedActor source(actor);
+	return s_playerStartVibrationHook->GetTrampoline<decltype(&PlayerStartVibrationDetour)>()(actor, preset);
+}
+
+static uint8 __fastcall PlayerStopVibrationDetour(uintptr_t actor) {
+	CrimsonVibration::ScopedActor source(actor);
+	return s_playerStopVibrationHook->GetTrampoline<decltype(&PlayerStopVibrationDetour)>()(actor);
+}
+
+static int64 __fastcall NativeVibrationOutputDetour(int64 record, uint8* motors) {
+	// A stock timer expiry must not touch a controller owned by Crimson.
+	if (CrimsonVibration::IsActive()) return 1;
+	return s_nativeVibrationOutputHook->GetTrampoline<decltype(&NativeVibrationOutputDetour)>()(record, motors);
+}
+
 void FixMPXinputVibration(bool enable) {
 	using namespace Utility;
-	static bool run = false;
-	if (run == enable) {
+	static std::unique_ptr<Detour_t> requestHook;
+	if (CrimsonVibration::IsActive() == enable) return;
+
+	auto unhook = [](auto& hook) {
+		if (hook && hook->IsEnabled() && !hook->Unhook()) {
+			Log("Vibration: couldn't remove %s", hook->GetName().c_str());
+		}
+	};
+	auto reset = [&] {
+		unhook(requestHook);
+		unhook(s_nativeVibrationOutputHook);
+		unhook(s_playerStopVibrationHook);
+		unhook(s_playerStartVibrationHook);
+	};
+	if (!enable) {
+		CrimsonVibration::SetActive(false);
+		reset();
 		return;
 	}
 
-	// From PreXinputSendVibrationSignal_sub_140312190:
-	// dmc3.exe+3121DD - E8 0E A6 01 00           - call dmc3.XinputSendVibrationSignal_sub_14032C7F0 { duration in rsp+20 } { caller rbx in rsp+40 }
-	static std::unique_ptr<Utility::Detour_t> fixMPXinputVibrationHook =
-		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x3121DD, &FixMPXinputVibrationDetour, 5);
-	g_FixMPXinputVibration_ReturnAddr = fixMPXinputVibrationHook->GetReturnAddress();
-	g_FixMPXinputVibration_CallAddr = (uintptr_t)appBaseAddr + 0x32C7F0;
-	g_FixMPXinputVibrationCheckCall = &UpdatePlayerIndexVibration;  
-	fixMPXinputVibrationHook->Toggle(enable);
+	auto matches = []<std::size_t N>(uintptr_t rva, const char (&bytes)[N]) {
+		return std::memcmp(appBaseAddr + rva, bytes, N - 1) == 0;
+	};
+	if (!matches(0x1FD000, "\x48\x83\xEC\x38\x80\xB9\x18\x01\x00\x00\x00\x75\x38") ||
+		!matches(0x1FD200, "\x48\x83\xEC\x38\x80\xB9\x18\x01\x00\x00\x00\x75\x1E") ||
+		!matches(0x2174E9, "\xE8\xA2\xAC\x0F\x00") || !matches(0x2181FA, "\xE8\x91\x9F\x0F\x00") ||
+		!matches(0x3121DD, "\xE8\x0E\xA6\x01\x00") ||
+		!matches(0x042050, "\x48\x83\xEC\x38\x48\x8B\x05\x55\x30\x59\x00")) {
+		Log("Vibration: unexpected game code, leaving stock vibration enabled");
+		return;
+	}
 
-	run = enable;
+	// dmc3.exe+1FD000 / +1FD200 - 48 83 EC 38 - sub rsp,38 { actor in rcx }
+	s_playerStartVibrationHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1FD000,
+		(uintptr_t)&PlayerStartVibrationDetour, 0, "PlayerStartVibration");
+	s_playerStopVibrationHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1FD200,
+		(uintptr_t)&PlayerStopVibrationDetour, 0, "PlayerStopVibration");
+	// dmc3.exe+42050 - 48 83 EC 38 - sub rsp,38
+	s_nativeVibrationOutputHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x042050,
+		(uintptr_t)&NativeVibrationOutputDetour, 0, "NativeVibrationOutput");
+	// dmc3.exe+3121DD - E8 0E A6 01 00 - call XinputSendVibrationSignal_sub_14032C7F0
+	requestHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x3121DD,
+		&FixMPXinputVibrationDetour, 5, "NativeVibrationRequest");
+	g_FixMPXinputVibration_ReturnAddr = requestHook->GetReturnAddress();
+	g_FixMPXinputVibration_CallAddr = (uintptr_t)appBaseAddr + 0x32C7F0;
+	g_SubmitNativeVibration = &CrimsonVibration::SubmitNative;
+
+	if (s_playerStartVibrationHook->Toggle(true) && s_playerStopVibrationHook->Toggle(true) &&
+		s_nativeVibrationOutputHook->Toggle(true) && requestHook->Toggle(true)) {
+		CrimsonVibration::SetActive(true);
+	} else {
+		reset();
+		Log("Vibration: couldn't install independent timers, leaving stock vibration enabled");
+	}
 }
 
 void KillWeaponMotionState(bool enable) {

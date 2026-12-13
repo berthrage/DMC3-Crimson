@@ -423,6 +423,7 @@ static void ActivateWindow(HWND hWnd, bool active) {
 
     g_window.active = active;
     g_appInactive   = !active;   // mirror for compat
+    CrimsonVibration::OnFocusChanged(active);
 
     if (active) {
         // Reset FPS limiter baseline so we don't burst frames after focus regain.
