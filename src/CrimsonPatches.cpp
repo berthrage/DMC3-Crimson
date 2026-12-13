@@ -15,6 +15,7 @@
 #include "Core/Macros.h"
 #include "CrimsonUtil.hpp"
 #include "CrimsonSplitscreen.hpp"
+#include "CrimsonMouseCamera.hpp"
 #include <iostream>
 #include <iomanip>
 #include "DebugDrawDX11.hpp"
@@ -410,17 +411,8 @@ void ApplyCameraSensitivity(uint8 level) {
 		_patch((char*)address, patchBytes, prefixSize + sizeof(float));
 		};
 
-	float sensitivityValue;
-	int sensitivityEnum;
-
-
-	switch (level) {
-	case 0: sensitivityValue = 0.0174533f * g_frameRateMultiplier; sensitivityEnum = 0; break;
-	case 1: sensitivityValue = 0.0349066f * g_frameRateMultiplier; sensitivityEnum = 1; break;
-	case 2: sensitivityValue = 0.0523599f * g_frameRateMultiplier; sensitivityEnum = 2; break;
-	case 3: sensitivityValue = 0.1f * g_frameRateMultiplier; sensitivityEnum = 3; break;
-	default: sensitivityValue = 0.0523599f * g_frameRateMultiplier; sensitivityEnum = 2;
-	}
+	float sensitivityValue = CrimsonMouseCamera::PadTurnPerTick(level) * g_frameRateMultiplier;
+	int sensitivityEnum = level;
 
 	// In splitscreen each camera only updates every Nth tick, so it turns N times per update.
 	static int lastViews = 0;
@@ -443,7 +435,7 @@ void ApplyCameraSensitivity(uint8 level) {
 
 
 void CameraSensController() {
-	ApplyCameraSensitivity(activeCrimsonConfig.Camera.sensitivity);
+	ApplyCameraSensitivity(activeCrimsonConfig.Camera.sensitivityLevel);
 }
 
 

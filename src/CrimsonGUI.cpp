@@ -25,6 +25,7 @@
 #include "MusicSwitcherLoudness.hpp"
 #include "CrimsonOnboarding.hpp"
 #include "CrimsonInput.hpp"
+#include "CrimsonMouseCamera.hpp"
 #include "DMC3Input.hpp"
 #include "File.hpp"
 #include "ImGuiExtra.hpp"
@@ -1082,13 +1083,6 @@ const char* danteAmuletNames[] = {
 	"Permanent",
 };
 
-const char* cameraSensitivityNames[] = {
-	"Low (Vanilla Default)",
-	"Medium",
-	"High",
-	"Highest",
-};
-
 const char* cameraFollowUpSpeedNames[] = {
 	"Low (Vanilla Default)",
 	"Medium",
@@ -1111,6 +1105,12 @@ const char* cameraLockOnDistanceNames[] = {
 const char* cameraTiltNames[] = {
 	"Original (Vanilla Default)",
 	"Closer to Ground",
+};
+
+const char* cameraOrbitModeNames[] = {
+	"Locked Off",
+	"Full Orbit",
+	"Off (Vanilla)",
 };
 
 const char* cameraSmoothingNames[] = {
@@ -5595,18 +5595,15 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			ImGui::PushItemWidth(itemWidth * 0.7f);
+			ImGui::BeginGroup();
 			GUI_InputDefault2("Cutscene FOV Multiplier", activeCrimsonConfig.Camera.cutsceneFovMultiplier,
 				queuedCrimsonConfig.Camera.cutsceneFovMultiplier, defaultCrimsonConfig.Camera.cutsceneFovMultiplier, 0.1f, "%g",
 				ImGuiInputTextFlags_EnterReturnsTrue);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "FOV multiplier for the scripted camera used by cutscenes.\n"
-				"(Default: 1)");
-			ImGui::PopItemWidth();
-
-			ImGui::TableNextColumn();
-
-			ImGui::PushItemWidth(itemWidth * 1.1f);
-			UI::Combo2("Sensitivity", cameraSensitivityNames, activeCrimsonConfig.Camera.sensitivity, queuedCrimsonConfig.Camera.sensitivity);
+			ImGui::EndGroup();
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("FOV multiplier for the scripted camera used by cutscenes.\n"
+					"(Default: 1)");
+			}
 			ImGui::PopItemWidth();
 
 			ImGui::TableNextColumn();
@@ -5621,10 +5618,11 @@ void CameraSection(size_t defaultFontSize) {
 			GUI_PushDisable(activeCrimsonConfig.Camera.panoramicCam);
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			UI::Combo2("Distance", cameraDistanceNames, activeCrimsonConfig.Camera.distance, queuedCrimsonConfig.Camera.distance);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Camera Distance relative to the player outside Lock-On.\n"
-				"\n"
-				"Dynamic Option adjusts based on whether player is airborne.");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Camera Distance relative to the player outside Lock-On.\n"
+					"\n"
+					"Dynamic Option adjusts based on whether player is airborne.");
+			}
 			ImGui::PopItemWidth();
 
 			ImGui::TableNextColumn();
@@ -5632,10 +5630,11 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			UI::Combo2(
 				"LockOn Distance", cameraLockOnDistanceNames, activeCrimsonConfig.Camera.lockOnDistance, queuedCrimsonConfig.Camera.lockOnDistance);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Camera Distance relative to the player in Lock-On.\n"
-				"\n"
-				"Dynamic Option adjusts based on whether player is airborne.");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Camera Distance relative to the player in Lock-On.\n"
+					"\n"
+					"Dynamic Option adjusts based on whether player is airborne.");
+			}
 			ImGui::PopItemWidth();
 			GUI_PopDisable(activeCrimsonConfig.Camera.panoramicCam);
 
@@ -5654,19 +5653,6 @@ void CameraSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-			GUI_Checkbox2("Locked-Off Camera", activeCrimsonConfig.Camera.lockedOff, queuedCrimsonConfig.Camera.lockedOff);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Allows you to freely rotate the camera using the right stick in Third Person Camera sections.");
-
-			ImGui::TableNextColumn();
-
-			if (GUI_Checkbox2("Invert X", activeCrimsonConfig.Camera.invertX, queuedCrimsonConfig.Camera.invertX)) {
-				Camera::ToggleInvertX(activeCrimsonConfig.Camera.invertX);
-			}
-
-			ImGui::TableNextRow(0, rowWidth);
-			ImGui::TableNextColumn();
-
 			ImGui::PushItemWidth(itemWidth * 0.87f);
 			UI::ComboMapValue2("Camera Centering", rightStickCenterCamNames, rightStickCenterCamMap,
 				activeCrimsonConfig.Camera.rightStickCameraCentering, queuedCrimsonConfig.Camera.rightStickCameraCentering);
@@ -5679,21 +5665,154 @@ void CameraSection(size_t defaultFontSize) {
 				activeCrimsonConfig.Camera.cameraShake, queuedCrimsonConfig.Camera.cameraShake);
 			ImGui::PopItemWidth();
 
+			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
 			if (GUI_Checkbox2("Disable Boss Camera", activeCrimsonConfig.Camera.disableBossCamera, queuedCrimsonConfig.Camera.disableBossCamera)) {
 				Camera::ToggleDisableBossCamera(activeCrimsonConfig.Camera.disableBossCamera);
 			}
 
+			ImGui::EndTable();
+		}
+
+		ImGui::Text("");
+
+		GUI_Title("CONTROLLER CAMERA");
+		ImGui::TextDisabled("Player 1");
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+			ImGui::SetTooltip("Players 2-4 set theirs in Button Configuration.");
+		}
+
+		if (ImGui::BeginTable("ControllerCameraTable", 3)) {
+
+			ImGui::TableSetupColumn("b1", 0, columnWidth * 2.0f);
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
-			GUI_Checkbox2("Invert Y", activeCrimsonConfig.Camera.invertY, queuedCrimsonConfig.Camera.invertY);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Inverts the Locked-Off Camera's vertical tilt.");
+			ImGui::PushItemWidth(itemWidth * smallerComboMult);
+			UI::Combo2<uint8>("Orbit Mode", cameraOrbitModeNames, activeCrimsonConfig.Camera.orbitMode, queuedCrimsonConfig.Camera.orbitMode);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Right stick camera in Third Person Camera sections.\n"
+					"Locked Off: the right stick turns the camera and up/down snaps the tilt.\n"
+					"Full Orbit: the right stick turns and tilts the camera freely, like the mouse.\n"
+					"Off (Vanilla): uses the game's right-stick camera.");
+			}
+			ImGui::PopItemWidth();
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushItemWidth(itemWidth * 1.1f);
+			GUI_Slider2<uint8>("Sensitivity##Pad", activeCrimsonConfig.Camera.sensitivityLevel, queuedCrimsonConfig.Camera.sensitivityLevel, 0, 10);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("0 is vanilla, 5 is the default.");
+			}
+			ImGui::PopItemWidth();
+
+			ImGui::TableNextColumn();
+
+			if (GUI_Checkbox2("Invert X##Pad", activeCrimsonConfig.Camera.invertX, queuedCrimsonConfig.Camera.invertX)) {
+				Camera::ToggleInvertX(activeCrimsonConfig.Camera.invertX);
+			}
+
+			ImGui::TableNextRow(0, rowWidth);
+			ImGui::TableNextColumn();
+
+			GUI_PushDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
+			ImGui::PushItemWidth(itemWidth * 1.1f);
+			GUI_Slider2Float("Acceleration##Pad", activeCrimsonConfig.Camera.acceleration, queuedCrimsonConfig.Camera.acceleration,
+				CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Full Orbit only. Response curve, eases the start of a right stick push so small movements aim finer, 1 is linear.");
+			}
+			ImGui::PopItemWidth();
+			GUI_PopDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
+
+			ImGui::TableNextColumn();
+
+			GUI_PushDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
+			ImGui::PushItemWidth(itemWidth * 1.1f);
+			GUI_Slider2Float("Smoothing (ms)##Pad", activeCrimsonConfig.Camera.smoothingMs, queuedCrimsonConfig.Camera.smoothingMs,
+				0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Full Orbit only. Eases the stick's turn over time, 0 turns it off.");
+			}
+			ImGui::PopItemWidth();
+			GUI_PopDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
+
+			ImGui::TableNextColumn();
+
+			GUI_Checkbox2("Invert Y##Pad", activeCrimsonConfig.Camera.invertY, queuedCrimsonConfig.Camera.invertY);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Inverts the right stick's vertical camera tilt.");
+			}
+
+			ImGui::TableNextRow(0, rowWidth);
+			ImGui::TableNextColumn();
+
+			GUI_PushDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
+			GUI_Checkbox2("Auto-Center Vertically##Pad", activeCrimsonConfig.Camera.autoCenterVertical, queuedCrimsonConfig.Camera.autoCenterVertical);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Full Orbit only. Eases the right stick's vertical tilt back to the default after a second without camera input.");
+			}
+			GUI_PopDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
 
 			ImGui::EndTable();
 		}
+
+		ImGui::Text("");
+
+		GUI_Title("MOUSE CAMERA");
+
+		GUI_PushDisable(!activeCrimsonInput.mouseSupport);
+		if (ImGui::BeginTable("MouseCameraTable", 3)) {
+
+			ImGui::TableSetupColumn("b1", 0, columnWidth * 2.0f);
+			ImGui::TableNextRow(0, rowWidth);
+			ImGui::TableNextColumn();
+
+			ImGui::PushItemWidth(itemWidth * 1.1f);
+			GUI_Slider2<uint8>("Sensitivity##Mouse", activeCrimsonInput.mouseSensitivityLevel, queuedCrimsonInput.mouseSensitivityLevel, 0, 10);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Mouse look speed.");
+			}
+			ImGui::PopItemWidth();
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushItemWidth(itemWidth * 1.1f);
+			GUI_Slider2Float("Acceleration##Mouse", activeCrimsonInput.mouseAcceleration, queuedCrimsonInput.mouseAcceleration,
+				CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Slow mouse movements turn less and fast movements turn more. 1 is linear.");
+			}
+			ImGui::PopItemWidth();
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushItemWidth(itemWidth * 1.1f);
+			GUI_Slider2Float("Smoothing (ms)##Mouse", activeCrimsonInput.mouseSmoothingMs, queuedCrimsonInput.mouseSmoothingMs,
+				0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Eases the mouse turn over time, 0 turns it off.");
+			}
+			ImGui::PopItemWidth();
+
+			ImGui::TableNextRow(0, rowWidth);
+			ImGui::TableNextColumn();
+
+			GUI_Checkbox2("Invert X##Mouse", activeCrimsonInput.mouseInvertX, queuedCrimsonInput.mouseInvertX);
+
+			ImGui::TableNextColumn();
+
+			GUI_Checkbox2("Invert Y##Mouse", activeCrimsonInput.mouseInvertY, queuedCrimsonInput.mouseInvertY);
+
+			ImGui::TableNextColumn();
+
+			GUI_Checkbox2("Auto-Center Vertically##Mouse", activeCrimsonInput.mouseAutoCenterVertical, queuedCrimsonInput.mouseAutoCenterVertical);
+
+			ImGui::EndTable();
+		}
+		GUI_PopDisable(!activeCrimsonInput.mouseSupport);
 
 		ImGui::Text("");
 
@@ -5706,9 +5825,10 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Third Person Camera", activeCrimsonConfig.Camera.thirdPersonCamera, queuedCrimsonConfig.Camera.thirdPersonCamera);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Replaces (almost) every Fixed Camera with the Third Person Camera, switching to Fixed Angles when apropriate.\n"
-				"The Shared Camera in Multiplayer always uses the Third Person Camera.");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Replaces (almost) every Fixed Camera with the Third Person Camera, switching to Fixed Angles when apropriate.\n"
+					"The Shared Camera in Multiplayer always uses the Third Person Camera.");
+			}
 
 			ImGui::TableNextColumn();
 
@@ -5719,37 +5839,41 @@ void CameraSection(size_t defaultFontSize) {
 				activeCrimsonConfig.Camera.lockOnDistance = 2;
 				queuedCrimsonConfig.Camera.lockOnDistance = 2;
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "A dynamic camera mode designed to enhance in-combat readability. Distances itself based on enemies' positioning.");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("A dynamic camera mode designed to enhance in-combat readability. Distances itself based on enemies' positioning.");
+			}
 
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Shared Camera in Single Player", activeCrimsonConfig.Camera.singlePlayerSharedCamera, queuedCrimsonConfig.Camera.singlePlayerSharedCamera);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Uses the Shared Camera, which frames every playable character, while Doppelganger is summoned\n"
-				"in Single Player.");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Uses the Shared Camera, which frames every playable character, while Doppelganger is summoned\n"
+					"in Single Player.");
+			}
 
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
 			ImGui::PushItemWidth(itemWidth * 1.27f);
 			UI::Combo2("Multiplayer Camera", multiplayerCameraNames, activeCrimsonConfig.Camera.multiplayerCameraMode, queuedCrimsonConfig.Camera.multiplayerCameraMode);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Default camera of multiplayer sessions.\n"
-				"\n"
-				"Splitscreen: every player gets their own view.\n"
-				"Shared Camera: a single camera frames every player.\n"
-				"Single Player Camera: the camera follows Player 1 only.\n"
-				"\n"
-				"Can be switched during a multiplayer session with the Toggle Multiplayer Camera hotkey (Hotkeys tab).");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Default camera of multiplayer sessions.\n"
+					"\n"
+					"Splitscreen: every player gets their own view.\n"
+					"Shared Camera: a single camera frames every player.\n"
+					"Single Player Camera: the camera follows Player 1 only.\n"
+					"\n"
+					"Can be switched during a multiplayer session with the Toggle Multiplayer Camera hotkey (Hotkeys tab).");
+			}
 			ImGui::PopItemWidth();
 
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Wall Pull-In", activeCrimsonConfig.Camera.wallPullIn, queuedCrimsonConfig.Camera.wallPullIn);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "When the Third Person Camera hits a wall, it moves closer to the character instead of getting stuck,\n"
-				"so it can keep rotating around them.");
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("When the Third Person Camera hits a wall, it moves closer to the character instead of getting stuck,\n"
+					"so it can keep rotating around them.");
+			}
 
 			ImGui::EndTable();
 		}
@@ -5771,8 +5895,8 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.fovMultiplier = 1.0f;
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.0f;
 
-			activeCrimsonConfig.Camera.sensitivity = 2;
-			queuedCrimsonConfig.Camera.sensitivity = 2;
+			activeCrimsonConfig.Camera.cutsceneFovMultiplier = 1.0f;
+			queuedCrimsonConfig.Camera.cutsceneFovMultiplier = 1.0f;
 
 			activeCrimsonConfig.Camera.invertX = true;
 			queuedCrimsonConfig.Camera.invertX = true;
@@ -5780,8 +5904,11 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.invertY = false;
 			queuedCrimsonConfig.Camera.invertY = false;
 
-			activeCrimsonConfig.Camera.lockedOff = true;
-			queuedCrimsonConfig.Camera.lockedOff = true;
+			activeCrimsonConfig.Camera.orbitMode = ORBITMODE::OFF;
+			queuedCrimsonConfig.Camera.orbitMode = ORBITMODE::OFF;
+
+			activeCrimsonConfig.Camera.autoCenterVertical = true;
+			queuedCrimsonConfig.Camera.autoCenterVertical = true;
 
 			activeCrimsonConfig.Camera.rightStickCameraCentering = 2;
 			queuedCrimsonConfig.Camera.rightStickCameraCentering = 2;
@@ -5792,6 +5919,9 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.autoAdjust = 0;
 			queuedCrimsonConfig.Camera.autoAdjust = 0;
 
+			activeCrimsonConfig.Camera.cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
+			queuedCrimsonConfig.Camera.cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
+
 			activeCrimsonConfig.Camera.thirdPersonCamera = false;
 			queuedCrimsonConfig.Camera.thirdPersonCamera = false;
 
@@ -5801,15 +5931,18 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.disableBossCamera = false;
 			queuedCrimsonConfig.Camera.disableBossCamera = false;
 
+			activeCrimsonConfig.Camera.singlePlayerSharedCamera = true;
+			queuedCrimsonConfig.Camera.singlePlayerSharedCamera = true;
+
 			activeCrimsonConfig.Camera.wallPullIn = false;
 			queuedCrimsonConfig.Camera.wallPullIn = false;
 		}
 
 		ImGui::SameLine();
 
-		if (GUI_Button("Vanilla with Third Person")) {
-			activeCrimsonConfig.Camera.distance = 0;
-			queuedCrimsonConfig.Camera.distance = 0;
+		if (GUI_Button("Vanilla Quality of Life")) {
+			activeCrimsonConfig.Camera.distance = 2;
+			queuedCrimsonConfig.Camera.distance = 2;
 
 			activeCrimsonConfig.Camera.lockOnDistance = 0;
 			queuedCrimsonConfig.Camera.lockOnDistance = 0;
@@ -5820,8 +5953,8 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.fovMultiplier = 1.0f;
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.0f;
 
-			activeCrimsonConfig.Camera.sensitivity = 2;
-			queuedCrimsonConfig.Camera.sensitivity = 2;
+			activeCrimsonConfig.Camera.cutsceneFovMultiplier = 1.0f;
+			queuedCrimsonConfig.Camera.cutsceneFovMultiplier = 1.0f;
 
 			activeCrimsonConfig.Camera.invertX = true;
 			queuedCrimsonConfig.Camera.invertX = true;
@@ -5829,11 +5962,14 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.invertY = false;
 			queuedCrimsonConfig.Camera.invertY = false;
 
-			activeCrimsonConfig.Camera.lockedOff = true;
-			queuedCrimsonConfig.Camera.lockedOff = true;
+			activeCrimsonConfig.Camera.orbitMode = ORBITMODE::LOCKED_OFF;
+			queuedCrimsonConfig.Camera.orbitMode = ORBITMODE::LOCKED_OFF;
 
-			activeCrimsonConfig.Camera.rightStickCameraCentering = 1;
-			queuedCrimsonConfig.Camera.rightStickCameraCentering = 1;
+			activeCrimsonConfig.Camera.autoCenterVertical = true;
+			queuedCrimsonConfig.Camera.autoCenterVertical = true;
+
+			activeCrimsonConfig.Camera.rightStickCameraCentering = 2;
+			queuedCrimsonConfig.Camera.rightStickCameraCentering = 2;
 
 			activeCrimsonConfig.Camera.followUpSpd = 0;
 			queuedCrimsonConfig.Camera.followUpSpd = 0;
@@ -5841,10 +5977,11 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.autoAdjust = 0;
 			queuedCrimsonConfig.Camera.autoAdjust = 0;
 
-			
-			activeCrimsonConfig.Camera.thirdPersonCamera = true;
-			queuedCrimsonConfig.Camera.thirdPersonCamera = true;
-			
+			activeCrimsonConfig.Camera.cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
+			queuedCrimsonConfig.Camera.cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
+
+			activeCrimsonConfig.Camera.thirdPersonCamera = false;
+			queuedCrimsonConfig.Camera.thirdPersonCamera = false;
 
 			activeCrimsonConfig.Camera.panoramicCam = false;
 			queuedCrimsonConfig.Camera.panoramicCam = false;
@@ -5852,8 +5989,11 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.disableBossCamera = false;
 			queuedCrimsonConfig.Camera.disableBossCamera = false;
 
-			activeCrimsonConfig.Camera.wallPullIn = false;
-			queuedCrimsonConfig.Camera.wallPullIn = false;
+			activeCrimsonConfig.Camera.singlePlayerSharedCamera = true;
+			queuedCrimsonConfig.Camera.singlePlayerSharedCamera = true;
+
+			activeCrimsonConfig.Camera.wallPullIn = true;
+			queuedCrimsonConfig.Camera.wallPullIn = true;
 		}
 
 		ImGui::SameLine();
@@ -5871,8 +6011,8 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.fovMultiplier = 1.2f;
 			queuedCrimsonConfig.Camera.fovMultiplier = 1.2f;
 
-			activeCrimsonConfig.Camera.sensitivity = 2;
-			queuedCrimsonConfig.Camera.sensitivity = 2;
+			activeCrimsonConfig.Camera.cutsceneFovMultiplier = 1.0f;
+			queuedCrimsonConfig.Camera.cutsceneFovMultiplier = 1.0f;
 
 			activeCrimsonConfig.Camera.invertX = true;
 			queuedCrimsonConfig.Camera.invertX = true;
@@ -5880,26 +6020,35 @@ void CameraSection(size_t defaultFontSize) {
 			activeCrimsonConfig.Camera.invertY = false;
 			queuedCrimsonConfig.Camera.invertY = false;
 
-			activeCrimsonConfig.Camera.lockedOff = true;
-			queuedCrimsonConfig.Camera.lockedOff = true;
+			activeCrimsonConfig.Camera.orbitMode = ORBITMODE::FULL_ORBIT;
+			queuedCrimsonConfig.Camera.orbitMode = ORBITMODE::FULL_ORBIT;
+
+			activeCrimsonConfig.Camera.autoCenterVertical = true;
+			queuedCrimsonConfig.Camera.autoCenterVertical = true;
 
 			activeCrimsonConfig.Camera.rightStickCameraCentering = 1;
 			queuedCrimsonConfig.Camera.rightStickCameraCentering = 1;
 
-			activeCrimsonConfig.Camera.followUpSpd = 2;
-			queuedCrimsonConfig.Camera.followUpSpd = 2;
+			activeCrimsonConfig.Camera.followUpSpd = 0;
+			queuedCrimsonConfig.Camera.followUpSpd = 0;
 
 			activeCrimsonConfig.Camera.autoAdjust = 0;
 			queuedCrimsonConfig.Camera.autoAdjust = 0;
 
+			activeCrimsonConfig.Camera.cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
+			queuedCrimsonConfig.Camera.cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
+
 			activeCrimsonConfig.Camera.thirdPersonCamera = true;
 			queuedCrimsonConfig.Camera.thirdPersonCamera = true;
 
-			activeCrimsonConfig.Camera.panoramicCam = true;
-			queuedCrimsonConfig.Camera.panoramicCam = true;
+			activeCrimsonConfig.Camera.panoramicCam = false;
+			queuedCrimsonConfig.Camera.panoramicCam = false;
 
 			activeCrimsonConfig.Camera.disableBossCamera = false;
 			queuedCrimsonConfig.Camera.disableBossCamera = false;
+
+			activeCrimsonConfig.Camera.singlePlayerSharedCamera = true;
+			queuedCrimsonConfig.Camera.singlePlayerSharedCamera = true;
 
 			activeCrimsonConfig.Camera.wallPullIn = true;
 			queuedCrimsonConfig.Camera.wallPullIn = true;

@@ -1,10 +1,12 @@
 #include "Core/RapidJSON.h"
+#include <algorithm>
 #include <tuple>
 #include <type_traits>
 #include "CrimsonConfigHandling.h"
 #include <filewritestream.h>
 #include <../CrimsonConfigGameplay.hpp>
 #include <../CrimsonInput.hpp>
+#include <../CrimsonMouseCamera.hpp>
 #pragma optimize("", off) // Disable all optimizations
 #ifdef NO_SAVE
 void SaveConfigFunction()
@@ -133,6 +135,177 @@ static std::string NumberedControllerProfileName(const std::vector<CrimsonInput:
 	}
 }
 
+// Renames a legacy member in place. The new name wins if the file somehow holds both.
+static bool RenameJSONMember(rapidjson::Value& object, const char* oldName, const char* newName,
+	rapidjson::Document::AllocatorType& allocator) {
+	if (!object.IsObject() || !object.HasMember(oldName)) return false;
+	auto oldMember = object.FindMember(oldName);
+	if (object.HasMember(newName)) {
+		object.RemoveMember(oldMember);
+		return false;
+	}
+	oldMember->name.SetString(newName, static_cast<rapidjson::SizeType>(strlen(newName)), allocator);
+	return true;
+}
+
+// ParseField only takes floats from JSON doubles, so integer entries need converting first.
+static void NormalizeCameraNumber(rapidjson::Value& camera, const char* name) {
+	if (!camera.IsObject() || !camera.HasMember(name)) return;
+	auto& member = camera[name];
+	if (!member.IsNumber()) {
+		Log("Camera setting %s is not a number, ignoring it", name);
+		return;
+	}
+	member.SetDouble(member.GetDouble());
+}
+
+// The old Smoothing keys held the response curve, which is Acceleration now.
+static void MigrateCameraAccelerationKeys(rapidjson::Document& root) {
+	auto& allocator = root.GetAllocator();
+	if (root.HasMember("Camera") && root["Camera"].IsObject()) {
+		auto& camera = root["Camera"];
+		if (camera.HasMember("smoothing")) {
+			if (camera["smoothing"].IsNumber()) {
+				RenameJSONMember(camera, "smoothing", "acceleration", allocator);
+			} else {
+				Log("Camera smoothing is not a number, ignoring it");
+			}
+		}
+	}
+}
+
+static void MigrateInputAccelerationKeys(rapidjson::Document& root) {
+	auto& allocator = root.GetAllocator();
+
+	if (root.HasMember("cameraSmoothing")) {
+		auto& old = root["cameraSmoothing"];
+		if (!old.IsArray()) {
+			Log("Input cameraSmoothing is not an array, ignoring it");
+		} else {
+			bool numeric = true;
+			for (const auto& entry : old.GetArray()) numeric = numeric && entry.IsNumber();
+			if (numeric) {
+				RenameJSONMember(root, "cameraSmoothing", "cameraAcceleration", allocator);
+			} else {
+				Log("Input cameraSmoothing has non-numeric entries, ignoring it");
+			}
+		}
+	}
+
+	auto migrateProfiles = [&allocator](rapidjson::Value& profiles) {
+		if (!profiles.IsArray()) return;
+		for (auto& profile : profiles.GetArray()) {
+			if (!profile.IsObject()) continue;
+			if (profile.HasMember("mouseSmoothing")) {
+				if (profile["mouseSmoothing"].IsNumber()) {
+					RenameJSONMember(profile, "mouseSmoothing", "mouseAcceleration", allocator);
+				} else {
+					Log("Input profile mouseSmoothing is not a number, ignoring it");
+				}
+			}
+			NormalizeCameraNumber(profile, "mouseAcceleration");
+			NormalizeCameraNumber(profile, "mouseSmoothingMs");
+		}
+	};
+
+	if (root.HasMember("inputProfiles")) migrateProfiles(root["inputProfiles"]);
+	for (const char* key : { "danteInputProfiles", "vergilInputProfiles" }) {
+		if (!root.HasMember(key) || !root[key].IsObject()) continue;
+		auto& group = root[key];
+		if (group.HasMember("profiles")) migrateProfiles(group["profiles"]);
+	}
+
+	// The player arrays parse floats unchecked, so a hand-edited string would assert in GetFloat.
+	auto sanitizeCameraArray = [](rapidjson::Value& object, const char* name, double fallback) {
+		if (!object.IsObject() || !object.HasMember(name)) return;
+		auto& array = object[name];
+		if (!array.IsArray()) return;
+		for (auto& entry : array.GetArray()) {
+			if (entry.IsNumber()) continue;
+			Log("Input %s has a non-numeric entry, using the default", name);
+			entry.SetDouble(fallback);
+		}
+	};
+	sanitizeCameraArray(root, "cameraAcceleration", 1.0);
+	sanitizeCameraArray(root, "cameraSmoothingMs", 0.0);
+}
+
+// Old 0-3 mouse sensitivity, mapped onto the 0-10 level scale.
+static uint8 LegacyMouseSensitivityLevel(uint8 level) {
+	switch (level) {
+	case 0: return 0;
+	case 1: return 2;
+	case 2: return 5;
+	case 3: return 9;
+	default: return 5;
+	}
+}
+
+// Old 0-3 pad sensitivity, Low/Medium/High map straight across and Highest becomes 5.
+static uint8 LegacyPadSensitivityLevel(uint8 level) {
+	switch (level) {
+	case 0: return 0;
+	case 1: return 1;
+	case 2: return 2;
+	case 3: return 5;
+	default: return 2;
+	}
+}
+
+// Keyboard profiles used to carry their own mouse settings, the Dante profile's become the global ones.
+static void MigrateGlobalMouseSettings(rapidjson::Value& root, rapidjson::Document::AllocatorType& allocator) {
+	if (!root.IsObject() || root.HasMember("mouseSupport")) return;
+
+	const rapidjson::Value* profiles = nullptr;
+	uint32 index = 0;
+	if (root.HasMember("inputProfiles") && root["inputProfiles"].IsArray()) {
+		profiles = &root["inputProfiles"];
+		if (root.HasMember("danteInputProfile") && root["danteInputProfile"].IsUint()) {
+			index = root["danteInputProfile"].GetUint();
+		}
+	} else if (root.HasMember("danteInputProfiles") && root["danteInputProfiles"].IsObject()) {
+		const auto& group = root["danteInputProfiles"];
+		if (group.HasMember("profiles") && group["profiles"].IsArray()) {
+			profiles = &group["profiles"];
+			if (group.HasMember("selected") && group["selected"].IsUint()) {
+				index = group["selected"].GetUint();
+			}
+		}
+	}
+	if (!profiles || index >= profiles->Size() || !(*profiles)[index].IsObject()) return;
+
+	const auto& profile = (*profiles)[index];
+	auto add = [&](const char* name, rapidjson::Value member) {
+		rapidjson::Value key;
+		key.SetString(name, allocator);
+		root.AddMember(key, member, allocator);
+	};
+
+	for (const char* name : { "mouseSupport", "mouseInvertX", "mouseInvertY", "mouseAutoCenterVertical" }) {
+		if (!root.HasMember(name) && profile.HasMember(name) && profile[name].IsBool()) {
+			add(name, rapidjson::Value(profile[name].GetBool()));
+		}
+	}
+	for (const char* name : { "mouseAcceleration", "mouseSmoothingMs" }) {
+		if (!root.HasMember(name) && profile.HasMember(name) && profile[name].IsNumber()) {
+			add(name, rapidjson::Value(profile[name].GetDouble()));
+		}
+	}
+
+	// Old profiles keyed sensitivity as 0-3, the level scale replaced it.
+	uint32 sensitivity = 0xFFFFFFFF;
+	if (profile.HasMember("mouseSensitivityLevel") && profile["mouseSensitivityLevel"].IsUint()
+		&& profile["mouseSensitivityLevel"].GetUint() <= 255) {
+		sensitivity = profile["mouseSensitivityLevel"].GetUint();
+	} else if (profile.HasMember("mouseSensitivity") && profile["mouseSensitivity"].IsUint()
+		&& profile["mouseSensitivity"].GetUint() <= 255) {
+		sensitivity = LegacyMouseSensitivityLevel(static_cast<uint8>(profile["mouseSensitivity"].GetUint()));
+	}
+	if (sensitivity != 0xFFFFFFFF && !root.HasMember("mouseSensitivityLevel")) {
+		add("mouseSensitivityLevel", rapidjson::Value(static_cast<unsigned int>(sensitivity)));
+	}
+}
+
 static void ValidateInputProfiles(CrimsonInput& input) {
 	auto old = std::move(input.inputProfiles);
 	input.inputProfiles = { CrimsonInput::MakeDefaultProfile() };
@@ -148,7 +321,6 @@ static void ValidateInputProfiles(CrimsonInput& input) {
 	input.danteInputProfile = input.danteInputProfile < remap.size() ? remap[input.danteInputProfile] : 0;
 	input.vergilInputProfile = input.vergilInputProfile < remap.size() ? remap[input.vergilInputProfile] : 0;
 	for (auto& profile : input.inputProfiles) {
-		if (profile.mouseSensitivity > 3) profile.mouseSensitivity = 3;
 		for (auto& bind : profile.binds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
 		for (auto& bind : profile.directWeaponBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
 		for (auto& bind : profile.menuBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
@@ -467,10 +639,24 @@ void LoadConfig()
 		return;
 	}
 
+	MigrateCameraAccelerationKeys(crimsonConfigRoot);
+
 	// CreateMembers would add the new key, so remember whether the file had it.
 	bool hadProfileData = false;
 	if (crimsonConfigRoot.HasMember("Actor") && crimsonConfigRoot["Actor"].IsObject()) {
 		hadProfileData = crimsonConfigRoot["Actor"].HasMember("playerProfileData");
+	}
+
+	// Sensitivity became a 0-10 level, so the old 0-3 value needs mapping.
+	bool hadOldCameraSensitivity = false;
+	uint8 oldCameraSensitivity = 0;
+	if (crimsonConfigRoot.HasMember("Camera") && crimsonConfigRoot["Camera"].IsObject()) {
+		auto& camera = crimsonConfigRoot["Camera"];
+		if (camera.HasMember("sensitivity") && camera["sensitivity"].IsUint() && camera["sensitivity"].GetUint() <= 255
+			&& !camera.HasMember("sensitivityLevel")) {
+			hadOldCameraSensitivity = true;
+			oldCameraSensitivity = static_cast<uint8>(camera["sensitivity"].GetUint());
+		}
 	}
 
 	CreateMembers(defaultConfig);
@@ -487,8 +673,23 @@ void LoadConfig()
 	// The actual configs are still untouched though.
 	// Let's update them!
 
+	if (crimsonConfigRoot.HasMember("Camera") && crimsonConfigRoot["Camera"].IsObject()) {
+		auto& camera = crimsonConfigRoot["Camera"];
+		NormalizeCameraNumber(camera, "acceleration");
+		NormalizeCameraNumber(camera, "smoothingMs");
+	}
+
 	ToConfig(queuedConfig);
 	ParseConfig(crimsonConfigRoot, queuedCrimsonConfig);
+
+	if (hadOldCameraSensitivity) {
+		queuedCrimsonConfig.Camera.sensitivityLevel = LegacyPadSensitivityLevel(oldCameraSensitivity);
+	}
+
+	queuedCrimsonConfig.Camera.acceleration = (std::max)(CrimsonMouseCamera::MIN_ACCELERATION,
+		(std::min)(CrimsonMouseCamera::MAX_ACCELERATION, queuedCrimsonConfig.Camera.acceleration));
+	queuedCrimsonConfig.Camera.smoothingMs =
+		(std::max)(0.0f, (std::min)(CrimsonMouseCamera::MAX_SMOOTHING_MS, queuedCrimsonConfig.Camera.smoothingMs));
 
 	// Style switch flux colours went from 7 to 8 rows when Darkslayer got slot 6, older files hold Vergil there.
 	if (crimsonConfigRoot.HasMember("StyleSwitchFX") && crimsonConfigRoot["StyleSwitchFX"].IsObject() &&
@@ -680,6 +881,24 @@ void LoadConfigInput() {
 		return;
 	}
 
+	MigrateInputAccelerationKeys(crimsonInputRoot);
+	MigrateGlobalMouseSettings(crimsonInputRoot, crimsonInputRoot.GetAllocator());
+
+	// Sensitivity became a 0-10 level, capture the old 0-3 values before parsing drops the old keys.
+	uint8 oldCameraSensitivity[PLAYER_COUNT];
+	for (auto& level : oldCameraSensitivity) {
+		level = 0xFF;
+	}
+	if (!crimsonInputRoot.HasMember("cameraSensitivityLevel")
+		&& crimsonInputRoot.HasMember("cameraSensitivity") && crimsonInputRoot["cameraSensitivity"].IsArray()) {
+		const auto& oldLevels = crimsonInputRoot["cameraSensitivity"].GetArray();
+		for (rapidjson::SizeType i = 0; i < oldLevels.Size() && i < static_cast<rapidjson::SizeType>(PLAYER_COUNT); ++i) {
+			if (oldLevels[i].IsUint() && oldLevels[i].GetUint() <= 255) {
+				oldCameraSensitivity[i] = static_cast<uint8>(oldLevels[i].GetUint());
+			}
+		}
+	}
+
 	// Check if the file has the old flat-array format (pre-BindPair migration).
 	// Old:  "dante1P": [17, 0, 18, 0, ...]
 	// New:  "dante1P": [{"slotA":17,"slotB":0}, ...]
@@ -698,6 +917,23 @@ void LoadConfigInput() {
 	} else {
 		ParseConfig(crimsonInputRoot, queuedCrimsonInput);
 	}
+
+	for (int i = 0; i < PLAYER_COUNT; ++i) {
+		if (oldCameraSensitivity[i] != 0xFF) {
+			queuedCrimsonInput.cameraSensitivityLevel[i] = LegacyPadSensitivityLevel(oldCameraSensitivity[i]);
+		}
+	}
+	for (int i = 0; i < PLAYER_COUNT; ++i) {
+		queuedCrimsonInput.cameraAcceleration[i] = (std::max)(CrimsonMouseCamera::MIN_ACCELERATION,
+			(std::min)(CrimsonMouseCamera::MAX_ACCELERATION, queuedCrimsonInput.cameraAcceleration[i]));
+		queuedCrimsonInput.cameraSmoothingMs[i] =
+			(std::max)(0.0f, (std::min)(CrimsonMouseCamera::MAX_SMOOTHING_MS, queuedCrimsonInput.cameraSmoothingMs[i]));
+	}
+	if (queuedCrimsonInput.mouseSensitivityLevel > 10) queuedCrimsonInput.mouseSensitivityLevel = 10;
+	queuedCrimsonInput.mouseAcceleration = (std::max)(CrimsonMouseCamera::MIN_ACCELERATION,
+		(std::min)(CrimsonMouseCamera::MAX_ACCELERATION, queuedCrimsonInput.mouseAcceleration));
+	queuedCrimsonInput.mouseSmoothingMs =
+		(std::max)(0.0f, (std::min)(CrimsonMouseCamera::MAX_SMOOTHING_MS, queuedCrimsonInput.mouseSmoothingMs));
 
 	s_removeLegacyInputProfiles = CanMigrateInputProfiles(crimsonInputRoot, "danteInputProfiles")
 		&& CanMigrateInputProfiles(crimsonInputRoot, "vergilInputProfiles");

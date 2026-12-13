@@ -1017,9 +1017,10 @@ uint8_t* PlayerMainActor(int player) {
 // 1P's camera settings live in CrimsonConfig, everyone else's in CrimsonInput.
 void ApplyPlayerCameraControls(int player, bool cameraLocked) {
 	const bool firstPlayer = player == 0;
-	CrimsonPatches::ApplyCameraSensitivity(firstPlayer ? activeCrimsonConfig.Camera.sensitivity : activeCrimsonInput.cameraSensitivity[player]);
+	CrimsonPatches::ApplyCameraSensitivity(firstPlayer ? activeCrimsonConfig.Camera.sensitivityLevel : activeCrimsonInput.cameraSensitivityLevel[player]);
 	Camera::ToggleInvertX(firstPlayer ? activeCrimsonConfig.Camera.invertX : activeCrimsonInput.cameraInvertX[player]);
-	CrimsonPatches::ToggleLockedOffCamera(!cameraLocked && activeCrimsonConfig.Camera.lockedOff,
+	const uint8 orbitMode = firstPlayer ? activeCrimsonConfig.Camera.orbitMode : activeCrimsonInput.cameraOrbitMode[player];
+	CrimsonPatches::ToggleLockedOffCamera(!cameraLocked && orbitMode == ORBITMODE::LOCKED_OFF,
 		firstPlayer ? activeCrimsonConfig.Camera.invertY : activeCrimsonInput.cameraInvertY[player]);
 }
 

@@ -166,6 +166,15 @@ void UpdateMouse() {
     CrimsonMouseMenu::Update();
 
     CoreImGui::DI8::UpdateMouse(appWindow, &mouse.state);
+
+    // ImGui gets no clicks while the mouse drives gameplay, a held click there holds WantCaptureKeyboard and eats WASD
+    if (CrimsonMouse::GameplayAllowed()) {
+        auto& io = ImGui::GetIO();
+
+        for_all(index, countof(io.MouseDown)) {
+            io.MouseDown[index] = false;
+        }
+    }
 }
 
 BOOL CreateGamepad_EnumFunction(LPCDIDEVICEINSTANCEA deviceInstanceAddr, LPVOID pvRef) {
@@ -449,6 +458,26 @@ static void ActivateWindow(HWND hWnd, bool active) {
 // Forward declaration for ImGui Win32 backend handler
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+static bool IsMouseButtonMessage(UINT message) {
+    switch (message) {
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONDBLCLK:
+    case WM_LBUTTONUP:
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONDBLCLK:
+    case WM_RBUTTONUP:
+    case WM_MBUTTONDOWN:
+    case WM_MBUTTONDBLCLK:
+    case WM_MBUTTONUP:
+    case WM_XBUTTONDOWN:
+    case WM_XBUTTONDBLCLK:
+    case WM_XBUTTONUP:
+        return true;
+    default:
+        return false;
+    }
+}
+
 namespace Hook::Windows {
 LRESULT WindowProc(HWND windowHandle, UINT message, WPARAM wParameter, LPARAM lParameter) {
     if (message == WM_DESTROY || (message == WM_ENDSESSION && wParameter)) {
@@ -460,7 +489,10 @@ LRESULT WindowProc(HWND windowHandle, UINT message, WPARAM wParameter, LPARAM lP
     // This handles WM_CHAR, WM_KEYDOWN, WM_KEYUP, WM_MOUSEMOVE, etc. internally
     // The wheel goes to ImGui while one of its mouse windows is up, or whenever the menu mouse
     // layer is off and it keeps its old behavior. Otherwise the game's menus use it.
-    if ((message != WM_MOUSEWHEEL || CrimsonMouseMenu::ImGuiGetsWheel()) &&
+    // Clicks stay out of ImGui during gameplay, a held click there sets WantCaptureKeyboard
+    // and the DI8 hook below would eat WASD.
+    if ((!(CrimsonMouse::GameplayAllowed() && IsMouseButtonMessage(message))) &&
+        (message != WM_MOUSEWHEEL || CrimsonMouseMenu::ImGuiGetsWheel()) &&
         ImGui_ImplWin32_WndProcHandler(windowHandle, message, wParameter, lParameter)) {
         // ImGui handled the message and consumed it - don't pass it to the game
         return true;

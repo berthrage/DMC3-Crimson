@@ -222,7 +222,7 @@ bool GameplayAllowed() {
 		&& !g_inGameCutscene
 		&& GetForegroundWindow() == appWindow
 		&& !CrimsonMouseMenu::ImGuiMouseOpen()
-		&& GetRuntimeProfile(activeCrimsonInput).mouseSupport;
+		&& activeCrimsonInput.mouseSupport;
 }
 
 bool RawBindDown(uint32 bind) {

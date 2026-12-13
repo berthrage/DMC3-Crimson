@@ -1,8 +1,21 @@
 #pragma once
 
+#include "Core/DataTypes.hpp"
+
 struct CameraData;
 
 namespace CrimsonMouseCamera {
+
+// Shared by the camera settings, their config clamps and the sliders.
+constexpr float MIN_ACCELERATION = 1.0f;
+constexpr float MAX_ACCELERATION = 2.0f;
+constexpr float MAX_SMOOTHING_MS = 100.0f;
+
+// Mouse only. 0 Low, 5 High, 9 the old Highest, 10 a bit past it.
+float SensitivityCurve(uint8 level, float low, float high, float highest);
+
+// Radians per 60 Hz tick on the pad.
+float PadTurnPerTick(uint8 level);
 
 void Update();
 

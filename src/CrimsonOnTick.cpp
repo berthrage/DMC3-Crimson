@@ -1637,7 +1637,7 @@ void GeneralCameraOptionsController() {
 		CrimsonPatches::CameraTiltController(cameraData, cameraControlMetadata);
 	}
 
-	CrimsonPatches::ToggleLockedOffCamera(g_disableCameraRotation ? false : activeCrimsonConfig.Camera.lockedOff, activeCrimsonConfig.Camera.invertY);
+	CrimsonPatches::ToggleLockedOffCamera(g_disableCameraRotation ? false : activeCrimsonConfig.Camera.orbitMode == ORBITMODE::LOCKED_OFF, activeCrimsonConfig.Camera.invertY);
 	CrimsonPatches::CameraLockOnDistanceController();
 }
 

@@ -23,6 +23,7 @@
 #include "CrimsonSDL.hpp"
 #include "CrimsonVibration.hpp"
 #include "CrimsonMouse.hpp"
+#include "CrimsonMouseCamera.hpp"
 #include "Actor.hpp"
 
 #define NUM_BINDS_WITHOUT_START 18
@@ -1146,9 +1147,7 @@ void ShowButtonConfigWindow() {
 	static const char* s_weaponWheelStickNames[2] = { "Right Stick", "Left Stick" };
 	static constexpr uint8 s_weaponWheelStickMap[2] = { RIGHT_STICK, LEFT_STICK };
 
-	static const char* s_cameraSensitivityNames[] = { "Low (Vanilla Default)", "Medium", "High", "Highest" };
-	// The mouse has no vanilla default to fall back to, it is a Crimson-only setting.
-	static const char* s_mouseSensitivityNames[] = { "Low", "Medium", "High", "Highest" };
+	static const char* s_cameraOrbitModeNames[] = { "Locked Off", "Full Orbit", "Off (Vanilla)" };
 	static const char* s_styleSwitchModeNames[] = { "Double Tap", "Cycling" };
 
 	const float scaleY      = CrimsonGUI::scaleFactorY;
@@ -1575,9 +1574,16 @@ void ShowButtonConfigWindow() {
 				ImGui::Text("");
 				PlayerPanelTitle("CAMERA CONTROL");
 
-				uint8& cameraSensitivity = (i == 0) ? activeCrimsonConfig.Camera.sensitivity : activeCrimsonInput.cameraSensitivity[i];
-				uint8& queuedCameraSensitivity = (i == 0) ? queuedCrimsonConfig.Camera.sensitivity : queuedCrimsonInput.cameraSensitivity[i];
-				UI::Combo2("Camera Sensitivity", s_cameraSensitivityNames, cameraSensitivity, queuedCameraSensitivity);
+				uint8& cameraSensitivityLevel = (i == 0) ? activeCrimsonConfig.Camera.sensitivityLevel : activeCrimsonInput.cameraSensitivityLevel[i];
+				uint8& queuedCameraSensitivityLevel = (i == 0) ? queuedCrimsonConfig.Camera.sensitivityLevel : queuedCrimsonInput.cameraSensitivityLevel[i];
+				GUI_Slider2<uint8>("Camera Sensitivity", cameraSensitivityLevel, queuedCameraSensitivityLevel, 0, 10);
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("0 is vanilla, 5 is the default.");
+				}
+
+				uint8& cameraOrbitMode = (i == 0) ? activeCrimsonConfig.Camera.orbitMode : activeCrimsonInput.cameraOrbitMode[i];
+				uint8& queuedCameraOrbitMode = (i == 0) ? queuedCrimsonConfig.Camera.orbitMode : queuedCrimsonInput.cameraOrbitMode[i];
+				UI::Combo2("Orbit Mode", s_cameraOrbitModeNames, cameraOrbitMode, queuedCameraOrbitMode);
 
 				bool& cameraInvertX = (i == 0) ? activeCrimsonConfig.Camera.invertX : activeCrimsonInput.cameraInvertX[i];
 				bool& queuedCameraInvertX = (i == 0) ? queuedCrimsonConfig.Camera.invertX : queuedCrimsonInput.cameraInvertX[i];
@@ -1588,6 +1594,26 @@ void ShowButtonConfigWindow() {
 				bool& cameraInvertY = (i == 0) ? activeCrimsonConfig.Camera.invertY : activeCrimsonInput.cameraInvertY[i];
 				bool& queuedCameraInvertY = (i == 0) ? queuedCrimsonConfig.Camera.invertY : queuedCrimsonInput.cameraInvertY[i];
 				GUI_Checkbox2("Invert Y", cameraInvertY, queuedCameraInvertY);
+
+				bool& cameraAutoCenter = (i == 0) ? activeCrimsonConfig.Camera.autoCenterVertical : activeCrimsonInput.cameraAutoCenterVertical[i];
+				bool& queuedCameraAutoCenter = (i == 0) ? queuedCrimsonConfig.Camera.autoCenterVertical : queuedCrimsonInput.cameraAutoCenterVertical[i];
+				float& cameraAcceleration = (i == 0) ? activeCrimsonConfig.Camera.acceleration : activeCrimsonInput.cameraAcceleration[i];
+				float& queuedCameraAcceleration = (i == 0) ? queuedCrimsonConfig.Camera.acceleration : queuedCrimsonInput.cameraAcceleration[i];
+				float& cameraSmoothingMs = (i == 0) ? activeCrimsonConfig.Camera.smoothingMs : activeCrimsonInput.cameraSmoothingMs[i];
+				float& queuedCameraSmoothingMs = (i == 0) ? queuedCrimsonConfig.Camera.smoothingMs : queuedCrimsonInput.cameraSmoothingMs[i];
+				GUI_PushDisable(cameraOrbitMode != ORBITMODE::FULL_ORBIT);
+				GUI_Checkbox2("Auto-Center Vertically", cameraAutoCenter, queuedCameraAutoCenter);
+				GUI_Slider2Float("Camera Acceleration", cameraAcceleration, queuedCameraAcceleration,
+					CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Full Orbit only. Response curve, eases the start of a stick push so small movements aim finer, 1 is linear.");
+				}
+				GUI_Slider2Float("Camera Smoothing (ms)", cameraSmoothingMs, queuedCameraSmoothingMs,
+					0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Full Orbit only. Eases the stick's turn over time, 0 turns it off.");
+				}
+				GUI_PopDisable(cameraOrbitMode != ORBITMODE::FULL_ORBIT);
 
 				ImGui::Text("");
 				PlayerPanelTitle("STYLE SWITCHING CONTROL");
@@ -1634,12 +1660,20 @@ void ShowButtonConfigWindow() {
 					queuedCrimsonInput.weaponWheelDisableCameraRotation[i] = defaultCrimsonInput.weaponWheelDisableCameraRotation[i];
 					activeCrimsonInput.weaponWheelStick[i] = defaultCrimsonInput.weaponWheelStick[i];
 					queuedCrimsonInput.weaponWheelStick[i] = defaultCrimsonInput.weaponWheelStick[i];
-					activeCrimsonInput.cameraSensitivity[i] = defaultCrimsonInput.cameraSensitivity[i];
-					queuedCrimsonInput.cameraSensitivity[i] = defaultCrimsonInput.cameraSensitivity[i];
+					activeCrimsonInput.cameraSensitivityLevel[i] = defaultCrimsonInput.cameraSensitivityLevel[i];
+					queuedCrimsonInput.cameraSensitivityLevel[i] = defaultCrimsonInput.cameraSensitivityLevel[i];
 					activeCrimsonInput.cameraInvertX[i] = defaultCrimsonInput.cameraInvertX[i];
 					queuedCrimsonInput.cameraInvertX[i] = defaultCrimsonInput.cameraInvertX[i];
 					activeCrimsonInput.cameraInvertY[i] = defaultCrimsonInput.cameraInvertY[i];
 					queuedCrimsonInput.cameraInvertY[i] = defaultCrimsonInput.cameraInvertY[i];
+					activeCrimsonInput.cameraOrbitMode[i] = defaultCrimsonInput.cameraOrbitMode[i];
+					queuedCrimsonInput.cameraOrbitMode[i] = defaultCrimsonInput.cameraOrbitMode[i];
+					activeCrimsonInput.cameraAutoCenterVertical[i] = defaultCrimsonInput.cameraAutoCenterVertical[i];
+					queuedCrimsonInput.cameraAutoCenterVertical[i] = defaultCrimsonInput.cameraAutoCenterVertical[i];
+					activeCrimsonInput.cameraAcceleration[i] = defaultCrimsonInput.cameraAcceleration[i];
+					queuedCrimsonInput.cameraAcceleration[i] = defaultCrimsonInput.cameraAcceleration[i];
+					activeCrimsonInput.cameraSmoothingMs[i] = defaultCrimsonInput.cameraSmoothingMs[i];
+					queuedCrimsonInput.cameraSmoothingMs[i] = defaultCrimsonInput.cameraSmoothingMs[i];
 					activeCrimsonInput.styleSwitchRebound[i] = defaultCrimsonInput.styleSwitchRebound[i];
 					queuedCrimsonInput.styleSwitchRebound[i] = defaultCrimsonInput.styleSwitchRebound[i];
 					activeCrimsonInput.quicksilverSwitchMode[i] = defaultCrimsonInput.quicksilverSwitchMode[i];
@@ -1649,12 +1683,20 @@ void ShowButtonConfigWindow() {
 					activeCrimsonInput.darkslayerSwitchMode[i] = defaultCrimsonInput.darkslayerSwitchMode[i];
 					queuedCrimsonInput.darkslayerSwitchMode[i] = defaultCrimsonInput.darkslayerSwitchMode[i];
 					if (i == 0) {
-						activeCrimsonConfig.Camera.sensitivity = defaultCrimsonConfig.Camera.sensitivity;
-						queuedCrimsonConfig.Camera.sensitivity = defaultCrimsonConfig.Camera.sensitivity;
+						activeCrimsonConfig.Camera.sensitivityLevel = defaultCrimsonConfig.Camera.sensitivityLevel;
+						queuedCrimsonConfig.Camera.sensitivityLevel = defaultCrimsonConfig.Camera.sensitivityLevel;
 						activeCrimsonConfig.Camera.invertX = defaultCrimsonConfig.Camera.invertX;
 						queuedCrimsonConfig.Camera.invertX = defaultCrimsonConfig.Camera.invertX;
 						activeCrimsonConfig.Camera.invertY = defaultCrimsonConfig.Camera.invertY;
 						queuedCrimsonConfig.Camera.invertY = defaultCrimsonConfig.Camera.invertY;
+						activeCrimsonConfig.Camera.orbitMode = defaultCrimsonConfig.Camera.orbitMode;
+						queuedCrimsonConfig.Camera.orbitMode = defaultCrimsonConfig.Camera.orbitMode;
+						activeCrimsonConfig.Camera.autoCenterVertical = defaultCrimsonConfig.Camera.autoCenterVertical;
+						queuedCrimsonConfig.Camera.autoCenterVertical = defaultCrimsonConfig.Camera.autoCenterVertical;
+						activeCrimsonConfig.Camera.acceleration = defaultCrimsonConfig.Camera.acceleration;
+						queuedCrimsonConfig.Camera.acceleration = defaultCrimsonConfig.Camera.acceleration;
+						activeCrimsonConfig.Camera.smoothingMs = defaultCrimsonConfig.Camera.smoothingMs;
+						queuedCrimsonConfig.Camera.smoothingMs = defaultCrimsonConfig.Camera.smoothingMs;
 						Camera::ToggleInvertX(activeCrimsonConfig.Camera.invertX);
 					}
 					GUI::save = true;
@@ -1788,17 +1830,6 @@ void ShowButtonConfigWindow() {
 			if (activeProfile && queuedProfile) {
 				ImGui::Separator();
 
-				GUI_Checkbox2("Enable Mouse Controls", activeProfile->mouseSupport, queuedProfile->mouseSupport);
-				ImGui::SameLine();
-				GUI_Checkbox2("Invert Mouse X", activeProfile->mouseInvertX, queuedProfile->mouseInvertX);
-				ImGui::SameLine();
-				GUI_Checkbox2("Invert Mouse Y", activeProfile->mouseInvertY, queuedProfile->mouseInvertY);
-				GUI_Checkbox2("Auto-Center Mouse Camera Vertically", activeProfile->mouseAutoCenterVertical, queuedProfile->mouseAutoCenterVertical);
-
-				ImGui::PushItemWidth(210.0f * scaleY);
-				UI::Combo2("Camera Sensitivity (Mouse)", s_mouseSensitivityNames, activeProfile->mouseSensitivity, queuedProfile->mouseSensitivity);
-				ImGui::PopItemWidth();
-
 				ImGui::Text("");
 
 				// One list for every bind, mouse buttons are just another bind value.
@@ -1817,9 +1848,9 @@ void ShowButtonConfigWindow() {
 				const float bindClearX = bindRowLabelX + bindButtonW + 6.0f * scaleY;
 				const float bind2X = bindClearX + bindClearW + 24.0f * scaleY;
 				const float bindClear2X = bind2X + bindButtonW + 6.0f * scaleY;
-				// Whatever is left after the header, minus the style section and the reset row drawn below the list.
+				// Whatever is left after the header, minus the style and mouse section and the reset row drawn below the list.
 				const float resetRowHeight = ImGui::GetFrameHeightWithSpacing() * 2.0f;
-				const float styleSectionHeight = ImGui::GetFrameHeightWithSpacing() * 3.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f;
+				const float styleSectionHeight = ImGui::GetFrameHeightWithSpacing() * 5.0f + ImGui::GetTextLineHeightWithSpacing() * 2.0f;
 				float bindListHeight = ImGui::GetContentRegionAvail().y - resetRowHeight - styleSectionHeight;
 				if (bindListHeight < 120.0f * scaleY) {
 					bindListHeight = 120.0f * scaleY;
@@ -1910,34 +1941,74 @@ void ShowButtonConfigWindow() {
 
 				ImGui::Separator();
 
-				PlayerPanelTitle("STYLE SWITCHING CONTROL");
+				if (ImGui::BeginTable("##mk_bottom", 2, ImGuiTableFlags_SizingStretchSame)) {
+					ImGui::TableNextRow();
 
-				{
-					static const char* s_mkStyleModeNames[] = { "Double Tap", "Cycling", "Off" };
-					static const char* s_mkStyleLabels[NUM_STYLE_BINDS] = { "Quicksilver Switch", "Doppelganger Switch", "Darkslayer Switch" };
-					ImGui::PushItemWidth(210.0f * scaleY);
-					for (int i = 0; i < NUM_STYLE_BINDS; i++) {
-						const bool noStyleBind = activeProfile->styleBinds[i].slotA == 0 && activeProfile->styleBinds[i].slotB == 0;
-						uint8& mode = MkStyleSwitchMode(activeCrimsonInput, i);
-						const int shown = mode < 3 ? mode : 0;
-						if (UI::BeginCombo(s_mkStyleLabels[i], s_mkStyleModeNames[shown], ImVec2{ 0.0f, 0.0f }, 0.6f)) {
-							for (int entry = 0; entry < 3; entry++) {
-								const bool offEntry = (entry == 2);
-								// Off is only selectable while the style has a direct bind.
-								if (ImGui::Selectable(s_mkStyleModeNames[entry], entry == shown,
-									(offEntry && noStyleBind) ? ImGuiSelectableFlags_Disabled : 0)) {
-									mode = static_cast<uint8>(entry);
-									MkStyleSwitchMode(queuedCrimsonInput, i) = mode;
-									GUI::save = true;
+					ImGui::TableNextColumn();
+					PlayerPanelTitle("STYLE SWITCHING CONTROL");
+
+					{
+						static const char* s_mkStyleModeNames[] = { "Double Tap", "Cycling", "Off" };
+						static const char* s_mkStyleLabels[NUM_STYLE_BINDS] = { "Quicksilver Switch", "Doppelganger Switch", "Darkslayer Switch" };
+						ImGui::PushItemWidth(210.0f * scaleY);
+						for (int i = 0; i < NUM_STYLE_BINDS; i++) {
+							const bool noStyleBind = activeProfile->styleBinds[i].slotA == 0 && activeProfile->styleBinds[i].slotB == 0;
+							uint8& mode = MkStyleSwitchMode(activeCrimsonInput, i);
+							const int shown = mode < 3 ? mode : 0;
+							if (UI::BeginCombo(s_mkStyleLabels[i], s_mkStyleModeNames[shown], ImVec2{ 0.0f, 0.0f }, 0.6f)) {
+								for (int entry = 0; entry < 3; entry++) {
+									const bool offEntry = (entry == 2);
+									// Off is only selectable while the style has a direct bind.
+									if (ImGui::Selectable(s_mkStyleModeNames[entry], entry == shown,
+										(offEntry && noStyleBind) ? ImGuiSelectableFlags_Disabled : 0)) {
+										mode = static_cast<uint8>(entry);
+										MkStyleSwitchMode(queuedCrimsonInput, i) = mode;
+										GUI::save = true;
+									}
+									if (offEntry && noStyleBind && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+										ImGui::SetTooltip("Off needs a direct style bind.");
+									}
 								}
-								if (offEntry && noStyleBind && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-									ImGui::SetTooltip("Off needs a direct style bind.");
-								}
+								ImGui::EndCombo();
 							}
-							ImGui::EndCombo();
 						}
+						ImGui::PopItemWidth();
+					}
+
+					ImGui::TableNextColumn();
+					PlayerPanelTitle("MOUSE CONTROLS");
+
+					GUI_Checkbox2("Enable Mouse Controls", activeCrimsonInput.mouseSupport, queuedCrimsonInput.mouseSupport);
+
+					GUI_PushDisable(!activeCrimsonInput.mouseSupport);
+					GUI_Checkbox2("Invert X##mkMouse", activeCrimsonInput.mouseInvertX, queuedCrimsonInput.mouseInvertX);
+					ImGui::SameLine();
+					GUI_Checkbox2("Invert Y##mkMouse", activeCrimsonInput.mouseInvertY, queuedCrimsonInput.mouseInvertY);
+					ImGui::SameLine();
+					GUI_Checkbox2("Auto-Center Vertically##mkMouse", activeCrimsonInput.mouseAutoCenterVertical, queuedCrimsonInput.mouseAutoCenterVertical);
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+						ImGui::SetTooltip("Eases the mouse camera's vertical tilt back to the default after a second without input.");
+					}
+
+					ImGui::PushItemWidth(150.0f * scaleY);
+					GUI_Slider2<uint8>("Sensitivity##mkMouse", activeCrimsonInput.mouseSensitivityLevel, queuedCrimsonInput.mouseSensitivityLevel, 0, 10);
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+						ImGui::SetTooltip("Mouse look speed.");
+					}
+					GUI_Slider2Float("Acceleration##mkMouse", activeCrimsonInput.mouseAcceleration, queuedCrimsonInput.mouseAcceleration,
+						CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+						ImGui::SetTooltip("Slow mouse movements turn less and fast movements turn more. 1 is linear.");
+					}
+					GUI_Slider2Float("Smoothing##mkMouse", activeCrimsonInput.mouseSmoothingMs, queuedCrimsonInput.mouseSmoothingMs,
+						0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
+					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+						ImGui::SetTooltip("Eases the mouse turn over time, 0 turns it off.");
 					}
 					ImGui::PopItemWidth();
+					GUI_PopDisable(!activeCrimsonInput.mouseSupport);
+
+					ImGui::EndTable();
 				}
 
 				ImGui::Separator();

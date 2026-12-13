@@ -213,11 +213,6 @@ struct CrimsonInput {
 	struct InputProfile {
 		std::string name;
 		bool mousePreset = false;
-		bool mouseSupport = true;
-		uint8 mouseSensitivity = 2;
-		bool mouseInvertX = false;
-		bool mouseInvertY = false;
-		bool mouseAutoCenterVertical = true;
 
 		BindPair binds[NUM_KEYBINDS] = {};
 		BindPair directWeaponBinds[NUM_DIRECT_WEAPON_BINDS] = {};
@@ -237,11 +232,6 @@ struct CrimsonInput {
 			return std::make_tuple(
 				std::make_pair("name", &Self::name),
 				std::make_pair("mousePreset", &Self::mousePreset),
-				std::make_pair("mouseSupport", &Self::mouseSupport),
-				std::make_pair("mouseSensitivity", &Self::mouseSensitivity),
-				std::make_pair("mouseInvertX", &Self::mouseInvertX),
-				std::make_pair("mouseInvertY", &Self::mouseInvertY),
-				std::make_pair("mouseAutoCenterVertical", &Self::mouseAutoCenterVertical),
 				std::make_pair("binds", &Self::binds),
 				std::make_pair("directWeaponBinds", &Self::directWeaponBinds),
 				std::make_pair("menuBinds", &Self::menuBinds),
@@ -266,7 +256,6 @@ struct CrimsonInput {
 	static InputProfile MakeDefaultProfile() {
 		InputProfile profile;
 		profile.name = "Default, Hybrid";
-		profile.mouseSensitivity = 1;
 		const BindPair binds[NUM_KEYBINDS] = {
 			{DI8::KEY::LEFT_SHIFT, DI8::KEY::TAB}, {DI8::KEY::U, MOUSE_BIND + 4}, {DI8::KEY::T, 0},
 			{DI8::KEY::ONE, 0}, {DI8::KEY::TWO, 0}, {DI8::KEY::FOUR, 0}, {DI8::KEY::THREE, 0},
@@ -287,9 +276,7 @@ struct CrimsonInput {
 	}
 
 	static bool SameProfileSettings(const InputProfile& a, const InputProfile& b) {
-		if (a.mousePreset != b.mousePreset || a.mouseSupport != b.mouseSupport
-			|| a.mouseSensitivity != b.mouseSensitivity || a.mouseInvertX != b.mouseInvertX
-			|| a.mouseInvertY != b.mouseInvertY || a.mouseAutoCenterVertical != b.mouseAutoCenterVertical) return false;
+		if (a.mousePreset != b.mousePreset) return false;
 		for (int i = 0; i < NUM_KEYBINDS; ++i)
 			if (a.binds[i].slotA != b.binds[i].slotA || a.binds[i].slotB != b.binds[i].slotB) return false;
 		for (int i = 0; i < NUM_DIRECT_WEAPON_BINDS; ++i)
@@ -385,9 +372,13 @@ struct CrimsonInput {
 	uint8 weaponWheelStick[PLAYER_COUNT] = { RIGHT_STICK, RIGHT_STICK, RIGHT_STICK, RIGHT_STICK };
 
 	// Index 0 is unused, 1P's camera settings stay in CrimsonConfig.Camera.
-	uint8 cameraSensitivity[PLAYER_COUNT] = { 2, 2, 2, 2 };
+	uint8 cameraSensitivityLevel[PLAYER_COUNT] = { 5, 5, 5, 5 };
 	bool cameraInvertX[PLAYER_COUNT] = { true, true, true, true };
 	bool cameraInvertY[PLAYER_COUNT] = {};
+	uint8 cameraOrbitMode[PLAYER_COUNT] = { ORBITMODE::FULL_ORBIT, ORBITMODE::FULL_ORBIT, ORBITMODE::FULL_ORBIT, ORBITMODE::FULL_ORBIT };
+	bool cameraAutoCenterVertical[PLAYER_COUNT] = { true, true, true, true };
+	float cameraAcceleration[PLAYER_COUNT] = { 2, 2, 2, 2 };
+	float cameraSmoothingMs[PLAYER_COUNT] = { 15, 15, 15, 15 };
 
 	// Rebound is ms to drop style inputs after an accepted one. Modes are 0 double tap, 1 cycling.
 	uint16 styleSwitchRebound[PLAYER_COUNT] = {};
@@ -399,6 +390,15 @@ struct CrimsonInput {
 	uint8 mkQuicksilverSwitchMode = 0;
 	uint8 mkDoppelgangerSwitchMode = 0;
 	uint8 mkDarkslayerSwitchMode = 0;
+
+	// Mouse camera, shared by every keyboard profile.
+	bool mouseSupport = true;
+	uint8 mouseSensitivityLevel = 2;
+	bool mouseInvertX = false;
+	bool mouseInvertY = false;
+	bool mouseAutoCenterVertical = true;
+	float mouseAcceleration = 1.0f;
+	float mouseSmoothingMs = 15.0f;
 
 	template <typename Self = CrimsonInput>
 	static constexpr auto Metadata() {
@@ -417,16 +417,27 @@ struct CrimsonInput {
 			std::make_pair("weaponWheelAnalogSwitching", &Self::weaponWheelAnalogSwitching),
 			std::make_pair("weaponWheelDisableCameraRotation", &Self::weaponWheelDisableCameraRotation),
 			std::make_pair("weaponWheelStick", &Self::weaponWheelStick),
-			std::make_pair("cameraSensitivity", &Self::cameraSensitivity),
+			std::make_pair("cameraSensitivityLevel", &Self::cameraSensitivityLevel),
 			std::make_pair("cameraInvertX", &Self::cameraInvertX),
 			std::make_pair("cameraInvertY", &Self::cameraInvertY),
+			std::make_pair("cameraOrbitMode", &Self::cameraOrbitMode),
+			std::make_pair("cameraAutoCenterVertical", &Self::cameraAutoCenterVertical),
+			std::make_pair("cameraAcceleration", &Self::cameraAcceleration),
+			std::make_pair("cameraSmoothingMs", &Self::cameraSmoothingMs),
 			std::make_pair("styleSwitchRebound", &Self::styleSwitchRebound),
 			std::make_pair("doppelgangerSwitchMode", &Self::doppelgangerSwitchMode),
 			std::make_pair("quicksilverSwitchMode", &Self::quicksilverSwitchMode),
 			std::make_pair("darkslayerSwitchMode", &Self::darkslayerSwitchMode),
 			std::make_pair("mkQuicksilverSwitchMode", &Self::mkQuicksilverSwitchMode),
 			std::make_pair("mkDoppelgangerSwitchMode", &Self::mkDoppelgangerSwitchMode),
-			std::make_pair("mkDarkslayerSwitchMode", &Self::mkDarkslayerSwitchMode)
+			std::make_pair("mkDarkslayerSwitchMode", &Self::mkDarkslayerSwitchMode),
+			std::make_pair("mouseSupport", &Self::mouseSupport),
+			std::make_pair("mouseSensitivityLevel", &Self::mouseSensitivityLevel),
+			std::make_pair("mouseInvertX", &Self::mouseInvertX),
+			std::make_pair("mouseInvertY", &Self::mouseInvertY),
+			std::make_pair("mouseAutoCenterVertical", &Self::mouseAutoCenterVertical),
+			std::make_pair("mouseAcceleration", &Self::mouseAcceleration),
+			std::make_pair("mouseSmoothingMs", &Self::mouseSmoothingMs)
 		);
 	}
 };

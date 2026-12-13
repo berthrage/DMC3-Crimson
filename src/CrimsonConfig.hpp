@@ -104,6 +104,14 @@ enum {
 };
 }
 
+namespace ORBITMODE {
+enum {
+	LOCKED_OFF,
+	FULL_ORBIT,
+	OFF
+};
+}
+
 namespace CAMERASHAKE {
 	enum {
 		OFF,
@@ -292,14 +300,17 @@ struct CrimsonConfig {
 	struct Camera {
 		float fovMultiplier = 1.2f;
 		float cutsceneFovMultiplier = 1.0f;
-		uint8 sensitivity = 2;
+		uint8 sensitivityLevel = 5;
 		uint8 followUpSpd = 0;
 		uint8 distance = 2;
 		uint8 lockOnDistance = 2;
 		uint8 verticalTilt = 0;
-		bool lockedOff = true;
+		uint8 orbitMode = ORBITMODE::FULL_ORBIT;
 		bool invertX = true;
 		bool invertY = false;
+		bool autoCenterVertical = true;
+		float acceleration = 2.0f;
+		float smoothingMs = 15.0f;
 		uint8 autoAdjust = 0;
 		uint8 rightStickCameraCentering = RIGHTSTICKCENTERCAM::ON;
 		uint8 cameraShake = CAMERASHAKE::ONLY_IN_SINGLE_PLAYER_CAM;
@@ -315,14 +326,17 @@ struct CrimsonConfig {
 			return std::make_tuple(
 				std::make_pair("fovMultiplier", &Self::fovMultiplier),
 				std::make_pair("cutsceneFovMultiplier", &Self::cutsceneFovMultiplier),
-				std::make_pair("sensitivity", &Self::sensitivity),
+				std::make_pair("sensitivityLevel", &Self::sensitivityLevel),
                 std::make_pair("followUpSpd", &Self::followUpSpd),
                 std::make_pair("distance", &Self::distance),
                 std::make_pair("lockOnDistance", &Self::lockOnDistance),
                 std::make_pair("verticalTilt", &Self::verticalTilt),
-                std::make_pair("lockedOff", &Self::lockedOff),
+                std::make_pair("orbitMode", &Self::orbitMode),
                 std::make_pair("invertX", &Self::invertX),
                 std::make_pair("invertY", &Self::invertY),
+                std::make_pair("autoCenterVertical", &Self::autoCenterVertical),
+                std::make_pair("acceleration", &Self::acceleration),
+                std::make_pair("smoothingMs", &Self::smoothingMs),
                 std::make_pair("autoAdjust", &Self::autoAdjust),
                 std::make_pair("rightStickCameraCentering", &Self::rightStickCameraCentering),
 				std::make_pair("cameraShake", &Self::cameraShake),
