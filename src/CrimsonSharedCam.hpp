@@ -13,4 +13,6 @@ bool Active();
 bool NeedsThirdPerson();
 // True while this module owns distanceCam, including the ease back to the preset after a mode ends.
 bool ApplyDistance(CameraData& cameraData);
+// Panoramic only, same distance smoothing as ApplyDistance.
+bool ApplyLockOnDistance(CameraData& cameraData);
 }

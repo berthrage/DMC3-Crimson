@@ -594,17 +594,15 @@ void CameraLockOnDistanceController() {
 		if (cameraData.distanceLockOn > 800.0f) {
 			cameraData.distanceLockOn = 430.0f;
 		}
-		return;
 	}
-
-	if (activeCrimsonConfig.Camera.lockOnDistance == 1) {
+	else if (activeCrimsonConfig.Camera.lockOnDistance == 1) {
 		cameraData.distanceLockOn = 360.0f;
-		return;
 	}
-
-	if (activeCrimsonConfig.Camera.lockOnDistance == 2) {
+	else if (activeCrimsonConfig.Camera.lockOnDistance == 2) {
 		HandleDynamicSPCameraDistance(cameraData.distanceLockOn, 430, 580);
 	}
+
+	CrimsonSharedCam::ApplyLockOnDistance(cameraData);
 }
 
 void CameraTiltController(CameraData* cameraData, CameraControlMetadata& cameraMetadata) {
@@ -774,7 +772,8 @@ void DisableLockOnCamera(bool enable) {
 
 	// dmc3.exe+569AD - C6 83 90 00 00 00 01 - mov byte ptr [rbx+00000090],01 { Setting this byte to 1 will trigger locked on cam }
 	if (enable) {
-		_nop((char*)(appBaseAddr + 0x569AD), 7);
+		// writing 0 instead of a NOP, a NOP leaves +0x90 stuck on 1/2 if we were already locked on
+		_patch((char*)(appBaseAddr + 0x569AD), (char*)"\xC6\x83\x90\x00\x00\x00\x00", 7);
 	}
 	else {
 		_patch((char*)(appBaseAddr + 0x569AD), (char*)"\xC6\x83\x90\x00\x00\x00\x01", 7);

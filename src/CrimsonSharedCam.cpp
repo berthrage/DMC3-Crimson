@@ -58,6 +58,10 @@ bool s_distanceValid = false;
 double s_distanceTime = 0.0;
 float s_distanceHold = 0.0f;
 bool s_pullingIn = false;
+float s_distanceDt = 1.0f / 60.0f;
+float s_lockOnBase = 0.0f;
+float s_lockOnWritten = 0.0f;
+bool s_lockOnOverride = false;
 double s_engageTime = -1.0;
 double s_releaseTime = -1.0;
 bool s_released = false;
@@ -91,7 +95,7 @@ float MaxDistance(bool shared) {
 }
 
 // The eye is on the far side of the focus, so a point ahead of the focus needs dot(o, forward) less distance.
-float RequiredDistance(const CameraData& cameraData, const glm::vec3& focus, bool includeEnemies) {
+float RequiredDistance(const CameraData& cameraData, const glm::vec3& frameFocus, const glm::vec3& rangeCenter, bool includeEnemies) {
 	const glm::vec3 eye(cameraData.data[0].x, cameraData.data[0].y, cameraData.data[0].z);
 	const glm::vec3 lookat(cameraData.data[1].x, cameraData.data[1].y, cameraData.data[1].z);
 
@@ -120,9 +124,6 @@ float RequiredDistance(const CameraData& cameraData, const glm::vec3& focus, boo
 	const float aspect = (g_uiSize.y > 1.0f) ? (g_uiSize.x / g_uiSize.y) : (16.0f / 9.0f);
 	const float tanX = tanY * aspect;
 
-	// The game puts the lookat at +0xD0 above the target we write, so frame from there.
-	const glm::vec3 frameFocus = focus + glm::vec3(0.0f, cameraData.height, 0.0f);
-
 	float required = BaseDistance();
 	auto consider = [&](const glm::vec3& position) {
 		const glm::vec3 offset = position - frameFocus;
@@ -137,12 +138,44 @@ float RequiredDistance(const CameraData& cameraData, const glm::vec3& focus, boo
 	}
 	if (includeEnemies) {
 		for (std::size_t i = 0; i < s_enemyPointCount; ++i) {
-			if (glm::length(s_enemyPoints[i] - focus) < kPanoramicFrameRange) {
+			if (glm::length(s_enemyPoints[i] - rangeCenter) < kPanoramicFrameRange) {
 				consider(s_enemyPoints[i]);
 			}
 		}
 	}
 	return required;
+}
+
+void StepDistance(float target, float minDistance, float maxDistance, float dt) {
+	if (target > s_distance) {
+		s_distance += (target - s_distance) * (1.0f - expf(-dt / kDistanceOutTau));
+		s_distanceHold = 0.0f;
+		s_pullingIn = false;
+	} else if (target < s_distance) {
+		if (!s_pullingIn) {
+			if (target < s_distance * kDistanceDeadband) {
+				s_distanceHold += dt;
+				if (s_distanceHold >= kDistanceHoldTime) {
+					s_pullingIn = true;
+				}
+			} else {
+				s_distanceHold = 0.0f;
+			}
+		}
+		if (s_pullingIn) {
+			s_distance += (target - s_distance) * (1.0f - expf(-dt / kDistanceInTau));
+			if (s_distance - target < kPullingInStop) {
+				s_distance = target;
+				s_pullingIn = false;
+			}
+		}
+	}
+
+	s_distance = (std::max)(s_distance, minDistance);
+	if (s_distance > maxDistance) {
+		// a preset or mode change can leave the old, longer distance behind, ease it in instead of snapping
+		s_distance += (maxDistance - s_distance) * (1.0f - expf(-dt / kDistanceInTau));
+	}
 }
 
 } // namespace
@@ -439,6 +472,7 @@ bool ApplyDistance(CameraData& cameraData) {
 	const double now = CrimsonClock::Time();
 	const float dt = (s_distanceTime > 0.0) ? static_cast<float>((std::clamp)(now - s_distanceTime, 0.0, 0.1)) : (1.0f / 60.0f);
 	s_distanceTime = now;
+	s_distanceDt = dt;
 
 	if (!shared && !panoramic) {
 		if (!s_distanceValid) {
@@ -454,6 +488,10 @@ bool ApplyDistance(CameraData& cameraData) {
 		return true;
 	}
 
+	if (panoramic && cameraData.transitionToLockOnCam != 0) {
+		return true; // ApplyLockOnDistance frames it
+	}
+
 	const float maxDistance = MaxDistance(shared);
 	if (!s_distanceValid) {
 		s_distance = (std::clamp)(cameraData.distanceCam, baseDistance, maxDistance);
@@ -463,39 +501,53 @@ bool ApplyDistance(CameraData& cameraData) {
 	}
 
 	const glm::vec3 focus = s_focusValid ? s_focus : s_mainPosition;
-	const float required = RequiredDistance(cameraData, focus, panoramic);
+	// The game puts the lookat at +0xD0 above the target we write, so frame from there.
+	const float required = RequiredDistance(cameraData, focus + glm::vec3(0.0f, cameraData.height, 0.0f), focus, panoramic);
 	const float target = (std::clamp)(required, baseDistance, maxDistance);
 
-	if (target > s_distance) {
-		s_distance += (target - s_distance) * (1.0f - expf(-dt / kDistanceOutTau));
+	StepDistance(target, baseDistance, maxDistance, dt);
+	cameraData.distanceCam = s_distance;
+	return true;
+}
+
+// Panoramic only, Shared keeps lock-on cam off. Runs after CameraLockOnDistanceController applied its preset.
+bool ApplyLockOnDistance(CameraData& cameraData) {
+	// the preset controller may leave our last write alone, so remember the vanilla value ourselves
+	const float base = (s_lockOnOverride && cameraData.distanceLockOn == s_lockOnWritten) ? s_lockOnBase : cameraData.distanceLockOn;
+	s_lockOnBase = base;
+
+	const bool active = s_mode == Mode::Panoramic && activeCrimsonConfig.Camera.distance == 2 &&
+		cameraData.transitionToLockOnCam != 0 && cameraData.targetBaseAddr;
+	glm::vec3 player, target, lookat;
+	if (!active ||
+		!ReadPosition(*reinterpret_cast<vec4*>(cameraData.targetBaseAddr + 0x80), player) ||
+		!ReadPosition(cameraData.lockOnTargetPos, target) ||
+		!ReadPosition(cameraData.camcoords1, lookat)) {
+		if (s_lockOnOverride) {
+			cameraData.distanceLockOn = base;
+			s_lockOnOverride = false;
+		}
+		return false;
+	}
+	player.y += cameraData.height;
+
+	// UpdateCameraLockOn_sub_1400572A0 adds a quarter of the player/target gap on top of distanceLockOn
+	const float extra = 0.25f * glm::length(target - player);
+	const float minDistance = base + extra;
+	const float maxDistance = (std::max)(MaxDistance(false) + extra, minDistance);
+	if (!s_distanceValid) {
+		s_distance = minDistance;
+		s_distanceValid = true;
 		s_distanceHold = 0.0f;
 		s_pullingIn = false;
-	} else if (target < s_distance) {
-		if (!s_pullingIn) {
-			if (target < s_distance * kDistanceDeadband) {
-				s_distanceHold += dt;
-				if (s_distanceHold >= kDistanceHoldTime) {
-					s_pullingIn = true;
-				}
-			} else {
-				s_distanceHold = 0.0f;
-			}
-		}
-		if (s_pullingIn) {
-			s_distance += (target - s_distance) * (1.0f - expf(-dt / kDistanceInTau));
-			if (s_distance - target < kPullingInStop) {
-				s_distance = target;
-				s_pullingIn = false;
-			}
-		}
 	}
 
-	s_distance = (std::max)(s_distance, baseDistance);
-	if (s_distance > maxDistance) {
-		// a preset or mode change can leave the old, longer distance behind, ease it in instead of snapping
-		s_distance += (maxDistance - s_distance) * (1.0f - expf(-dt / kDistanceInTau));
-	}
-	cameraData.distanceCam = s_distance;
+	const float required = RequiredDistance(cameraData, lookat, s_mainPosition, true);
+	StepDistance((std::clamp)(required, minDistance, maxDistance), minDistance, maxDistance, s_distanceDt);
+
+	s_lockOnWritten = s_distance - extra;
+	s_lockOnOverride = true;
+	cameraData.distanceLockOn = s_lockOnWritten;
 	return true;
 }
 

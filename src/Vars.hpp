@@ -3051,7 +3051,8 @@ struct CameraData {
     _(14);
     vec4 lastTargetPos; // 0xA0
     byte8* targetBaseAddr; // 0xB0
-    _(24);
+    _(8);
+    vec4 lockOnTargetPos; // 0xC0 locked target, filled by SelectCameraMode_sub_140056950
     float height;   // 0xD0
     float tilt;     // 0xD4
     float distanceCam; // 0xD8
@@ -3079,6 +3080,7 @@ static_assert(offsetof(CameraData, transitionToLockOnCam) == 0x90);
 static_assert(offsetof(CameraData, holdUntilTargetMoves) == 0x91);
 static_assert(offsetof(CameraData, lastTargetPos) == 0xA0);
 static_assert(offsetof(CameraData, targetBaseAddr) == 0xB0);
+static_assert(offsetof(CameraData, lockOnTargetPos) == 0xC0);
 static_assert(offsetof(CameraData, height) == 0xD0);
 static_assert(offsetof(CameraData, tilt) == 0xD4);
 static_assert(offsetof(CameraData, distanceCam) == 0xD8);
