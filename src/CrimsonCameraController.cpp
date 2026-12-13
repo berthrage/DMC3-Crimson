@@ -10,7 +10,7 @@
 #include "Vars.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonPatches.hpp"
-#include "CrimsonOnTick.hpp"
+#include "CrimsonSharedCam.hpp"
 #include "Config.hpp"
 #include "CrimsonClock.hpp"
 #include "CrimsonSplitscreen.hpp"
@@ -271,7 +271,7 @@ namespace CrimsonCameraController {
 		auto& cameraConfig = activeCrimsonConfig.Camera;
 
 		// The multiplayer shared camera frames every player itself, so it can never fall back to a room camera.
-		const bool thirdPersonWanted = cameraConfig.thirdPersonCamera || CrimsonOnTick::SharedCameraNeedsThirdPerson();
+		const bool thirdPersonWanted = cameraConfig.thirdPersonCamera || CrimsonSharedCam::NeedsThirdPerson();
 
 		//if TPS is off, we're either turning the camera off or it's already off.
 		if (!thirdPersonWanted){
@@ -706,10 +706,6 @@ static bool PullEyeInFromWall(CameraData& camera) {
 
 	SetPoint(camera.camcoords1b, state.pulledEye);
 	camera.camcoords1b.a = 1.0f;
-
-	// The panoramic camera reads this as "the camera is against a wall" and pulls its own distance in, which would
-	// stack on top of the pull-in here. The slide above leaves the cell count of the long segment in it.
-	*reinterpret_cast<uint8*>(&g_cameraHittingWall) = 1;
 	return true;
 }
 
@@ -720,8 +716,7 @@ static void __fastcall sub_1400567E0(int64_t a1) {
 	sub_1400567E0 trampoline = (sub_1400567E0)trampoline_raw;
 
 	auto& camera = *reinterpret_cast<CameraData*>(a1);
-	const bool sharedCamera = g_isMPCamActive && activeConfig.Actor.enable;
-	if (activeCrimsonConfig.Camera.wallPullIn && !sharedCamera && camera.transitionToLockOnCam == 0) {
+	if (activeCrimsonConfig.Camera.wallPullIn && camera.transitionToLockOnCam == 0) {
 		if (PullEyeInFromWall(camera)) {
 			return;
 		}
@@ -734,8 +729,7 @@ static void __fastcall sub_1400567E0(int64_t a1) {
 // UpdateCameraOrbit_sub_140057520 is hooked by CrimsonSplitscreen, which calls these around it.
 bool CrimsonCameraController::OrbitBegin(int64_t a1) {
 	auto& camera = *reinterpret_cast<CameraData*>(a1);
-	const bool sharedCamera = g_isMPCamActive && activeConfig.Actor.enable;
-	if (!activeCrimsonConfig.Camera.wallPullIn || sharedCamera) {
+	if (!activeCrimsonConfig.Camera.wallPullIn) {
 		return false;
 	}
 

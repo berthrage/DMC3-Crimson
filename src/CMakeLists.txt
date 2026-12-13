@@ -224,6 +224,8 @@ file(GLOB MAIN_SRC
     CrimsonResolution.hpp
     CrimsonCameraController.cpp
     CrimsonCameraController.hpp
+    CrimsonSharedCam.cpp
+    CrimsonSharedCam.hpp
     CrimsonDetours.cpp
     CrimsonDetours.hpp
     CrimsonEnemyAITarget.cpp

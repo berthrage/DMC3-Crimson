@@ -15,10 +15,10 @@
 #include "Core/Macros.h"
 #include "CrimsonUtil.hpp"
 #include "CrimsonSplitscreen.hpp"
+#include "CrimsonSharedCam.hpp"
 #include "CrimsonMouseCamera.hpp"
 #include <iostream>
 #include <iomanip>
-#include "DebugDrawDX11.hpp"
 
 #pragma region GameplayImprovements
 
@@ -545,414 +545,6 @@ void HandleDynamicSPCameraDistance(float& cameraDistance, float groundDistance, 
 	}
 }
 
-void HandlePanoramicSPCameraDistance(float& cameraDistance, float groundDistance, float airDistance) {
-	if (!g_isMPCamActive) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-	}
-
-	static auto lastAdjustmentTime = std::chrono::steady_clock::now();
-	const auto timeThreshold = std::chrono::milliseconds(1000); // 1 second delay
-	static auto lastWallClearTime = std::chrono::steady_clock::now();
-	const auto wallCooldown = std::chrono::milliseconds(800); // Cooldown after wall collision
-
-	auto pool_2128 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
-	if (!pool_2128 || !pool_2128[8]) return;
-	auto& enemyVectorData = *reinterpret_cast<EnemyVectorData*>(pool_2128[8]);
-
-	auto pool_10222 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
-	if (!pool_10222 || !pool_10222[3]) return;
-	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(pool_10222[3]);
-	auto& cloneMainActorData = *reinterpret_cast<PlayerActorData*>(mainActorData.cloneActorBaseAddr);
-
-	const float baseResX = 1920.0f;
-	const float baseResY = 1080.0f;
-	float screenWidth = g_uiSize.x;
-	float screenHeight = g_uiSize.y;
-	float scaleFactorX = screenWidth / baseResX;
-	float scaleFactorY = screenWidth / baseResY;
-
-	// Define the screen margin buffer
-	const float screenMarginForZoomIn = 115.0f * scaleFactorX;  // Safe margin for zooming in
-	const float screenMarginForZoomOut = 50.0f * scaleFactorX;
-
-	float maxDistance = (mainActorData.state & STATE::IN_AIR) ? 680.0f : 480.0f; // Maximum allowed camera distance
-	bool needZoomOut = false;
-
-
-		
-	
-
-	for (int i = 0; i < activeConfig.Actor.playerCount * 2; i++) {
-		float distanceTo1P = g_plEntityTo1PDistances[i];
-
-		if (distanceTo1P >= 2800.0f) {
-			HandleDynamicSPCameraDistance(cameraDistance, groundDistance, airDistance);
-			return; // Early exit, no need to adjust further
-		}
-
-		auto& screenPos = g_plEntityScreenPositions[i];
-
-		// Check if the entity is close to the edges of the screen (buffer for zooming out)
-		if (screenPos.x <= screenMarginForZoomOut || screenPos.x >= (screenWidth - screenMarginForZoomOut) ||
-			screenPos.y <= screenMarginForZoomOut || screenPos.y >= (screenHeight - screenMarginForZoomOut)) {
-			needZoomOut = true;
-		}
-	}
-
-	float closestEnemyDistance = FLT_MAX;
-	for (std::size_t i = 0; i < 50; ++i) {
-		auto& enemy = enemyVectorData.metadata[i];
-		if (!enemy.baseAddr) continue;
-		auto& enemyData = *reinterpret_cast<EnemyActorData*>(enemy.baseAddr);
-		if (!enemyData.baseAddr) continue;
-
-		SimpleVec3 enemyScreenPos = debug_draw_world_to_screen((const float*)&enemyData.position, 1.0f);
-		float enemyDistance = g_enemiesTo1PDistances[i];
-		if (enemyDistance < closestEnemyDistance) {
-			closestEnemyDistance = enemyDistance;
-		}
-
-		if ((enemyScreenPos.x <= screenMarginForZoomOut || enemyScreenPos.x >= (screenWidth - screenMarginForZoomOut) ||
-			enemyScreenPos.y <= screenMarginForZoomOut || enemyScreenPos.y >= (screenHeight - screenMarginForZoomOut)) &&
-			enemyDistance < maxDistance) {
-			needZoomOut = true;
-		}
-	}
-
-	// Additional check: Are all entities within the screen margin for zooming in?
-	bool allEntitiesInCenter = true;
-	for (int i = 0; i < activeConfig.Actor.playerCount * 2; i++) {
-		auto& screenPos = g_plEntityScreenPositions[i];
-
-		if (screenPos.x <= screenMarginForZoomIn || screenPos.x >= (screenWidth - screenMarginForZoomIn) ||
-			screenPos.y <= screenMarginForZoomIn || screenPos.y >= (screenHeight - screenMarginForZoomIn)) {
-			allEntitiesInCenter = false;
-			break; // Early exit if any entity is near the edge
-		}
-	}
-
-	for (auto enemy : enemyVectorData.metadata) {
-		if (!enemy.baseAddr) continue;
-		auto& enemyData = *reinterpret_cast<EnemyActorData*>(enemy.baseAddr);
-		if (!enemyData.baseAddr) continue;
-
-		SimpleVec3 enemyScreenPos = debug_draw_world_to_screen((const float*)&enemyData.position, 1.0f);
-
-		if (enemyScreenPos.x <= screenMarginForZoomIn || enemyScreenPos.x >= (screenWidth - screenMarginForZoomIn) ||
-			enemyScreenPos.y <= screenMarginForZoomIn || enemyScreenPos.y >= (screenHeight - screenMarginForZoomIn)) {
-			allEntitiesInCenter = false;
-			break; // Early exit if any entity is near the edge
-		}
-	}
-
-	// --- Camera collision logic (same as multiplayer camera) ---
-	if (g_cameraHittingWall > 1) {
-		// Immediate approach when deeply colliding
-		cameraDistance -= 40.0f * g_frameRateMultiplier; // Approach faster if needed
-		if (cameraDistance < groundDistance) cameraDistance = groundDistance;
-		lastWallClearTime = std::chrono::steady_clock::now(); // Reset cooldown
-	} else if (g_cameraHittingWall == 1) {
-		// Only allow pull-back if cooldown has passed
-		auto now = std::chrono::steady_clock::now();
-		if (now - lastWallClearTime > wallCooldown) {
-			if (g_inCombat) {
-				// Handle camera distance adjustment based on screen position
-				float deltaTime = CrimsonClock::DeltaTime();
-				if (needZoomOut) {
-					lastAdjustmentTime = std::chrono::steady_clock::now(); // Reset timer
-					cameraDistance += (maxDistance - cameraDistance) * (1.0f - std::exp(-10.0f * deltaTime));
-				} else {
-					auto currentTime = std::chrono::steady_clock::now();
-					auto timeSinceLastAdjustment = currentTime - lastAdjustmentTime;
-
-					// Adjust the camera back if all entities are in the center and cooldown time has passed
-					if (timeSinceLastAdjustment > timeThreshold && allEntitiesInCenter) {
-						if (cameraDistance > groundDistance + 5.0f) { // Added Deadzone tolerance
-							cameraDistance -= (cameraDistance - groundDistance) * (1.0f - std::exp(-3.0f * deltaTime));
-							if (cameraDistance < groundDistance) {
-								cameraDistance = groundDistance; // Prevent going below default distance
-							}
-						}
-					}
-				}
-
-				// Zoom in if closest enemy is far away
-				if (closestEnemyDistance > 800.0f) {
-					cameraDistance -= (cameraDistance - groundDistance) * (1.0f - std::exp(-2.0f * deltaTime));
-					if (cameraDistance < groundDistance) {
-						cameraDistance = groundDistance; // Prevent going below default distance
-					}
-				}
-			} else {
-				float deltaTime = CrimsonClock::DeltaTime();
-				// Smoothly reset to ground distance when out of combat or returning to the ground
-				if (std::abs(cameraDistance - groundDistance) > 5.0f) { // Deadzone
-					cameraDistance += (groundDistance - cameraDistance) * (1.0f - std::exp(-3.0f * deltaTime));
-				} else {
-					cameraDistance = groundDistance;
-				}
-			}
-		}
-	} else {
-		// Not colliding, normal logic
-		if (g_inCombat) {
-			// Handle camera distance adjustment based on screen position
-			float deltaTime = CrimsonClock::DeltaTime();
-			if (needZoomOut) {
-				lastAdjustmentTime = std::chrono::steady_clock::now(); // Reset timer
-				cameraDistance += (maxDistance - cameraDistance) * (1.0f - std::exp(-10.0f * deltaTime));
-			} else {
-				auto currentTime = std::chrono::steady_clock::now();
-				auto timeSinceLastAdjustment = currentTime - lastAdjustmentTime;
-
-				// Adjust the camera back if all entities are in the center and cooldown time has passed
-				if (timeSinceLastAdjustment > timeThreshold && allEntitiesInCenter) {
-					if (cameraDistance > groundDistance + 5.0f) { // Added Deadzone tolerance
-						cameraDistance -= (cameraDistance - groundDistance) * (1.0f - std::exp(-3.0f * deltaTime));
-						if (cameraDistance < groundDistance) {
-							cameraDistance = groundDistance; // Prevent going below default distance
-						}
-					}
-				}
-			}
-
-			// Zoom in if closest enemy is far away
-			if (closestEnemyDistance > 800.0f) {
-				cameraDistance -= (cameraDistance - groundDistance) * (1.0f - std::exp(-2.0f * deltaTime));
-				if (cameraDistance < groundDistance) {
-					cameraDistance = groundDistance; // Prevent going below default distance
-				}
-			}
-		} else {
-			float deltaTime = CrimsonClock::DeltaTime();
-			// Smoothly reset to ground distance when out of combat or returning to the ground
-			if (std::abs(cameraDistance - groundDistance) > 5.0f) {
-				cameraDistance += (groundDistance - cameraDistance) * (1.0f - std::exp(-3.0f * deltaTime));
-			} else {
-				cameraDistance = groundDistance;
-			}
-		}
-	}
-}
-
-void HandleMultiplayerCameraDistance(float& cameraDistance, float groundDistanceSP, float airDistanceSP) {
-	// Splitscreen cameras keep the single-player distance and FOV.
-	if (CrimsonSplitscreen::Enabled()) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-		return;
-	}
-
-	auto pool_166 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
-	if (!pool_166 || !pool_166[3]) return;
-	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(pool_166[3]);
-
-	static auto lastAdjustmentTime = std::chrono::steady_clock::now();
-	const auto timeThreshold = std::chrono::milliseconds(2500); // 2.5 seconds delay
-	static auto lastWallClearTime = std::chrono::steady_clock::now();
-	const auto wallCooldown = std::chrono::milliseconds(800); // Cooldown after wall collision
-
-	static bool fovWasIncreased = false;
-	const float maxFovMultiplier = 1.6f;
-	const float fovIncreaseSpeed = 0.035f; // Faster transition when entity goes off-screen
-	const float fovDecreaseSpeed = 0.12f; // Faster recovery to normal
-
-	static auto allInCenterStartTime = std::chrono::steady_clock::time_point{};
-	const auto allInCenterCooldown = std::chrono::milliseconds(1000); // 1000ms debounce
-
-	// Always restore FOV if this function is called but MPcam can't be used
-	if (!appBaseAddr) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-		fovWasIncreased = false;
-		return;
-	}
-
-	// Restoring FOV when transitioning from MPcam to SPcam
-	if (activeConfig.Actor.playerCount == 1 || !activeConfig.Actor.enable || mainActorData.mode >= ACTOR_MODE::MISSION_18) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-	}
-
-	auto pool_11962 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
-	if (!pool_11962 || !pool_11962[8]) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-		fovWasIncreased = false;
-		return;
-	}
-	auto& eventData = *reinterpret_cast<EventData*>(pool_11962[8]);
-
-	const float baseResX = 1920.0f;
-	const float baseResY = 1080.0f;
-	float screenWidth = g_uiSize.x;
-	float screenHeight = g_uiSize.y;
-	float scaleFactorX = screenWidth / baseResX;
-	float scaleFactorY = screenWidth / baseResY;
-
-	// Define the screen margin buffer
-	const float screenMarginForZoomIn = 380.0f * scaleFactorX;  // Safe margin for zooming in
-	const float screenMarginForZoomOut = 300.0f * scaleFactorX;
-
-	float maxDistance = 2200.0f; // Maximum allowed camera distance
-
-	// Check if all players are within multiplayer camera range
-	bool allPlayersWithinMPCam = true;
-	bool needZoomOut = false;
-	for (int i = 0; i < activeConfig.Actor.playerCount * 2; i++) {
-		float distanceTo1P = g_plEntityTo1PDistances[i];
-		float cameraDistanceMP = ((eventData.room >= ROOM::BLOODY_PALACE_1 && eventData.room <= ROOM::BLOODY_PALACE_10) || eventData.room == ROOM::DAMNED_CHESS_BOARD ||
-			eventData.room == ROOM::UNSACRED_HELLGATE) ? 2800.0f : 2200.0f;
-		if (distanceTo1P >= cameraDistanceMP) {
-			allPlayersWithinMPCam = false;
-			break;
-		}
-
-		auto& screenPos = g_plEntityScreenPositions[i];
-
-		// Check if the entity is close to the edges of the screen (buffer for zooming out)
-		if (screenPos.x <= screenMarginForZoomOut || screenPos.x >= (screenWidth - screenMarginForZoomOut) ||
-			screenPos.y <= screenMarginForZoomOut || screenPos.y >= (screenHeight - screenMarginForZoomOut)) {
-			needZoomOut = true;
-		}
-	}
-
-	// If MPcam is not active, always reset FOV and return
-	if (!allPlayersWithinMPCam) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-		fovWasIncreased = false;
-		cameraDistance = groundDistanceSP; // Fallback snap to defaults
-		HandleDynamicSPCameraDistance(cameraDistance, groundDistanceSP, airDistanceSP);
-		return;
-	}
-
-	// Check if all entities are comfortably in the center (for FOV restore)
-	bool allEntitiesInCenterForFov = true;
-	for (int i = 0; i < activeConfig.Actor.playerCount * 2; i++) {
-		auto& screenPos = g_plEntityScreenPositions[i];
-		if (screenPos.x <= screenMarginForZoomIn || screenPos.x >= (screenWidth - screenMarginForZoomIn) ||
-			screenPos.y <= screenMarginForZoomIn || screenPos.y >= (screenHeight - screenMarginForZoomIn)) {
-			allEntitiesInCenterForFov = false;
-			break;
-		}
-	}
-
-	// Determine if any player is near the edge (need more FOV)
-	bool anyPlayerNearEdge = false;
-	for (int i = 0; i < activeConfig.Actor.playerCount * 2; i++) {
-		auto& screenPos = g_plEntityScreenPositions[i];
-		if (screenPos.x <= screenMarginForZoomOut || screenPos.x >= (screenWidth - screenMarginForZoomOut) ||
-			screenPos.y <= screenMarginForZoomOut || screenPos.y >= (screenHeight - screenMarginForZoomOut)) {
-			anyPlayerNearEdge = true;
-			break;
-		}
-	}
-
-	// Debounce: Only restore FOV if all players have been in the center for at least 400ms
-	auto now = std::chrono::steady_clock::now();
-	static bool debounceActive = false;
-	if (allEntitiesInCenterForFov) {
-		if (!debounceActive) {
-			allInCenterStartTime = now;
-			debounceActive = true;
-		}
-	} else {
-		debounceActive = false;
-	}
-
-	// Gradual FOV adjustment logic
-	float& fovMultiplier = activeCrimsonConfig.Camera.fovMultiplier;
-	const float queuedFov = queuedCrimsonConfig.Camera.fovMultiplier;
-
-	// Dynamic minimum FOV floor that scales as the camera gets compressed into the wall
-	float dynamicMinFov = queuedFov;
-	if (cameraDistance < groundDistanceSP) {
-		float pushRatio = (groundDistanceSP - cameraDistance) / (groundDistanceSP - 100.0f); // 0.0 to 1.0
-		if (pushRatio > 1.0f) pushRatio = 1.0f;
-		if (pushRatio < 0.0f) pushRatio = 0.0f;
-
-		// If fully compressed against wall, retain a higher base FOV
-		dynamicMinFov = queuedFov + ((maxFovMultiplier - 0.2f) - queuedFov) * pushRatio; 
-	}
-
-	if ((g_cameraHittingWall > 0) && cameraDistance <= groundDistanceSP + 0.1f && anyPlayerNearEdge) {
-		// Save previous FOV only once when starting to increase
-		if (!fovWasIncreased) {
-			fovWasIncreased = true;
-		}
-		// Gradually increase FOV up to maxFovMultiplier
-		if (fovMultiplier < maxFovMultiplier) {
-			fovMultiplier += fovIncreaseSpeed * g_frameRateMultiplier;
-			if (fovMultiplier > maxFovMultiplier) fovMultiplier = maxFovMultiplier;
-		}
-	} else {
-		// Only restore FOV if all players have been in the center for at least 400ms
-		if (fovWasIncreased && debounceActive && (now - allInCenterStartTime) > allInCenterCooldown) {
-			if (fovMultiplier > dynamicMinFov) {
-				// Slower decrease to avoid jarring snap
-				fovMultiplier -= (fovDecreaseSpeed * 0.5f) * g_frameRateMultiplier; 
-				if (fovMultiplier < dynamicMinFov) fovMultiplier = dynamicMinFov;
-			} else if (fovMultiplier < dynamicMinFov) {
-				// Instantly catch up if pushed below the dynamic floor
-				fovMultiplier = dynamicMinFov;
-			} else {
-				if (cameraDistance >= groundDistanceSP - 0.1f) {
-					fovMultiplier = queuedFov;
-					fovWasIncreased = false;
-				}
-			}
-		} else if (fovMultiplier < dynamicMinFov) {
-			// Ensure it always respects the floor even if not restoring
-			fovMultiplier = dynamicMinFov;
-		}
-	}
-	// Handle camera collision and distance adjustment
-	if (g_cameraHittingWall > 1) {
-		// Immediate approach when deeply colliding
-		cameraDistance -= 40.0f * g_frameRateMultiplier; // Approach faster if needed
-		if (cameraDistance < 100.0f) cameraDistance = 100.0f; // Prevent infinite negative zoom which pulls camera inside players
-		lastWallClearTime = std::chrono::steady_clock::now(); // Reset cooldown
-	} else if (g_cameraHittingWall == 1) {
-		// Only allow pull-back if cooldown has passed
-		auto now = std::chrono::steady_clock::now();
-		if (now - lastWallClearTime > wallCooldown) {
-			// Handle camera distance adjustment using frame-rate independent smooth damping
-			float deltaTime = CrimsonClock::DeltaTime();
-			if (needZoomOut) {
-				lastAdjustmentTime = std::chrono::steady_clock::now(); // Reset timer
-				// Exponentially smooth towards max distance
-				cameraDistance += (maxDistance - cameraDistance) * (1.0f - std::exp(-10.0f * deltaTime));
-			} else {
-				auto currentTime = std::chrono::steady_clock::now();
-				auto timeSinceLastAdjustment = currentTime - lastAdjustmentTime;
-
-				// Only adjust the camera if the cooldown time has passed and all entities are in the center
-				if (timeSinceLastAdjustment > timeThreshold && allEntitiesInCenterForFov) {
-					// Exponentially smooth towards default ground distance
-					cameraDistance -= (cameraDistance - groundDistanceSP) * (1.0f - std::exp(-0.8f * deltaTime));
-					if (cameraDistance < groundDistanceSP) {
-						cameraDistance = groundDistanceSP; // Prevent going below default distance
-					}
-				}
-			}
-		}
-	} else {
-		// Not colliding, normal logic (Using smooth damping)
-		float deltaTime = CrimsonClock::DeltaTime();
-		if (needZoomOut) {
-			lastAdjustmentTime = std::chrono::steady_clock::now(); // Reset timer
-			cameraDistance += (maxDistance - cameraDistance) * (1.0f - std::exp(-10.0f * deltaTime));
-		} else {
-			auto currentTime = std::chrono::steady_clock::now();
-			auto timeSinceLastAdjustment = currentTime - lastAdjustmentTime;
-
-			// Only adjust the camera if the cooldown time has passed and all entities are in the center
-			if (timeSinceLastAdjustment > timeThreshold && allEntitiesInCenterForFov) {
-				cameraDistance -= (cameraDistance - groundDistanceSP) * (1.0f - std::exp(-0.8f * deltaTime));
-				if (cameraDistance < groundDistanceSP) {
-					cameraDistance = groundDistanceSP; // Prevent going below default distance
-				}
-			}
-		}
-	}
-}
-
 void CameraDistanceController(CameraControlMetadata& cameraMetadata) {
 	auto pool_4449 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC8FBD0);
 	if (!pool_4449 || !pool_4449[147]) {
@@ -964,62 +556,27 @@ void CameraDistanceController(CameraControlMetadata& cameraMetadata) {
 		return; // Disable distance adjustment when a fixed camera is active
 	}
 
-	static bool wasMPCamActive = false;
-	bool isMPCamActiveNow = g_isMPCamActive && activeConfig.Actor.enable;
-
-	// Snap back instantly on transition to SP Cam
-	if (wasMPCamActive && !isMPCamActiveNow) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-
-		if (activeCrimsonConfig.Camera.distance == 0) { // Far
-			cameraData.distanceCam = 430.0f;
-		} else if (activeCrimsonConfig.Camera.distance == 1) { // Closer
-			cameraData.distanceCam = 350.0f;
-		} else { // Dynamic
-			// HandleDynamicSPCameraDistance will handle it, but we can set a safe fallback here too
+	if (activeCrimsonConfig.Camera.distance == 0) { // Far (Vanilla Default)
+		if (!CrimsonSharedCam::ApplyDistance(cameraData) && cameraData.distanceCam > 800.0f) {
 			cameraData.distanceCam = 430.0f;
 		}
-	}
-	wasMPCamActive = isMPCamActiveNow;
-
-	if (activeCrimsonConfig.Camera.distance == 0 || cameraMetadata.fixedCameraAddr != 0) { // Far (Vanilla Default) // check if the camera is in a fixed pos mode
-		if (g_isMPCamActive && activeConfig.Actor.enable) {
-			HandleMultiplayerCameraDistance(cameraData.distanceCam, 430, 580);
-		} else {
-			activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-			if (cameraData.distanceCam > 800.0f) {
-				cameraData.distanceCam = 430.0f;
-			}
-			return;
-		}
+		return;
 	}
 
 	if (activeCrimsonConfig.Camera.distance == 1) { // Closer
-		if (g_isMPCamActive && activeConfig.Actor.enable) {
-			HandleMultiplayerCameraDistance(cameraData.distanceCam, 430, 580);
-		} else {
-			activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-			if (cameraData.distanceCam > 350.0f) {
-				cameraData.distanceCam = 350.0f;
-			}
-			return;
+		if (!CrimsonSharedCam::ApplyDistance(cameraData) && cameraData.distanceCam > 350.0f) {
+			cameraData.distanceCam = 350.0f;
 		}
+		return;
 	}
 
 	if (activeCrimsonConfig.Camera.distance == 2) { // Dynamic
-
-        if (g_isMPCamActive && activeConfig.Actor.enable) {
-            HandleMultiplayerCameraDistance(cameraData.distanceCam, 430, 580);
-        }
-        else if (g_isParanoramicCamActive && g_inCombat) {
-            HandlePanoramicSPCameraDistance(cameraData.distanceCam, 430, 580);
-        }
-		else if (!(g_isMPCamActive || (g_isParanoramicCamActive && g_inCombat))) {
-			HandleDynamicSPCameraDistance(cameraData.distanceCam, 430, 430);
-        }
+		if (CrimsonSharedCam::ApplyDistance(cameraData)) {
+			return;
+		}
+		HandleDynamicSPCameraDistance(cameraData.distanceCam, 430, 430);
 	}
 }
-
 
 void CameraLockOnDistanceController() {
 	auto pool_4449 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC8FBD0);
@@ -1027,34 +584,13 @@ void CameraLockOnDistanceController() {
 		return;
 	}
 	auto& cameraData = *reinterpret_cast<CameraData*>(pool_4449[147]);
-
-	auto pool_166 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
-	if (!pool_166 || !pool_166[3]) {
-		return;
-	}
-	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(pool_166[3]);
 	auto& cameraMetadata = *reinterpret_cast<CameraControlMetadata*>(pool_4449);
 
 	if (cameraMetadata.fixedCameraAddr != 0) {
 		return; // Disable lock-on distance adjustment when a fixed camera is active
 	}
 
-	static bool wasMPCamActiveLockOn = false;
-	bool isMPCamActiveNow = g_isMPCamActive && activeConfig.Actor.enable;
-
-	// Snap back instantly on transition to SP Cam
-	if (wasMPCamActiveLockOn && !isMPCamActiveNow) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-		if (activeCrimsonConfig.Camera.lockOnDistance == 0 || activeCrimsonConfig.Camera.lockOnDistance == 2) { 
-			cameraData.distanceLockOn = 430.0f;
-		} else if (activeCrimsonConfig.Camera.lockOnDistance == 1) { 
-			cameraData.distanceLockOn = 360.0f;
-		}
-	}
-	wasMPCamActiveLockOn = isMPCamActiveNow;
-
 	if (activeCrimsonConfig.Camera.lockOnDistance == 0) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
 		if (cameraData.distanceLockOn > 800.0f) {
 			cameraData.distanceLockOn = 430.0f;
 		}
@@ -1062,26 +598,13 @@ void CameraLockOnDistanceController() {
 	}
 
 	if (activeCrimsonConfig.Camera.lockOnDistance == 1) {
-		activeCrimsonConfig.Camera.fovMultiplier = queuedCrimsonConfig.Camera.fovMultiplier;
-		if (cameraData.distanceLockOn > 360.0f) {
-			cameraData.distanceLockOn = 360.0f;
-		} else {
-			cameraData.distanceLockOn = 360.0f;
-		}
+		cameraData.distanceLockOn = 360.0f;
+		return;
 	}
 
-    if (activeCrimsonConfig.Camera.lockOnDistance == 2) {
-		if (g_isMPCamActive) {
-			HandleMultiplayerCameraDistance(cameraData.distanceLockOn, 430, 580);
-		}
-		else if (g_isParanoramicCamActive && g_inCombat) {
-			HandlePanoramicSPCameraDistance(cameraData.distanceLockOn, 430, 580);
-		}
-		else if (!(g_isMPCamActive || (g_isParanoramicCamActive && g_inCombat))) {
-			HandleDynamicSPCameraDistance(cameraData.distanceLockOn, 430, 580);
-		}
-        
-    }
+	if (activeCrimsonConfig.Camera.lockOnDistance == 2) {
+		HandleDynamicSPCameraDistance(cameraData.distanceLockOn, 430, 580);
+	}
 }
 
 void CameraTiltController(CameraData* cameraData, CameraControlMetadata& cameraMetadata) {

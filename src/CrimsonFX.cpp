@@ -166,14 +166,10 @@ void CalculateViewProperties(byte8* actorBaseAddr) {
 
 	playerTo1PDistance = glm::distance(playerPosition, mainActorPosition);
 	cloneTo1PDistance = glm::distance(clonePosition, mainActorPosition);
-	g_plEntityTo1PDistances[indexToAssign] = playerTo1PDistance;
-	g_plEntityTo1PDistances[cloneIndexToAssign] = cloneTo1PDistance;
 
 	playerScreenPosition = debug_draw_world_to_screen_for_player((const float*)&actorData.position, 1.0f, playerIndex);
 	cloneScreenPosition = debug_draw_world_to_screen_for_player((const float*)&cloneActorData.position, 1.0f, playerIndex);
 	cloneLockedEnemyScreenPosition = debug_draw_world_to_screen_for_player((const float*)&cloneActorData.lockOnData.targetPosition, 1.0f, playerIndex);
-	g_plEntityScreenPositions[indexToAssign] = playerScreenPosition;
-	g_plEntityScreenPositions[cloneIndexToAssign] = cloneScreenPosition;
 	
     cameraPlayerDistance = glm::distance(playerPosition, cameraPosition);
 	int distancePlayer = (int)cameraPlayerDistance / 20;

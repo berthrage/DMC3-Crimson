@@ -869,10 +869,7 @@ std::vector<std::string> HUDdirectories;
 float frameRateSpeedMultiplier = 0;
 
 // 0 - 1P, 1 - 1P clone, 2 - 2P, 3 - 2P clone, 4 - 3P, 5 - 3P clone, 6 - 4P, 7 - 4P clone
-std::array<float, PLAYER_COUNT * 2> g_plEntityTo1PDistances;
-std::array<float, 50> g_enemiesTo1PDistances;
 std::array<float, PLAYER_COUNT * 2> g_plEntityCameraDistances;
-std::array<SimpleVec3, PLAYER_COUNT * 2> g_plEntityScreenPositions;
 std::array<bool, PLAYER_COUNT * 2> g_plEntityOutOfView;
 std::array<SimpleVec3, PLAYER_COUNT * 2> g_plEntityPositions;
 int g_activeClonesCount;
