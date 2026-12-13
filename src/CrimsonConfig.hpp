@@ -485,8 +485,8 @@ struct CrimsonConfig {
 		} Royalguard;
 
 		struct Doppelganger {
-			uint8 clone[4] = { 92, 11, 11, 48 };
-			uint8 vergilClone[4] = { 11, 56, 92, 48 };
+			uint8 clone[4] = { 131, 3, 3, 110 };
+			uint8 vergilClone[4] = { 7, 100, 180, 126 };
 
 			template <typename Self = Doppelganger>
 			static constexpr auto Metadata() {

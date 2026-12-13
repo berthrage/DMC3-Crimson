@@ -5976,8 +5976,8 @@ struct ColorPresets {
 			uint8 ultimate[4] = { 128, 0, 16, 200 };
 		} Royalguard;
 		struct {
-			uint8 clone[4] = { 92, 11, 11, 48 };
-			uint8 vergilClone[4] = { 11, 56, 92, 48 };
+			uint8 clone[4] = { 131, 3, 3, 110 };
+			uint8 vergilClone[4] = { 7, 100, 180, 126 };
 		} Doppelganger;
 		struct {
 			uint8 dante[5][4] = {
@@ -6014,7 +6014,7 @@ struct ColorPresets {
 		} Royalguard;
 		struct {
 			uint8 clone[4] = { 16, 16, 16, 48 };
-			uint8 vergilClone[4] = { 15, 75, 123, 48 };
+			uint8 vergilClone[4] = { 7, 100, 180, 126 };
 		} Doppelganger;
 		struct {
 			uint8 dante[5][4] = {
