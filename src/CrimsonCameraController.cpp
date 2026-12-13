@@ -604,8 +604,8 @@ static bool PullEyeInFromWall(CameraData& camera) {
 		{ -up[0] * verticalRadius, -up[1] * verticalRadius, -up[2] * verticalRadius },
 	};
 
-	// Same collision query the vanilla sweep uses, so every wall that blocks it also pulls the eye in. It clips the
-	// segment at the first polygon and then pushes the end point out of the polygons it overlaps.
+	// Same collision query as the vanilla sweep. It clips the segment at the first polygon and
+	// then pushes the end point out of the polygons it overlaps.
 	using CollisionSetLayer_t = char(__fastcall*)(byte8*, int);
 	using CollisionMoveSlide_t = char(__fastcall*)(byte8*, float*, const float*);
 	auto setLayer = reinterpret_cast<CollisionSetLayer_t>(appBaseAddr + COLLISION_SET_LAYER_OFFSET());
@@ -614,7 +614,9 @@ static bool PullEyeInFromWall(CameraData& camera) {
 	// Every ray is padded past the eye, so the pulled-in eye keeps a margin from the wall instead of touching it.
 	float wallLimit = noWall;
 	float closestHit = -1.0f;
-	setLayer(collision, 1);
+	// World layer, not the camera layer (1) the vanilla sweep uses. The TPS patch at dmc3.exe+5EBC6 blocks layer
+	// switches, so this is what it got tuned on.
+	setLayer(collision, 0);
 	for (const auto& offset : probes) {
 		const float rayX = freeEye[0] + offset[0] - focus[0];
 		const float rayY = freeEye[1] + offset[1] - focus[1];
@@ -649,7 +651,6 @@ static bool PullEyeInFromWall(CameraData& camera) {
 			wallLimit = limit;
 		}
 	}
-	setLayer(collision, 0);
 
 	const bool hit = wallLimit < noWall;
 
