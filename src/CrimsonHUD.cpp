@@ -36,6 +36,11 @@
 #include <deque>
 #include <algorithm>
 #include <memory>
+#include <atomic>
+#include <mutex>
+#include <vector>
+#include <cmath>
+#include <cstring>
 #include "Training.hpp"
 #include "CrimsonDetours.hpp"
 #include "CrimsonSDL.hpp"
@@ -52,6 +57,7 @@
 #include "CrimsonGUI.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonHUD.hpp"
+#include "CrimsonReversedCalls.hpp"
 #include "CrimsonMultiplayerBars.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonFX.hpp"
@@ -5569,9 +5575,781 @@ static void VergilHUD2RenderView(int view) {
 	CrimsonHUD2Present(view, hud, s_VergilHUD2Groups);
 }
 
+#pragma region Crimson HUD 2.0 Boss Bars
+
+namespace {
+
+constexpr uintptr_t BOSS_HUD2_FRAME_COUNTER = 0x564590; // one tick per increment, the counter HUD.cpp uses for combo meters
+constexpr uintptr_t BOSS_HUD2_POOL_OFFSET = 0xC90E28;
+constexpr const char* kBossHUD2AtlasPath = R"(Crimson\assets\crimsonhud\hud2_atlases\atlas2.png)";
+
+constexpr int kBossHUD2CropLeft = 16;
+constexpr int kBossHUD2CropTop = 1112;
+constexpr int kBossHUD2CropRight = 2665;
+constexpr int kBossHUD2CropBottom = 1356;
+constexpr int kBossHUD2CropWidth = kBossHUD2CropRight - kBossHUD2CropLeft;
+constexpr int kBossHUD2CropHeight = kBossHUD2CropBottom - kBossHUD2CropTop;
+constexpr float kBossHUD2FrameDisplayWidth = 4710.0f;
+constexpr float kBossHUD2FrameDisplayHeight = 103.0f;
+
+struct BossHUD2Rect {
+	int left;
+	int top;
+	int right;
+	int bottom;
+};
+
+enum BossHUD2SpriteId {
+	BOSS_HUD2_SPRITE_LEFT_TIP,
+	BOSS_HUD2_SPRITE_RIGHT_TIP,
+	BOSS_HUD2_SPRITE_FRAME,
+	BOSS_HUD2_SPRITE_HP,
+	BOSS_HUD2_SPRITE_DAMAGE,
+	BOSS_HUD2_SPRITE_BACKING,
+	BOSS_HUD2_SPRITE_LINT,
+	BOSS_HUD2_SPRITE_COUNT,
+};
+
+constexpr BossHUD2Rect kBossHUD2Rects[BOSS_HUD2_SPRITE_COUNT] = {
+	{ 2410, 1120, 2463, 1177 }, // left tip
+	{ 2480, 1120, 2533, 1177 }, // right tip
+	{ 24, 1120, 2379, 1172 },   // frame
+	{ 24, 1189, 2373, 1231 },   // HP
+	{ 24, 1248, 2367, 1289 },   // damage
+	{ 24, 1306, 2372, 1348 },   // backing
+	{ 2550, 1120, 2657, 1163 }, // lint
+};
+
+struct BossHUD2Sprite {
+	ImVec2 uv0 = ImVec2(0.0f, 0.0f);
+	ImVec2 uv1 = ImVec2(1.0f, 1.0f);
+	float width = 0.0f;
+	float height = 0.0f;
+};
+
+struct BossHUD2Tuning {
+	float centerX = 0.494f;
+	float centerY = 0.903f;
+	float width = 0.448f;
+	float frameHeight = 0.0219f;
+	float laneSpacing = 0.030f;
+	float hpLeft[3] = { 1.0f, 0.660f, 0.211f };
+	float hpRight[3] = { 1.0f, 0.514f, 0.232f };
+	float damage[3] = { 1.0f, 0.0f, 0.275f };
+	float lintGold[3] = { 1.0f, 0.75f, 0.20f };
+	float lintWhite[3] = { 1.0f, 1.0f, 1.0f };
+	float tipRed[3] = { 1.0f, 0.17f, 0.12f };
+	float tipBlue[3] = { 0.15f, 0.45f, 1.0f };
+};
+
+BossHUD2Tuning s_BossHUD2Tuning;
+
+struct BossHUD2Debug {
+	bool preview = false;
+	bool loop = true;
+	int previewLayout = 0;
+	float previewTime = 0.0f;
+};
+BossHUD2Debug s_BossHUD2Debug;
+
+constexpr float kBossHUD2PreviewExtendTime = 0.75f;
+constexpr float kBossHUD2PreviewFillTime = 0.83f;
+constexpr float kBossHUD2PreviewFillStart = kBossHUD2PreviewExtendTime;
+constexpr float kBossHUD2PreviewFillEnd = kBossHUD2PreviewFillStart + kBossHUD2PreviewFillTime;
+constexpr float kBossHUD2PreviewDamageEnd = 5.0f;
+constexpr float kBossHUD2PreviewFadeStart = 5.6f;
+constexpr float kBossHUD2PreviewFadeEnd = 6.8f;
+constexpr float kBossHUD2PreviewTotalTime = 7.2f;
+
+constexpr const char* kBossHUD2PreviewLayoutNames[] = {
+	"Normal",
+	"Agni & Rudra together (1/2)",
+	"Leviathan together (3/4/5)",
+	"3 spawned normals",
+	"4 spawned normals (overlap check)",
+};
+constexpr int kBossHUD2PreviewLayoutCount = static_cast<int>(sizeof(kBossHUD2PreviewLayoutNames) / sizeof(kBossHUD2PreviewLayoutNames[0]));
+
+struct BossHUD2Sample {
+	uintptr_t objectId = 0;
+	uint32 frame = 0;
+	uint8 phase = 0;
+	uint32 layout = 0;
+	float extend = 1.0f;
+	float hpFraction = 1.0f;
+	float trailFraction = 1.0f;
+	float nativeY = 0.0f;
+	float opacity = 1.0f;
+};
+
+struct BossHUD2Assigned {
+	const BossHUD2Sample* sample = nullptr;
+	int lane = 1; // 0 above, 1 base, 2 below
+	int half = 0; // 0 full, 1 left, 2 right
+};
+
+std::mutex s_BossHUD2Mutex;
+std::vector<BossHUD2Sample> s_BossHUD2Pending;
+std::vector<uintptr_t> s_BossHUD2ObservedOrder;
+
+size_t BossHUD2OrderRank(const std::vector<uintptr_t>& order, uintptr_t objectId) {
+	for (size_t i = 0; i < order.size(); ++i) {
+		if (order[i] == objectId) return i;
+	}
+	return order.size();
+}
+
+void BossHUD2UpdateObservedOrder(const std::vector<BossHUD2Sample>& samples) {
+	auto isLive = [&](uintptr_t objectId) {
+		for (const BossHUD2Sample& sample : samples) {
+			if (sample.objectId == objectId) return true;
+		}
+		return false;
+	};
+	std::vector<uintptr_t> next;
+	next.reserve(samples.size());
+	for (uintptr_t objectId : s_BossHUD2ObservedOrder) {
+		if (isLive(objectId)) next.push_back(objectId);
+	}
+	auto known = [&](uintptr_t objectId) {
+		for (uintptr_t existing : next) {
+			if (existing == objectId) return true;
+		}
+		return false;
+	};
+	for (const BossHUD2Sample& sample : samples) {
+		if (!known(sample.objectId)) next.push_back(sample.objectId);
+	}
+	s_BossHUD2ObservedOrder.swap(next);
+}
+
+std::mutex s_BossHUD2AtlasMutex;
+std::unique_ptr<Texture2DD3D11> s_BossHUD2AtlasTexture;
+BossHUD2Sprite s_BossHUD2Sprites[BOSS_HUD2_SPRITE_COUNT];
+std::atomic<bool> s_BossHUD2AtlasReady{ false };
+std::atomic<bool> s_BossHUD2AtlasFailed{ false };
+bool s_BossHUD2AtlasLoggedFailure = false;
+
+float BossHUD2ClampFinite(float value, float lo, float hi, float fallback) {
+	if (!std::isfinite(value)) return fallback;
+	return (std::max)(lo, (std::min)(hi, value));
+}
+
+float BossHUD2NativeBaseY(uint32 layout) {
+	// layouts 2/3 are the upper full bars, +15 up from the normal 16 baseline
+	return (layout == 2 || layout == 3) ? 31.0f : 16.0f;
+}
+
+uint32 BossHUD2GameFrame() {
+	if (!appBaseAddr) return 0;
+	return *reinterpret_cast<const uint32*>(appBaseAddr + BOSS_HUD2_FRAME_COUNTER);
+}
+
+bool BossHUD2Selected() {
+	return CrimsonFiles::IsCrimsonHUD2(activeCrimsonConfig.HudOptions.selectedHUD);
+}
+
+bool BossHUD2ScreenStateReady() {
+	if (!appBaseAddr) return false;
+	if (g_scene != SCENE::GAME || g_inGameCutscene || g_inCredits || !InGame()) return false;
+	auto pool = *reinterpret_cast<const byte8* const*>(appBaseAddr + BOSS_HUD2_POOL_OFFSET);
+	return pool && !pool[0x12];
+}
+
+bool BossHUD2LiveReady() {
+	return BossHUD2Selected() && activeCrimsonConfig.CrimsonHudAddons.bossHPBar &&
+		!activeCrimsonConfig.HudOptions.hideBossHUD && BossHUD2ScreenStateReady();
+}
+
+void BossHUD2RemovePending(uintptr_t objectId) {
+	std::lock_guard<std::mutex> lock(s_BossHUD2Mutex);
+	auto& pending = s_BossHUD2Pending;
+	pending.erase(std::remove_if(pending.begin(), pending.end(), [objectId](const BossHUD2Sample& sample) {
+		return sample.objectId == objectId;
+	}), pending.end());
+}
+
+void BossHUD2PushPending(const BossHUD2Sample& sample) {
+	std::lock_guard<std::mutex> lock(s_BossHUD2Mutex);
+	auto& pending = s_BossHUD2Pending;
+	for (auto& existing : pending) {
+		if (existing.objectId == sample.objectId) {
+			existing = sample;
+			return;
+		}
+	}
+	pending.push_back(sample);
+}
+
+bool BossHUD2ValidateRect(const unsigned char* atlas, int atlasWidth, int atlasHeight, const BossHUD2Rect& rect) {
+	if (!atlas || rect.left < 0 || rect.top < 0 || rect.right > atlasWidth || rect.bottom > atlasHeight ||
+		rect.right <= rect.left || rect.bottom <= rect.top) {
+		return false;
+	}
+	bool hasAlpha = false;
+	for (int y = rect.top; y < rect.bottom && !hasAlpha; y++) {
+		const unsigned char* row = atlas + (static_cast<size_t>(y) * atlasWidth + rect.left) * 4;
+		for (int x = 0; x < rect.right - rect.left; x++) {
+			if (row[x * 4 + 3] != 0) {
+				hasAlpha = true;
+				break;
+			}
+		}
+	}
+	return hasAlpha;
+}
+
+bool EnsureBossHUD2Atlas(ID3D11Device* device) {
+	if (s_BossHUD2AtlasReady.load(std::memory_order_acquire)) return true;
+	if (s_BossHUD2AtlasFailed.load(std::memory_order_acquire)) return false;
+	if (!device) return false;
+
+	std::lock_guard<std::mutex> lock(s_BossHUD2AtlasMutex);
+	if (s_BossHUD2AtlasReady.load(std::memory_order_relaxed)) return true;
+	if (s_BossHUD2AtlasFailed.load(std::memory_order_relaxed)) return false;
+
+	auto fail = [&]() {
+		if (!s_BossHUD2AtlasLoggedFailure) {
+			s_BossHUD2AtlasLoggedFailure = true;
+			Log("Crimson HUD 2.0: boss bar atlas failed to load or validate, keeping the vanilla boss bar");
+		}
+		s_BossHUD2AtlasFailed.store(true, std::memory_order_release);
+		return false;
+	};
+
+	int atlasWidth = 0;
+	int atlasHeight = 0;
+	unsigned char* atlas = stbi_load(kBossHUD2AtlasPath, &atlasWidth, &atlasHeight, nullptr, 4);
+	if (!atlas) return fail();
+
+	if (atlasWidth < kBossHUD2CropRight || atlasHeight < kBossHUD2CropBottom) {
+		stbi_image_free(atlas);
+		return fail();
+	}
+	for (int i = 0; i < BOSS_HUD2_SPRITE_COUNT; i++) {
+		if (!BossHUD2ValidateRect(atlas, atlasWidth, atlasHeight, kBossHUD2Rects[i])) {
+			stbi_image_free(atlas);
+			return fail();
+		}
+	}
+
+	std::vector<unsigned char> crop(static_cast<size_t>(kBossHUD2CropWidth) * kBossHUD2CropHeight * 4, 0);
+	for (int y = 0; y < kBossHUD2CropHeight; y++) {
+		const unsigned char* source = atlas + (static_cast<size_t>(kBossHUD2CropTop + y) * atlasWidth + kBossHUD2CropLeft) * 4;
+		unsigned char* dest = crop.data() + static_cast<size_t>(y) * kBossHUD2CropWidth * 4;
+		std::memcpy(dest, source, static_cast<size_t>(kBossHUD2CropWidth) * 4);
+	}
+	stbi_image_free(atlas);
+
+	auto texture = std::make_unique<Texture2DD3D11>(crop.data(), kBossHUD2CropWidth, kBossHUD2CropHeight, device);
+	if (!texture || !texture->IsValid()) {
+		return fail();
+	}
+	for (int i = 0; i < BOSS_HUD2_SPRITE_COUNT; i++) {
+		const BossHUD2Rect& rect = kBossHUD2Rects[i];
+		BossHUD2Sprite& sprite = s_BossHUD2Sprites[i];
+		sprite.uv0 = ImVec2(static_cast<float>(rect.left - kBossHUD2CropLeft) / kBossHUD2CropWidth,
+			static_cast<float>(rect.top - kBossHUD2CropTop) / kBossHUD2CropHeight);
+		sprite.uv1 = ImVec2(static_cast<float>(rect.right - kBossHUD2CropLeft) / kBossHUD2CropWidth,
+			static_cast<float>(rect.bottom - kBossHUD2CropTop) / kBossHUD2CropHeight);
+		sprite.width = static_cast<float>(rect.right - rect.left);
+		sprite.height = static_cast<float>(rect.bottom - rect.top);
+	}
+	s_BossHUD2AtlasTexture = std::move(texture);
+	s_BossHUD2AtlasReady.store(true, std::memory_order_release);
+	return true;
+}
+
+ImU32 BossHUD2Color(const float rgb[3], float alpha) {
+	auto toByte = [](float value) -> int {
+		if (!std::isfinite(value)) return 0;
+		return static_cast<int>(BossHUD2ClampFinite(value, 0.0f, 1.0f, 0.0f) * 255.0f + 0.5f);
+	};
+	return IM_COL32(toByte(rgb[0]), toByte(rgb[1]), toByte(rgb[2]), toByte(alpha));
+}
+
+ImU32 BossHUD2LerpColor(const float a[3], const float b[3], float t, float alpha) {
+	t = BossHUD2ClampFinite(t, 0.0f, 1.0f, 0.0f);
+	const float rgb[3] = {
+		a[0] + (b[0] - a[0]) * t,
+		a[1] + (b[1] - a[1]) * t,
+		a[2] + (b[2] - a[2]) * t,
+	};
+	return BossHUD2Color(rgb, alpha);
+}
+
+void BossHUD2AddImageGradient(ImDrawList* drawList, ImTextureID texture, const ImVec2& pMin, const ImVec2& pMax,
+	const ImVec2& uvMin, const ImVec2& uvMax, ImU32 colorLeft, ImU32 colorRight) {
+	if (!drawList || !texture || ((colorLeft | colorRight) & IM_COL32_A_MASK) == 0) return;
+	if (pMax.x <= pMin.x || pMax.y <= pMin.y) return;
+	drawList->PushTextureID(texture);
+	drawList->PrimReserve(6, 4);
+	const ImDrawIdx idx = static_cast<ImDrawIdx>(drawList->_VtxCurrentIdx);
+	drawList->PrimWriteIdx(idx);
+	drawList->PrimWriteIdx(static_cast<ImDrawIdx>(idx + 1));
+	drawList->PrimWriteIdx(static_cast<ImDrawIdx>(idx + 2));
+	drawList->PrimWriteIdx(idx);
+	drawList->PrimWriteIdx(static_cast<ImDrawIdx>(idx + 2));
+	drawList->PrimWriteIdx(static_cast<ImDrawIdx>(idx + 3));
+	drawList->PrimWriteVtx(pMin, uvMin, colorLeft);
+	drawList->PrimWriteVtx(ImVec2(pMax.x, pMin.y), ImVec2(uvMax.x, uvMin.y), colorRight);
+	drawList->PrimWriteVtx(pMax, uvMax, colorRight);
+	drawList->PrimWriteVtx(ImVec2(pMin.x, pMax.y), ImVec2(uvMin.x, uvMax.y), colorLeft);
+	drawList->PopTextureID();
+}
+
+void BossHUD2DrawBar(ImDrawList* drawList, const BossHUD2Sample& sample, int lane, int half,
+	float areaX, float areaY, float areaW, float areaH) {
+	if (!drawList || !s_BossHUD2AtlasTexture || !s_BossHUD2AtlasTexture->IsValid()) return;
+	const BossHUD2Tuning& layout = s_BossHUD2Tuning;
+	const float alpha = BossHUD2ClampFinite(sample.opacity, 0.0f, 1.0f, 0.0f);
+	const float extend = BossHUD2ClampFinite(sample.extend, 0.0f, 1.0f, 1.0f);
+	if (alpha <= 0.0f || extend <= 0.0f) return;
+
+	const float safeW = (std::min)(areaW, areaH * (16.0f / 9.0f));
+	if (safeW <= 0.0f || areaH <= 0.0f) return;
+	const float safeLeft = areaX + (areaW - safeW) * 0.5f;
+	const float fullW = layout.width * safeW;
+	const float frameH = layout.frameHeight * areaH;
+	if (fullW <= 0.0f || frameH <= 0.0f) return;
+
+	const float laneOffset = static_cast<float>(lane - 1);
+	// nativeY is positive-up, screen Y is down.
+	const float shake = BossHUD2ClampFinite(sample.nativeY - BossHUD2NativeBaseY(sample.layout), -480.0f, 480.0f, 0.0f) * (areaH / 480.0f);
+	const float centerY = areaY + layout.centerY * areaH + laneOffset * layout.laneSpacing * areaH - shake;
+	float slotCenterX = safeLeft + layout.centerX * safeW;
+	float slotW = fullW;
+	if (half == 1) {
+		slotW = fullW * 0.5f;
+		slotCenterX -= fullW * 0.25f;
+	} else if (half == 2) {
+		slotW = fullW * 0.5f;
+		slotCenterX += fullW * 0.25f;
+	}
+	const float visibleW = slotW * extend;
+	if (visibleW <= 0.5f) return;
+	const float left = slotCenterX - visibleW * 0.5f;
+	const float right = slotCenterX + visibleW * 0.5f;
+
+	const float frameScaleY = frameH / kBossHUD2FrameDisplayHeight;
+	float tipW = 105.0f * frameScaleY;
+	float tipH = 113.0f * frameScaleY;
+	const float maxTipW = visibleW * 0.5f;
+	if (tipW > maxTipW) {
+		tipW = maxTipW;
+		tipH = tipW * (113.0f / 105.0f);
+	}
+	const float frameLeft = left + tipW;
+	const float frameRight = right - tipW;
+	const float frameWidth = frameRight - frameLeft;
+	const float frameScaleX = frameWidth / kBossHUD2FrameDisplayWidth;
+
+	const float white[3] = { 1.0f, 1.0f, 1.0f };
+	const ImTextureID textureId = static_cast<ImTextureID>(s_BossHUD2AtlasTexture->GetTexture());
+
+	if (frameWidth > 0.01f) {
+		const BossHUD2Sprite& frameSprite = s_BossHUD2Sprites[BOSS_HUD2_SPRITE_FRAME];
+		const BossHUD2Sprite& backingSprite = s_BossHUD2Sprites[BOSS_HUD2_SPRITE_BACKING];
+		const BossHUD2Sprite& damageSprite = s_BossHUD2Sprites[BOSS_HUD2_SPRITE_DAMAGE];
+		const BossHUD2Sprite& hpSprite = s_BossHUD2Sprites[BOSS_HUD2_SPRITE_HP];
+		const BossHUD2Sprite& lintSprite = s_BossHUD2Sprites[BOSS_HUD2_SPRITE_LINT];
+		if (frameSprite.width > 0.0f && frameSprite.height > 0.0f) {
+			auto rowRect = [&](const BossHUD2Sprite& sprite, float& x0, float& x1, float& y0, float& y1) {
+				const float w = sprite.width * 2.0f * frameScaleX;
+				const float h = sprite.height * 2.0f * frameScaleY;
+				x0 = frameLeft + (frameWidth - w) * 0.5f;
+				x1 = x0 + w;
+				y0 = centerY - h * 0.5f;
+				y1 = centerY + h * 0.5f;
+			};
+			float bx0, bx1, by0, by1;
+			rowRect(backingSprite, bx0, bx1, by0, by1);
+			drawList->AddImage(textureId, ImVec2(bx0, by0), ImVec2(bx1, by1),
+				backingSprite.uv0, backingSprite.uv1, BossHUD2Color(white, alpha));
+
+			float dx0, dx1, dy0, dy1;
+			rowRect(damageSprite, dx0, dx1, dy0, dy1);
+			const float trail = BossHUD2ClampFinite(sample.trailFraction, 0.0f, 1.0f, 0.0f);
+			if (trail > 0.0f) {
+				const float trailRight = dx0 + (dx1 - dx0) * trail;
+				const ImVec2 trailUv1(damageSprite.uv0.x + (damageSprite.uv1.x - damageSprite.uv0.x) * trail, damageSprite.uv1.y);
+				drawList->AddImage(textureId, ImVec2(dx0, dy0), ImVec2(trailRight, dy1),
+					damageSprite.uv0, trailUv1, BossHUD2Color(layout.damage, alpha));
+			}
+
+			float hx0, hx1, hy0, hy1;
+			rowRect(hpSprite, hx0, hx1, hy0, hy1);
+			const float hp = BossHUD2ClampFinite(sample.hpFraction, 0.0f, 1.0f, 0.0f);
+			if (hp > 0.0f) {
+				const float hpRight = hx0 + (hx1 - hx0) * hp;
+				const ImVec2 hpUv1(hpSprite.uv0.x + (hpSprite.uv1.x - hpSprite.uv0.x) * hp, hpSprite.uv1.y);
+				BossHUD2AddImageGradient(drawList, textureId, ImVec2(hx0, hy0), ImVec2(hpRight, hy1),
+					hpSprite.uv0, hpUv1,
+					BossHUD2Color(layout.hpLeft, alpha),
+					BossHUD2LerpColor(layout.hpLeft, layout.hpRight, hp, alpha));
+
+				const float lintH = lintSprite.height * 2.0f * frameScaleY;
+				const float lintW = lintSprite.height > 0.0f ? lintH * (lintSprite.width / lintSprite.height) : 0.0f;
+				if (hp < 1.0f && lintW > 0.0f) {
+					const float lintRight = hpRight;
+					const float lintUnclippedLeft = lintRight - lintW;
+					const float lintLeft = (std::max)(lintUnclippedLeft, hx0);
+					if (lintLeft < lintRight) {
+						const float frac0 = BossHUD2ClampFinite((lintLeft - lintUnclippedLeft) / lintW, 0.0f, 1.0f, 0.0f);
+						const ImVec2 lintUv0(lintSprite.uv0.x + (lintSprite.uv1.x - lintSprite.uv0.x) * frac0, lintSprite.uv0.y);
+						const float ly0 = centerY - lintH * 0.5f;
+						const float ly1 = centerY + lintH * 0.5f;
+						BossHUD2AddImageGradient(drawList, textureId, ImVec2(lintLeft, ly0), ImVec2(lintRight, ly1),
+							lintUv0, lintSprite.uv1,
+							BossHUD2LerpColor(layout.lintGold, layout.lintWhite, frac0, alpha),
+							BossHUD2Color(layout.lintWhite, alpha));
+					}
+				}
+			}
+
+			drawList->AddImage(textureId, ImVec2(frameLeft, centerY - frameH * 0.5f), ImVec2(frameRight, centerY + frameH * 0.5f),
+				frameSprite.uv0, frameSprite.uv1, BossHUD2Color(white, alpha));
+		}
+	}
+
+	if (tipW > 0.0f) {
+		const float* tipTint = white;
+		if (sample.layout == 1) tipTint = layout.tipRed;
+		else if (sample.layout == 2) tipTint = layout.tipBlue;
+		const ImU32 tipColor = BossHUD2Color(tipTint, alpha);
+		const float ty0 = centerY - tipH * 0.5f;
+		const float ty1 = centerY + tipH * 0.5f;
+		drawList->AddImage(textureId, ImVec2(left, ty0), ImVec2(left + tipW, ty1),
+			s_BossHUD2Sprites[BOSS_HUD2_SPRITE_LEFT_TIP].uv0, s_BossHUD2Sprites[BOSS_HUD2_SPRITE_LEFT_TIP].uv1, tipColor);
+		drawList->AddImage(textureId, ImVec2(right - tipW, ty0), ImVec2(right, ty1),
+			s_BossHUD2Sprites[BOSS_HUD2_SPRITE_RIGHT_TIP].uv0, s_BossHUD2Sprites[BOSS_HUD2_SPRITE_RIGHT_TIP].uv1, tipColor);
+	}
+}
+
+void BossHUD2AssignLanes(const std::vector<BossHUD2Sample>& samples, const std::vector<uintptr_t>& order, std::vector<BossHUD2Assigned>& assigned) {
+	assigned.clear();
+	std::vector<const BossHUD2Sample*> halfLeft;
+	std::vector<const BossHUD2Sample*> halfRight;
+	std::vector<const BossHUD2Sample*> lowerFull;
+	std::vector<const BossHUD2Sample*> upperFull;
+	std::vector<const BossHUD2Sample*> generic;
+	for (const auto& sample : samples) {
+		switch (sample.layout) {
+		case 4: halfLeft.push_back(&sample); break;
+		case 5: halfRight.push_back(&sample); break;
+		case 1: lowerFull.push_back(&sample); break;
+		case 2:
+		case 3: upperFull.push_back(&sample); break;
+		default: generic.push_back(&sample); break;
+		}
+	}
+	auto byObserved = [&](const BossHUD2Sample* a, const BossHUD2Sample* b) {
+		return BossHUD2OrderRank(order, a->objectId) < BossHUD2OrderRank(order, b->objectId);
+	};
+	std::stable_sort(halfLeft.begin(), halfLeft.end(), byObserved);
+	std::stable_sort(halfRight.begin(), halfRight.end(), byObserved);
+	std::stable_sort(lowerFull.begin(), lowerFull.end(), byObserved);
+	std::stable_sort(upperFull.begin(), upperFull.end(), byObserved);
+	std::stable_sort(generic.begin(), generic.end(), byObserved);
+
+	uint8_t occ[3] = { 0, 0, 0 }; // 0 above, 1 base, 2 below; bits 1/2 = left/right halves
+	const int prefBase[3] = { 1, 0, 2 };
+	const int prefUpper[3] = { 0, 1, 2 };
+	auto placeHalf = [&](const BossHUD2Sample* sample, int half, uint8_t sideBit, const int pref[3]) {
+		for (int i = 0; i < 3; i++) {
+			const int lane = pref[i];
+			if ((occ[lane] & sideBit) == 0) {
+				occ[lane] |= sideBit;
+				assigned.push_back({ sample, lane, half });
+				return;
+			}
+		}
+		assigned.push_back({ sample, pref[0], half });
+	};
+	auto placeFull = [&](const BossHUD2Sample* sample, const int pref[3]) {
+		for (int i = 0; i < 3; i++) {
+			const int lane = pref[i];
+			if (occ[lane] == 0) {
+				occ[lane] = 3;
+				assigned.push_back({ sample, lane, 0 });
+				return;
+			}
+		}
+		assigned.push_back({ sample, pref[0], 0 });
+	};
+	for (const BossHUD2Sample* sample : halfLeft) placeHalf(sample, 1, 1, prefBase);
+	for (const BossHUD2Sample* sample : halfRight) placeHalf(sample, 2, 2, prefBase);
+	for (const BossHUD2Sample* sample : lowerFull) placeFull(sample, prefBase);
+	for (const BossHUD2Sample* sample : upperFull) placeFull(sample, prefUpper);
+	for (const BossHUD2Sample* sample : generic) placeFull(sample, prefBase);
+
+	// Later-observed bars draw over earlier ones when overlaps happen.
+	std::stable_sort(assigned.begin(), assigned.end(), [&](const BossHUD2Assigned& a, const BossHUD2Assigned& b) {
+		if (a.lane != b.lane) return a.lane < b.lane;
+		if (a.half != b.half) return a.half < b.half;
+		return BossHUD2OrderRank(order, a.sample->objectId) < BossHUD2OrderRank(order, b.sample->objectId);
+	});
+}
+
+BossHUD2Sample BossHUD2MakePreviewSample(int index, uint32 layout, float hpOffset) {
+	const float t = s_BossHUD2Debug.previewTime;
+	BossHUD2Sample sample;
+	sample.objectId = static_cast<uintptr_t>(0x100000) + static_cast<uintptr_t>(index);
+	sample.frame = BossHUD2GameFrame();
+	sample.layout = layout;
+	sample.nativeY = BossHUD2NativeBaseY(layout);
+	if (t < kBossHUD2PreviewExtendTime) {
+		sample.phase = 1;
+		const float p = BossHUD2ClampFinite(t / kBossHUD2PreviewExtendTime, 0.0f, 1.0f, 0.0f);
+		sample.extend = 0.12f + (1.0f - 0.12f) * p;
+		sample.hpFraction = 0.0f;
+		sample.trailFraction = 0.0f;
+		sample.opacity = 1.0f;
+	} else if (t < kBossHUD2PreviewFillEnd) {
+		sample.phase = 2;
+		sample.extend = 1.0f;
+		const float p = BossHUD2ClampFinite((t - kBossHUD2PreviewFillStart) / kBossHUD2PreviewFillTime, 0.0f, 1.0f, 0.0f);
+		sample.hpFraction = p;
+		sample.trailFraction = p;
+		sample.opacity = 1.0f;
+	} else if (t < kBossHUD2PreviewDamageEnd) {
+		sample.phase = 2;
+		sample.extend = 1.0f;
+		const float p = BossHUD2ClampFinite((t - kBossHUD2PreviewFillEnd) / (kBossHUD2PreviewDamageEnd - kBossHUD2PreviewFillEnd), 0.0f, 1.0f, 0.0f);
+		sample.hpFraction = BossHUD2ClampFinite(1.0f - (0.85f + hpOffset) * p, 0.02f, 1.0f, 1.0f);
+		sample.trailFraction = BossHUD2ClampFinite(1.0f - (0.45f + hpOffset * 0.5f) * p, sample.hpFraction, 1.0f, sample.hpFraction);
+		sample.opacity = 1.0f;
+	} else if (t < kBossHUD2PreviewFadeStart) {
+		sample.phase = 2;
+		sample.extend = 1.0f;
+		sample.hpFraction = BossHUD2ClampFinite(0.15f - hpOffset, 0.02f, 1.0f, 0.15f);
+		sample.trailFraction = BossHUD2ClampFinite(0.55f - hpOffset * 0.5f, sample.hpFraction, 1.0f, 0.55f);
+		sample.opacity = 1.0f;
+	} else if (t < kBossHUD2PreviewFadeEnd) {
+		sample.phase = 5;
+		sample.extend = 1.0f;
+		sample.hpFraction = BossHUD2ClampFinite(0.15f - hpOffset, 0.0f, 1.0f, 0.15f);
+		sample.trailFraction = BossHUD2ClampFinite(0.55f - hpOffset * 0.5f, sample.hpFraction, 1.0f, 0.55f);
+		const float p = (t - kBossHUD2PreviewFadeStart) / (kBossHUD2PreviewFadeEnd - kBossHUD2PreviewFadeStart);
+		sample.opacity = BossHUD2ClampFinite(1.0f - p, 0.0f, 1.0f, 0.0f);
+	} else {
+		sample.phase = 6;
+		sample.opacity = 0.0f;
+	}
+	return sample;
+}
+
+void BossHUD2AdvancePreview() {
+	float dt = ImGui::GetIO().DeltaTime;
+	if (!std::isfinite(dt) || dt <= 0.0f) return;
+	dt = (std::min)(dt, 0.1f);
+	s_BossHUD2Debug.previewTime += dt;
+	if (s_BossHUD2Debug.previewTime >= kBossHUD2PreviewTotalTime) {
+		s_BossHUD2Debug.previewTime = s_BossHUD2Debug.loop
+			? static_cast<float>(std::fmod(s_BossHUD2Debug.previewTime, kBossHUD2PreviewTotalTime))
+			: kBossHUD2PreviewTotalTime;
+	}
+}
+
+void BossHUD2BuildPreviewSamples(std::vector<BossHUD2Sample>& out) {
+	if (s_BossHUD2Debug.previewTime >= kBossHUD2PreviewFadeEnd) return;
+	auto add = [&](int index, uint32 layout, float hpOffset) {
+		BossHUD2Sample sample = BossHUD2MakePreviewSample(index, layout, hpOffset);
+		if (sample.phase < 6) out.push_back(sample);
+	};
+	switch (s_BossHUD2Debug.previewLayout) {
+	case 1:
+		add(0, 1, 0.0f);
+		add(1, 2, 0.05f);
+		break;
+	case 2:
+		add(0, 3, 0.0f);
+		add(1, 4, 0.05f);
+		add(2, 5, 0.10f);
+		break;
+	case 3:
+		add(0, 0, 0.0f);
+		add(1, 0, 0.05f);
+		add(2, 0, 0.10f);
+		break;
+	case 4:
+		add(0, 0, 0.0f);
+		add(1, 0, 0.05f);
+		add(2, 0, 0.10f);
+		add(3, 0, 0.15f);
+		break;
+	case 0:
+	default: add(0, 0, 0.0f); break;
+	}
+}
+
+} // namespace
+
+bool CaptureBossHUD2(byte8* object) {
+	if (!object) return false;
+	if (activeCrimsonConfig.HudOptions.hideBossHUD) return true;
+	if (!BossHUD2LiveReady()) return false;
+	if (!s_BossHUD2AtlasReady.load(std::memory_order_acquire)) return false;
+
+	const CUIDCockpit01& cockpit = *reinterpret_cast<const CUIDCockpit01*>(object);
+	const uintptr_t objectId = reinterpret_cast<uintptr_t>(object);
+	const uint8 phase = cockpit.phase;
+	if (phase >= 6) {
+		BossHUD2RemovePending(objectId);
+		return true;
+	}
+
+	BossHUD2Sample sample;
+	sample.objectId = objectId;
+	sample.frame = BossHUD2GameFrame();
+	sample.phase = phase;
+	const uint32 rawLayout = cockpit.layout;
+	sample.layout = rawLayout <= 5 ? rawLayout : 0;
+	sample.extend = BossHUD2ClampFinite(cockpit.extend, 0.0f, 1.0f, 1.0f);
+	sample.hpFraction = BossHUD2ClampFinite(cockpit.hpFraction, 0.0f, 1.0f, 0.0f);
+	sample.trailFraction = BossHUD2ClampFinite(cockpit.trailFraction, 0.0f, 1.0f, sample.hpFraction);
+	if (sample.trailFraction < sample.hpFraction) sample.trailFraction = sample.hpFraction;
+	sample.nativeY = std::isfinite(cockpit.nativeY) ? cockpit.nativeY : BossHUD2NativeBaseY(sample.layout);
+	sample.opacity = phase == 5 ? BossHUD2ClampFinite(static_cast<float>(cockpit.opacity), 0.0f, 255.0f, 0.0f) / 255.0f : 1.0f;
+	BossHUD2PushPending(sample);
+	return true;
+}
+
+uint8 CaptureBossHUD2Bridge(byte8* visibilityList, byte8* object) {
+	if (CaptureBossHUD2(object)) {
+		return 1;
+	}
+	return static_cast<uint8>(CrimsonReversedCalls::MarkUIObjectVisible_sub_140326C80(visibilityList, object));
+}
+
+void BossHUD2Render(bool windowOpen) {
+	if (!windowOpen) {
+		s_BossHUD2Debug.preview = false;
+		s_BossHUD2Debug.previewTime = 0.0f;
+	}
+	const bool preview = s_BossHUD2Debug.preview;
+	const bool liveGate = BossHUD2LiveReady();
+	if (preview || (BossHUD2Selected() && activeCrimsonConfig.CrimsonHudAddons.bossHPBar)) {
+		EnsureBossHUD2Atlas(D3D11::device);
+	}
+	std::vector<BossHUD2Sample> drained;
+	{
+		std::lock_guard<std::mutex> lock(s_BossHUD2Mutex);
+		drained.swap(s_BossHUD2Pending);
+	}
+	if (!preview && !liveGate) {
+		return;
+	}
+	if (!s_BossHUD2AtlasReady.load(std::memory_order_acquire)) {
+		return;
+	}
+
+	std::vector<BossHUD2Sample> samples;
+	std::vector<uintptr_t> previewOrder;
+	const std::vector<uintptr_t>* order = nullptr;
+	if (preview) {
+		BossHUD2AdvancePreview();
+		BossHUD2BuildPreviewSamples(samples);
+		previewOrder.reserve(samples.size());
+		for (const BossHUD2Sample& sample : samples) previewOrder.push_back(sample.objectId);
+		order = &previewOrder;
+	} else {
+		const uint32 frame = BossHUD2GameFrame();
+		samples.reserve(drained.size());
+		for (const BossHUD2Sample& sample : drained) {
+			if (static_cast<uint32>(frame - sample.frame) <= 1) {
+				samples.push_back(sample);
+			}
+		}
+		BossHUD2UpdateObservedOrder(samples);
+		order = &s_BossHUD2ObservedOrder;
+	}
+	if (samples.empty()) return;
+
+	std::vector<BossHUD2Assigned> assigned;
+	BossHUD2AssignLanes(samples, *order, assigned);
+	if (assigned.empty()) return;
+
+	const ImVec2 display = ImGui::GetIO().DisplaySize;
+	if (display.x <= 0.0f || display.y <= 0.0f) return;
+	auto drawArea = [&](float x, float y, float w, float h) {
+		if (w <= 0.0f || h <= 0.0f) return;
+		ImDrawList* drawList = ImGui::GetBackgroundDrawList();
+		drawList->PushClipRect(ImVec2(x, y), ImVec2(x + w, y + h), true);
+		for (const BossHUD2Assigned& item : assigned) {
+			if (item.sample) {
+				BossHUD2DrawBar(drawList, *item.sample, item.lane, item.half, x, y, w, h);
+			}
+		}
+		drawList->PopClipRect();
+	};
+
+	const int splitViews = CrimsonSplitscreen::ViewCount();
+	if (splitViews >= 2 && activeCrimsonConfig.CrimsonHudAddons.bossHPBar &&
+		activeCrimsonConfig.CrimsonHudAddons.bossBarPerSplitView) {
+		for (int view = 0; view < splitViews; ++view) {
+			float minX, minY, maxX, maxY;
+			if (CrimsonSplitscreen::ViewRect(view, display.x, display.y, minX, minY, maxX, maxY)) {
+				drawArea(minX, minY, maxX - minX, maxY - minY);
+			}
+		}
+	} else {
+		drawArea(0.0f, 0.0f, display.x, display.y);
+	}
+}
+
+void BossHUD2TuningWindow(bool* open) {
+	ImGui::SetNextWindowSize(ImVec2(430.0f, 0.0f), ImGuiCond_FirstUseEver);
+	if (!ImGui::Begin("Crimson HUD 2.0 Boss Bars", open)) {
+		ImGui::End();
+		return;
+	}
+	if (!BossHUD2Selected()) {
+		ImGui::TextWrapped("Crimson HUD 2.0 is not selected. The preview below still works for tuning.");
+	} else if (!activeCrimsonConfig.CrimsonHudAddons.bossHPBar) {
+		ImGui::TextWrapped("Boss HP Bar addon is disabled. The preview below still works for tuning.");
+	}
+	ImGui::Checkbox("Preview", &s_BossHUD2Debug.preview);
+	ImGui::SameLine();
+	if (ImGui::Button("Replay")) {
+		s_BossHUD2Debug.preview = true;
+		s_BossHUD2Debug.previewTime = 0.0f;
+	}
+	ImGui::SameLine();
+	ImGui::Checkbox("Loop", &s_BossHUD2Debug.loop);
+	ImGui::Combo("Preview layout", &s_BossHUD2Debug.previewLayout, kBossHUD2PreviewLayoutNames, kBossHUD2PreviewLayoutCount);
+	ImGui::Separator();
+	BossHUD2Tuning& layout = s_BossHUD2Tuning;
+	ImGui::Text("Placement (fractions of the view / 16:9-safe width)");
+	ImGui::SliderFloat("Center X", &layout.centerX, 0.0f, 1.0f, "%.3f");
+	ImGui::SliderFloat("Center Y", &layout.centerY, 0.0f, 1.0f, "%.3f");
+	ImGui::SliderFloat("Width", &layout.width, 0.05f, 1.5f, "%.3f");
+	ImGui::SliderFloat("Frame height", &layout.frameHeight, 0.002f, 0.08f, "%.4f");
+	ImGui::SliderFloat("Lane spacing", &layout.laneSpacing, 0.0f, 0.15f, "%.3f");
+	ImGui::Separator();
+	ImGui::Text("Tints (RGB multipliers)");
+	ImGui::ColorEdit3("HP left", layout.hpLeft);
+	ImGui::ColorEdit3("HP right", layout.hpRight);
+	ImGui::ColorEdit3("Damage", layout.damage);
+	ImGui::ColorEdit3("Lint gold", layout.lintGold);
+	ImGui::ColorEdit3("Lint white", layout.lintWhite);
+	ImGui::ColorEdit3("Tip red (layout 1)", layout.tipRed);
+	ImGui::ColorEdit3("Tip blue (layout 2)", layout.tipBlue);
+	ImGui::Separator();
+	if (ImGui::Button("Reset")) {
+		s_BossHUD2Tuning = BossHUD2Tuning{};
+	}
+	ImGui::SameLine();
+	ImGui::TextDisabled("Replay restarts entrance/HP/trail/death; no external file is used.");
+	ImGui::End();
+}
+
+#pragma endregion
+
 void PreloadHUD2Textures(ID3D11Device* pD3D11Device, ID3D11DeviceContext* pD3D11DeviceContext) {
 	HUD::Dante::DanteHUD2::PreloadTextures(pD3D11Device);
 	HUD::Vergil::VergilHUD2::PreloadTextures(pD3D11Device);
+	EnsureBossHUD2Atlas(pD3D11Device);
 	LockOnRingEffectGet(pD3D11Device, pD3D11DeviceContext);
 	LockOnDisplacementRingEffectGet(pD3D11Device, pD3D11DeviceContext);
 	LockOnStunRingEffectGet(pD3D11Device, pD3D11DeviceContext);

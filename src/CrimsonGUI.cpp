@@ -7352,6 +7352,7 @@ bool showExpWindow = false;
 bool showSplitscreenHudWindow = false;
 bool showDanteHUD2Window = false;
 bool showDanteHUD2SplitWindow = false;
+bool showBossHUD2Window = false;
 bool showSinglePlayerHudWindow = false;
 bool showMultiplayerHudWindow = false;
 bool showLockOnHudWindow = false;
@@ -8583,6 +8584,11 @@ void DebugSection() {
 				showMultiplayerBarsWindow = true;
 			}
 
+			ImGui::TableNextColumn();
+			if (GUI_Button("HUD 2.0 Boss Bars")) {
+				showBossHUD2Window = true;
+			}
+
 			ImGui::EndTable();
 		}
 		ImGui::Text("");
@@ -8591,6 +8597,7 @@ void DebugSection() {
 			showSplitscreenHudWindow = false;
 			showDanteHUD2Window = false;
 			showDanteHUD2SplitWindow = false;
+			showBossHUD2Window = false;
 			showSinglePlayerHudWindow = false;
 			showMultiplayerHudWindow = false;
 			showLockOnHudWindow = false;
@@ -11296,6 +11303,19 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 					activeCrimsonConfig.CrimsonHudAddons.stylesDisplay = stylesDisplayOnOff;
 					queuedCrimsonConfig.CrimsonHudAddons.stylesDisplay = stylesDisplayOnOff;
 				}
+
+				ImGui::TableNextColumn();
+				GUI_Checkbox2("Boss HP Bar", activeCrimsonConfig.CrimsonHudAddons.bossHPBar, queuedCrimsonConfig.CrimsonHudAddons.bossHPBar);
+
+				ImGui::TableNextColumn();
+				const bool disableSplitBossBar = !activeCrimsonConfig.CrimsonHudAddons.bossHPBar;
+				GUI_PushDisable(disableSplitBossBar);
+				GUI_Checkbox2("Boss Bar Per Split View", activeCrimsonConfig.CrimsonHudAddons.bossBarPerSplitView,
+					queuedCrimsonConfig.CrimsonHudAddons.bossBarPerSplitView);
+				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+					ImGui::SetTooltip("Show the Crimson boss bar in each splitscreen view instead of sharing one across the screen. Requires Boss HP Bar.");
+				}
+				GUI_PopDisable(disableSplitBossBar);
 			} else {
 				UI::ComboMapValue2("Styles Display", stylesDisplayStateNames, stylesDisplayStateMap,
 					activeCrimsonConfig.CrimsonHudAddons.stylesDisplay,
@@ -18487,6 +18507,9 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	if (showDanteHUD2SplitWindow) {
 		CrimsonHUD::DanteHUD2SplitTuningWindow(&showDanteHUD2SplitWindow);
 	}
+	if (showBossHUD2Window) {
+		CrimsonHUD::BossHUD2TuningWindow(&showBossHUD2Window);
+	}
 	if (showSinglePlayerHudWindow) {
 		HUD_SinglePlayerWindow(&showSinglePlayerHudWindow);
 	}
@@ -18550,6 +18573,7 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	CrimsonHUD::RoyalGaugeDispWindow();
 	CrimsonHUD::MirageGaugeMainPlayer();
 	CrimsonHUD::DanteHUD2Render();
+	CrimsonHUD::BossHUD2Render(showBossHUD2Window);
 
 	UI::g_UIContext.SelectedGameMode = (UI::UIContext::GameModes)activeCrimsonGameplay.GameMode.preset;
 	RenderMissionResultGameModeStats();

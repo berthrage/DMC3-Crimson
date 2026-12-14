@@ -28,10 +28,14 @@ void StyleLvlDispWindow();
 void RoyalGaugeDispWindow();
 void MirageGaugeMainPlayer();
 void DanteHUD2Render();
+void BossHUD2Render(bool windowOpen);
+// CUIDCockpit01's visibility bridge at dmc3.exe+27FF75; returns 1 without marking when the snapshot is consumed.
+uint8 CaptureBossHUD2Bridge(byte8* visibilityList, byte8* object);
 // Loads Crimson HUD 2.0's sprite atlases and builds its single-player HUDs up front, and loads the lock-on ring effect,
 // so the first stage doesn't hitch.
 void PreloadHUD2Textures(ID3D11Device* pD3D11Device, ID3D11DeviceContext* pD3D11DeviceContext);
 void DanteHUD2TuningWindow(bool* open);
+void BossHUD2TuningWindow(bool* open);
 // Crimson HUD 2.0 placement in multiplayer, one per layout (splitscreen halves / quadrants, shared camera).
 void DanteHUD2SplitTuningWindow(bool* open);
 // Player name tag placement when that player's HUD is Crimson HUD 2.0.

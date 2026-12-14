@@ -230,6 +230,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x326800, void, uintptr_t, uintptr_t)(managerAddr, objectAddr);
 	}
 
+	char MarkUIObjectVisible_sub_140326C80(byte8* visibilityList, byte8* object) {
+		return GAME_CALL_SAFE(0x326C80, char, byte8*, byte8*)(visibilityList, object);
+	}
+
 	bool CPlayerWeapon_IsEquipped_sub_1401FD610(uintptr_t weaponAddr) {
 		return GAME_CALL_SAFE(0x1FD610, bool, uintptr_t)(weaponAddr);
 	}

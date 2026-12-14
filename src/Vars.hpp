@@ -5679,6 +5679,32 @@ static_assert(offsetof(CUIDCockpit00, topLeftAlpha) == 0x6920);
 static_assert(offsetof(CUIDCockpit00, orbsCountAlphaTimer) == 0x6938);
 static_assert(offsetof(CUIDCockpit00, orbsCountAlpha) == 0x693C);
 
+class CUIDCockpit01
+{
+public:
+	char pad_0000[9]; // 0x0000
+	uint8_t phase; // 0x0009
+	char pad_000A[2106]; // 0x000A
+	float nativeY; // 0x0844
+	char pad_0848[8]; // 0x0848
+	float extend; // 0x0850
+	float hpFraction; // 0x0854
+	float trailFraction; // 0x0858
+	char pad_085C[12]; // 0x085C
+	uint32_t layout; // 0x0868
+	char pad_086C[36]; // 0x086C
+	uint16_t opacity; // 0x0890
+	char pad_0892[2]; // 0x0892
+};
+
+static_assert(offsetof(CUIDCockpit01, phase) == 0x0009);
+static_assert(offsetof(CUIDCockpit01, nativeY) == 0x0844);
+static_assert(offsetof(CUIDCockpit01, extend) == 0x0850);
+static_assert(offsetof(CUIDCockpit01, hpFraction) == 0x0854);
+static_assert(offsetof(CUIDCockpit01, trailFraction) == 0x0858);
+static_assert(offsetof(CUIDCockpit01, layout) == 0x0868);
+static_assert(offsetof(CUIDCockpit01, opacity) == 0x0890);
+
 class CUIDLockOnCursor
 {
 public:

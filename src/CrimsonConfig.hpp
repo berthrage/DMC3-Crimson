@@ -231,6 +231,8 @@ struct CrimsonConfig {
 		uint8 styleNamesSet = STYLENAMESSET::CRIMSON;
 		bool redOrbCounter = true;
 		bool styleRanksMeter = true;
+		bool bossHPBar = true;
+		bool bossBarPerSplitView = true;
 		bool stylishPtsCounter = true;
 		uint8 missionTimerDisplay = MISSIONTIMERDISPLAY::ONLY_IN_BP;
 		bool lockOn = true;
@@ -252,6 +254,8 @@ struct CrimsonConfig {
 				std::make_pair("styleNamesSet", &Self::styleNamesSet),
                 std::make_pair("redOrbCounter", &Self::redOrbCounter),
                 std::make_pair("styleRanksMeter", &Self::styleRanksMeter),
+                std::make_pair("bossHPBar", &Self::bossHPBar),
+                std::make_pair("bossBarPerSplitView", &Self::bossBarPerSplitView),
 				std::make_pair("missionTimerDisplay", &Self::missionTimerDisplay),
 				std::make_pair("stylishPtsCounter", &Self::stylishPtsCounter),
                 std::make_pair("lockOn", &Self::lockOn),

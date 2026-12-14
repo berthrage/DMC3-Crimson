@@ -30,6 +30,7 @@
 #include "CrimsonSplitscreen.hpp"
 #include "Graphics.hpp"
 #include "HUD.hpp"
+#include "CrimsonHUD.hpp"
 #include "CrimsonEfkPreload.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonAnimation.hpp"
@@ -578,6 +579,11 @@ namespace CrimsonDetours {
 		std::uint64_t g_SplitScreenShakeUpdate_ReturnAddr;
 		void* g_SplitScreenShakeUpdate_Call;
 		void SplitScreenShakeUpdateDetour();
+
+		// BossHUD2Capture
+		std::uint64_t g_BossHUD2Capture_ReturnAddr;
+		void* g_BossHUD2Capture_Call;
+		void BossHUD2CaptureDetour();
 
 		// KillNevanRoseShlFX1
 		std::uint64_t g_KillNevanRoseShlFX1_ReturnAddr;
@@ -2058,6 +2064,15 @@ void InitDetours() {
 	CrimsonSplitscreen::SetScreenShakeHookReady(shakeUpdateReady);
 	if (!shakeUpdateReady) {
 		Log("Splitscreen: couldn't hook screen shake update");
+	}
+
+	// dmc3.exe+27FF75 - E8 06 6D 0A 00 - call dmc3.exe+326C80
+	static std::unique_ptr<Detour_t> bossHUD2CaptureHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x27FF75, &BossHUD2CaptureDetour, 5);
+	g_BossHUD2Capture_ReturnAddr = bossHUD2CaptureHook->GetReturnAddress();
+	g_BossHUD2Capture_Call = &CrimsonHUD::CaptureBossHUD2Bridge;
+	if (!bossHUD2CaptureHook->Toggle(true)) {
+		Log("Crimson HUD 2.0: couldn't hook boss bar visibility");
 	}
 
 	// dmc3.exe+336679 - E8 92 FE D0 FF - call dmc3.exe+46510

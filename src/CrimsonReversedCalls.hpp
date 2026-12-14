@@ -86,6 +86,8 @@ namespace CrimsonReversedCalls {
 	extern void CPlayerWeapon_MarkDrawn_sub_1401FDE10(uintptr_t weaponAddr);
 	// Removes a work object from sCWorkManager (dmc3.exe+CF2520) so the game stops updating and drawing it.
 	extern void UnlinkUIObject_sub_140326800(uintptr_t managerAddr, uintptr_t objectAddr);
+	// Marks the object visible (+0x5D) and returns 1 when accepted.
+	extern char MarkUIObjectVisible_sub_140326C80(byte8* visibilityList, byte8* object);
 
 	// Deferred, the object stays alive until a later frame
 	extern char Destroy_sub_1403261E0(void* work);
