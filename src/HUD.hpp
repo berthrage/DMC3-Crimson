@@ -137,6 +137,8 @@ bool HUD_CrimsonHUD2ActiveFor(int view);
 // the point came from the entry's world position instead.
 bool HUD_LockOnScreenPoint(int player, const float world[3], float screenWidth, float screenHeight, float& x, float& y,
 	byte8** anchorActor = nullptr);
+// Same screen space as HUD_LockOnScreenPoint, straight from a world point with the live camera, no reticle needed.
+bool HUD_LockOnProjectWorld(int player, const float world[3], float screenWidth, float screenHeight, float& x, float& y);
 
 // "Lock-On HUD" debug window (HUD_LockOnWindow): the original lock-on cursor next to the Crimson rings, each moved by
 // hand. The ring fields are filled in by the Crimson draw (CrimsonHUD.cpp) for the readout and the ring boxes.
@@ -154,18 +156,30 @@ struct LockOnHudDebug {
 	bool ringEffect = true;             // draw the main ring with the Effekseer effect instead of old sprite
 	bool ringEffectCodePie = true;      // cut the effect with the code pie mask 
 	float ringEffectScale = 90.0f;      // effect target pixels per effect unit; mainring is ~4 units wide, 128 fills the 512 px target
-	bool ringForeground = false;        // lockonforeground.png over the main ring
+	float ringEffectDrawScale = 0.9f;   // on-screen size multiplier of the drawn effect quad, around the ring centre
+	bool ringForeground = true;         // per character foreground sprite over the main ring, hue shifted to the ring colour
+	float ringForegroundScale[2] = { 1.23f, 1.23f }; // on-screen size multiplier of the foreground sprite around the ring centre, [0] Dante [1] Vergil
+	float ringForegroundOffset[2][2] = {};          // foreground shift as a fraction of the ring size (x, y down), so it holds at any distance
 	bool ringEffectCustomDataColor = true; // colour the effect through its own custom data instead of tinting its target in code 
 	float ringEffectOffsetX = 0.0f;     // effect target pixels from the ring centre, y up
 	float ringEffectOffsetY = 0.0f;
 	bool displacementRingEffect = true; // draw the displacement ring with the Effekseer effect instead of old sprite
 	float displacementRingEffectScale = 90.0f;
+	float displacementRingEffectDrawScale = 0.9f;
 	bool stunRingEffect = true;         // draw the stun ring with the Effekseer effect instead of old sprite
 	float stunRingEffectScale = 90.0f;
+	float stunRingEffectDrawScale = 1.0f;
 	bool shieldRingEffect = true;       // draw the shield ring with the Effekseer effect instead of old sprite
 	float shieldRingEffectScale = 90.0f;
-	float lintRadius = 0.678f;           // where the lint head sits, fraction of the ring frame half size
+	float shieldRingEffectDrawScale = 0.9f;
+	bool lintOnlyBelowFull = true;     // hide the lint while its ring is at 100%
+	float lintRadius = 0.613f;           // where the lint head sits, fraction of the ring frame half size
+	float mainLintWhiteness = 0.4f;     // lint colour lerped this far from its ring's colour to white
+	float displacementLintWhiteness = 0.4f;
+	float stunLintWhiteness = 0.4f;
+	float shieldLintWhiteness = 0.4f;
 	bool anchorOnReticle = true;        // anchor on the position the game projected for its reticle
+	float anchorSmoothing = 60.0f;      // per second, eases the reticle's offset from the projected target, 0 = raw
 	float frameScaleX = 1.0f;           // frame units -> pixels, on top of the frame width
 	float frameScaleY = 1.0f;           // frame units -> pixels, on top of the frame height
 	float frameOffsetX = 0.0f;          // frame units (y down), constant with distance

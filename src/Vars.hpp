@@ -6058,7 +6058,7 @@ struct ColorPresets {
 
     struct LockOnColors {
 		uint32 Dante = 0xDE1731FF;
-		uint32 Vergil = 0x4317DEFF;
+		uint32 Vergil = 0x7517DEFF;
     } LockOnColors;
 };
 

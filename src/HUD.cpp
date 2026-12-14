@@ -2643,6 +2643,48 @@ using ProjectToFixedFn = void(__fastcall*)(int32_t*, const float*, const float*,
 constexpr uintptr_t PROJECT_TO_FIXED_OFFSET = 0x31130;
 constexpr uintptr_t SCENE_PROJECTION_OFFSET = 0x140; // pSceneStateCursor_140CF2330 + 0x140
 
+// World point into the player's HUD frame units (y down), through the splitscreen view's matrix when one runs.
+static bool ProjectWorldToFrame(int player, const float world[3], float& frameX, float& frameY) {
+	if (!world || !std::isfinite(world[0]) || !std::isfinite(world[1]) || !std::isfinite(world[2])) {
+		return false;
+	}
+	alignas(16) float point[4] = { world[0], world[1], world[2], 1.0f };
+	alignas(16) float matrix[16];
+	if (SplitscreenActive()) {
+		const uint8_t* slot = CrimsonSplitscreen::ProjectionMatrix(player);
+		if (!slot) {
+			return false;
+		}
+		std::memcpy(matrix, slot, sizeof(matrix));
+	} else {
+		const auto scene = *reinterpret_cast<const uint8_t* const*>(appBaseAddr + SCENE_STATE_CURSOR_OFFSET);
+		if (!scene) {
+			return false;
+		}
+		std::memcpy(matrix, scene + SCENE_PROJECTION_OFFSET, sizeof(matrix));
+	}
+
+	alignas(16) int32_t fixedPoint[4] = {};
+	reinterpret_cast<ProjectToFixedFn>(appBaseAddr + PROJECT_TO_FIXED_OFFSET)(fixedPoint, matrix, point, 1);
+	if ((fixedPoint[2] >> 4) < 0) {
+		return false;
+	}
+	frameX = static_cast<float>((fixedPoint[0] >> 4) - 0x800);
+	frameY = static_cast<float>((fixedPoint[1] >> 4) - 0x800);
+	return true;
+}
+
+// 0x800 is the centre of the HUD frame, which is as wide as the frame * 1.3 in widescreen (IsOutsideHudFrame_sub_14032E790).
+static void FrameToScreen(int player, const HudFrameInfo& frame, float frameX, float frameY, float screenWidth, float screenHeight,
+	float& x, float& y) {
+	const float visibleWidth = static_cast<float>(frame.frameWidth) * (frame.widescreen ? HUD_WIDESCREEN_WIDTH_FACTOR : 1.0f);
+	x = screenWidth * 0.5f + (frameX + s_lockOnDebug.frameOffsetX) * (screenWidth / visibleWidth) * s_lockOnDebug.frameScaleX;
+	y = screenHeight * 0.5f + (frameY + s_lockOnDebug.frameOffsetY) * (screenHeight / static_cast<float>(frame.frameHeight)) * s_lockOnDebug.frameScaleY;
+	if (SplitscreenActive()) {
+		CrimsonSplitscreen::MapPoint(player, screenWidth, screenHeight, x, y);
+	}
+}
+
 LockOnHudDebug& HUD_LockOnDebug() {
 	return s_lockOnDebug;
 }
@@ -2703,39 +2745,13 @@ bool HUD_LockOnScreenPoint(int player, const float world[3], float screenWidth, 
 			frameX = projected[0];
 			frameY = -projected[1] / LOCKON_ELEMENT_Y_SCALE;
 		} else {
-			alignas(16) float matrix[16];
-			const bool splitscreen = SplitscreenActive();
-			if (splitscreen) {
-				const uint8_t* slot = CrimsonSplitscreen::ProjectionMatrix(player);
-				if (!slot) {
-					return false;
-				}
-				std::memcpy(matrix, slot, sizeof(matrix));
-			} else {
-				const auto scene = *reinterpret_cast<const uint8_t* const*>(appBaseAddr + SCENE_STATE_CURSOR_OFFSET);
-				if (!scene) {
-					return false;
-				}
-				std::memcpy(matrix, scene + SCENE_PROJECTION_OFFSET, sizeof(matrix));
-			}
-
-			alignas(16) int32_t fixedPoint[4] = {};
-			reinterpret_cast<ProjectToFixedFn>(appBaseAddr + PROJECT_TO_FIXED_OFFSET)(fixedPoint, matrix, point, 1);
-			if ((fixedPoint[2] >> 4) < 0) {
+			if (!ProjectWorldToFrame(player, world, frameX, frameY)) {
 				return false;
 			}
-			frameX = static_cast<float>((fixedPoint[0] >> 4) - 0x800);
-			frameY = static_cast<float>((fixedPoint[1] >> 4) - 0x800);
 		}
 	}
 
-	// 0x800 is the centre of the HUD frame, which is as wide as the frame * 1.3 in widescreen (IsOutsideHudFrame_sub_14032E790).
-	const float visibleWidth = static_cast<float>(frame.frameWidth) * (frame.widescreen ? HUD_WIDESCREEN_WIDTH_FACTOR : 1.0f);
-	x = screenWidth * 0.5f + (frameX + lockOnDebug.frameOffsetX) * (screenWidth / visibleWidth) * lockOnDebug.frameScaleX;
-	y = screenHeight * 0.5f + (frameY + lockOnDebug.frameOffsetY) * (screenHeight / static_cast<float>(frame.frameHeight)) * lockOnDebug.frameScaleY;
-	if (SplitscreenActive()) {
-		CrimsonSplitscreen::MapPoint(player, screenWidth, screenHeight, x, y);
-	}
+	FrameToScreen(player, frame, frameX, frameY, screenWidth, screenHeight, x, y);
 	if (player >= 0 && player < PLAYER_COUNT) {
 		lockOnDebug.projectedX[player] = x;
 		lockOnDebug.projectedY[player] = y;
@@ -2743,6 +2759,23 @@ bool HUD_LockOnScreenPoint(int player, const float world[3], float screenWidth, 
 	const float pixelScale = (screenHeight / 1080.0f) * CrimsonSplitscreen::ViewScale(player);
 	x += lockOnDebug.crimsonX * pixelScale;
 	y += lockOnDebug.crimsonY * pixelScale;
+	return true;
+}
+
+bool HUD_LockOnProjectWorld(int player, const float world[3], float screenWidth, float screenHeight, float& x, float& y) {
+	const HudFrameInfo frame = ReadHudFrameInfo(screenWidth, screenHeight);
+	if (!frame.valid || player < 0 || player >= PLAYER_COUNT) {
+		return false;
+	}
+	float frameX = 0.0f;
+	float frameY = 0.0f;
+	if (!ProjectWorldToFrame(player, world, frameX, frameY)) {
+		return false;
+	}
+	FrameToScreen(player, frame, frameX, frameY, screenWidth, screenHeight, x, y);
+	const float pixelScale = (screenHeight / 1080.0f) * CrimsonSplitscreen::ViewScale(player);
+	x += s_lockOnDebug.crimsonX * pixelScale;
+	y += s_lockOnDebug.crimsonY * pixelScale;
 	return true;
 }
 
@@ -2777,6 +2810,7 @@ void HUD_LockOnWindow(bool* open) {
 	ImGui::Separator();
 	ImGui::TextUnformatted("Anchor mapping (frame units, y down)");
 	ImGui::Checkbox("Anchor on the vanilla reticle position", &d.anchorOnReticle);
+	ImGui::DragFloat("anchor smoothing (per sec, 0 = off)", &d.anchorSmoothing, 0.1f, 0.0f, 60.0f, "%.1f");
 	ImGui::DragFloat("frame scale x", &d.frameScaleX, 0.002f, 0.1f, 3.0f, "%.3f");
 	ImGui::DragFloat("frame scale y", &d.frameScaleY, 0.002f, 0.1f, 3.0f, "%.3f");
 	ImGui::DragFloat("frame offset x", &d.frameOffsetX, 0.1f, -300.0f, 300.0f, "%.1f");
@@ -2795,16 +2829,29 @@ void HUD_LockOnWindow(bool* open) {
 	ImGui::Checkbox("Cut the effect with the code pie mask", &d.ringEffectCodePie);
 	ImGui::Checkbox("Colour through the effect's custom data (off: tint in code)", &d.ringEffectCustomDataColor);
 	ImGui::DragFloat("effect scale (px per unit)", &d.ringEffectScale, 0.5f, 1.0f, 512.0f, "%.1f");
+	ImGui::DragFloat("effect draw scale", &d.ringEffectDrawScale, 0.005f, 0.1f, 4.0f, "%.3f");
+	ImGui::Checkbox("Lint only below 100%", &d.lintOnlyBelowFull);
 	ImGui::DragFloat("lint radius", &d.lintRadius, 0.001f, 0.5f, 1.0f, "%.3f");
+	ImGui::DragFloat("main lint whiteness", &d.mainLintWhiteness, 0.005f, 0.0f, 1.0f, "%.3f");
+	ImGui::DragFloat("displacement lint whiteness", &d.displacementLintWhiteness, 0.005f, 0.0f, 1.0f, "%.3f");
+	ImGui::DragFloat("stun lint whiteness", &d.stunLintWhiteness, 0.005f, 0.0f, 1.0f, "%.3f");
+	ImGui::DragFloat("shield lint whiteness", &d.shieldLintWhiteness, 0.005f, 0.0f, 1.0f, "%.3f");
 	ImGui::DragFloat("effect offset x (px)", &d.ringEffectOffsetX, 0.5f, -256.0f, 256.0f, "%.1f");
 	ImGui::DragFloat("effect offset y (px, up)", &d.ringEffectOffsetY, 0.5f, -256.0f, 256.0f, "%.1f");
 	ImGui::Checkbox("Main ring foreground sprite", &d.ringForeground);
+	ImGui::DragFloat("Dante foreground scale", &d.ringForegroundScale[0], 0.005f, 0.1f, 4.0f, "%.3f");
+	ImGui::DragFloat2("Dante foreground x / y", d.ringForegroundOffset[0], 0.001f, -1.0f, 1.0f, "%.3f");
+	ImGui::DragFloat("Vergil foreground scale", &d.ringForegroundScale[1], 0.005f, 0.1f, 4.0f, "%.3f");
+	ImGui::DragFloat2("Vergil foreground x / y", d.ringForegroundOffset[1], 0.001f, -1.0f, 1.0f, "%.3f");
 	ImGui::Checkbox("Displacement ring uses the Effekseer effect", &d.displacementRingEffect);
 	ImGui::DragFloat("displacement effect scale (px per unit)", &d.displacementRingEffectScale, 0.5f, 1.0f, 512.0f, "%.1f");
+	ImGui::DragFloat("displacement effect draw scale", &d.displacementRingEffectDrawScale, 0.005f, 0.1f, 4.0f, "%.3f");
 	ImGui::Checkbox("Stun ring uses the Effekseer effect", &d.stunRingEffect);
 	ImGui::DragFloat("stun effect scale (px per unit)", &d.stunRingEffectScale, 0.5f, 1.0f, 512.0f, "%.1f");
+	ImGui::DragFloat("stun effect draw scale", &d.stunRingEffectDrawScale, 0.005f, 0.1f, 4.0f, "%.3f");
 	ImGui::Checkbox("Shield ring uses the Effekseer effect", &d.shieldRingEffect);
 	ImGui::DragFloat("shield effect scale (px per unit)", &d.shieldRingEffectScale, 0.5f, 1.0f, 512.0f, "%.1f");
+	ImGui::DragFloat("shield effect draw scale", &d.shieldRingEffectDrawScale, 0.005f, 0.1f, 4.0f, "%.3f");
 
 	if (ImGui::Button("Reset")) {
 		d.vanillaX = defaults.vanillaX;
@@ -2817,17 +2864,29 @@ void HUD_LockOnWindow(bool* open) {
 		d.ringEffectCodePie = defaults.ringEffectCodePie;
 		d.ringEffectCustomDataColor = defaults.ringEffectCustomDataColor;
 		d.ringEffectScale = defaults.ringEffectScale;
+		d.ringEffectDrawScale = defaults.ringEffectDrawScale;
+		d.lintOnlyBelowFull = defaults.lintOnlyBelowFull;
 		d.lintRadius = defaults.lintRadius;
+		d.mainLintWhiteness = defaults.mainLintWhiteness;
+		d.displacementLintWhiteness = defaults.displacementLintWhiteness;
+		d.stunLintWhiteness = defaults.stunLintWhiteness;
+		d.shieldLintWhiteness = defaults.shieldLintWhiteness;
 		d.ringEffectOffsetX = defaults.ringEffectOffsetX;
 		d.ringEffectOffsetY = defaults.ringEffectOffsetY;
 		d.ringForeground = defaults.ringForeground;
+		std::memcpy(d.ringForegroundScale, defaults.ringForegroundScale, sizeof(d.ringForegroundScale));
+		std::memcpy(d.ringForegroundOffset, defaults.ringForegroundOffset, sizeof(d.ringForegroundOffset));
 		d.displacementRingEffect = defaults.displacementRingEffect;
 		d.displacementRingEffectScale = defaults.displacementRingEffectScale;
+		d.displacementRingEffectDrawScale = defaults.displacementRingEffectDrawScale;
 		d.stunRingEffect = defaults.stunRingEffect;
 		d.stunRingEffectScale = defaults.stunRingEffectScale;
+		d.stunRingEffectDrawScale = defaults.stunRingEffectDrawScale;
 		d.shieldRingEffect = defaults.shieldRingEffect;
 		d.shieldRingEffectScale = defaults.shieldRingEffectScale;
+		d.shieldRingEffectDrawScale = defaults.shieldRingEffectDrawScale;
 		d.anchorOnReticle = defaults.anchorOnReticle;
+		d.anchorSmoothing = defaults.anchorSmoothing;
 		d.frameScaleX = defaults.frameScaleX;
 		d.frameScaleY = defaults.frameScaleY;
 		d.frameOffsetX = defaults.frameOffsetX;

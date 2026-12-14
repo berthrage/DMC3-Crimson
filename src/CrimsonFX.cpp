@@ -82,6 +82,16 @@ static bool ReadLockOnEntryPosition(const byte8* entry, float out[3]) {
 	return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
 }
 
+struct LockOnAnchor {
+	byte8* enemy = nullptr;
+	bool hasWorld = false;
+	float offsetX = 0.0f;
+	float offsetY = 0.0f;
+	bool hasOffset = false;
+	int frame = -1;
+};
+static LockOnAnchor s_lockOnAnchor[PLAYER_COUNT];
+
 byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cameraData, uint8 playerIndex) {
 	float lockOnWorld[3] = { actorData.lockOnData.targetPosition.x, actorData.lockOnData.targetPosition.y, actorData.lockOnData.targetPosition.z };
 	const bool hasEntry = ReadLockOnEntryPosition(actorData.lockOnData.targetBaseAddr60, lockOnWorld);
@@ -91,18 +101,76 @@ byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cam
 	// that is not available this frame (no cursor yet, no locked target) the previous position is kept, so the ring
 	// never alternates between two anchors. The health goes with it, from the enemy the ring is drawn on: the reticle
 	// can still sit on a dying enemy after the lock-on has moved to the next one, and the lock-on target's own health
-	// is the wrong enemy there.
+	// is the wrong enemy there. After a release the ring fades out following that last enemy's world point.
 	byte8* ringEnemy = nullptr;
 	float screenX = 0.0f;
 	float screenY = 0.0f;
 	byte8* anchorActor = nullptr;
-	if (HUD_LockOnScreenPoint(playerIndex, hasEntry ? lockOnWorld : nullptr, g_uiSize.x, g_uiSize.y, screenX, screenY, &anchorActor)) {
-		crimsonPlayer[playerIndex].lockedEnemyScreenPosition = { screenX, screenY, 0.0f };
+	LockOnAnchor& anchor = s_lockOnAnchor[playerIndex];
+	const bool reticleOk = HUD_LockOnScreenPoint(playerIndex, hasEntry ? lockOnWorld : nullptr, g_uiSize.x, g_uiSize.y, screenX, screenY, &anchorActor);
+	if (reticleOk) {
 		ringEnemy = anchorActor ? anchorActor : entryActor;
 	}
 
+	byte8* track = reticleOk ? ringEnemy : anchor.enemy;
+	const bool switched = reticleOk && ringEnemy != anchor.enemy;
+	if (reticleOk) {
+		anchor.enemy = ringEnemy;
+	}
+
+	// Enemy actor + 0x60 is the entry the cursor projects.
+	float rawWorld[3] = {};
+	const bool worldOk = track && ReadLockOnEntryPosition(track + 0x60, rawWorld);
+	if (worldOk) {
+		anchor.hasWorld = true;
+	} else if (reticleOk) {
+		anchor.hasWorld = false;
+	}
+
+	bool hasFinal = false;
+	float finalX = 0.0f;
+	float finalY = 0.0f;
+	if (reticleOk) {
+		finalX = screenX;
+		finalY = screenY;
+		float projectedRawX = 0.0f;
+		float projectedRawY = 0.0f;
+		if (worldOk && HUD_LockOnProjectWorld(playerIndex, rawWorld, g_uiSize.x, g_uiSize.y, projectedRawX, projectedRawY)) {
+			// Only the reticle's offset from our own projection is eased, the target and camera always come in raw so the ring never trails
+			const float targetOffsetX = screenX - projectedRawX;
+			const float targetOffsetY = screenY - projectedRawY;
+			// The three ring passes all call this each frame, so only ease once per frame
+			if (switched || !anchor.hasOffset) {
+				anchor.offsetX = targetOffsetX;
+				anchor.offsetY = targetOffsetY;
+			} else if (anchor.frame != ImGui::GetFrameCount()) {
+				const float smoothing = HUD_LockOnDebug().anchorSmoothing;
+				const float t = smoothing > 0.0f ? 1.0f - expf(-smoothing * ImGui::GetIO().DeltaTime) : 1.0f;
+				anchor.offsetX += (targetOffsetX - anchor.offsetX) * t;
+				anchor.offsetY += (targetOffsetY - anchor.offsetY) * t;
+			}
+			anchor.frame = ImGui::GetFrameCount();
+			anchor.hasOffset = true;
+			finalX = projectedRawX + anchor.offsetX;
+			finalY = projectedRawY + anchor.offsetY;
+		}
+		hasFinal = true;
+	} else if (worldOk && anchor.hasOffset) {
+		float projectedX = 0.0f;
+		float projectedY = 0.0f;
+		if (HUD_LockOnProjectWorld(playerIndex, rawWorld, g_uiSize.x, g_uiSize.y, projectedX, projectedY)) {
+			finalX = projectedX + anchor.offsetX;
+			finalY = projectedY + anchor.offsetY;
+			hasFinal = true;
+		}
+	}
+	if (hasFinal) {
+		crimsonPlayer[playerIndex].lockedEnemyScreenPosition = { finalX, finalY, 0.0f };
+	}
+
 	// Compute camera-to-locked-enemy distance and clamped value
-	glm::vec3 lockedEnemyPosition = { lockOnWorld[0], lockOnWorld[1], lockOnWorld[2] };
+	const float* distancePoint = (worldOk && !reticleOk) ? rawWorld : lockOnWorld;
+	glm::vec3 lockedEnemyPosition = { distancePoint[0], distancePoint[1], distancePoint[2] };
 	glm::vec3 cameraPosition = { cameraData.data[0].x, cameraData.data[0].y, cameraData.data[0].z };
 	{
 		float splitEye[3];

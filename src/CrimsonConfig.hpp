@@ -161,6 +161,7 @@ struct CrimsonConfig {
 		uint8 show1PBar = HUDELEMENTSHOWSTATE::ONLY_IN_MP;
         bool showOutOfViewIcons = true;
 		bool showPlayerNames = true;
+		bool hpDistanceColorShift = true;
 
 		template <typename Self = MultiplayerBarsWorldSpace>
 		static constexpr auto Metadata() {
@@ -168,7 +169,8 @@ struct CrimsonConfig {
 				std::make_pair("show", &Self::show),
 				std::make_pair("show1PBar", &Self::show1PBar),
                 std::make_pair("showOutOfViewIcons", &Self::showOutOfViewIcons),
-				std::make_pair("showPlayerNames", &Self::showPlayerNames)
+				std::make_pair("showPlayerNames", &Self::showPlayerNames),
+				std::make_pair("hpDistanceColorShift", &Self::hpDistanceColorShift)
 			);
 		}
 	} MultiplayerBarsWorldSpace;
@@ -202,7 +204,7 @@ struct CrimsonConfig {
 		uint8 alwaysShow = HUDELEMENTSHOWSTATE::ONLY_IN_MP;
 		bool force1PMultiplayerPosScale = false;
 		bool hide = false;
-		uint8 worldSpaceWheels = HUDELEMENTSHOWSTATE::ONLY_IN_MP;
+		uint8 worldSpaceWheels = HUDELEMENTSHOWSTATE::OFF;
 		uint8 worldSpaceAlwaysShow = HUDELEMENTSHOWSTATE::OFF;
 		uint8 splitscreenWheels = SPLITSCREENWHEELS::NORMAL;
 
@@ -747,7 +749,7 @@ struct CrimsonConfig {
 		uint8 playerColor[PLAYER_COUNT][4] = {
 			// r   g  b  a  
 			{ 222, 23, 49, 255 }, // 1P 
-			{ 67, 23, 222, 255 }, // 2P  
+			{ 117, 23, 222, 255 }, // 2P  
 			{ 255, 230, 0, 255 }, // 3P    
 			{ 0, 192, 70, 255 }, // 4P
 		};

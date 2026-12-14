@@ -27,6 +27,7 @@
 #include "CrimsonOnboarding.hpp"
 #include "CrimsonInput.hpp"
 #include "CrimsonMouseCamera.hpp"
+#include "CrimsonMultiplayerBars.hpp"
 #include "DMC3Input.hpp"
 #include "File.hpp"
 #include "ImGuiExtra.hpp"
@@ -2706,7 +2707,7 @@ void WorldSpaceWeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	ImVec2 sizeDistance = { (baseMultiplayerSize.x * (1.0f / ((float)distanceClamped / 20))),
 							(baseMultiplayerSize.y * (1.0f / ((float)distanceClamped / 20))) };
 	ImVec2 multiplayerSize = initialized ? sizeDistance : normalSize;
-	ImVec2 worldSpaceMultiplayerPos = ImVec2(playerScreenPosition.x - (sizeDistance.x / 2.0f), playerScreenPosition.y - sizeDistance.y);
+	ImVec2 worldSpaceMultiplayerPos = ImVec2(playerScreenPosition.x - (sizeDistance.x / 2.0f), playerScreenPosition.y - (sizeDistance.y * CrimsonMultiplayerBars::GetWorldSpaceWheelHeight()));
 
 	auto& meleeWheel = meleeWorldSpaceWeaponWheel[0];
 	auto& rangedWheel = rangedWorldSpaceWeaponWheel[0];
@@ -2774,7 +2775,7 @@ void WorldSpaceWeaponWheelsController(IDXGISwapChain* pSwapChain) {
 		ImVec2 sizeDistance = { (baseMultiplayerSize.x * (1.0f / ((float)distanceClamped / 20))),
 								(baseMultiplayerSize.y * (1.0f / ((float)distanceClamped / 20))) };
 		ImVec2 multiplayerSize = initializedMelee[playerIndex] ? sizeDistance : normalSize;
-		ImVec2 worldSpaceMultiplayerPos = ImVec2(playerScreenPosition.x - (sizeDistance.x / 2.0f), playerScreenPosition.y - sizeDistance.y);
+		ImVec2 worldSpaceMultiplayerPos = ImVec2(playerScreenPosition.x - (sizeDistance.x / 2.0f), playerScreenPosition.y - (sizeDistance.y * CrimsonMultiplayerBars::GetWorldSpaceWheelHeight()));
 
 		auto& meleeWheel = meleeWorldSpaceWeaponWheel[playerIndex];
 		auto& rangedWheel = rangedWorldSpaceWeaponWheel[playerIndex];
@@ -5183,20 +5184,15 @@ void RenderPlayerTag(int playerIndex, PlayerActorData& actorData) {
 		const float scale = scaleFactorY * tagScale;
 		ImGui::SetWindowFontScale(scale);
 
-		ImVec4 playerColor = ConvertColorFromUint8ToVec4(activeCrimsonConfig.PlayerProperties.playerColor[playerIndex]);
-		float luminance = 0.299f * playerColor.x + 0.587f * playerColor.y + 0.114f * playerColor.z;
-		ImVec4 textColor = (luminance > 0.4f) ? ImVec4(0.1f, 0.1f, 0.1f, 1.0f) : ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
-
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[18.0 * 1.1f]);
-		ImGui::PushStyleColor(ImGuiCol_Button, playerColor);
-		ImGui::PushStyleColor(ImGuiCol_Text, textColor);
-		ImGui::Button(playerIndexNames[playerIndex], { 30.0f * scale, 30.0f * scale });
-		ImGui::PopStyleColor(2);
-		ImGui::PopFont();
+		const ImVec2 iconSize(34.0f * scale, 34.0f * scale);
+		const ImVec2 iconMin = ImGui::GetCursorScreenPos();
+		ImGui::Dummy(iconSize);
+		CrimsonMultiplayerBars::DrawPlayerIcon(drawList, ImVec2(iconMin.x + iconSize.x * 0.5f, iconMin.y + iconSize.y * 0.5f),
+			iconSize.x, playerIndex, 1.0f);
 		ImGui::SameLine(0.0f, 0);
 		ImGui::Text("  ");
 
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[22.0f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[22.0f]);
 		ImGui::SameLine();
 		ImGui::Text(activeCrimsonConfig.PlayerProperties.playerName[playerIndex].c_str());
 
@@ -5288,12 +5284,9 @@ void MultiplayerBars(IDXGISwapChain* pSwapChain) {
 				hit = (activeActorData.hitPoints / activeActorData.maxHitPoints);
 				magic = (activeActorData.magicPoints / activeActorData.maxMagicPoints);
 
-				//                 activeConfig.barsData[playerIndex].pos.x = queuedConfig.barsData[playerIndex].pos.x;
-				//                 activeConfig.barsData[playerIndex].pos.y = queuedConfig.barsData[playerIndex].pos.y;
-
 				// Splitscreen: every view gets its own copy of the player's bar / out-of-view icon.
 				if (showBars || activeCrimsonConfig.MultiplayerBarsWorldSpace.show) {
-					CrimsonHUD::WorldSpacePlayerIcons(activeActorData, playerIndexNames[playerIndex], barsNames[playerIndex]);
+					CrimsonHUD::WorldSpacePlayerIcons(activeActorData, barsNames[playerIndex]);
 				}
 
 				//WorldSpaceWeaponWheelsController2P(activeActorData, pSwapChain);
@@ -5311,94 +5304,6 @@ void MultiplayerBars(IDXGISwapChain* pSwapChain) {
 		// The cockpit of every player is the original HUD (HUD.cpp); only the name tag beside it is drawn here.
 		RenderPlayerTag(playerIndex, activeActorData);
 	}
-}
-
-void BarsSettings(size_t defaultFontSize) {
-
-	ImGui::Text("");
-
-	const float columnWidth = 0.5f * queuedConfig.globalScale;
-	const float rowWidth = 20.0f * queuedConfig.globalScale;
-	const float rowWidth2 = 0.5f * queuedConfig.globalScale;
-
-
-	auto& activePos1P = *reinterpret_cast<ImVec2*>(&activeConfig.barsData[0].pos);
-	auto& queuedPos1P = *reinterpret_cast<ImVec2*>(&queuedConfig.barsData[0].pos);
-
-	auto& activePos2P = *reinterpret_cast<ImVec2*>(&activeConfig.barsData[1].pos);
-	auto& queuedPos2P = *reinterpret_cast<ImVec2*>(&queuedConfig.barsData[1].pos);
-
-	auto& activePos3P = *reinterpret_cast<ImVec2*>(&activeConfig.barsData[2].pos);
-	auto& queuedPos3P = *reinterpret_cast<ImVec2*>(&queuedConfig.barsData[2].pos);
-
-	auto& activePos4P = *reinterpret_cast<ImVec2*>(&activeConfig.barsData[3].pos);
-	auto& queuedPos4P = *reinterpret_cast<ImVec2*>(&queuedConfig.barsData[3].pos);
-
-	ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
-
-	if (ImGui::BeginTable("BarsSettingsTable", 2)) {
-
-		ImGui::PushItemWidth(itemWidth);
-
-		ImGui::TableSetupColumn("c1", 0, columnWidth);
-		ImGui::TableNextRow(0, rowWidth);
-		//ImGui::TableNextColumn();
-
-		for (int i = 0; i < 4; i++) {
-			if (i == 2) {
-				ImGui::TableNextRow(0, rowWidth);
-				ImGui::TableNextRow(0, rowWidth2);
-			}
-			ImGui::TableNextColumn();
-
-
-			std::string title = std::to_string(i + 1) + "P Position";
-			ImGui::Text(title.c_str());
-
-			auto& activePos = *reinterpret_cast<ImVec2*>(&activeConfig.barsData[i].pos);
-			auto& queuedPos = *reinterpret_cast<ImVec2*>(&queuedConfig.barsData[i].pos);
-			auto& defaultPos = *reinterpret_cast<ImVec2*>(&defaultConfig.barsData[i].pos);
-
-			ImGui::PushItemWidth(itemWidth);
-			if (GUI_Input2("X", activePos.x, queuedPos.x, 10.0f, "%g", ImGuiInputTextFlags_EnterReturnsTrue)) {
-
-				ImGui::SetWindowPos(barsNames[i], activePos);
-			}
-			ImGui::SameLine();
-			if (GUI_Input2("Y", activePos.y, queuedPos.y, 10.0f, "%g", ImGuiInputTextFlags_EnterReturnsTrue)) {
-				ImGui::SetWindowPos(barsNames[i], activePos);
-			}
-			ImGui::SameLine();
-			if (GUI_Button("D")) {
-				CopyMemory(&activePos, &defaultPos, sizeof(activePos));
-				CopyMemory(&queuedPos, &defaultPos, sizeof(queuedPos));
-
-				ImGui::SetWindowPos(barsNames[i], activePos);
-
-			}
-			ImGui::PopItemWidth();
-
-		}
-
-
-
-		ImGui::EndTable();
-
-	}
-
-	ImGui::PopFont();
-
-
-	//     for_all(playerIndex, PLAYER_COUNT) {
-	//         ImGui::Text("");
-	// 
-	//         GUI_SectionStart(playerIndexNames[playerIndex]);
-	// 
-	//        
-	// 
-	//         BarsSettingsFunction(barsNames[playerIndex], activeConfig.barsData[playerIndex], queuedConfig.barsData[playerIndex],
-	//             defaultConfig.barsData[playerIndex]);
-	//     }
 }
 
 void BarsSection(size_t defaultFontSize) {
@@ -5454,6 +5359,9 @@ void BarsSection(size_t defaultFontSize) {
 			GUI_Checkbox2("Show Player Names",
 				activeCrimsonConfig.MultiplayerBarsWorldSpace.showPlayerNames,
 				queuedCrimsonConfig.MultiplayerBarsWorldSpace.showPlayerNames);
+			GUI_Checkbox2("Distance Color Shift",
+				activeCrimsonConfig.MultiplayerBarsWorldSpace.hpDistanceColorShift,
+				queuedCrimsonConfig.MultiplayerBarsWorldSpace.hpDistanceColorShift);
 
 			ImGui::PopFont();
 
@@ -5463,7 +5371,6 @@ void BarsSection(size_t defaultFontSize) {
 			ImGui::EndTable();
 		}
 	}
-	//BarsSettings(defaultFontSize);
 
 
 }
@@ -7448,6 +7355,7 @@ bool showDanteHUD2SplitWindow = false;
 bool showSinglePlayerHudWindow = false;
 bool showMultiplayerHudWindow = false;
 bool showLockOnHudWindow = false;
+bool showMultiplayerBarsWindow = false;
 bool showMissionDataWindow = false;
 bool showFileDataWindow = false;
 bool showActorWindow = false;
@@ -8670,6 +8578,11 @@ void DebugSection() {
 				showDanteHUD2SplitWindow = true;
 			}
 
+			ImGui::TableNextColumn();
+			if (GUI_Button("Multiplayer Bars")) {
+				showMultiplayerBarsWindow = true;
+			}
+
 			ImGui::EndTable();
 		}
 		ImGui::Text("");
@@ -8681,6 +8594,7 @@ void DebugSection() {
 			showSinglePlayerHudWindow = false;
 			showMultiplayerHudWindow = false;
 			showLockOnHudWindow = false;
+			showMultiplayerBarsWindow = false;
 			showActorWindow = false;
 			showEventDataWindow = false;
 			showExpWindow = false;
@@ -18551,6 +18465,9 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	}
 	if (showLockOnHudWindow) {
 		HUD_LockOnWindow(&showLockOnHudWindow);
+	}
+	if (showMultiplayerBarsWindow) {
+		CrimsonMultiplayerBars::DrawTuningWindow(&showMultiplayerBarsWindow);
 	}
 	scaleFactorX = ImGui::GetIO().DisplaySize.x / 1920;
 	scaleFactorY = ImGui::GetIO().DisplaySize.y / 1080;

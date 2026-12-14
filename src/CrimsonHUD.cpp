@@ -9,6 +9,7 @@
 #include <ctime>
 #include <iostream>
 #include <cstdio>
+#include "stb_image.h"
 #include "Utility/Detour.hpp"
 #include "DebugDrawDX11.hpp"
 #define DEBUG_DRAW_EXPLICIT_CONTEXT
@@ -51,6 +52,7 @@
 #include "CrimsonGUI.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonHUD.hpp"
+#include "CrimsonMultiplayerBars.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonDarkslayer.hpp"
@@ -171,6 +173,16 @@ static Texture2DD3D11* SSSStyleRankTextHighlightTexture{ nullptr };
 // LOCK ON
 static Texture2DD3D11* LockOnTexture{ nullptr };
 static Texture2DD3D11* LockOnForegroundTexture{ nullptr };
+static std::vector<unsigned char> s_lockOnForegroundPixels[2];
+static int s_lockOnForegroundWidth[2] = {};
+static int s_lockOnForegroundHeight[2] = {};
+static ID3D11Device* s_lockOnForegroundDevice{ nullptr };
+struct LockOnForegroundSlot {
+	Texture2DD3D11* texture = nullptr;
+	int character = -1;
+	uint32 packedColor = 0;
+};
+static LockOnForegroundSlot s_lockOnForegroundSlots[PLAYER_COUNT];
 static Texture2DD3D11* LockOnStunTexture{ nullptr };
 static Texture2DD3D11* LockOnShieldTexture{ nullptr };
 static Texture2DD3D11* LockOnLintTexture{ nullptr };
@@ -382,6 +394,22 @@ void InitStyleRankTextures(ID3D11Device* pd3dDevice) {
 void InitLockOnTexture(ID3D11Device* pd3dDevice) {
 	LockOnTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockon.png").c_str(), pd3dDevice);
 	LockOnForegroundTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonforeground.png").c_str(), pd3dDevice);
+	s_lockOnForegroundDevice = pd3dDevice;
+	// Optional, the main ring just goes without its foreground if these are missing.
+	static const char* foregroundFiles[2] = { "lockonforeground_dante.png", "lockonforeground_vergil.png" };
+	for (int character = 0; character < 2; ++character) {
+		s_lockOnForegroundPixels[character].clear();
+		int width = 0;
+		int height = 0;
+		unsigned char* pixels = stbi_load(((std::string)Paths::assets + "\\" + foregroundFiles[character]).c_str(),
+			&width, &height, nullptr, 4);
+		if (pixels) {
+			s_lockOnForegroundPixels[character].assign(pixels, pixels + (size_t)width * height * 4);
+			s_lockOnForegroundWidth[character] = width;
+			s_lockOnForegroundHeight[character] = height;
+			stbi_image_free(pixels);
+		}
+	}
 	LockOnStunTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonstun.png").c_str(), pd3dDevice);
 	LockOnShieldTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "lockonshield.png").c_str(), pd3dDevice);
 	// Optional, the rings just go without the tip marker if they're missing.
@@ -1747,7 +1775,7 @@ void DrawRotatedImagePie(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angl
 }
 
 // Tip marker for the pie rings. The art points down, so turn the full frame until it sits where the fill ends.
-static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, float fill, ImVec4 ringColor) {
+static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, float fill, ImVec4 ringColor, float whiteness) {
 	if (!LockOnLintTexture || !LockOnLintCoreTexture
 		|| !LockOnLintTexture->IsValid() || !LockOnLintCoreTexture->IsValid()) {
 		return;
@@ -1756,6 +1784,9 @@ static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, flo
 		return;
 	}
 	fill = ImMin(fill, 1.0f);
+	if (HUD_LockOnDebug().lintOnlyBelowFull && fill >= 0.9999f) {
+		return;
+	}
 
 	const float endAngle = -IM_PI / 2.0f + ringAngle - fill * 2.0f * IM_PI;
 	const float rotation = endAngle - IM_PI / 2.0f;
@@ -1764,12 +1795,11 @@ static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, flo
 	const float shift = (HUD_LockOnDebug().lintRadius - 0.8955f) * ringSize.x * 0.5f;
 	const ImVec2 lintPos(ringPos.x + cosf(endAngle) * shift, ringPos.y + sinf(endAngle) * shift);
 
-	float h, s, v;
-	ImGui::ColorConvertRGBtoHSV(ringColor.x, ringColor.y, ringColor.z, h, s, v);
-	// Pale ring colours take proportionally less of the shift, so stun and shield stay pastel.
-	h = fmodf(h + (20.0f / 360.0f) * ImMin(s / 0.5f, 1.0f), 1.0f);
-	ImVec4 tint;
-	ImGui::ColorConvertHSVtoRGB(h, s, v, tint.x, tint.y, tint.z);
+	const ImVec4 tint(
+		ringColor.x + (1.0f - ringColor.x) * whiteness,
+		ringColor.y + (1.0f - ringColor.y) * whiteness,
+		ringColor.z + (1.0f - ringColor.z) * whiteness,
+		ringColor.w);
 
 	DrawRotatedImage(LockOnLintTexture->GetTexture(), lintPos, ringSize, rotation,
 		ImColor(tint.x, tint.y, tint.z, ringColor.w));
@@ -2508,6 +2538,54 @@ static void RecordLockOnRing(uint8 player, ImVec2 windowPos, ImVec2 requested, I
 
 static void HUD2PremultipliedBlendCallback(const ImDrawList*, const ImDrawCmd*);
 
+static Texture2DD3D11* LockOnForegroundFor(int playerIndex, bool vergil, const ImVec4& ringColor) {
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT) {
+		return nullptr;
+	}
+	const int character = vergil ? 1 : 0;
+	if (s_lockOnForegroundPixels[character].empty() || !s_lockOnForegroundDevice) {
+		return nullptr;
+	}
+
+	const uint32 packedColor = ((uint32)(ringColor.x * 255.0f) << 16) | ((uint32)(ringColor.y * 255.0f) << 8)
+		| (uint32)(ringColor.z * 255.0f);
+	LockOnForegroundSlot& slot = s_lockOnForegroundSlots[playerIndex];
+	if (slot.texture && slot.character == character && slot.packedColor == packedColor) {
+		return slot.texture;
+	}
+
+	delete slot.texture;
+	slot.texture = nullptr;
+	slot.character = character;
+	slot.packedColor = packedColor;
+
+	// Recoloured on the CPU, and only when the character or the ring colour changes.
+	float hue, saturation, value;
+	ImGui::ColorConvertRGBtoHSV(ringColor.x, ringColor.y, ringColor.z, hue, saturation, value);
+	std::vector<unsigned char> buffer = s_lockOnForegroundPixels[character];
+	for (size_t i = 0; i + 3 < buffer.size(); i += 4) {
+		if (buffer[i + 3] == 0) {
+			continue;
+		}
+		float h, s, v;
+		ImGui::ColorConvertRGBtoHSV(buffer[i] / 255.0f, buffer[i + 1] / 255.0f, buffer[i + 2] / 255.0f, h, s, v);
+		float red, green, blue;
+		ImGui::ColorConvertHSVtoRGB(hue, s, v, red, green, blue);
+		buffer[i] = (unsigned char)(ImClamp(red, 0.0f, 1.0f) * 255.0f + 0.5f);
+		buffer[i + 1] = (unsigned char)(ImClamp(green, 0.0f, 1.0f) * 255.0f + 0.5f);
+		buffer[i + 2] = (unsigned char)(ImClamp(blue, 0.0f, 1.0f) * 255.0f + 0.5f);
+	}
+
+	Texture2DD3D11* texture = new Texture2DD3D11(buffer.data(), s_lockOnForegroundWidth[character],
+		s_lockOnForegroundHeight[character], s_lockOnForegroundDevice);
+	if (!texture->IsValid()) {
+		delete texture;
+		return nullptr;
+	}
+	slot.texture = texture;
+	return texture;
+}
+
 void LockOnWindows() {
 	static float lockOnAngle[PLAYER_COUNT] = { 0.0f };
 	static FadeState lockOnFade[PLAYER_COUNT];
@@ -2639,6 +2717,8 @@ void LockOnWindows() {
 
 		// Only call Begin if you will always call End in this loop iteration!
 		bool windowOpen = ImGui::Begin(windowName.c_str(), nullptr, windowFlags);
+		// Main ring + its foreground sit under the displacement/stun/shield windows, ImGui orders them by creation otherwise
+		ImGui::BringWindowToDisplayBack(ImGui::GetCurrentWindow());
 		const bool viewClipped = PushSplitscreenViewClip(playerIndex);
 
 		float alpha = 1.0f;
@@ -2708,11 +2788,14 @@ void LockOnWindows() {
 					// Premultiplied target, so the fade scales the colour too; without custom data colour it's tinted here.
 					const float fade = lockOnFade[playerIndex].alpha;
 					const ImVec4 tint = d.ringEffectCustomDataColor ? ImVec4(1.0f, 1.0f, 1.0f, 1.0f) : poppedColor;
+					const float drawScale = d.ringEffectDrawScale;
+					const ImVec2 effectPos(centeredTexturePos.x - (textureWidth * (drawScale - 1.0f)) * 0.5f,
+						centeredTexturePos.y - (textureHeight * (drawScale - 1.0f)) * 0.5f);
 					drawList->AddCallback(HUD2PremultipliedBlendCallback, nullptr);
 					DrawRotatedImagePie(
 						(ImTextureID)ringView,
-						centeredTexturePos,
-						ImVec2(textureWidth, textureHeight),
+						effectPos,
+						ImVec2(textureWidth * drawScale, textureHeight * drawScale),
 						lockOnAngle[playerIndex],
 						ImColor(tint.x * fade, tint.y * fade, tint.z * fade, fade),
 						pieFill
@@ -2738,19 +2821,27 @@ void LockOnWindows() {
 				}
 			}
 
-			if (spriteRing && HUD_LockOnDebug().ringForeground) {
-				DrawRotatedImagePie(
-					LockOnForegroundTexture->GetTexture(),
-					centeredTexturePos,
-					ImVec2(textureWidth, textureHeight),
-					lockOnAngle[playerIndex],
-					fgColorWithAlpha,
-					healthFraction
-				);
+			if (HUD_LockOnDebug().ringForeground) {
+				const LockOnHudDebug& d = HUD_LockOnDebug();
+				const int fgCharacter = actorData.character == CHARACTER::VERGIL ? 1 : 0;
+				Texture2DD3D11* foreground = LockOnForegroundFor(playerIndex, fgCharacter == 1, poppedColor);
+				if (foreground) {
+					const float foregroundScale = d.ringForegroundScale[fgCharacter];
+					const ImVec2 foregroundPos(centeredTexturePos.x - (textureWidth * (foregroundScale - 1.0f)) * 0.5f + d.ringForegroundOffset[fgCharacter][0] * textureWidth,
+						centeredTexturePos.y - (textureHeight * (foregroundScale - 1.0f)) * 0.5f + d.ringForegroundOffset[fgCharacter][1] * textureHeight);
+					DrawRotatedImagePie(
+						foreground->GetTexture(),
+						foregroundPos,
+						ImVec2(textureWidth * foregroundScale, textureHeight * foregroundScale),
+						0.0f,
+						fgColorWithAlpha,
+						1.0f
+					);
+				}
 			}
 
 			DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight), lockOnAngle[playerIndex],
-				lintFill, poppedColor);
+				lintFill, poppedColor, HUD_LockOnDebug().mainLintWhiteness);
 		}
 
 		PopSplitscreenViewClip(viewClipped);
@@ -2953,11 +3044,14 @@ void StunDisplacementLockOnWindows() {
 						if (ringView) {
 							ImDrawList* drawList = ImGui::GetWindowDrawList();
 							const float fade = lockOnFade[playerIndex].alpha;
+							const float drawScale = d.displacementRingEffectDrawScale;
+							const ImVec2 effectPos(centeredTexturePos.x - (textureWidth * (drawScale - 1.0f)) * 0.5f,
+								centeredTexturePos.y - (textureHeight * (drawScale - 1.0f)) * 0.5f);
 							drawList->AddCallback(HUD2PremultipliedBlendCallback, nullptr);
 							DrawRotatedImagePie(
 								(ImTextureID)ringView,
-								centeredTexturePos,
-								ImVec2(textureWidth, textureHeight),
+								effectPos,
+								ImVec2(textureWidth * drawScale, textureHeight * drawScale),
 								lockOnAngle[playerIndex],
 								ImColor(fade, fade, fade, fade),
 								pieFill
@@ -2987,10 +3081,10 @@ void StunDisplacementLockOnWindows() {
 						);
 					}
 
-					// Fixed rings don't share the sprite tints, so their lint keeps its own hue.
 					if (lockedOnEnemyDisplacement > 0.0f) {
 						DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight),
-							lockOnAngle[playerIndex], lintFill, ImVec4(1.0f, 0.82f, 0.32f, lockOnFade[playerIndex].alpha));
+							lockOnAngle[playerIndex], lintFill, ImVec4(1.0f, 0.82f, 0.32f, lockOnFade[playerIndex].alpha),
+							HUD_LockOnDebug().displacementLintWhiteness);
 					}
 				}
 			} else {
@@ -3098,11 +3192,14 @@ void StunDisplacementLockOnWindows() {
 						if (ringView) {
 							ImDrawList* drawList = ImGui::GetWindowDrawList();
 							const float fade = lockOnFade[playerIndex].alpha;
+							const float drawScale = d.stunRingEffectDrawScale;
+							const ImVec2 effectPos(centeredTexturePosStun.x - (textureWidthStun * (drawScale - 1.0f)) * 0.5f,
+								centeredTexturePosStun.y - (textureHeightStun * (drawScale - 1.0f)) * 0.5f);
 							drawList->AddCallback(HUD2PremultipliedBlendCallback, nullptr);
 							DrawRotatedImagePie(
 								(ImTextureID)ringView,
-								centeredTexturePosStun,
-								ImVec2(textureWidthStun, textureHeightStun),
+								effectPos,
+								ImVec2(textureWidthStun * drawScale, textureHeightStun * drawScale),
 								lockOnAngle[playerIndex],
 								ImColor(fade, fade, fade, fade),
 								pieFill
@@ -3136,7 +3233,8 @@ void StunDisplacementLockOnWindows() {
 
 					if (lockedOnEnemyStun > 0.0f) {
 						DrawLockOnLint(centeredTexturePosStun, ImVec2(textureWidthStun, textureHeightStun),
-							lockOnAngle[playerIndex], lintFill, ImVec4(0.94f, 0.92f, 1.0f, lockOnFade[playerIndex].alpha));
+							lockOnAngle[playerIndex], lintFill, ImVec4(0.94f, 0.92f, 1.0f, lockOnFade[playerIndex].alpha),
+							HUD_LockOnDebug().stunLintWhiteness);
 					}
 				}
 
@@ -3370,11 +3468,14 @@ void ShieldLockOnWindows() {
 				if (ringView) {
 					ImDrawList* drawList = ImGui::GetWindowDrawList();
 					const float fade = lockOnFade[playerIndex].alpha;
+					const float drawScale = d.shieldRingEffectDrawScale;
+					const ImVec2 effectPos(centeredTexturePos.x - (textureWidth * (drawScale - 1.0f)) * 0.5f,
+						centeredTexturePos.y - (textureHeight * (drawScale - 1.0f)) * 0.5f);
 					drawList->AddCallback(HUD2PremultipliedBlendCallback, nullptr);
 					DrawRotatedImagePie(
 						(ImTextureID)ringView,
-						centeredTexturePos,
-						ImVec2(textureWidth, textureHeight),
+						effectPos,
+						ImVec2(textureWidth * drawScale, textureHeight * drawScale),
 						lockOnAngle[playerIndex],
 						ImColor(fade, fade, fade, fade),
 						pieFill
@@ -3408,7 +3509,7 @@ void ShieldLockOnWindows() {
 
 			// The shield art is drawn white, but its lint stays blue.
 			DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight), lockOnAngle[playerIndex],
-				lintFill, ImVec4(0.60f, 0.78f, 1.0f, lockOnFade[playerIndex].alpha));
+				lintFill, ImVec4(0.60f, 0.78f, 1.0f, lockOnFade[playerIndex].alpha), HUD_LockOnDebug().shieldLintWhiteness);
 		}
 
 		PopSplitscreenViewClip(viewClipped);
@@ -4766,7 +4867,7 @@ static WorldHudView MakeWorldHudView(int viewer) {
 	return view;
 }
 
-static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_pos, float screenMargin, const char* name, const WorldHudView& view) {
+static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_pos, float screenMargin, const WorldHudView& view) {
 	auto pool_4449 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC8FBD0);
 	if (!pool_4449 || !pool_4449[147]) return;
 	auto& cameraData = *reinterpret_cast<CameraData*>(pool_4449[147]);
@@ -4959,10 +5060,9 @@ static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_po
 	// Draw the button manually
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
 	ImVec2 buttonPos = ImGui::GetItemRectMin();
-	ImVec2 buttonEndPos = ImGui::GetItemRectMax();
 	ImVec4 playerColor = ConvertColorFromUint8ToVec4(activeCrimsonConfig.PlayerProperties.playerColor[playerIndex]);
-	drawList->AddRectFilled(buttonPos, buttonEndPos, ImGui::GetColorU32(playerColor), 10.0f * scaleFactorX);  // Background color
-	drawList->AddRect(buttonPos, buttonEndPos, ImGui::GetColorU32(ImGuiCol_Border), 10.0f * scaleFactorX);  // Border
+	CrimsonMultiplayerBars::DrawPlayerIcon(drawList, ImVec2(buttonPos.x + buttonSize.x * 0.5f, buttonPos.y + buttonSize.y * 0.5f),
+		(std::min)(buttonSize.x, buttonSize.y), playerIndex, 1.0f);
 
 	// Calculate luminance (perceived brightness)
 	float luminance = 0.299f * playerColor.x + 0.587f * playerColor.y + 0.114f * playerColor.z;
@@ -4971,7 +5071,6 @@ static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_po
 
 	float minFontSize = 10.0f; // Font cannot go below 10 or else ImGui asserts will come in.
 	float fontSizeDistance = (std::max)(17.0f * scaleFactorY, minFontSize);
-	float fontSizeNameLabel = (std::max)(23.0f * scaleFactorY, minFontSize);
 
 	// Draw the distance text centered inside the button
 	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[fontSizeDistance]);
@@ -4983,18 +5082,6 @@ static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_po
 		buttonPos.y + 5.0f * scaleFactorY
 	);
 	drawList->AddText(distanceTextPos, ImGui::GetColorU32(ImGuiCol_Text), distanceText.c_str());
-	ImGui::PopStyleColor();
-	ImGui::PopFont();
-
-	// Draw name label (2P, 3P, etc)
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[fontSizeNameLabel]);
-	ImGui::PushStyleColor(ImGuiCol_Text, textColor);
-	ImVec2 nameTextSize = ImGui::CalcTextSize(name);
-	ImVec2 nameTextPos = ImVec2(
-		buttonPos.x + (buttonSize.x - nameTextSize.x) * 0.5f,
-		buttonPos.y + (buttonSize.y - nameTextSize.y) * 0.5f
-	);
-	drawList->AddText(nameTextPos, ImGui::GetColorU32(ImGuiCol_Text), name);
 	ImGui::PopStyleColor();
 	ImGui::PopFont();
 
@@ -5025,11 +5112,8 @@ static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_po
 	ImGui::End();
 }
 
-static void RenderWorldSpacePlayerIcon(const PlayerActorData& actorData, const char* name, const char* baseLabel, int viewer) {
+static void RenderWorldSpacePlayerIcon(const PlayerActorData& actorData, const char* baseLabel, int viewer) {
 	auto playerIndex = actorData.newPlayerIndex;
-	auto& activeData = activeConfig.barsData[playerIndex];
-	const float hitPoints = actorData.hitPoints / actorData.maxHitPoints;
-	const float magicPoints = actorData.magicPoints / actorData.maxMagicPoints;
 
 	const WorldHudView view = MakeWorldHudView(viewer);
 	const float scaleFactorY = CrimsonGUI::scaleFactorY * view.scale;
@@ -5050,32 +5134,23 @@ static void RenderWorldSpacePlayerIcon(const PlayerActorData& actorData, const c
 		}
 	}
 
-	// Adjusts size dynamically based on the distance between Camera and Player
-	ImVec2 sizeDistance = { (activeData.size.x * (1.0f / ((float)distanceClamped / 20))) * scaleFactorY, (activeData.size.y * (1.0f / ((float)distanceClamped / 20))) * scaleFactorY };
 	// Coordinates below are in screen space; the view bounds are the whole screen without splitscreen.
 	const float screenMargin = 50.0f * view.scale;
-
-	const float t = CrimsonUtil::smoothstep(0.0f, 1390.0f, cameraPlayerDistance);
-	const float alpha = ImLerp(0.27f, 1.0f, t);
-	ImVec4 hitColor = CrimsonUtil::HexToImVec4(0x43fe65FF);
-	ImVec4 magicColor = CrimsonUtil::HexToImVec4(0xde1c4cFF);
-	ImVec4 magicColorVergil = { 0.06f, 0.74f, 0.81f, 1.0f };
-	hitColor.z = alpha;
-	magicColor.z = alpha;
-	magicColorVergil.z = alpha;
 
 	// If player is outside view: Handle Out of View Icons and stop rendering WorldSpace Bars
 	if (playerScreenPosition.x < view.minX + screenMargin || playerScreenPosition.x > view.maxX - screenMargin ||
 		playerScreenPosition.y < view.minY + screenMargin || playerScreenPosition.y > view.maxY - screenMargin) {
 
 		if (activeCrimsonConfig.MultiplayerBarsWorldSpace.showOutOfViewIcons) {
-			RenderOutOfViewIcon(actorData, playerScreenPosition, screenMargin, name, view);
+			RenderOutOfViewIcon(actorData, playerScreenPosition, screenMargin, view);
 		}
 
 		return;
 	}
 
-	ImGui::SetNextWindowPos(ImVec2(playerScreenPosition.x - (sizeDistance.x / 2.0f), playerScreenPosition.y - sizeDistance.y));
+	ImVec2 groupAnchorOffset;
+	const ImVec2 groupSize = CrimsonMultiplayerBars::MeasureGroup(playerIndex, scaleFactorY, distanceClamped, groupAnchorOffset);
+	ImGui::SetNextWindowPos(ImVec2(playerScreenPosition.x - groupAnchorOffset.x, playerScreenPosition.y - groupAnchorOffset.y));
 
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
@@ -5093,51 +5168,8 @@ static void RenderWorldSpacePlayerIcon(const PlayerActorData& actorData, const c
 		ImGui::PushClipRect(ImVec2(view.minX, view.minY), ImVec2(view.maxX, view.maxY), true);
 	}
 	if (windowOpen) {
-		ImGui::SetWindowFontScale(scaleFactorY);
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[18.0 * 1.1f]);
-		ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, alpha));
-		ImGui::PushStyleColor(ImGuiCol_PlotHistogram, *reinterpret_cast<ImVec4*>(&hitColor));
-		ImGui::ProgressBar(hitPoints, sizeDistance, "");
-		ImGui::PopStyleColor(2);
-
-		if (actorData.character != CHARACTER::VERGIL) {
-			ImGui::PushStyleColor(ImGuiCol_PlotHistogram, *reinterpret_cast<ImVec4*>(&magicColor));
-		} else {
-			ImGui::PushStyleColor(ImGuiCol_PlotHistogram, *reinterpret_cast<ImVec4*>(&magicColorVergil));
-		}
-		ImGui::ProgressBar(magicPoints, sizeDistance, "");
-		ImGui::PopStyleColor();
-
-		ImVec4 playerColor = ConvertColorFromUint8ToVec4(activeCrimsonConfig.PlayerProperties.playerColor[playerIndex]);
-
-		float luminance = 0.299f * playerColor.x + 0.587f * playerColor.y + 0.114f * playerColor.z;
-		ImVec4 textColor = (luminance > 0.4f) ? ImVec4(0.1f, 0.1f, 0.1f, 1.0f) : ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
-
-		ImGui::PushStyleColor(ImGuiCol_Button, playerColor);
-		ImGui::PushStyleColor(ImGuiCol_Text, textColor);
-		ImGui::Button(name, { 30.0f * scaleFactorY, 30.0f * scaleFactorY });
-		ImGui::PopStyleColor(2);
-		ImGui::PopFont();
-
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[18.0f]);
-		ImGui::SameLine();
-		if (actorData.character == CHARACTER::DANTE || actorData.character == CHARACTER::VERGIL) {
-			ImGui::Text("  ");
-			ImGui::SameLine(0.0f, 0);
-
-			if (actorData.character == CHARACTER::DANTE) {
-				ImGui::Text(styleNamesDanteGameplay[actorData.style]);
-			} else {
-				ImGui::Text(styleNamesVergilGameplay[actorData.style]);
-			}
-		}
-		ImGui::PopFont();
-
-		if (activeCrimsonConfig.MultiplayerBarsWorldSpace.showPlayerNames) {
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[11.0f]);
-			ImGui::Text(activeCrimsonConfig.PlayerProperties.playerName[playerIndex].c_str());
-			ImGui::PopFont();
-		}
+		ImGui::Dummy(groupSize);
+		CrimsonMultiplayerBars::DrawWorldSpaceBar(ImGui::GetWindowDrawList(), actorData, ImVec2(playerScreenPosition.x, playerScreenPosition.y), scaleFactorY, distanceClamped, cameraPlayerDistance);
 	}
 
 	if (view.viewer >= 0) {
@@ -5149,14 +5181,14 @@ static void RenderWorldSpacePlayerIcon(const PlayerActorData& actorData, const c
 }
 
 // Splitscreen: every view gets its own copy of the player's bar and out-of-view icon.
-void WorldSpacePlayerIcons(const PlayerActorData& actorData, const char* name, const char* label) {
+void WorldSpacePlayerIcons(const PlayerActorData& actorData, const char* label) {
 	const int views = CrimsonSplitscreen::ViewCount();
 	if (views < 2) {
-		RenderWorldSpacePlayerIcon(actorData, name, label, -1);
+		RenderWorldSpacePlayerIcon(actorData, label, -1);
 		return;
 	}
 	for (int viewer = 0; viewer < views; ++viewer) {
-		RenderWorldSpacePlayerIcon(actorData, name, label, viewer);
+		RenderWorldSpacePlayerIcon(actorData, label, viewer);
 	}
 }
 
@@ -5173,6 +5205,7 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 	InitStyleGlassTextures(pd3dDevice);
 	InitMirageGaugeTextures(pd3dDevice);
 	InitGradientTextures(pd3dDevice);
+	CrimsonMultiplayerBars::InitTextures(pd3dDevice);
 }
 
 #pragma region Crimson HUD 2.0

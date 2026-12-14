@@ -354,6 +354,8 @@ file(GLOB MAIN_SRC
     CrimsonMouse.hpp
     CrimsonMouseCamera.cpp
     CrimsonMouseCamera.hpp
+    CrimsonMultiplayerBars.cpp
+    CrimsonMultiplayerBars.hpp
     CrimsonMenuAnimation.cpp
     CrimsonMenuAnimation.hpp
     CrimsonStageInteraction.cpp
