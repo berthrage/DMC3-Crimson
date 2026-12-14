@@ -3798,6 +3798,10 @@ void InertiaController(byte8* actorBaseAddr) {
 
 			actorData.horizontalPull = i->airGuard.cachedPull;
 			actorData.verticalPullMultiplier = -2;
+			// Drop the jump lift on a guardfly, even if jump is still held.
+			if (i->airGuard.cachedPull >= 17.0f && actorData.verticalPull > 0.0f) {
+				actorData.verticalPull = 0.0f;
+			}
         }
 
         // This mimic's DMC4's Air Trick Inertia Boost behaviour, uses LastEventStateQueue
