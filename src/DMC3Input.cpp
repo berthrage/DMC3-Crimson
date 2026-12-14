@@ -1020,10 +1020,9 @@ bool IsBindCaptureOpen() {
 static int s_imguiBackTarget = IMGUI_BACK::NONE;
 static bool s_imguiBackPressed = false;
 
-// A fresh press on either slot of the M&K Back bind this frame.
-static bool IsMenuBackPressed() {
+// A fresh press on either slot this frame.
+static bool IsBindPressed(const CrimsonInput::BindPair& bind) {
 	auto& io = ImGui::GetIO();
-	const auto& bind = GetRuntimeProfile(activeCrimsonInput).menuBinds[CrimsonInput::MENU_BIND_BACK];
 	for (int slot = 0; slot < 2; slot++) {
 		const uint32 value = (slot == 0) ? bind.slotA : bind.slotB;
 		if (CrimsonInput::IsKeyBind(value)) {
@@ -1040,6 +1039,13 @@ static bool IsMenuBackPressed() {
 	}
 	return false;
 }
+
+static bool IsMenuBackPressed() {
+	return IsBindPressed(GetRuntimeProfile(activeCrimsonInput).menuBinds[CrimsonInput::MENU_BIND_BACK]);
+}
+
+// B / STYLE, dmc3.exe+5611CC
+static constexpr int KEYBIND_STYLE = 11;
 
 void UpdateImGuiBack() {
 	auto& io = ImGui::GetIO();
@@ -1064,7 +1070,9 @@ void UpdateImGuiBack() {
 		// Cancel clears the nav highlight on the first press, then closes, same as the shop used to.
 		const bool padBack = io.NavInputs[ImGuiNavInput_Cancel] > 0.0f
 			&& io.NavInputsDownDuration[ImGuiNavInput_Cancel] == 0.0f && !io.NavVisible;
-		s_imguiBackPressed = IsMenuBackPressed() || padBack;
+		// The shop also takes the game's B / Style keys, same as the game's own menus.
+		s_imguiBackPressed = IsMenuBackPressed() || padBack
+			|| (s_imguiBackTarget == IMGUI_BACK::SHOP && IsBindPressed(GetRuntimeProfile(activeCrimsonInput).binds[KEYBIND_STYLE]));
 	}
 }
 

@@ -237,7 +237,7 @@ struct CrimsonConfig {
 		bool lockOnStunDisplacement = true;
 		bool stunDisplacementNumericHud = false;
 		bool lockOnColorsCharacter = true;
-		uint8 lockOnDanteColor[4] = { 91, 58, 44, 255 };
+		uint8 lockOnDanteColor[4] = { 115, 70, 44, 255 };
 		uint8 lockOnVergilColor[4] = { 80, 63, 138, 255 };
 		bool lockOnMultiplayerCharacterColor[PLAYER_COUNT] = {};
 		std::string selectedStyleRanks = "Crimson";

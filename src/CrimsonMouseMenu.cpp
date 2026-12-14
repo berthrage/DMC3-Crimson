@@ -3617,10 +3617,14 @@ void Update() {
 	UpdateWheel(focused);
 
 	// Tracked even when ineligible, so a button held across a transition doesn't click.
+	// A click that lands on an ImGui window belongs to ImGui, never the game menu.
+	const bool imguiMouse = ImGui::GetIO().WantCaptureMouse;
 	for (int i = 0; i < 5; i++) {
 		const bool down = (mouse.state.rgbButtons[i] != 0);
 		if (refocused) {
 			s_buttonSuppressed[i] = down;
+		} else if (down && !s_buttonHeld[i]) {
+			s_buttonSuppressed[i] = imguiMouse;
 		} else {
 			s_buttonSuppressed[i] = (s_buttonSuppressed[i] && down);
 		}
