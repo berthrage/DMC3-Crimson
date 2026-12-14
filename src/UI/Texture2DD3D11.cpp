@@ -8,6 +8,7 @@
 #include <algorithm>
 
 #include "stb_image.h"
+#include "../ThirdParty/stb/stb_image_resize2.h"
 
 // 2x2 box downsample with alpha-weighted color so transparent texels don't bleed dark fringes.
 static void DownsampleRGBA(const unsigned char* src, int srcW, int srcH, unsigned char* dst, int dstW, int dstH)
@@ -44,6 +45,15 @@ static void DownsampleRGBA(const unsigned char* src, int srcW, int srcH, unsigne
 			out[3] = (unsigned char)((a + 2) / 4);
 		}
 	}
+}
+
+static int FloorPow2(int v)
+{
+	int p = 1;
+	while ((p << 1) <= v) {
+		p <<= 1;
+	}
+	return p;
 }
 
 Texture2DD3D11::Texture2DD3D11(const char* filename, ID3D11Device* pd3dDevice)
@@ -87,6 +97,22 @@ bool Texture2DD3D11::Commit()
 		return false;
 	}
 
+	// AMD pads mipmapped NPOT textures up to the next pow2 (2100x2100 -> 4096x4096), so big ones get resampled down to pow2 first
+	std::vector<unsigned char> resized;
+	const unsigned char* base = m_ImageData;
+	int baseW = m_Width;
+	int baseH = m_Height;
+	const int uploadW = FloorPow2(m_Width);
+	const int uploadH = FloorPow2(m_Height);
+	if ((uploadW != m_Width || uploadH != m_Height) && (m_Width > 1024 || m_Height > 1024)) {
+		resized.resize((size_t)uploadW * uploadH * 4);
+		if (stbir_resize_uint8_srgb(m_ImageData, m_Width, m_Height, 0, resized.data(), uploadW, uploadH, 0, STBIR_RGBA)) {
+			base = resized.data();
+			baseW = uploadW;
+			baseH = uploadH;
+		}
+	}
+
 	// An hresult we will use to make sure everything works
 	HRESULT hr = S_OK;
 
@@ -94,11 +120,11 @@ bool Texture2DD3D11::Commit()
 	// without mips the trilinear ImGui sampler aliases badly.
 	std::vector<std::vector<unsigned char>> mips;
 	std::vector<D3D11_SUBRESOURCE_DATA> subResources;
-	subResources.push_back({ m_ImageData, (UINT)m_Width * 4, 0 });
+	subResources.push_back({ base, (UINT)baseW * 4, 0 });
 	{
-		const unsigned char* src = m_ImageData;
-		int w = m_Width;
-		int h = m_Height;
+		const unsigned char* src = base;
+		int w = baseW;
+		int h = baseH;
 		while (w > 1 || h > 1) {
 			const int nw = (std::max)(1, w / 2);
 			const int nh = (std::max)(1, h / 2);
@@ -110,7 +136,7 @@ bool Texture2DD3D11::Commit()
 		}
 		for (auto& level : mips) {
 			const int levelIndex = (int)subResources.size();
-			const UINT levelWidth = (UINT)(std::max)(1, m_Width >> levelIndex);
+			const UINT levelWidth = (UINT)(std::max)(1, baseW >> levelIndex);
 			subResources.push_back({ level.data(), levelWidth * 4, 0 });
 		}
 	}
@@ -118,8 +144,8 @@ bool Texture2DD3D11::Commit()
 	// Create texture
 	D3D11_TEXTURE2D_DESC desc;
 	ZeroMemory(&desc, sizeof(desc));
-	desc.Width = m_Width;
-	desc.Height = m_Height;
+	desc.Width = baseW;
+	desc.Height = baseH;
 	desc.MipLevels = (UINT)subResources.size();
 	desc.ArraySize = 1;
 	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;

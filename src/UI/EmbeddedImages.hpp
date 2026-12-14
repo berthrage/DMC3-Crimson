@@ -75,7 +75,7 @@ protected:
 
 extern CrimsonMainLogo g_Image_CrimsonMainLogo;
 
-// 1177 x 355
+// 2048 x 562
 class VanillaLogo : public Image {
 public:
 	VanillaLogo()
@@ -84,10 +84,10 @@ public:
 	{}
 
 protected:
-	static constexpr uint32_t	m_CompressedWidth{ 1177 };
-	static constexpr uint32_t	m_CompressedHeight{ 355 };
-	static constexpr uint32_t	m_ImageCompressedSize{ 43258 };
-	static			 uint32_t	m_ImageCompressedData[43260 / 4];
+	static constexpr uint32_t	m_CompressedWidth{ 2048 };
+	static constexpr uint32_t	m_CompressedHeight{ 562 };
+	static constexpr uint32_t	m_ImageCompressedSize{ 1644914 };
+	static			 uint32_t	m_ImageCompressedData[1644916 / 4];
 };
 
 extern VanillaLogo g_Image_VanillaLogo;
