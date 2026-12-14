@@ -4870,6 +4870,24 @@ void CalculateRotationTowardsEnemy(byte8* actorBaseAddr) {
 	rotationTowardsEnemy = finalRotationTowardsEnemy;
 }
 
+bool IsEnemyActor(uintptr_t owner) {
+	if (!owner) {
+		return false;
+	}
+	auto pool_2128 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
+	if (!pool_2128 || !pool_2128[8]) {
+		return false;
+	}
+	auto& enemyVectorData = *reinterpret_cast<EnemyVectorData*>(pool_2128[8]);
+
+	for (auto enemy : enemyVectorData.metadata) {
+		if (reinterpret_cast<uintptr_t>(enemy.baseAddr) == owner) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void GetLockedOnEnemyHitPoints(byte8* actorBaseAddr, byte8* targetActorBase) {
 	if (!actorBaseAddr) {
 		return;
@@ -4882,6 +4900,18 @@ void GetLockedOnEnemyHitPoints(byte8* actorBaseAddr, byte8* targetActorBase) {
 	auto& lockedOnEnemyMaxHP = (entityIndex == 0) ? crimsonPlayer[playerIndex].lockedOnEnemyMaxHP : crimsonPlayer[playerIndex].lockedOnEnemyMaxHPClone;
 
 	if (targetActorBase) {
+		uintptr_t owner = reinterpret_cast<uintptr_t>(targetActorBase);
+		if (!IsEnemyActor(owner)) {
+			float hp = 0.0f;
+			float maxHp = 0.0f;
+			if (!CrimsonReversedCalls::LockOnTarget_GetHitPoints(owner, hp, maxHp) || hp < 0.0f || maxHp <= 0.0f) {
+				hp = 1.0f;
+				maxHp = 1.0f;
+			}
+			lockedOnEnemyHP = hp;
+			lockedOnEnemyMaxHP = maxHp;
+			return;
+		}
 		auto& enemyActorData = *reinterpret_cast<EnemyActorData*>(targetActorBase);
 		auto& enemyId = enemyActorData.enemy;
 		bool isHell = (enemyId >= ENEMY::PRIDE_1 && enemyId <= ENEMY::HELL_VANGUARD);
@@ -4973,8 +5003,15 @@ void GetLockedOnEnemyHitPoints(byte8* actorBaseAddr, byte8* targetActorBase) {
 			lockedOnEnemyMaxHP = enemyActorData.maxHitPointsLeviathan;
 
         } else {
-			lockedOnEnemyHP = 1000.0f;
-            lockedOnEnemyMaxHP = 1000.0f;
+			float hp = 0.0f;
+			float maxHp = 0.0f;
+			if (CrimsonReversedCalls::LockOnTarget_GetHitPoints(owner, hp, maxHp) && hp >= 0.0f && maxHp > 0.0f) {
+				lockedOnEnemyHP = hp;
+				lockedOnEnemyMaxHP = maxHp;
+			} else {
+				lockedOnEnemyHP = 1000.0f;
+				lockedOnEnemyMaxHP = 1000.0f;
+			}
         }
 	} else {
         lockedOnEnemyHP = 0;
@@ -5007,6 +5044,9 @@ void GetLockedOnEnemyStunDisplacement(byte8* actorBaseAddr) {
 	// Adjust pointer back to get correct enemy base
 	uintptr_t targetAddr = static_cast<uintptr_t>((uintptr_t)actorData.lockOnData.targetBaseAddr60 - 0x60);
 	if (targetAddr == 0 || targetAddr == 0xFFFFFFFFFFFFFFA0 || targetAddr < 0x10000) {
+		return;
+	}
+	if (!IsEnemyActor(targetAddr)) {
 		return;
 	}
 
@@ -5174,6 +5214,12 @@ void GetLockedOnEnemyShield(byte8* actorBaseAddr) {
     if (actorData.character != CHARACTER::DANTE && actorData.character != CHARACTER::VERGIL) return;
 
 	if (actorData.lockOnData.targetBaseAddr60 != 0) {
+		uintptr_t owner = reinterpret_cast<uintptr_t>(actorData.lockOnData.targetBaseAddr60) - 0x60;
+		if (!IsEnemyActor(owner)) {
+			lockedOnEnemyShield = 0;
+			lockedOnEnemyMaxShield = 0;
+			return;
+		}
 		auto& enemyActorData = *reinterpret_cast<EnemyActorData*>(actorData.lockOnData.targetBaseAddr60 - 0x60); // -0x60 very important don't forget
 		auto& enemyId = enemyActorData.enemy;
 

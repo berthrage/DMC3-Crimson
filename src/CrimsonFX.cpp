@@ -65,66 +65,105 @@ void DTReadySFX() {
     }
 }
 
-// The lock-on cursor projects the entry's position (entry + 0x20, what LockOnGetTargetBySlot_sub_1401BA730 returns) and
-// lockOnData.targetBaseAddr60 holds the selected entry itself. Only read for the projection anchor.
-static bool ReadLockOnEntryPosition(const byte8* entry, float out[3]) {
-	if (!entry) {
-		return false;
+static bool IsFiniteLockOnPoint(const float point[3]) {
+	return std::isfinite(point[0]) && std::isfinite(point[1]) && std::isfinite(point[2]);
+}
+
+// Crystals/wheels can have a separate entry for the cursor.
+static void ReadLockOnEntryPosition(const byte8* entry, const byte8* owner, float out[3]) {
+	if (!entry || !owner) {
+		return;
 	}
+	float point[3];
 	__try {
-		const float* position = reinterpret_cast<const float*>(entry + 0x20);
-		out[0] = position[0];
-		out[1] = position[1];
-		out[2] = position[2];
+		if (*reinterpret_cast<const byte8* const*>(entry + 0x8) != owner) {
+			return;
+		}
+		std::memcpy(point, entry + 0x20, sizeof(point));
 	} __except (EXCEPTION_EXECUTE_HANDLER) {
-		return false;
+		return;
 	}
-	return std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
+	if (IsFiniteLockOnPoint(point)) {
+		std::memcpy(out, point, sizeof(point));
+	}
 }
 
 struct LockOnAnchor {
 	byte8* enemy = nullptr;
+	float world[3] = {};
 	bool hasWorld = false;
 	float offsetX = 0.0f;
 	float offsetY = 0.0f;
 	bool hasOffset = false;
 	int frame = -1;
+	glm::vec3 smoothedAttachment = { 0.0f, 0.0f, 0.0f };
+	glm::vec3 correction = { 0.0f, 0.0f, 0.0f };
+	int correctionFrame = -1;
+	bool hasCorrection = false;
 };
 static LockOnAnchor s_lockOnAnchor[PLAYER_COUNT];
 
+// The lock-on point and enemy root can move independently, so ease the world-space attachment between them.
+static glm::vec3 UpdateLockOnWorldCorrection(LockOnAnchor& anchor, byte8* owner) {
+	const int frame = ImGui::GetFrameCount();
+	if (anchor.correctionFrame == frame) {
+		return anchor.correction;
+	}
+	const int previousFrame = anchor.correctionFrame;
+	anchor.correctionFrame = frame;
+
+	glm::vec3 rawAttachment = { 0.0f, 0.0f, 0.0f };
+	const bool isEnemy = owner && CrimsonGameplay::IsEnemyActor(reinterpret_cast<uintptr_t>(owner));
+	if (isEnemy) {
+		const EnemyActorData* enemy = reinterpret_cast<const EnemyActorData*>(owner);
+		const glm::vec3 root = { enemy->position.x, enemy->position.y, enemy->position.z };
+		rawAttachment = glm::vec3(anchor.world[0], anchor.world[1], anchor.world[2]) - root;
+	}
+	if (!isEnemy || !std::isfinite(rawAttachment.x) || !std::isfinite(rawAttachment.y) || !std::isfinite(rawAttachment.z)) {
+		anchor.smoothedAttachment = { 0.0f, 0.0f, 0.0f };
+		anchor.correction = { 0.0f, 0.0f, 0.0f };
+		anchor.hasCorrection = false;
+		return anchor.correction;
+	}
+
+	const float snapDistance = 8.0f;
+	const glm::vec3 delta = rawAttachment - anchor.smoothedAttachment;
+	const bool snap = !anchor.hasCorrection || previousFrame != frame - 1 || glm::dot(delta, delta) >= snapDistance * snapDistance;
+	if (snap) {
+		anchor.smoothedAttachment = rawAttachment;
+	} else {
+		const float t = 1.0f - expf(-24.0f * ImGui::GetIO().DeltaTime);
+		anchor.smoothedAttachment += delta * t;
+	}
+	anchor.hasCorrection = true;
+	anchor.correction = anchor.smoothedAttachment - rawAttachment;
+	return anchor.correction;
+}
+
 byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cameraData, uint8 playerIndex) {
 	float lockOnWorld[3] = { actorData.lockOnData.targetPosition.x, actorData.lockOnData.targetPosition.y, actorData.lockOnData.targetPosition.z };
-	const bool hasEntry = ReadLockOnEntryPosition(actorData.lockOnData.targetBaseAddr60, lockOnWorld);
-	byte8* entryActor = hasEntry ? actorData.lockOnData.targetBaseAddr60 - 0x60 : nullptr; // the entry is the enemy actor + 0x60
+	byte8* selected = actorData.lockOnData.targetBaseAddr60 ? actorData.lockOnData.targetBaseAddr60 - 0x60 : nullptr;
+	ReadLockOnEntryPosition(actorData.lockOnData.targetEntry, selected, lockOnWorld);
+	const bool hasWorld = selected && IsFiniteLockOnPoint(lockOnWorld);
 
-	// The ring sits where the vanilla cursor put that player's reticle, every seat of a shared view included. When
-	// that is not available this frame (no cursor yet, no locked target) the previous position is kept, so the ring
-	// never alternates between two anchors. The health goes with it, from the enemy the ring is drawn on: the reticle
-	// can still sit on a dying enemy after the lock-on has moved to the next one, and the lock-on target's own health
-	// is the wrong enemy there. After a release the ring fades out following that last enemy's world point.
+	// The reticle can stay on a dying enemy after lock-on moves on. Keep its HP and last point together.
 	byte8* ringEnemy = nullptr;
 	float screenX = 0.0f;
 	float screenY = 0.0f;
 	byte8* anchorActor = nullptr;
 	LockOnAnchor& anchor = s_lockOnAnchor[playerIndex];
-	const bool reticleOk = HUD_LockOnScreenPoint(playerIndex, hasEntry ? lockOnWorld : nullptr, g_uiSize.x, g_uiSize.y, screenX, screenY, &anchorActor);
+	const bool reticleOk = HUD_LockOnScreenPoint(playerIndex, hasWorld ? lockOnWorld : nullptr, g_uiSize.x, g_uiSize.y, screenX, screenY, &anchorActor);
 	if (reticleOk) {
-		ringEnemy = anchorActor ? anchorActor : entryActor;
+		ringEnemy = anchorActor ? anchorActor : selected;
 	}
 
-	byte8* track = reticleOk ? ringEnemy : anchor.enemy;
-	const bool switched = reticleOk && ringEnemy != anchor.enemy;
-	if (reticleOk) {
+	if (reticleOk && ringEnemy != anchor.enemy) {
+		anchor = {};
 		anchor.enemy = ringEnemy;
 	}
-
-	// Enemy actor + 0x60 is the entry the cursor projects.
-	float rawWorld[3] = {};
-	const bool worldOk = track && ReadLockOnEntryPosition(track + 0x60, rawWorld);
-	if (worldOk) {
+	if (hasWorld && anchor.enemy == selected) {
+		std::memcpy(anchor.world, lockOnWorld, sizeof(anchor.world));
 		anchor.hasWorld = true;
-	} else if (reticleOk) {
-		anchor.hasWorld = false;
 	}
 
 	bool hasFinal = false;
@@ -135,12 +174,12 @@ byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cam
 		finalY = screenY;
 		float projectedRawX = 0.0f;
 		float projectedRawY = 0.0f;
-		if (worldOk && HUD_LockOnProjectWorld(playerIndex, rawWorld, g_uiSize.x, g_uiSize.y, projectedRawX, projectedRawY)) {
-			// Only the reticle's offset from our own projection is eased, the target and camera always come in raw so the ring never trails
+		if (anchor.hasWorld && HUD_LockOnProjectWorld(playerIndex, anchor.world, g_uiSize.x, g_uiSize.y, projectedRawX, projectedRawY)) {
+			// Keep the residual measured against the raw projection, the world correction is applied separately below
 			const float targetOffsetX = screenX - projectedRawX;
 			const float targetOffsetY = screenY - projectedRawY;
 			// The three ring passes all call this each frame, so only ease once per frame
-			if (switched || !anchor.hasOffset) {
+			if (!anchor.hasOffset) {
 				anchor.offsetX = targetOffsetX;
 				anchor.offsetY = targetOffsetY;
 			} else if (anchor.frame != ImGui::GetFrameCount()) {
@@ -153,12 +192,28 @@ byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cam
 			anchor.hasOffset = true;
 			finalX = projectedRawX + anchor.offsetX;
 			finalY = projectedRawY + anchor.offsetY;
+			if (hasWorld && ringEnemy == selected && HUD_LockOnDebug().anchorOnReticle) {
+				const glm::vec3 correction = UpdateLockOnWorldCorrection(anchor, selected);
+				if (correction.x != 0.0f || correction.y != 0.0f || correction.z != 0.0f) {
+					const float correctedWorld[3] = {
+						anchor.world[0] + correction.x,
+						anchor.world[1] + correction.y,
+						anchor.world[2] + correction.z
+					};
+					float correctedX = 0.0f;
+					float correctedY = 0.0f;
+					if (HUD_LockOnProjectWorld(playerIndex, correctedWorld, g_uiSize.x, g_uiSize.y, correctedX, correctedY)) {
+						finalX = correctedX + anchor.offsetX;
+						finalY = correctedY + anchor.offsetY;
+					}
+				}
+			}
 		}
 		hasFinal = true;
-	} else if (worldOk && anchor.hasOffset) {
+	} else if (anchor.hasWorld && anchor.hasOffset) {
 		float projectedX = 0.0f;
 		float projectedY = 0.0f;
-		if (HUD_LockOnProjectWorld(playerIndex, rawWorld, g_uiSize.x, g_uiSize.y, projectedX, projectedY)) {
+		if (HUD_LockOnProjectWorld(playerIndex, anchor.world, g_uiSize.x, g_uiSize.y, projectedX, projectedY)) {
 			finalX = projectedX + anchor.offsetX;
 			finalY = projectedY + anchor.offsetY;
 			hasFinal = true;
@@ -168,9 +223,10 @@ byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cam
 		crimsonPlayer[playerIndex].lockedEnemyScreenPosition = { finalX, finalY, 0.0f };
 	}
 
-	// Compute camera-to-locked-enemy distance and clamped value
-	const float* distancePoint = (worldOk && !reticleOk) ? rawWorld : lockOnWorld;
-	glm::vec3 lockedEnemyPosition = { distancePoint[0], distancePoint[1], distancePoint[2] };
+	if (!anchor.hasWorld) {
+		return ringEnemy;
+	}
+	glm::vec3 lockedEnemyPosition = { anchor.world[0], anchor.world[1], anchor.world[2] };
 	glm::vec3 cameraPosition = { cameraData.data[0].x, cameraData.data[0].y, cameraData.data[0].z };
 	{
 		float splitEye[3];

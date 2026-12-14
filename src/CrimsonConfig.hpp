@@ -237,6 +237,9 @@ struct CrimsonConfig {
 		bool lockOnStunDisplacement = true;
 		bool stunDisplacementNumericHud = false;
 		bool lockOnColorsCharacter = true;
+		uint8 lockOnDanteColor[4] = { 91, 58, 44, 255 };
+		uint8 lockOnVergilColor[4] = { 80, 63, 138, 255 };
+		bool lockOnMultiplayerCharacterColor[PLAYER_COUNT] = {};
 		std::string selectedStyleRanks = "Crimson";
 		std::string selectedStyleRanksAccolades = "1 - DMC3Default";
 
@@ -255,6 +258,9 @@ struct CrimsonConfig {
 				std::make_pair("lockOnStunDisplacement", &Self::lockOnStunDisplacement),
 				std::make_pair("stunDisplacementNumericHud", &Self::stunDisplacementNumericHud),
 				std::make_pair("lockOnColorsCharacter", &Self::lockOnColorsCharacter),
+				std::make_pair("lockOnDanteColor", &Self::lockOnDanteColor),
+				std::make_pair("lockOnVergilColor", &Self::lockOnVergilColor),
+				std::make_pair("lockOnMultiplayerCharacterColor", &Self::lockOnMultiplayerCharacterColor),
 				std::make_pair("selectedStyleRanks", &Self::selectedStyleRanks),
 				std::make_pair("selectedStyleRanksAccolades", &Self::selectedStyleRanksAccolades)
 			);

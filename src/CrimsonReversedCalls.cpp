@@ -290,6 +290,25 @@ namespace CrimsonReversedCalls {
 		reinterpret_cast<void(__fastcall*)(uintptr_t, vec4*)>(vtbl[0xE0 / 8])(obj, out);
 	}
 
+	bool LockOnTarget_GetHitPoints(uintptr_t owner, float& hp, float& maxHp) {
+		if (!owner) {
+			return false;
+		}
+		bool ok = false;
+		__try {
+			uintptr_t obj = owner + 0x60;
+			auto vtbl = *reinterpret_cast<uintptr_t**>(obj);
+			if (vtbl) {
+				reinterpret_cast<void(__fastcall*)(uintptr_t, float*)>(vtbl[0xC8 / 8])(obj, &hp);
+				reinterpret_cast<void(__fastcall*)(uintptr_t, float*)>(vtbl[0xD0 / 8])(obj, &maxHp);
+				ok = true;
+			}
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			ok = false;
+		}
+		return ok;
+	}
+
 	void WorkObject_Destroy(byte8* object) {
 		if (!object) {
 			return;

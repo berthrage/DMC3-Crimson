@@ -11380,12 +11380,42 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 
 			GUI_PushDisable(!activeCrimsonConfig.CrimsonHudAddons.lockOn);
 
-			GUI_Checkbox2("Lock On Colors on Characters", activeCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter, 
+			GUI_Checkbox2("Use Character Color for Lock-On (Single Player)", activeCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter,
 				queuedCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter);
 			ImGui::SameLine();
-			TooltipHelper("(?)", "SINGLE PLAYER ONLY: Changes the color of the Lock-On reticle to match the character's color.\n"
-				"Disabling this effectively allows you to change the Lock-On color at your will.\n"
-				"In Multiplayer or with this option disabled, Lock-On color is always based on PLAYER COLOR.");
+			TooltipHelper("(?)", "Checked: Lock-On reticle uses the character's color (Dante/Vergil colors below).\n"
+				"Unchecked: Lock-On reticle uses the Player Color.\n"
+				"In Multiplayer, each player's Lock-On color source is configured per player in Button Configuration.");
+
+			ImGui::TableNextColumn();
+
+			GUI_Color2("Dante Lock-On Color", activeCrimsonConfig.CrimsonHudAddons.lockOnDanteColor,
+				queuedCrimsonConfig.CrimsonHudAddons.lockOnDanteColor);
+			ImGui::SameLine();
+			if (GUI_Button("D")) {
+				CopyMemory(&activeCrimsonConfig.CrimsonHudAddons.lockOnDanteColor,
+					&defaultCrimsonConfig.CrimsonHudAddons.lockOnDanteColor,
+					sizeof(activeCrimsonConfig.CrimsonHudAddons.lockOnDanteColor));
+				CopyMemory(&queuedCrimsonConfig.CrimsonHudAddons.lockOnDanteColor,
+					&defaultCrimsonConfig.CrimsonHudAddons.lockOnDanteColor,
+					sizeof(queuedCrimsonConfig.CrimsonHudAddons.lockOnDanteColor));
+				GUI::save = true;
+			}
+
+			ImGui::TableNextColumn();
+
+			GUI_Color2("Vergil Lock-On Color", activeCrimsonConfig.CrimsonHudAddons.lockOnVergilColor,
+				queuedCrimsonConfig.CrimsonHudAddons.lockOnVergilColor);
+			ImGui::SameLine();
+			if (GUI_Button("D")) {
+				CopyMemory(&activeCrimsonConfig.CrimsonHudAddons.lockOnVergilColor,
+					&defaultCrimsonConfig.CrimsonHudAddons.lockOnVergilColor,
+					sizeof(activeCrimsonConfig.CrimsonHudAddons.lockOnVergilColor));
+				CopyMemory(&queuedCrimsonConfig.CrimsonHudAddons.lockOnVergilColor,
+					&defaultCrimsonConfig.CrimsonHudAddons.lockOnVergilColor,
+					sizeof(queuedCrimsonConfig.CrimsonHudAddons.lockOnVergilColor));
+				GUI::save = true;
+			}
 
 			GUI_PopDisable(!activeCrimsonConfig.CrimsonHudAddons.lockOn);
 

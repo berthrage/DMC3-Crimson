@@ -19,7 +19,7 @@ void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, I
 	int distanceClamped, float cameraPlayerDistance);
 
 void DrawTuningWindow(bool* open);
-
+	
 float GetWorldSpaceWheelHeight();
 
 }

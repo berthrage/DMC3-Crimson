@@ -2724,16 +2724,19 @@ void LockOnWindows() {
 		float alpha = 1.0f;
 
 		// Decide the Lock-On Color
-		ImVec4 playerColor = ConvertColorFromUint8ToVec4(activeCrimsonConfig.PlayerProperties.playerColor[playerIndex]);
-		static ImVec4 usedColor = ImVec4(0.0f, 0.0f, 0.0f, 1.0f);
-		if (activeCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter && activeConfig.Actor.playerCount == 1) {
+		auto& hud = activeCrimsonConfig.CrimsonHudAddons;
+		const bool characterColor = activeConfig.Actor.playerCount == 1
+			? hud.lockOnColorsCharacter
+			: hud.lockOnMultiplayerCharacterColor[playerIndex];
+		ImVec4 usedColor;
+		if (characterColor) {
 			if (actorData.character == CHARACTER::DANTE) {
-				usedColor = ImGui::ColorConvertU32ToFloat4(UI::SwapColorEndianness(colorPresets.LockOnColors.Dante));
+				usedColor = ConvertColorFromUint8ToVec4(hud.lockOnDanteColor);
 			} else {
-				usedColor = ImGui::ColorConvertU32ToFloat4(UI::SwapColorEndianness(colorPresets.LockOnColors.Vergil));
+				usedColor = ConvertColorFromUint8ToVec4(hud.lockOnVergilColor);
 			}
 		} else {
-			usedColor = playerColor;
+			usedColor = ConvertColorFromUint8ToVec4(activeCrimsonConfig.PlayerProperties.playerColor[playerIndex]);
 		}
 
 		ImColor color(usedColor);

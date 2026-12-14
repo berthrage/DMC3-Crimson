@@ -24,6 +24,7 @@
 #include "CrimsonVibration.hpp"
 #include "CrimsonMouse.hpp"
 #include "CrimsonMouseCamera.hpp"
+#include "CrimsonMultiplayerBars.hpp"
 #include "Actor.hpp"
 
 #define NUM_BINDS_WITHOUT_START 18
@@ -1227,11 +1228,14 @@ void ShowButtonConfigWindow() {
 			for (int i = 0; i < nplayers && i < PLAYER_COUNT; i++) {
 				ImGui::TableNextColumn();
 				ImGui::PushID(i);
-				sprintf(buffer, "%dP", i + 1);
 				ImGui::Separator();
-				ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
-				ImGui::Text(buffer);
-				ImGui::PopFont();
+				{
+					const float iconSize = 24.0f * scaleY;
+					const ImVec2 iconMin = ImGui::GetCursorScreenPos();
+					ImGui::Dummy(ImVec2(iconSize, iconSize));
+					CrimsonMultiplayerBars::DrawPlayerIcon(ImGui::GetWindowDrawList(),
+						ImVec2(iconMin.x + iconSize * 0.5f, iconMin.y + iconSize * 0.5f), iconSize, i, 1.0f);
+				}
 				ImGui::SameLine();
 				ImGui::TextDisabled("[%s]", GetXInputControllerName((DWORD)activeCrimsonInput.xinputSlots[i]));
 
@@ -1311,6 +1315,36 @@ void ShowButtonConfigWindow() {
 					}
 				}
 
+				GUI_Color2("Player Color", activeCrimsonConfig.PlayerProperties.playerColor[i],
+					queuedCrimsonConfig.PlayerProperties.playerColor[i]);
+				ImGui::SameLine();
+				if (GUI_Button("D")) {
+					CopyMemory(&activeCrimsonConfig.PlayerProperties.playerColor[i],
+						&defaultCrimsonConfig.PlayerProperties.playerColor[i],
+						sizeof(activeCrimsonConfig.PlayerProperties.playerColor[i]));
+					CopyMemory(&queuedCrimsonConfig.PlayerProperties.playerColor[i],
+						&defaultCrimsonConfig.PlayerProperties.playerColor[i],
+						sizeof(queuedCrimsonConfig.PlayerProperties.playerColor[i]));
+					GUI::save = true;
+				}
+
+				GUI_Checkbox2("Use Character Color for Lock-On (Multiplayer)",
+					activeCrimsonConfig.CrimsonHudAddons.lockOnMultiplayerCharacterColor[i],
+					queuedCrimsonConfig.CrimsonHudAddons.lockOnMultiplayerCharacterColor[i]);
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Checked: Lock-On reticle uses this player's character color.\n"
+						"Unchecked: Lock-On reticle uses this player's Player Color.");
+				}
+
+				if (i == 0) {
+					GUI_Checkbox2("Use Character Color for Lock-On (Single Player)",
+						activeCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter,
+						queuedCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter);
+					if (ImGui::IsItemHovered()) {
+						ImGui::SetTooltip("Checked: Lock-On reticle uses the character's color.\n"
+							"Unchecked: Lock-On reticle uses the Player Color.");
+					}
+				}
 
 				// Each player picks the character whose profile this panel edits.
 				if (CharacterSelector(s_gpCharacterSlots[i], tabActiveColor) && s_gpCapture.playerIndex == i) {

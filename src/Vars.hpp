@@ -3783,8 +3783,8 @@ struct LockOnData {
     _(200);
     vec4 targetPosition; // 0x2140
     _(24);
-    byte8* targetBaseAddr60; // 0x2168 LockOnEntry_t*: the target entry, i.e. the enemy actor + 0x60
-    byte8* var_2170;         // 0x2170
+    byte8* targetBaseAddr60; // 0x2168 lock-on owner + 0x60, vtable interface for any lockable object, not only enemies
+    byte8* targetEntry;      // 0x2170 LockOnEntry_t*, owner at +8
 };
 
 static_assert(offsetof(LockOnData, var_0) == 0);
@@ -3796,7 +3796,7 @@ static_assert(offsetof(LockOnData, targetState) == 0x2069);
 static_assert(offsetof(LockOnData, rotationTowardsTarget) == 0x2076);
 static_assert(offsetof(LockOnData, targetPosition) == 0x2140);
 static_assert(offsetof(LockOnData, targetBaseAddr60) == 0x2168);
-static_assert(offsetof(LockOnData, var_2170) == 0x2170);
+static_assert(offsetof(LockOnData, targetEntry) == 0x2170);
 
 static_assert(sizeof(LockOnData) == 8568);
 
@@ -6055,11 +6055,6 @@ struct ColorPresets {
 			uint8 neroAngelo[4] = { 64, 0, 255, 200 };
 		} Aura;
 	} ColorDMC3Default;
-
-    struct LockOnColors {
-		uint32 Dante = 0xDE1731FF;
-		uint32 Vergil = 0x7517DEFF;
-    } LockOnColors;
 };
 
 extern ColorPresets colorPresets;

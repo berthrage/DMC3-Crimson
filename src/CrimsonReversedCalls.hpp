@@ -106,6 +106,8 @@ namespace CrimsonReversedCalls {
 	extern bool CDraw_IsLive(byte8* draw);
 	// vtable +0xE0 of entry+0x60, entries from FindClosestActorInRange
 	extern void ActorSetEntry_GetPosition(uintptr_t entry, vec4* out);
+	// vtable +0xC8/+0xD0 of owner+0x60, what CUIDLockOnCursor_UpdateTargetReticle_sub_140297320 reads for any lock-on target
+	extern bool LockOnTarget_GetHitPoints(uintptr_t owner, float& hp, float& maxHp);
 	// vtable +0x10 of a work object; frees its resources but leaves it linked in sCWorkManager.
 	extern void WorkObject_Destroy(byte8* object);
 

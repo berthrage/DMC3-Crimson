@@ -2669,8 +2669,8 @@ static bool ProjectWorldToFrame(int player, const float world[3], float& frameX,
 	if ((fixedPoint[2] >> 4) < 0) {
 		return false;
 	}
-	frameX = static_cast<float>((fixedPoint[0] >> 4) - 0x800);
-	frameY = static_cast<float>((fixedPoint[1] >> 4) - 0x800);
+	frameX = static_cast<float>(fixedPoint[0]) / 16.0f - 0x800;
+	frameY = static_cast<float>(fixedPoint[1]) / 16.0f - 0x800;
 	return true;
 }
 
