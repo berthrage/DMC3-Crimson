@@ -4,6 +4,7 @@ set(MASM_SRC
     masm/ButtonPromptTexture.asm
     masm/GuardGravity.asm
     masm/AddToMirageGauge.asm
+    masm/ActorHitOverlay.asm
     masm/AirRisingDragonDetours.asm
     masm/CameraHittingWall.asm
     masm/CameraSensitivity.asm

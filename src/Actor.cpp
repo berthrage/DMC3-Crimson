@@ -3173,7 +3173,7 @@ static bool IsDoppelgangerOverlayEnabled(uint8 character) {
     return false;
 }
 
-static bool IsDoppelgangerOverlayClone(PlayerActorData& actorData) {
+static bool IsDoppelgangerOverlayClone(const PlayerActorData& actorData) {
     return actorData.newIsClone && actorData.newEntityIndex == ENTITY::CLONE &&
            actorData.newPlayerIndex < PLAYER_COUNT && actorData.newCharacterIndex < CHARACTER_COUNT &&
            IsDoppelgangerOverlayEnabled(actorData.character);
@@ -3195,8 +3195,7 @@ void SetCloneOverlayColor(byte8* actorBaseAddr) {
 }
 
 static void ApplyDoppelgangerOverlay(PlayerActorData& cloneActorData) {
-    using SetModelEffectMode_t = uint64(__fastcall*)(byte8*, uint32, int32, float);
-    reinterpret_cast<SetModelEffectMode_t>(appBaseAddr + 0x1FCB10)(cloneActorData, 6, 0, 0.0f);
+    CrimsonReversedCalls::CPlSetModelEffectMode_sub_1401FCB10(cloneActorData, 6, 0, 0.0f);
 
     if (cloneActorData.newPlayerIndex < PLAYER_COUNT && cloneActorData.newCharacterIndex < CHARACTER_COUNT) {
         g_doppelgangerOverlayColor[cloneActorData.newPlayerIndex][cloneActorData.newCharacterIndex] =
@@ -3204,8 +3203,7 @@ static void ApplyDoppelgangerOverlay(PlayerActorData& cloneActorData) {
     }
 }
 
-uint64 SetModelEffectModeWrapper(byte8* actorBaseAddr, uint32 mode, int32 color, float param) {
-    using SetModelEffectMode_t = uint64(__fastcall*)(byte8*, uint32, int32, float);
+static uint64 SetModelEffectModeWrapper(byte8* actorBaseAddr, uint32 mode, int32 color, float param) {
 
     bool overlayClone = false;
     if (mode == 7 && actorBaseAddr && activeConfig.Actor.enable) {
@@ -3216,7 +3214,7 @@ uint64 SetModelEffectModeWrapper(byte8* actorBaseAddr, uint32 mode, int32 color,
         }
     }
 
-    auto result = reinterpret_cast<SetModelEffectMode_t>(appBaseAddr + 0x1FCB10)(actorBaseAddr, mode, color, param);
+    auto result = CrimsonReversedCalls::CPlSetModelEffectMode_sub_1401FCB10(actorBaseAddr, mode, color, param);
 
     if (overlayClone) {
         auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
@@ -3225,6 +3223,18 @@ uint64 SetModelEffectModeWrapper(byte8* actorBaseAddr, uint32 mode, int32 color,
     }
 
     return result;
+}
+
+void ApplyHitModelEffect(byte8* actorBaseAddr, uint32 mode, int32 color, float param) {
+    if (actorBaseAddr && activeConfig.Actor.enable) {
+        const auto& actorData = *reinterpret_cast<const PlayerActorData*>(actorBaseAddr);
+        if ((actorData.modelEffectMode == 6 && IsDoppelgangerOverlayClone(actorData)) ||
+            CrimsonFX::HasActiveStyleSwitchOverlay(actorData)) {
+            return;
+        }
+    }
+
+    SetModelEffectModeWrapper(actorBaseAddr, mode, color, param);
 }
 
 void ActivateDoppelganger(PlayerActorData& actorData) {
@@ -3744,10 +3754,16 @@ void DoppelgangerInputDelayController(PlayerActorData& actorData) {
     bool leftTapped = leftDown && !s_leftDown[playerIndex][characterIndex];
     s_leftDown[playerIndex][characterIndex] = leftDown;
 
-    // The overlay colour can be changed in the VFX Colors tab while the clone is out.
-    if (cloneActive && characterIndex < CHARACTER_COUNT && IsDoppelgangerOverlayEnabled(actorData.character) &&
-        g_doppelgangerOverlayColor[playerIndex][characterIndex] != GetDoppelgangerOverlayColor(actorData.character)) {
-        ApplyDoppelgangerOverlay(*reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr));
+    if (cloneActive && activeConfig.Actor.enable) {
+        auto& cloneActorData = *reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr);
+        if (IsDoppelgangerOverlayClone(cloneActorData)) {
+            // Temporary hit effects take over the tint and leave it in mode 7 once they fade.
+            if (cloneActorData.modelEffectMode == 7 ||
+                (cloneActorData.modelEffectMode == 6 &&
+                 g_doppelgangerOverlayColor[playerIndex][characterIndex] != GetDoppelgangerOverlayColor(cloneActorData.character))) {
+                ApplyDoppelgangerOverlay(cloneActorData);
+            }
+        }
     }
 
     // ToggleStyleFixes forces the engine's ring block for every style, so the

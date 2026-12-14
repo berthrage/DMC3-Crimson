@@ -1050,6 +1050,32 @@ struct StyleSwitchOverlayState {
 
 static StyleSwitchOverlayState g_styleSwitchOverlay[PLAYER_COUNT][CHARACTER_COUNT];
 
+static StyleSwitchOverlayState* GetStyleSwitchOverlayState(const PlayerActorData& actorData) {
+	if (actorData.newEntityIndex != ENTITY::MAIN || actorData.newPlayerIndex >= PLAYER_COUNT ||
+		actorData.newCharacterIndex >= CHARACTER_COUNT) {
+		return nullptr;
+	}
+	return &g_styleSwitchOverlay[actorData.newPlayerIndex][actorData.newCharacterIndex];
+}
+
+static float OverlayPhaseSeconds(float seconds) {
+	return (std::max)(seconds, 0.01f);
+}
+
+static float OverlayElapsedSeconds(const StyleSwitchOverlayState& state) {
+	return std::chrono::duration<float>(std::chrono::steady_clock::now() - state.start).count();
+}
+
+bool HasActiveStyleSwitchOverlay(const PlayerActorData& actorData) {
+	if (actorData.modelEffectMode != kModelEffectModeIdle || !activeCrimsonConfig.StyleSwitchFX.Overlay.enable) {
+		return false;
+	}
+	const auto* state = GetStyleSwitchOverlayState(actorData);
+	const auto& tint = activeCrimsonConfig.StyleSwitchFX.Overlay;
+	return state && state->active &&
+		OverlayElapsedSeconds(*state) < OverlayPhaseSeconds(tint.attackSeconds) + OverlayPhaseSeconds(tint.releaseSeconds);
+}
+
 // The overlay multiplies the model colour: style colour channels 0..1 scale the neutral colour by 0.4..1.6.
 static uint32 BuildStyleSwitchOverlayColor(const uint8 (&color)[4]) {
 	uint32 result = kNeutralDrawColor & 0xFF000000;
@@ -1066,19 +1092,17 @@ static uint32 BuildStyleSwitchOverlayColor(const uint8 (&color)[4]) {
 static void StartActorTintOverlay(PlayerActorData& actorData, uint32 rgba, bool allowVergil) {
 	const auto& tint = activeCrimsonConfig.StyleSwitchFX.Overlay;
 	bool characterAllowed = (actorData.character == CHARACTER::DANTE) || (allowVergil && actorData.character == CHARACTER::VERGIL);
-	if (!tint.enable || !activeConfig.Actor.enable || !characterAllowed ||
-		actorData.newEntityIndex != ENTITY::MAIN || actorData.newPlayerIndex >= PLAYER_COUNT ||
-		actorData.newCharacterIndex >= CHARACTER_COUNT) {
+	auto* state = GetStyleSwitchOverlayState(actorData);
+	if (!tint.enable || !activeConfig.Actor.enable || !characterAllowed || !state) {
 		return;
 	}
 	// A vanilla model effect (cutscene colour, clone overlay) owns the blocks, leave it alone.
 	if (actorData.modelEffectMode != kModelEffectModeIdle) {
 		return;
 	}
-	auto& state  = g_styleSwitchOverlay[actorData.newPlayerIndex][actorData.newCharacterIndex];
-	state.rgba   = rgba;
-	state.start  = std::chrono::steady_clock::now();
-	state.active = true;
+	state->rgba   = rgba;
+	state->start  = std::chrono::steady_clock::now();
+	state->active = true;
 }
 
 void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex) {
@@ -1095,24 +1119,20 @@ void StartLoadoutSwitchOverlay(PlayerActorData& actorData) {
 
 // Fades in real time, the engine's own overlay fade is a fixed 30 ticks.
 void UpdateStyleSwitchOverlay(PlayerActorData& actorData) {
-	if (actorData.newEntityIndex != ENTITY::MAIN || actorData.newPlayerIndex >= PLAYER_COUNT ||
-		actorData.newCharacterIndex >= CHARACTER_COUNT) {
-		return;
-	}
-	auto& state = g_styleSwitchOverlay[actorData.newPlayerIndex][actorData.newCharacterIndex];
-	if (!state.active) {
+	auto* state = GetStyleSwitchOverlayState(actorData);
+	if (!state || !state->active) {
 		return;
 	}
 
 	const auto& tint     = activeCrimsonConfig.StyleSwitchFX.Overlay;
-	const float attack   = (std::max)(tint.attackSeconds, 0.01f);
-	const float release  = (std::max)(tint.releaseSeconds, 0.01f);
-	const float seconds  = std::chrono::duration<float>(std::chrono::steady_clock::now() - state.start).count();
+	const float attack   = OverlayPhaseSeconds(tint.attackSeconds);
+	const float release  = OverlayPhaseSeconds(tint.releaseSeconds);
+	const float seconds  = OverlayElapsedSeconds(*state);
 	const bool finished  = seconds >= attack + release;
 	const bool takenOver = actorData.modelEffectMode != kModelEffectModeIdle;
 	if (finished || takenOver) {
-		CrimsonCDraw::ClearActorOverlay(actorData, state.rgba);
-		state.active = false;
+		CrimsonCDraw::ClearActorOverlay(actorData, state->rgba);
+		state->active = false;
 		return;
 	}
 
@@ -1123,7 +1143,7 @@ void UpdateStyleSwitchOverlay(PlayerActorData& actorData) {
 		float remaining = 1.0f - (seconds - attack) / release;
 		blend           = remaining * remaining;
 	}
-	CrimsonCDraw::SetActorOverlay(actorData, state.rgba, blend * std::clamp(tint.intensity, 0.0f, 1.0f));
+	CrimsonCDraw::SetActorOverlay(actorData, state->rgba, blend * std::clamp(tint.intensity, 0.0f, 1.0f));
 }
 
 #pragma endregion

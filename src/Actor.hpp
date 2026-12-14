@@ -467,6 +467,7 @@ void ToggleNoDevilForm(bool enable);
 void SpawnActors();
 void DecommissionDoppelgangers();
 void DeactivateDoppelganger(PlayerActorData& actorData);
+void ApplyHitModelEffect(byte8* actorBaseAddr, uint32 mode, int32 color, float param);
 
 #pragma endregion
 

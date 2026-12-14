@@ -250,6 +250,10 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x89DE0, uintptr_t, uintptr_t)(drawAddr);
 	}
 
+	uint64 CPlSetModelEffectMode_sub_1401FCB10(byte8* actor, uint32 mode, int32 color, float param) {
+		return GAME_CALL_SAFE(0x1FCB10, uint64, byte8*, uint32, int32, float)(actor, mode, color, param);
+	}
+
 	void ModelEffect_SetOverlayColor_sub_1402F6730(CDrawEffectBlock* block, uint32 rgba, float step) {
 		GAME_CALL_SAFE(0x2F6730, void, CDrawEffectBlock*, uint32, float)(block, rgba, step);
 	}

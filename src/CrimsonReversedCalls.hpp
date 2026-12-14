@@ -98,6 +98,7 @@ namespace CrimsonReversedCalls {
 	extern byte8* CreateCUIDTitle_sub_1402BB720(ResourceRequest_t* request);
 
 	extern uintptr_t CDraw_GetInternal_sub_140089DE0(uintptr_t drawAddr);
+	extern uint64 CPlSetModelEffectMode_sub_1401FCB10(byte8* actor, uint32 mode, int32 color, float param);
 	extern void ModelEffect_SetOverlayColor_sub_1402F6730(CDrawEffectBlock* block, uint32 rgba, float step);
 	extern void ModelEffect_CommitOverlay_sub_1402F6DA0(CDrawEffectBlock* block);
 	extern void ModelEffect_Clear_sub_1402F66C0(CDrawEffectBlock* block);

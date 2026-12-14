@@ -80,6 +80,13 @@ namespace CrimsonDetours {
 		void AddToMirageGaugeDetour();
 		void* g_AddToMirageGaugeCall;
 
+		std::uint64_t g_ActorHitOverlay_ReturnAddrs[4];
+		decltype(&ApplyHitModelEffect) g_ActorHitOverlay_Call;
+		void ActorHitResetOverlayDetour();
+		void ActorHitFadeOverlayDetour();
+		void ActorHitSetOverlayDetour();
+		void ActorHitFlashOverlayDetour();
+
 		// FixShadowDepthCopyQuad
 		std::uint64_t g_FixShadowDepthCopyQuad_ReturnAddr;
 		std::uint64_t g_FixShadowDepthCopyQuadAddr;
@@ -2054,6 +2061,25 @@ static void __fastcall CutsceneLetterboxDetour(void* settings) {
 void InitDetours() {
     using namespace Utility;
     g_appBaseAddr = (uintptr_t)appBaseAddr;
+
+	// dmc3.exe+1EC0C6 - E8 45 0A 01 00 - call CPlSetModelEffectMode_sub_1401FCB10 (clear)
+	// dmc3.exe+1ED0A4 - E8 67 FA 00 00 - call CPlSetModelEffectMode_sub_1401FCB10 (fade)
+	// dmc3.exe+1ED143 - E8 C8 F9 00 00 - call CPlSetModelEffectMode_sub_1401FCB10 (set)
+	// dmc3.exe+1EDA90 - E8 7B F0 00 00 - call CPlSetModelEffectMode_sub_1401FCB10 (flash)
+	static Detour_t actorHitOverlayHooks[] = {
+		{(uintptr_t)appBaseAddr + 0x1EC0C6, &ActorHitResetOverlayDetour, 5},
+		{(uintptr_t)appBaseAddr + 0x1ED0A4, &ActorHitFadeOverlayDetour, 5},
+		{(uintptr_t)appBaseAddr + 0x1ED143, &ActorHitSetOverlayDetour, 5},
+		{(uintptr_t)appBaseAddr + 0x1EDA90, &ActorHitFlashOverlayDetour, 5},
+	};
+	g_ActorHitOverlay_Call = &ApplyHitModelEffect;
+	for (size_t i = 0; i < std::size(actorHitOverlayHooks); ++i) {
+		auto& hook = actorHitOverlayHooks[i];
+		g_ActorHitOverlay_ReturnAddrs[i] = hook.GetReturnAddress();
+		if (!hook.Toggle(true)) {
+			Log("Actor tint: couldn't hook hit overlay call %zu", i);
+		}
+	}
 
 	// dmc3.exe+23D513 - E8 58 7D 0E 00 - call dmc3.UpdateScreenShake_sub_140325270
 	static std::unique_ptr<Detour_t> splitScreenShakeUpdateHook =
