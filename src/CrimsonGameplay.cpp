@@ -2466,6 +2466,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		jCut.meleeButtonHold = 0.0f;
 		jCut.isJustFrameCharged = false;
 		jCut.isAfterJustFrameCharged = false;
+		jCut.consecutiveJdcCount = 0;
        pendingJustFrameJDC[playerIndex][entityIndex] = false;
 		indicatorFired[playerIndex][entityIndex] = false;
 
@@ -2486,6 +2487,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		jCut.meleeButtonHold = 0.0f;
 		jCut.isJustFrameCharged = false;
 		jCut.isAfterJustFrameCharged = false;
+		jCut.consecutiveJdcCount = 0;
        pendingJustFrameJDC[playerIndex][entityIndex] = false;
 		indicatorFired[playerIndex][entityIndex] = false;
 		return;
@@ -2644,8 +2646,8 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
     bool isJudgementCutAction = (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2 || actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1);
 
-	// Reset consecutive JDC counter when not in a Judgement Cut action
-	if (!isJudgementCutAction) {
+	// An in-flight charge keeps its chain budget after leaving the JDC action
+	if (!isJudgementCutAction && !meleeDown) {
 		jCut.consecutiveJdcCount = 0;
 	}
 
