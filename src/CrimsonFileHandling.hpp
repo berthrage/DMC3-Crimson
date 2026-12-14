@@ -12,6 +12,7 @@ namespace Paths {
 	extern const char* huds;
 	extern const char* styleRanks;
 	extern const char* buttons;
+	extern const char* titlescreens;
 	extern const char* visualStylesPreviews;
 	extern const char* cameraPreviews;
 	extern const char* weaponwheel;

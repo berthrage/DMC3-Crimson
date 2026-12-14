@@ -180,6 +180,7 @@ struct CrimsonConfig {
 		bool sounds = true;
 		bool cheatsPopup = true;
 		bool disableGamepadShortcut = false;
+		std::string titleScreen = "Crimson";
 
 		template <typename Self = GUI>
 		static constexpr auto Metadata() {
@@ -189,7 +190,8 @@ struct CrimsonConfig {
 				std::make_pair("pauseWhenOpened", &Self::pauseWhenOpened),
 				std::make_pair("sounds", &Self::sounds),
 				std::make_pair("cheatsPopup", &Self::cheatsPopup),
-				std::make_pair("disableGamepadShortcut", &Self::disableGamepadShortcut)
+				std::make_pair("disableGamepadShortcut", &Self::disableGamepadShortcut),
+				std::make_pair("titleScreen", &Self::titleScreen)
 			);
 		}
 	} GUI;

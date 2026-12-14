@@ -29,6 +29,18 @@ struct SceneScreenShakeLayout {
 };
 static_assert(offsetof(SceneScreenShakeLayout, shake) == 0x230);
 
+struct ResourceRequest_t;
+struct CSceneStartMenuTitleStep {
+	std::uint8_t pad00[0x18];
+	std::uint32_t step;              // 0 = waiting on the load, 1 = create, 2 = running
+	std::uint32_t pad1C;
+	byte8* title;                    // CUIDTitle
+	ResourceRequest_t* request;      // the id900 request
+};
+static_assert(offsetof(CSceneStartMenuTitleStep, step) == 0x18);
+static_assert(offsetof(CSceneStartMenuTitleStep, title) == 0x20);
+static_assert(offsetof(CSceneStartMenuTitleStep, request) == 0x28);
+
 #pragma push_macro("VOID")
 #pragma push_macro("IGNORE")
 #undef VOID

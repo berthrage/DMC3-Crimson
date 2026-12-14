@@ -50,6 +50,7 @@
 #include "CrashHandlerLoader.hpp"
 #include "CrimsonUltrawide.hpp"
 #include "CrimsonButtonPrompts.hpp"
+#include "CrimsonTitleScreen.hpp"
 #include <algorithm>
 
 
@@ -127,6 +128,15 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
             queuedCrimsonConfig.System.buttonPrompts = activeCrimsonConfig.System.buttonPrompts;
         }
         CrimsonButtonPrompts::Apply(activeCrimsonConfig.System.buttonPrompts);
+
+        CrimsonTitleScreen::CopyFiles();
+
+        if (!CrimsonTitleScreen::Apply(activeCrimsonConfig.GUI.titleScreen)) {
+            Log("Title screen: %s isn't installed, falling back to Crimson", activeCrimsonConfig.GUI.titleScreen.c_str());
+            activeCrimsonConfig.GUI.titleScreen = "Crimson";
+            queuedCrimsonConfig.GUI.titleScreen = activeCrimsonConfig.GUI.titleScreen;
+            CrimsonTitleScreen::Apply(activeCrimsonConfig.GUI.titleScreen);
+        }
 
         if (!Memory_Init()) {
             Log("Memory_Init failed.");

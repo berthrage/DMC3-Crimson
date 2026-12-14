@@ -242,6 +242,8 @@ file(GLOB MAIN_SRC
     CrimsonDarkslayer.hpp
     CrimsonButtonPrompts.cpp
     CrimsonButtonPrompts.hpp
+    CrimsonTitleScreen.cpp
+    CrimsonTitleScreen.hpp
     CrimsonYamato.cpp
     CrimsonYamato.hpp
     CrimsonFileHandling.cpp

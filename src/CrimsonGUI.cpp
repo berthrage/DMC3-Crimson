@@ -19,6 +19,7 @@
 #include "CrimsonResolution.hpp"
 #include "CrimsonUltrawide.hpp"
 #include "CrimsonButtonPrompts.hpp"
+#include "CrimsonTitleScreen.hpp"
 #include "CrimsonUtil.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonMusicSwitcher.hpp"
@@ -11212,6 +11213,22 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			GUI_Checkbox2("Disable Gamepad Shortcut",
 				activeCrimsonConfig.GUI.disableGamepadShortcut, queuedCrimsonConfig.GUI.disableGamepadShortcut);
 			ImGui::SameLine();
+
+			ImGui::TableNextColumn();
+
+			ImGui::PushItemWidth(itemWidth * 0.8f);
+			if (UI::ComboVectorString("Title Screen", CrimsonTitleScreen::names, queuedCrimsonConfig.GUI.titleScreen)) {
+				if (CrimsonTitleScreen::Apply(queuedCrimsonConfig.GUI.titleScreen)) {
+					activeCrimsonConfig.GUI.titleScreen = queuedCrimsonConfig.GUI.titleScreen;
+				} else {
+					queuedCrimsonConfig.GUI.titleScreen = activeCrimsonConfig.GUI.titleScreen;
+				}
+			}
+			if (ImGui::IsItemHovered()) {
+				ImGui::SetTooltip("Swaps the title screen. Classic uses the original logo.");
+			}
+			ImGui::PopItemWidth();
+
 	
 
 			ImGui::EndTable();
@@ -14837,6 +14854,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	ID3D11Device* pDevice = nullptr;
 	pSwapChain->GetDevice(IID_PPV_ARGS(&pDevice));
 	static const Texture2DD3D11 logo(g_Image_CrimsonMainLogo.GetRGBAData(), g_Image_CrimsonMainLogo.GetWidth(), g_Image_CrimsonMainLogo.GetHeight(), pDevice);
+	static const Texture2DD3D11 vanillaLogo(g_Image_VanillaLogo.GetRGBAData(), g_Image_VanillaLogo.GetWidth(), g_Image_VanillaLogo.GetHeight(), pDevice);
 	if (!resized) {
 		g_Image_CrimsonMainLogo.Resize(1924.0f, 509.0f);
 		resized = true;
@@ -14871,7 +14889,8 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 
 
 	auto logoWidth = (logo.GetWidth() * 0.68f) * scaleFactorY;
-	auto logoHeight = (logo.GetHeight() * 0.68f) * scaleFactorY;
+	const Texture2DD3D11& shownLogo = activeCrimsonConfig.GUI.titleScreen == "Classic" ? vanillaLogo : logo;
+	auto logoHeight = (logoWidth * shownLogo.GetHeight()) / shownLogo.GetWidth();
 	ImVec2 logoWindowSize = ImVec2(logoWidth + 50.0f, logoHeight + 50.0f);
 	ImVec2 logoWindowPos = ImVec2((g_uiSize.x - (logoWidth)) * 0.5f, 310.0 * scaleFactorY);
 	auto logoSize = ImVec2(logoWindowPos.x + logoWidth, logoWindowPos.y + logoHeight);
@@ -14886,7 +14905,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	tintColor = ImVec4(1, 1, 1, fadeProgress);
 	tintColor = LerpScreenFade(tintColor);
 	ImGui::GetWindowDrawList()->AddImage(
-		logo,
+		shownLogo,
 		logoWindowPos,
 		logoSize,
 		ImVec2(0, 0), ImVec2(1, 1),

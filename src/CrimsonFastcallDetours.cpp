@@ -21,6 +21,7 @@
 #include "CrimsonYamato.hpp"
 #include "CrimsonGUI.hpp"
 #include "SoundRelocations.hpp"
+#include "CrimsonTitleScreen.hpp"
 using namespace Utility;
 namespace CrimsonFastcallDetours{
 
@@ -809,6 +810,9 @@ namespace CrimsonFastcallDetours{
      uintptr_t trampoline_raw = s_TitleStepHook->GetTrampoline();
      TitleStepTrampoline trampoline = (TitleStepTrampoline)trampoline_raw;
 
+     if (CrimsonTitleScreen::OnTitleStep(titleStep)) {
+         return;
+     }
      trampoline(titleStep);
      GUI_OnTitleStep(titleStep);
  }

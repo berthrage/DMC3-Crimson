@@ -19,6 +19,7 @@ namespace Paths {
 	const char* huds = "Crimson\\huds";
 	const char* styleRanks = "Crimson\\assets\\styleranks";
 	const char* buttons = "Crimson\\assets\\buttons";
+	const char* titlescreens = "Crimson\\titlescreens";
 	const char* visualStylesPreviews = "Crimson\\assets\\visualstylepreviews";
 	const char* cameraPreviews = "Crimson\\assets\\camerapreviews";
 	const char* weaponwheel = "Crimson\\weaponwheel";

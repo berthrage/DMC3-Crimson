@@ -87,6 +87,14 @@ namespace CrimsonReversedCalls {
 	// Removes a work object from sCWorkManager (dmc3.exe+CF2520) so the game stops updating and drawing it.
 	extern void UnlinkUIObject_sub_140326800(uintptr_t managerAddr, uintptr_t objectAddr);
 
+	// Deferred, the object stays alive until a later frame
+	extern char Destroy_sub_1403261E0(void* work);
+	extern bool IsResourceTableLoaded_sub_1401B84B0(uintptr_t table);
+	extern char ReleaseResourceRequest_sub_1401B9530(uintptr_t table, ResourceRequest_t* slot);
+	// language 8 = the current one
+	extern ResourceRequest_t* RequestMenuResource_sub_1401B8EA0(uintptr_t table, uint32 resourceId, uint8 flag, uint32 language);
+	extern byte8* CreateCUIDTitle_sub_1402BB720(ResourceRequest_t* request);
+
 	extern uintptr_t CDraw_GetInternal_sub_140089DE0(uintptr_t drawAddr);
 	extern void ModelEffect_SetOverlayColor_sub_1402F6730(CDrawEffectBlock* block, uint32 rgba, float step);
 	extern void ModelEffect_CommitOverlay_sub_1402F6DA0(CDrawEffectBlock* block);

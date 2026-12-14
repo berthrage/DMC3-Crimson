@@ -347,4 +347,28 @@ namespace CrimsonReversedCalls {
 	void GfxTextureRelease_sub_1400465E0(GfxTexture* texture) {
 		GAME_CALL_SAFE(0x465E0, void, GfxTexture*)(texture);
 	}
+	char Destroy_sub_1403261E0(void* work) {
+		return GAME_CALL_SAFE(0x3261E0, char, void*)(work);
+	}
+
+	bool IsResourceTableLoaded_sub_1401B84B0(uintptr_t table) {
+		return GAME_CALL_SAFE(0x1B84B0, bool, uintptr_t)(table);
+	}
+
+	char ReleaseResourceRequest_sub_1401B9530(uintptr_t table, ResourceRequest_t* slot) {
+		return GAME_CALL_SAFE(0x1B9530, char, uintptr_t, ResourceRequest_t*)(table, slot);
+	}
+
+	using ResourceRequestPtr = ResourceRequest_t*;
+
+	ResourceRequest_t* RequestMenuResource_sub_1401B8EA0(uintptr_t table, uint32 resourceId, uint8 flag, uint32 language) {
+		return GAME_CALL_SAFE(0x1B8EA0, ResourceRequestPtr, uintptr_t, uint32, uint8, uint32)(table, resourceId, flag, language);
+	}
+
+	using Byte8Ptr = byte8*;
+
+	byte8* CreateCUIDTitle_sub_1402BB720(ResourceRequest_t* request) {
+		return GAME_CALL_SAFE(0x2BB720, Byte8Ptr, ResourceRequest_t*)(request);
+	}
+
 }
