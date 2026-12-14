@@ -24,7 +24,7 @@
 #include "Model.hpp"
 #include "ActorRelocations.hpp"
 #include "Config.hpp"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "Global.hpp"
 #include "HUD.hpp"
 #include "Sound.hpp"

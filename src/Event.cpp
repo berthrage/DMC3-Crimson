@@ -8,7 +8,7 @@
 #include "Arcade.hpp"
 #include "BossRush.hpp"
 #include "Config.hpp"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "Global.hpp"
 #include "Sound.hpp"
 #include "Vars.hpp"

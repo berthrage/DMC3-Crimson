@@ -26,7 +26,7 @@
 #include "Model.hpp"
 #include "CrimsonSDL.hpp"
 #include "Config.hpp"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "Global.hpp"
 #include "Vars.hpp"
 #include "StyleSwitchFX.hpp"

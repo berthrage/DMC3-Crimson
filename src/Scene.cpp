@@ -5,7 +5,7 @@
 #include "CrimsonBetterArkham2.hpp"
 #include "BossRush.hpp"
 #include "Config.hpp"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "Global.hpp"
 #include "Vars.hpp"
 

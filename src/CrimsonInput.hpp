@@ -5,7 +5,7 @@
 #include <vector>
 #include "Core/Core.hpp"
 #include "Core/Macros.h"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "Vars.hpp"
 #include "CrimsonConfig.hpp"
 

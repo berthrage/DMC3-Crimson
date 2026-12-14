@@ -26,7 +26,7 @@
 #include "BossRush.hpp"
 #include "Config.hpp"
 #include "Event.hpp"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "Global.hpp"
 #include "Camera.hpp"
 #include "CrimsonGUI.hpp"

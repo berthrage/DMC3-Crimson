@@ -40,7 +40,7 @@
 #include "Arcade.hpp"
 #include "Config.hpp"
 #include "Event.hpp"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "Global.hpp"
 #include "HUD.hpp"
 #include "Scene.hpp"

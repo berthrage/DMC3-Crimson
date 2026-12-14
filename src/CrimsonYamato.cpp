@@ -9,7 +9,7 @@
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonUtil.hpp"
 #include "DMC3Input.hpp"
-#include "Exp.hpp"
+#include "CrimsonProgression.hpp"
 #include "File.hpp"
 #include "Global.hpp"
 #include "Internal.hpp"

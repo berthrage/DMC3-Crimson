@@ -301,7 +301,8 @@ file(GLOB MAIN_SRC
     DMC3Input.hpp
     Event.cpp
     Event.hpp
-    Exp.hpp
+    CrimsonProgression.cpp
+    CrimsonProgression.hpp
     File.cpp
     File.hpp
     FMOD.cpp
