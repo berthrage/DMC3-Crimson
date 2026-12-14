@@ -55,11 +55,14 @@ LockOnRingEffect::LockOnRingEffect(ID3D11Device* pD3D11Device, ID3D11DeviceConte
 	desc.Width = targetSize;
 	desc.Height = targetSize;
 	desc.MipLevels = 1;
+	for (UINT size = targetSize; size > 1 && desc.MipLevels < 4; size >>= 1)
+		++desc.MipLevels;
 	desc.ArraySize = 1;
 	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 	desc.SampleDesc.Count = 1;
 	desc.Usage = D3D11_USAGE_DEFAULT;
 	desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+	desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
 
 	m_Targets.resize((size_t)targetCount);
 	for (Target& target : m_Targets) {
@@ -110,6 +113,7 @@ ID3D11ShaderResourceView* LockOnRingEffect::Render(ID3D11DeviceContext* pD3D11De
 	const float clear[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	pD3D11DeviceContext->ClearRenderTargetView(rt.RTV.Get(), clear);
 	m_pLayer->Render(pD3D11DeviceContext, rt.RTV.Get(), m_TargetSize, m_TargetSize);
+	pD3D11DeviceContext->GenerateMips(rt.SRV.Get());
 
 	return rt.SRV.Get();
 }
