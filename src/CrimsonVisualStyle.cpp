@@ -2,6 +2,7 @@
 #include "CrimsonDetours.hpp"
 #include "CrimsonPatches.hpp"
 #include "CrimsonFileHandling.hpp"
+#include "CrimsonTitleScreen.hpp"
 #include "CrimsonHUD.hpp"
 #include "HUD.hpp"
 #include "Core/Macros.h"
@@ -23,6 +24,7 @@ static const VisualStyleTracking CLASSIC_TRACKING = []() {
 	t.stylishPtsCounter  = false;
 	t.lockOn             = false;
 	t.selectedHUD        = "Classic HUD";
+	t.titleScreen        = "Classic";
 	return t;
 }();
 
@@ -37,6 +39,7 @@ static const VisualStyleTracking HYBRID_TRACKING = []() {
 	t.stylishPtsCounter  = true;
 	t.lockOn             = true;
 	t.selectedHUD        = "Classic HUD";
+	t.titleScreen        = "Classic";
 	return t;
 }();
 
@@ -59,6 +62,7 @@ void PopulateTracking(VisualStyleTracking& t, const CrimsonConfig& c) {
 	t.stylishPtsCounter = c.CrimsonHudAddons.stylishPtsCounter;
 	t.lockOn            = c.CrimsonHudAddons.lockOn;
 	t.selectedHUD       = c.HudOptions.selectedHUD;
+	t.titleScreen       = c.GUI.titleScreen;
 }
 
 
@@ -117,6 +121,8 @@ void SetVisualStylePreset(uint8 mode) {
 
 	if (!chosen) return;
 
+	const bool titleApplied = CrimsonTitleScreen::Apply(chosen->titleScreen);
+
 	// Copy tracked fields into active + queued — CrimsonHudAddons
 	auto applyTo = [&](CrimsonConfig& cfg) {
 		cfg.CrimsonHudAddons.redOrbCounter      = chosen->redOrbCounter;
@@ -128,10 +134,15 @@ void SetVisualStylePreset(uint8 mode) {
 		cfg.CrimsonHudAddons.lockOn             = chosen->lockOn;
 		// HudOptions
 		cfg.HudOptions.selectedHUD              = chosen->selectedHUD;
+		if (titleApplied) {
+			cfg.GUI.titleScreen                 = chosen->titleScreen;
+		}
 		// Only Crimson HUD 1.0 wants the repositioned elements.
 		cfg.CrimsonHudAddons.positionings       = CrimsonFiles::HudUsesPositionings(cfg.HudOptions.selectedHUD);
 		// VisualStyle meta
-		cfg.VisualStyle.preset                  = mode;
+		cfg.VisualStyle.preset                  = cfg.GUI.titleScreen == chosen->titleScreen
+			? mode
+			: VISUALSTYLEPRESETS::CUSTOM;
 	};
 
 	applyTo(activeCrimsonConfig);

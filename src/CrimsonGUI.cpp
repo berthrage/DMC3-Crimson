@@ -11146,7 +11146,8 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 				}
 			}
 			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Swaps the title screen. Classic uses the original logo.");
+				ImGui::SetTooltip("Swaps the title screen. Classic uses the original logo.\n"
+					"Classic and Hybrid presets select Classic, Modern selects Crimson. Changing it manually can mark the Visual Style as Custom.");
 			}
 			ImGui::PopItemWidth();
 

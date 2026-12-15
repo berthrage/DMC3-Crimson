@@ -39,8 +39,6 @@ enum class State {
 	Loading,
 };
 
-static const char* s_originals[LANGUAGE_COUNT];
-static bool s_savedOriginals = false;
 static std::string s_applied;
 static std::string s_titleVariant;
 static std::string s_requestedVariant;
@@ -49,23 +47,6 @@ static uint32 s_wait = 0;
 
 static const char** EntryPath(uint32 language) {
 	return reinterpret_cast<const char**>(appBaseAddr + TITLE_FILE_ENTRIES + language * LANGUAGE_STRIDE + PATH_OFFSET);
-}
-
-static void SaveOriginals() {
-	if (s_savedOriginals) {
-		return;
-	}
-	for (uint32 i = 0; i < LANGUAGE_COUNT; i++) {
-		s_originals[i] = *EntryPath(i);
-	}
-	s_savedOriginals = true;
-}
-
-static void RestoreOriginals() {
-	for (uint32 i = 0; i < LANGUAGE_COUNT; i++) {
-		*EntryPath(i) = s_originals[i];
-	}
-	s_applied.clear();
 }
 
 static void CopyFile(const fs::path& source, const fs::path& destination) {
@@ -90,8 +71,6 @@ void CopyFiles() {
 }
 
 bool Apply(const std::string& name) {
-	SaveOriginals();
-
 	const char* path = nullptr;
 	const char* file = nullptr;
 	if (name == "Crimson") {
@@ -102,7 +81,6 @@ bool Apply(const std::string& name) {
 		file = CLASSIC_FILE;
 	} else {
 		Log("Title screen: unknown selection %s", name.c_str());
-		RestoreOriginals();
 		return false;
 	}
 
@@ -110,7 +88,6 @@ bool Apply(const std::string& name) {
 	std::error_code error;
 	if (!fs::is_regular_file(copied, error)) {
 		Log("Title screen: %s isn't in %s", file, Paths::gameMods);
-		RestoreOriginals();
 		return false;
 	}
 
