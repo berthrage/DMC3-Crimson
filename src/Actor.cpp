@@ -3343,6 +3343,25 @@ void ActivateDoppelganger(PlayerActorData& actorData) {
 
 }
 
+static constexpr uint32 kDoppelgangerInputSnapshotSize = 0x2E;
+
+static void ClearDoppelgangerState(PlayerActorData& actorData, PlayerActorData& cloneActorData) {
+    cloneActorData.dead = 0;
+    ToggleActor(cloneActorData, false);
+    EndMotion(cloneActorData);
+
+    actorData.cloneStatus                    = CLONE_STATUS::IDLE;
+    actorData.doppelganger                   = false;
+    cloneActorData.doppelganger              = false;
+    cloneActorData.cloneIsControlledByPlayer = false;
+    SetMemory((reinterpret_cast<byte8*>(&cloneActorData) + offsetof(PlayerActorData, buttons)), 0, kDoppelgangerInputSnapshotSize);
+
+    auto playerIndex = actorData.newPlayerIndex;
+    if (playerIndex < PLAYER_COUNT) {
+        crimsonPlayer[playerIndex].vergilDoppelganger.drainStart = false;
+    }
+}
+
 void DeactivateDoppelganger(PlayerActorData& actorData) {
     LogFunction(actorData.operator byte8*());
 
@@ -3354,18 +3373,6 @@ void DeactivateDoppelganger(PlayerActorData& actorData) {
 
     if (!actorData.cloneActorBaseAddr) {
         return;
-    }
-    //special permission that allows dante to not decommision if he's holding style neutral.
-    if (actorData.character == CHARACTER::DANTE){
-        auto& gamepad = GetGamepad(actorData.newGamepad);
-        //checks if lockon held
-        bool lockOnDown = (gamepad.buttons[0] & GetBinding(BINDING::LOCK_ON)) != 0;
-        //the cloneStatus check makes sure this is a dante decomission vs cutscene decomission.
-        if (!lockOnDown && actorData.cloneStatus != CLONE_STATUS::ACTIVE && activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync &&
-            activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
-            actorData.cloneStatus = CLONE_STATUS::ACTIVE;
-            return;
-        }
     }
     auto& cloneActorData = *reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr);
 
@@ -3382,16 +3389,31 @@ void DeactivateDoppelganger(PlayerActorData& actorData) {
 
         //DeactivateDevil(cloneActorData);
     }
-    cloneActorData.dead = 0;
-    ToggleActor(cloneActorData, false);
 
-    EndMotion(cloneActorData);
+    ClearDoppelgangerState(actorData, cloneActorData);
 
     if (activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
         CrimsonSDL::PlayDoppelgangerOut(actorData.newPlayerIndex);
     }
-    actorData.doppelganger = false;
-    
+}
+
+static void DeactivateDoppelgangerManual(PlayerActorData& actorData) {
+    if (!actorData.cloneActorBaseAddr) {
+        return;
+    }
+    //special permission that allows dante to not decommision if he's holding style neutral.
+    if (actorData.character == CHARACTER::DANTE){
+        auto& gamepad = GetGamepad(actorData.newGamepad);
+        //checks if lockon held
+        bool lockOnDown = (gamepad.buttons[0] & GetBinding(BINDING::LOCK_ON)) != 0;
+        //the cloneStatus check makes sure this is a dante decomission vs cutscene decomission.
+        if (!lockOnDown && actorData.cloneStatus != CLONE_STATUS::ACTIVE && activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync &&
+            activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
+            actorData.cloneStatus = CLONE_STATUS::ACTIVE;
+            return;
+        }
+    }
+    DeactivateDoppelganger(actorData);
 }
 
 void DoppTimeTracker() {
@@ -3642,7 +3664,6 @@ bool DoppelgangerBlocksDevilTrigger(PlayerActorData& actorData) {
     return actorData.doppelganger && UsesVanillaDoppelgangerDT(actorData);
 }
 
-static constexpr uint32 kDoppelgangerInputSnapshotSize = 0x2E;
 static constexpr uint32 kDoppelgangerInputDelayFrames[3] = {1, 30, 60};
 
 struct DoppelgangerDelayTapState {
@@ -3877,14 +3898,7 @@ static void DismissDoppelgangerOnCharacterSwitch(PlayerActorData& actorData) {
     if (!actorData.doppelganger && actorData.cloneStatus != CLONE_STATUS::ACTIVE) {
         return;
     }
-    // ACTIVE first so DeactivateDoppelganger doesn't keep a split-synced Dante clone out.
-    actorData.cloneStatus = CLONE_STATUS::ACTIVE;
     DeactivateDoppelganger(actorData);
-    actorData.doppelganger = false;
-    actorData.cloneStatus = CLONE_STATUS::IDLE;
-    if (actorData.cloneActorBaseAddr) {
-        reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr)->doppelganger = false;
-    }
     if (actorData.character == CHARACTER::VERGIL) {
         vergilDopp.drainStart = false;
         vergilDopp.activationDirection = 0xFF;
@@ -10561,14 +10575,11 @@ bool DeactivateDoppelgangerDeathCheck(PlayerActorData& actorData) {
     if (!actorData.cloneActorBaseAddr) {
         return true;
     }
-    auto& cloneActorData = *reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr); // true to avoid clone crash.
 
     if (actorData.dead) {
         DeactivateDoppelganger(actorData);
 
-        cloneActorData.doppelganger = actorData.doppelganger = false;
-        actorData.guard                                  = 0;
-        actorData.cloneStatus                                = CLONE_STATUS::IDLE;
+        actorData.guard = 0;
         /*
         dmc3.exe+1E2AD8 - C6 81 62630000 00       - mov byte ptr [rcx+00006362],00
         dmc3.exe+1E2ADF - C6 80 62630000 00       - mov byte ptr [rax+00006362],00
@@ -10577,6 +10588,20 @@ bool DeactivateDoppelgangerDeathCheck(PlayerActorData& actorData) {
         */
 
         return true;
+    }
+
+    if (actorData.newEntityIndex == ENTITY::MAIN &&
+        actorData.newPlayerIndex < PLAYER_COUNT &&
+        actorData.newCharacterIndex < CHARACTER_COUNT) {
+        auto& cloneNewActorData = GetNewActorData(actorData.newPlayerIndex, actorData.newCharacterIndex, ENTITY::CLONE);
+        if (cloneNewActorData.baseAddr == actorData.cloneActorBaseAddr) {
+            bool cloneActive = actorData.doppelganger || actorData.cloneStatus == CLONE_STATUS::ACTIVE ||
+                (actorData.cloneStatus == CLONE_STATUS::DECOMMISSION && cloneNewActorData.visibility != Visibility_Hide);
+            if (cloneActive) {
+                auto& cloneActorData = *reinterpret_cast<PlayerActorData*>(cloneNewActorData.baseAddr);
+                ClearDoppelgangerState(actorData, cloneActorData);
+            }
+        }
     }
 
     return false;
@@ -10589,15 +10614,12 @@ void DecommissionDoppelgangers() {
         }
         auto& actorData = *reinterpret_cast<PlayerActorData*>(g_playerActorBaseAddrs[actorIndex]);
 
-        if ((actorData.newEntityIndex != ENTITY::MAIN) || !actorData.doppelganger) {
+        if ((actorData.newEntityIndex != ENTITY::MAIN) ||
+            (!actorData.doppelganger && actorData.cloneStatus != CLONE_STATUS::ACTIVE)) {
             continue;
         }
 
-       // actorData.cloneStatus = CLONE_STATUS::DECOMMISSION;
-
         DeactivateDoppelganger(actorData);
-        
-        crimsonPlayer[actorIndex].vergilDoppelganger.drainStart = false;
     }
 }
 
@@ -12422,7 +12444,7 @@ void Toggle(bool enable) {
         }
     }
 
-    // DeactivateDoppelganger
+    // DeactivateDoppelganger manual
     {
         auto addr             = (appBaseAddr + 0x1E933B);
         auto jumpAddr         = (appBaseAddr + 0x1E930E);
@@ -12441,7 +12463,7 @@ void Toggle(bool enable) {
 
         if (!run) {
             backupHelper.Save(addr, size);
-            func = old_CreateFunction(DeactivateDoppelganger, jumpAddr, true, true, size, sizeof(sect1));
+            func = old_CreateFunction(DeactivateDoppelgangerManual, jumpAddr, true, true, size, sizeof(sect1));
             CopyMemory(func.sect0, addr, size, MemoryFlags_VirtualProtectSource);
             CopyMemory(func.sect1, sect1, sizeof(sect1));
         }
