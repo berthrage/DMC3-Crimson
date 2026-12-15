@@ -3602,7 +3602,9 @@ struct WeaponData {
     byte8* actorBaseAddr; // 0x120
 	YamatoAttachDef** attachTable; // 0x128 Yamato: pose -> attach def
 	ModelData* weaponCDraw; // 0x130
-	_(0x1B0);
+	_(0x18);
+	uint8 lastActorAttachState; // 0x150 last actor weaponMotionState[3] key
+	_(0x197);
 	WeaponAnchor* anchors[3]; // 0x2E8 blade joints hang from these
 	_(0xB70);
 	bool hideYamatoTip; // 0xE70
@@ -3626,6 +3628,7 @@ static_assert(offsetof(WeaponData, attachState) == 0x118);
 static_assert(offsetof(WeaponData, actorBaseAddr) == 0x120);
 static_assert(offsetof(WeaponData, attachTable) == 0x128);
 static_assert(offsetof(WeaponData, weaponCDraw) == 0x130);
+static_assert(offsetof(WeaponData, lastActorAttachState) == 0x150);
 static_assert(offsetof(WeaponData, anchors) == 0x2E8);
 static_assert(offsetof(WeaponData, hideYamatoTip) == 0xE70);
 static_assert(offsetof(WeaponData, appliedBladePose) == 0xE71);

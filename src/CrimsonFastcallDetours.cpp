@@ -617,7 +617,11 @@ namespace CrimsonFastcallDetours{
      if (GetEcstasyWeaponModelOverride(weaponAddr).equipped) {
          return true;
      }
-     return trampoline(weaponAddr);
+     if (!trampoline(weaponAddr)) {
+         return false;
+     }
+     CrimsonDarkslayer::RefreshNevanPoseOnUnstow(weaponAddr);
+     return true;
  }
 
  void EcstasyWeaponModelDetour() {

@@ -50,6 +50,7 @@ bool MutesOriginalMoveSfx(PlayerActorData& actorData);
 bool IsYamatoShown(PlayerActorData& actorData);
 // Answers the two questions every weapon object asks each frame (drawn, owns the attach pose).
 bool GetWeaponModelOverride(uintptr_t weaponAddr, bool& swap, bool& visible);
+void RefreshNevanPoseOnUnstow(uintptr_t weaponAddr);
 
 // The weapon update detour
 // the pose bytes, attach table and melee-index guard around the original call.

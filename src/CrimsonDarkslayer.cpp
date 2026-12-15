@@ -1089,6 +1089,19 @@ bool GetWeaponModelOverride(uintptr_t weaponAddr, bool& swap, bool& visible) {
     return true;
 }
 
+void RefreshNevanPoseOnUnstow(uintptr_t weaponAddr) {
+    auto* weapon = reinterpret_cast<WeaponData*>(weaponAddr);
+    if (!weapon || weapon->weapon != WEAPON::NEVAN || weapon->attachState != 1 || !weapon->actorBaseAddr) {
+        return;
+    }
+    auto& actorData = *reinterpret_cast<PlayerActorData*>(weapon->actorBaseAddr);
+    uint8 key = actorData.weaponMotionState[3];
+    // Native caches the raw actor key even while Nevan was stowed, so it would skip the unstow pose replay.
+    if (key != 1 && weapon->lastActorAttachState == key) {
+        weapon->lastActorAttachState = weapon->attachState;
+    }
+}
+
 void PrepareYamatoUpdate(byte8* weaponAddr) {
     if (!weaponAddr) {
         return;
