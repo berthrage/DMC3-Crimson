@@ -667,7 +667,7 @@ struct CrimsonConfig {
 	struct Visual {
 		bool clothPhysicsEnhancement = true;
 		bool moreTauntsAnimations = true;
-		uint8 danteAmulet = 0; // DANTE_AMULET
+		uint8 danteAmulet = DANTE_AMULET::ON;
 
 		template <typename Self = Visual>
 		static constexpr auto Metadata() {

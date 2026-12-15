@@ -13203,7 +13203,7 @@ void VisualSection(size_t defaultFontSize) {
 				ImGui::SetTooltip("Keeps the amulet Dante wears with the coatless costume when he wears a coat.\n"
 					"\n"
 					"'Off' is the Vanilla behavior.\n"
-					"'On' shows it on coat costumes up to Mission 7, where the story loses it.\n"
+					"'On' (default) shows it on coat costumes up to Mission 7, where the story loses it.\n"
 					"'Permanent' shows it on every Dante costume.\n"
 					"\n"
 					"Applies the next time Dante spawns.");
