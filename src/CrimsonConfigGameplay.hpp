@@ -169,7 +169,7 @@ struct CrimsonConfigGameplay {
 			bool yamatoHighTime = true;
 			bool airTauntRisingSun = true;
 			bool mirageTrigger = true;
-			bool downertia = true;
+			bool downertia = false;
 			bool trickUpNoLockOn = true;
 			bool noAirLunarPhaseLift = true;
 			uint8 swordFormationsShortcut = SWORDFORMATIONSHORTCUT::ON;

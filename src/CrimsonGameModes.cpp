@@ -712,7 +712,7 @@ CrimsonConfigGameplay CreateCrimsonPreset() {
 	dante.infiniteRainstorm = true;
 	dante.foursomeTime = true;
 	dante.aerialMovesTweaks = true;
-	dante.downertiaD = true;
+	dante.downertiaD = false;
 	dante.driveRework = true;
 	dante.disableAirSlashKnockback = true;
 	dante.airStinger = true;
