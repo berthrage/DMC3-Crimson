@@ -65,6 +65,26 @@ void DTReadySFX() {
     }
 }
 
+bool IsInactiveCharacterEffectOwner(byte8* actorBaseAddr) {
+    if (!activeConfig.Actor.enable || !actorBaseAddr) {
+        return false;
+    }
+
+    auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+    auto playerIndex = actorData.newPlayerIndex;
+    auto characterIndex = actorData.newCharacterIndex;
+    if (actorData.newEntityIndex != ENTITY::MAIN || playerIndex >= PLAYER_COUNT ||
+        characterIndex >= CHARACTER_COUNT) {
+        return false;
+    }
+
+    if (GetNewActorData(playerIndex, characterIndex, ENTITY::MAIN).baseAddr != actorBaseAddr) {
+        return false;
+    }
+
+    return GetPlayerData(playerIndex).activeCharacterIndex != characterIndex;
+}
+
 static bool IsFiniteLockOnPoint(const float point[3]) {
 	return std::isfinite(point[0]) && std::isfinite(point[1]) && std::isfinite(point[2]);
 }

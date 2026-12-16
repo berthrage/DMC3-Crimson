@@ -104,6 +104,7 @@ set(MASM_SRC
     masm/SkipCutscenes.asm
     masm/ScaleDoppelgangerFluxAlpha.asm
     masm/ConsecutiveDirectionalMoves.asm
+    masm/CharacterSwitchEffects.asm
 )
 
 set (ASM_LIBS)

@@ -471,15 +471,15 @@ struct CrimsonConfig {
 
 	struct Color {
 		uint8 airHike[5][4] = {
-			{128, 0, 16, 200},
-			{128, 0, 16, 200},
-			{128, 0, 16, 200},
-			{128, 0, 16, 200},
-			{128, 0, 16, 200},
+			{128, 0, 0, 200},
+			{96, 128, 144, 200},
+			{160, 64, 16, 200},
+			{112, 64, 160, 200},
+			{128, 128, 128, 200},
 		};
 
 		struct Trickster {
-			uint8 skyStar[4] = { 128, 0, 16, 200 };
+			uint8 skyStar[4] = { 255, 0, 0, 200 };
 
 			template <typename Self = Trickster>
 			static constexpr auto Metadata() {
@@ -490,7 +490,7 @@ struct CrimsonConfig {
 		} Trickster;
 
 		struct Royalguard {
-			uint8 ultimate[4] = { 128, 0, 16, 200 };
+			uint8 ultimate[4] = { 143, 112, 48, 200 };
 
 			template <typename Self = Royalguard>
 			static constexpr auto Metadata() {
@@ -501,7 +501,7 @@ struct CrimsonConfig {
 		} Royalguard;
 
 		struct Doppelganger {
-			uint8 clone[4] = { 131, 3, 3, 110 };
+			uint8 clone[4] = { 16, 16, 16, 48 };
 			uint8 vergilClone[4] = { 7, 100, 180, 126 };
 
 			template <typename Self = Doppelganger>
@@ -515,11 +515,11 @@ struct CrimsonConfig {
 
 		struct Aura {
 			uint8 dante[5][4] = {
-				{128, 0, 16, 200},
-				{128, 0, 16, 200},
-				{128, 0, 16, 200},
-				{128, 0, 16, 200},
-				{128, 0, 16, 200},
+				{128, 0, 0, 200},
+				{96, 128, 144, 200},
+				{160, 64, 16, 200},
+				{112, 64, 160, 200},
+				{128, 128, 128, 200},
 			};
 			uint8 sparda[4] = { 128, 0, 0, 200 };
 			uint8 vergil[3][4] = {

@@ -12817,12 +12817,12 @@ void VisualSection(size_t defaultFontSize) {
 
 
 	if (GUI_Button("DMC3 Default")) {
-		CopyMemory(&queuedCrimsonConfig.Color, &colorPresets.ColorDMC3Default, sizeof(queuedCrimsonConfig.Color));
-		CopyMemory(&activeCrimsonConfig.Color, &colorPresets.ColorDMC3Default, sizeof(activeCrimsonConfig.Color));
+		queuedCrimsonConfig.Color = defaultCrimsonConfig.Color;
+		activeCrimsonConfig.Color = defaultCrimsonConfig.Color;
 	}
 
     ImGui::SameLine();
-	if (GUI_Button("Crimson")) {
+	if (GUI_Button("Crimson Legacy")) {
 		CopyMemory(&queuedCrimsonConfig.Color, &colorPresets.ColorCrimson, sizeof(queuedCrimsonConfig.Color));
 		CopyMemory(&activeCrimsonConfig.Color, &colorPresets.ColorCrimson, sizeof(activeCrimsonConfig.Color));
 	}

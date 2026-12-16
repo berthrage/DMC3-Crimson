@@ -151,7 +151,8 @@ void TrackVisualStyle() {
 		&& !cfg.CrimsonHudAddons.bossHPBar;
 	bool matchesHybrid  = ConfigsMatchVisualStyle(current, HYBRID_TRACKING)
 		&& !cfg.CrimsonHudAddons.bossHPBar;
-	bool matchesModern  = ConfigsMatchVisualStyle(current, MODERN_TRACKING);
+	bool matchesModern  = ConfigsMatchVisualStyle(current, MODERN_TRACKING)
+		&& cfg.StyleSwitchFX.Flux.type == STYLESWITCHVFXTYPE::CRIMSON;
 
 	uint8 matchedPreset = VISUALSTYLEPRESETS::CUSTOM;
 	if (matchesClassic) {
@@ -211,6 +212,8 @@ void SetVisualStylePreset(uint8 mode) {
 		}
 		if (mode == VISUALSTYLEPRESETS::CLASSIC) {
 			ApplyClassicExtras(cfg);
+		} else if (chosen == &MODERN_TRACKING) {
+			cfg.StyleSwitchFX.Flux.type = STYLESWITCHVFXTYPE::CRIMSON;
 		}
 		// Only Crimson HUD 1.0 wants the repositioned elements.
 		cfg.CrimsonHudAddons.positionings       = CrimsonFiles::HudUsesPositionings(cfg.HudOptions.selectedHUD);

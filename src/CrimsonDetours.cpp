@@ -88,6 +88,20 @@ namespace CrimsonDetours {
 		decltype(&CrimsonFX::ScaleDoppelgangerFluxAlpha) g_ScaleDoppelgangerFluxAlpha_Call;
 		void ScaleDoppelgangerFluxAlphaDetour();
 
+		// CharacterSwitchEffects
+		std::uint64_t g_CharacterSwitchEffects_NevanGlow_ReturnAddr;
+		std::uint64_t g_CharacterSwitchEffects_NevanMotion_ReturnAddr;
+		std::uint64_t g_CharacterSwitchEffects_NevanMotion_Pose1Addr;
+		std::uint64_t g_CharacterSwitchEffects_NevanMotion_InactiveAddr;
+		std::uint64_t g_CharacterSwitchEffects_DTFluxVisibility_ReturnAddr;
+		std::uint64_t g_CharacterSwitchEffects_DTFluxVisibility_SkipAddr;
+		std::uint64_t g_CharacterSwitchEffects_DTInitialMatrix_ReturnAddr;
+		decltype(&CrimsonFX::IsInactiveCharacterEffectOwner) g_CharacterSwitchEffects_IsInactiveOwner_Call;
+		void CharacterSwitchNevanGlowDetour();
+		void CharacterSwitchNevanMotionDetour();
+		void CharacterSwitchDTFluxVisibilityDetour();
+		void CharacterSwitchDTInitialMatrixDetour();
+
 		// MistPass
 		uintptr_t g_MistPass_ReturnAddr;
 		uintptr_t g_MistPass_SkipAddr;
@@ -2328,6 +2342,49 @@ void InitDetours() {
 	g_CameraRecenterYaw_Call = (uintptr_t)&CrimsonCameraController::NearestSideRecenterYaw;
 	if (!cameraRecenterYawHook->Toggle(true)) {
 		Log("Camera reset: couldn't hook the recenter yaw");
+	}
+
+	// Character switch VFX
+	// dmc3.exe+22AD73 - 48 8B 83 58 0B 00 00 - mov rax,[rbx+0B58h]
+	// dmc3.exe+22AD7A - 48 85 C0             - test rax,rax
+	// dmc3.exe+22AD7D - 74 04                - je dmc3.exe+22AD83
+	// dmc3.exe+22AD7F - C6 40 70 01          - mov byte ptr [rax+70h],1
+	static std::unique_ptr<Utility::Detour_t> characterSwitchNevanGlowHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x22AD73, &CharacterSwitchNevanGlowDetour, 16);
+	g_CharacterSwitchEffects_NevanGlow_ReturnAddr = characterSwitchNevanGlowHook->GetReturnAddress();
+	g_CharacterSwitchEffects_IsInactiveOwner_Call = &CrimsonFX::IsInactiveCharacterEffectOwner;
+	if (!characterSwitchNevanGlowHook->Toggle(true)) {
+		Log("Character switch: couldn't hook Nevan glow");
+	}
+
+	// dmc3.exe+22AC23 - 0F 84 8B 00 00 00 - je dmc3.exe+22ACB4
+	static std::unique_ptr<Utility::Detour_t> characterSwitchNevanMotionHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x22AC23, &CharacterSwitchNevanMotionDetour, 6);
+	g_CharacterSwitchEffects_NevanMotion_ReturnAddr = characterSwitchNevanMotionHook->GetReturnAddress();
+	g_CharacterSwitchEffects_NevanMotion_Pose1Addr = (uintptr_t)appBaseAddr + 0x22ACB4;
+	g_CharacterSwitchEffects_NevanMotion_InactiveAddr = (uintptr_t)appBaseAddr + 0x22AC9C;
+	if (!characterSwitchNevanMotionHook->Toggle(true)) {
+		Log("Character switch: couldn't hook Nevan motion");
+	}
+
+	// dmc3.exe+90C63 - 48 8B 06 - mov rax,[rsi]
+	// dmc3.exe+90C66 - 48 85 C0 - test rax,rax
+	// dmc3.exe+90C69 - 74 32    - je dmc3.exe+90C9D
+	static std::unique_ptr<Utility::Detour_t> characterSwitchDTFluxVisibilityHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x90C63, &CharacterSwitchDTFluxVisibilityDetour, 8);
+	g_CharacterSwitchEffects_DTFluxVisibility_ReturnAddr = characterSwitchDTFluxVisibilityHook->GetReturnAddress();
+	g_CharacterSwitchEffects_DTFluxVisibility_SkipAddr = (uintptr_t)appBaseAddr + 0x90C9D;
+	if (!characterSwitchDTFluxVisibilityHook->Toggle(true)) {
+		Log("Character switch: couldn't hook DT flux visibility");
+	}
+
+	// dmc3.exe+8E606 - 48 8B 49 18 - mov rcx,[rcx+18h]
+	// dmc3.exe+8E60A - 48 8D 73 60 - lea rsi,[rbx+60h]
+	static std::unique_ptr<Utility::Detour_t> characterSwitchDTInitialMatrixHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x8E606, &CharacterSwitchDTInitialMatrixDetour, 8);
+	g_CharacterSwitchEffects_DTInitialMatrix_ReturnAddr = characterSwitchDTInitialMatrixHook->GetReturnAddress();
+	if (!characterSwitchDTInitialMatrixHook->Toggle(true)) {
+		Log("Character switch: couldn't hook DT initial matrix");
 	}
 
     // VergilNeutralTrick // func is already detoured, Crimson.MobilityFunction<27>+B1
