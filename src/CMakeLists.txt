@@ -308,6 +308,8 @@ file(GLOB MAIN_SRC
     Event.hpp
     CrimsonProgression.cpp
     CrimsonProgression.hpp
+    CrimsonWeaponPickups.cpp
+    CrimsonWeaponPickups.hpp
     File.cpp
     File.hpp
     FMOD.cpp

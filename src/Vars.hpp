@@ -2684,7 +2684,8 @@ static_assert(sizeof(NextEventData) == 360);
 
 struct SessionData {
     uint32 mission; // 0
-    _(8);
+    _(4);
+    uint32 room; // 0x8
     uint32 difficultyMode;     // 0xC
     bool oneHitKill; // 0x10
     _(1);
@@ -2717,6 +2718,7 @@ struct SessionData {
 };
 
 static_assert(offsetof(SessionData, mission) == 0);
+static_assert(offsetof(SessionData, room) == 0x8);
 static_assert(offsetof(SessionData, difficultyMode) == 0xC);
 static_assert(offsetof(SessionData, oneHitKill) == 0x10);
 static_assert(offsetof(SessionData, enableTutorial) == 0x12);
@@ -2776,6 +2778,24 @@ static_assert(offsetof(MissionData, killCount) == 0xB8);
 static_assert(sizeof(MissionData) == 192);
 
 // $MissionDataEnd
+
+// Entry in a room cfg ITM block, also what CItemKey_Create_sub_1401B55E0 copies into obj+0x60
+struct ItemPlacementEntry {
+    uint8 itemId; // 0
+    _(3);
+    float x; // 4
+    float y; // 8
+    float z; // 0xC
+    float rotY; // 0x10, degrees
+};
+
+static_assert(offsetof(ItemPlacementEntry, itemId) == 0);
+static_assert(offsetof(ItemPlacementEntry, x) == 4);
+static_assert(offsetof(ItemPlacementEntry, y) == 8);
+static_assert(offsetof(ItemPlacementEntry, z) == 0xC);
+static_assert(offsetof(ItemPlacementEntry, rotY) == 0x10);
+
+static_assert(sizeof(ItemPlacementEntry) == 0x14);
 
 // $QueuedMissionActorDataStart
 
@@ -2837,6 +2857,21 @@ struct SavingInGameData {
 };
 
 static_assert(offsetof(SavingInGameData, expertise) == 0x400C);
+
+// Save payload filled from SessionData by BuildNativeSavePayload_sub_14032B080, same fields at SessionData offset - 0x28
+struct NativeSavePayload {
+    _(120);
+    uint32 rangedWeaponLevels[5]; // 0x78
+    _(44);
+    uint32 styleLevels[6];   // 0xB8
+    float styleExpPoints[6]; // 0xD0
+    byte32 expertise[8];     // 0xE8
+};
+
+static_assert(offsetof(NativeSavePayload, rangedWeaponLevels) == 0x78);
+static_assert(offsetof(NativeSavePayload, styleLevels) == 0xB8);
+static_assert(offsetof(NativeSavePayload, styleExpPoints) == 0xD0);
+static_assert(offsetof(NativeSavePayload, expertise) == 0xE8);
 
 // $StyleDataStart
 

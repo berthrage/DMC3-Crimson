@@ -12,6 +12,8 @@
 #include "Core/Macros.h"
 #include "Core/DebugSwitch.hpp"
 #include "CrimsonFileHandling.hpp"
+#include "CrimsonReversedCalls.hpp"
+#include "Utility/Detour.hpp"
 
 namespace JSON {
 void CreateMembers_ProfileDataContent(rapidjson::Value& member, PlayerProfileData& profile);
@@ -198,7 +200,7 @@ void ApplyCampaignProfileAll(uint32 character, bool force) {
     }
 }
 
-static void WriteExpFile() {
+static bool WriteExpFile() {
     using namespace rapidjson;
     using namespace JSON;
 
@@ -215,14 +217,57 @@ static void WriteExpFile() {
     auto name = stringBuffer.GetString();
     auto size = strlen(name);
 
-    if (!SaveFile(location, name, size)) {
-        Log("SaveFile failed.");
+    char tempLocation[sizeof(location) + 5] = {};
+    snprintf(tempLocation, sizeof(tempLocation), "%s.tmp", location);
+
+    if (!SaveFile(tempLocation, name, size)) {
+        byte32 error = GetLastError();
+
+        Log("SaveFile failed. %X", error);
+
+        if (!DeleteFileA(tempLocation)) {
+            byte32 cleanupError = GetLastError();
+
+            Log("DeleteFileA failed. %X", cleanupError);
+        }
+
+        SetLastError(error);
+
+        return false;
     }
+
+    if (!MoveFileExA(tempLocation, location, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        byte32 error = GetLastError();
+
+        Log("MoveFileExA failed. %X", error);
+
+        if (!DeleteFileA(tempLocation)) {
+            byte32 cleanupError = GetLastError();
+
+            Log("DeleteFileA failed. %X", cleanupError);
+        }
+
+        SetLastError(error);
+
+        return false;
+    }
+
+    return true;
 }
 
 void SaveArcadeProfile() {
     // Arcade has no game save, so its slot is written on change.
     WriteExpFile();
+}
+
+// Mid-mission shop edits live in missionExpData, sync them before we publish to the native payload
+void SyncSessionExpFromMission() {
+    if (!Enable() || Max() || g_scene != SCENE::GAME) {
+        return;
+    }
+
+    sessionExpDataDante  = missionExpDataDante;
+    sessionExpDataVergil = missionExpDataVergil;
 }
 
 void SaveExp() {
@@ -243,8 +288,7 @@ void SaveExp() {
     }
 
     if (g_scene == SCENE::GAME) {
-        sessionExpDataDante  = missionExpDataDante;
-        sessionExpDataVergil = missionExpDataVergil;
+        SyncSessionExpFromMission();
 
 
         //If we're saving mid-game, that means we want to update the mission
@@ -283,7 +327,18 @@ void SaveExp() {
 //         sessionData.expertise[7] = 0xFFFFFFFF;
 // 	}
 
-    WriteExpFile();
+    const bool wroteExpFile = WriteExpFile();
+
+    Log("ProgressionTrace saveExp scene=%u saveIndex=%llu campaign=%u mission=%u companionWrite=%s",
+        static_cast<unsigned>(g_scene), saveIndex, static_cast<unsigned>(sessionData.character), sessionData.mission, wroteExpFile ? "ok" : "fail");
+}
+
+static void LogCompanionRead(const char* status) {
+    if (g_scene == SCENE::BOOT) {
+        Log("ProgressionTrace companionRead status=%s scene=%u path=%s", status, static_cast<unsigned>(g_scene), location);
+    } else {
+        Log("ProgressionTrace companionRead status=%s scene=%u saveIndex=%llu path=%s", status, static_cast<unsigned>(g_scene), g_saveIndex, location);
+    }
 }
 
 void LoadExp() {
@@ -298,6 +353,7 @@ void LoadExp() {
     auto file = LoadFile(location);
     if (!file) {
         Log("LoadFile failed.");
+        LogCompanionRead("missing");
 
         CreateMembers();
 
@@ -311,9 +367,12 @@ void LoadExp() {
 
     if (crimsonConfigRoot.Parse(name).HasParseError()) {
         Log("Parse failed.");
+        LogCompanionRead("parse-failed");
 
         return;
     }
+
+    LogCompanionRead("loaded");
 
     CreateMembers();
 
@@ -384,135 +443,1044 @@ void InitExp() {
     }
 }
 
-ExpertiseHelper expertiseHelpersDanteSwordmasterLevel2[] = {
-    {0, 0x8000}, // Sword Pierce (0x4000)
-    {1, 0x1000}, // Crystal
-    {2, 0x10000004 }, // Crawler and Feedback
-    {3, 0x30000000}, // Ground and Air Volcano (0x20000000)
+struct DerivedStyleMask {
+    uint8 word;
+    byte32 mask;
 };
 
-ExpertiseHelper expertiseHelpersDanteSwordmasterLevel3[] = {
-    {0, 0x8000}, // Sword Pierce (0x4000)
-    {1, 0x5000}, // Crystal and Ice Age (0x4000)
-    {2, 0x5000000C}, // Distortion (0x20000000) and Feedback (0x4000000); Crawler (0x4) and Tempest (0x8)
+// Actor-only style masks, not stored purchase bits.
+constexpr DerivedStyleMask kDanteSwordmasterLevel2[] = {
+    {0, 0x8000}, // Sword Pierce
+    {1, 0x1000}, // Crystal
+    {2, 0x10000004}, // Crawler and Feedback
+    {3, 0x30000000}, // Ground and Air Volcano
+};
+
+constexpr DerivedStyleMask kDanteSwordmasterLevel3[] = {
+    {0, 0x8000}, // Sword Pierce
+    {1, 0x5000}, // Crystal and Ice Age
+    {2, 0x5000000C}, // Crawler and Tempest; Feedback and Distortion
     {3, 0x30000000}, // Ground and Air Volcano
     {4, 0x1}, // Real Impact
     {6, 0x100}, // Dance Macabre
 };
 
-ExpertiseHelper expertiseHelpersDanteGunslingerLevel2[] = {
-    {4, 0x4000000}, // Sphere (0x4000000)
-    {5, 0x1000}, // Grapple (0x1000)
+constexpr DerivedStyleMask kDanteGunslingerLevel2[] = {
+    {4, 0x4000000}, // Artemis Sphere
+    {5, 0x1000}, // Kalina Ann Grapple
 };
 
-ExpertiseHelper expertiseHelpersDanteGunslingerLevel3[] = {
-    {4, 0x4040000}, // Sphere and Shotgun Stinger (0x40000)
-    {5, 0x1002}, // Grapple and Sniper (0x20)
+constexpr DerivedStyleMask kDanteGunslingerLevel3[] = {
+    {4, 0x4040000}, // Artemis Sphere and Shotgun Gun Stinger
+    {5, 0x1002}, // Kalina Ann Grapple and Spiral Sniper
 };
 
-ExpertiseHelper expertiseHelpersDante[] = {
-    {0, 0x80},  // Stinger Level 1
-    {0, 0x100}, // Stinger Level 2
-    {0, 0x2000}, // Drive
-    {6, 0x40000}, // Rebellion Air Hike
+template <size_t N>
+constexpr void ApplyDerivedMasks(const DerivedStyleMask (&masks)[N], byte32 (&words)[8]) {
+    for (size_t index = 0; index < N; ++index) {
+        words[masks[index].word] |= masks[index].mask;
+    }
+}
 
-    {1, 0x40}, // Revolver Level 2
-    {1, 0x20}, // Windmill
+constexpr void ApplyDanteStyleMasks(uint8 style, uint32 styleLevel, byte32 (&words)[8]) {
+    if (style == STYLE::SWORDMASTER) {
+        if (styleLevel == 1) ApplyDerivedMasks(kDanteSwordmasterLevel2, words);
+        else if (styleLevel == 2) ApplyDerivedMasks(kDanteSwordmasterLevel3, words);
+    }
+    else if (style == STYLE::GUNSLINGER) {
+        if (styleLevel == 1) ApplyDerivedMasks(kDanteGunslingerLevel2, words);
+        else if (styleLevel == 2) ApplyDerivedMasks(kDanteGunslingerLevel3, words);
+    }
+}
 
-    {1, 0x4000000}, // Jet-Stream Level 2
-    {1, 0x8000000}, // Jet-Stream Level 3
-    {1, 0x40000000}, // Whirlwind
-    {6, 0x80000}, // Agni and Rudra Air Hike
-
-    {2, 0x400000}, // Reverb Shock Level 1
-    {2, 0x800000}, // Reverb Shock Level 2
-    {2, 0x200000}, // Bat-Rift Level 2
-    {3, 4}, // Air Raid
-    {3, 2}, // Volume Up
-
-    {3, 0x2000000}, // Straight Level 2
-    {3, 0x200000}, // Beast Uppercut
-    {3, 0x400000}, // Rising Dragon
-    {6, 0x100000}, // Beowulf Air Hike
+constexpr byte32 kDanteDefaultExpertise[8] = {
+    0xFFFF5E7F, 0xA7FFAF5F, 0xAF1FFFF3, 0xCB9FFFF9,
+    0xFBFBFFFE, 0xFFFFEFFD, 0xFFE3FEFF, 0xFFFFFFFF,
 };
 
-ExpertiseHelper expertiseHelpersVergil[] = {
-    {0, 0x10}, // Rapid Slash Level 1
-    {0, 0x20}, // Rapid Slash Level 2
-    {0, 0x200}, // Judgement Cut Level 1
-    {0, 0x400}, // Judgement Cut Level 2
-
-    {0, 0x800000}, // Starfall Level 2
-    {0, 0x2000000}, // Rising Sun
-    {0, 0x4000000}, // Lunar Phase Level 2
-
-    {1, 4}, // Helm Breaker Level 2
-    {1, 0x40}, // Stinger Level 1
-    {1, 0x80}, // Stinger Level 2
-    {1, 0x100}, // Round Trip
-
-    {1, 0x40000}, // Summoned Swords Level 2
-    {1, 0xC0000}, // Summoned Sword Level 3
-    {1, 0x200000}, // Spiral Swords
+constexpr byte32 kVergilDefaultExpertise[8] = {
+    0xF4FFF9CF, 0xFFC7FE37, 0xFFFFFFFF, 0xFFFFFFFF,
+    0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF,
 };
 
-// Documenting this shit has been a real pain the ass. - Mia
-// here's how the bits are layed out for Danter:
+constexpr ShopUnlockEntry kDanteDevilArms[] = {
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::SPRINT, .name = "Sprint",
+        .description = "Sprints out of combat, similar to DMC4 and 5's Speed Ability.",
+        .price = 3000, .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::ECSTASY_AIR_TAUNT, .name = "Ecstasy Air Taunt",
+        .description = "With any Weapon or Style: Press Taunt button while in air.",
+        .price = 10000, .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1, .name = "Rebellion Stinger Level 1",
+        .description = "", .price = 2500, .nextTier = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_2,
+        .children = { UNLOCK_DANTE::REBELLION_STINGER_AIR, -1, -1, -1, -1 },
+        .native = NativeUnlock::Expertise(7), // activeExpertise[0], Bit 7: Rebellion Stinger Level 1 (0x00000080)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_2, .name = "Rebellion Stinger Level 2",
+        .description = "", .price = 10000, .prerequisite = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1,
+        .native = NativeUnlock::Expertise(8), // activeExpertise[0], Bit 8: Rebellion Stinger Level 2 (0x00000100)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::REBELLION_STINGER_AIR, .name = "Rebellion Air Stinger",
+        .description = "Lock On + Forward + Melee while in air.",
+        .price = 5000, .prerequisite = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::REBELLION_DRIVE, .name = "Rebellion Drive",
+        .description = "", .price = 10000, .nextTier = UNLOCK_DANTE::REBELLION_OVERDRIVE,
+        .native = NativeUnlock::Expertise(13), // activeExpertise[0], Bit 13: Rebellion Drive (0x00002000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::REBELLION_OVERDRIVE, .name = "Rebellion Overdrive",
+        .description = "Hold Melee during Drive to charge, then while releasing the projectile, press Melee again to perform Overdrive.\nQuick Drive can also be held to charge for 1s, then press Melee during the swing for Overdrive.",
+        .price = 10000, .prerequisite = UNLOCK_DANTE::REBELLION_DRIVE,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::REBELLION_AIR_HIKE, .name = "Air Hike",
+        .description = "", .price = 20000,
+        .native = NativeUnlock::Expertise(210), // activeExpertise[6], Bit 18: Rebellion Air Hike (0x00040000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2, .name = "Cerberus Revolver Level 2",
+        .description = "", .price = 15000, .devilArm = DEVILARMUNLOCKS::CERBERUS,
+        .native = NativeUnlock::Expertise(39), // activeExpertise[1], Bit 7: Cerberus Revolver Level 2 (0x00000080)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::CERBERUS_REVOLVER_AIR, .name = "Cerberus Air Revolver",
+        .description = "Lock On + Forward + Melee while in air.",
+        .price = 5000, .devilArm = DEVILARMUNLOCKS::CERBERUS,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::CERBERUS_WINDMILL, .name = "Cerberus Windmill",
+        .description = "", .price = 7500, .devilArm = DEVILARMUNLOCKS::CERBERUS,
+        .native = NativeUnlock::Expertise(37), // activeExpertise[1], Bit 5: Cerberus Windmill (0x00000020)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_2, .name = "Agni & Rudra Jet-Stream Level 2",
+        .description = "", .price = 10000, .nextTier = UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_3,
+        .devilArm = DEVILARMUNLOCKS::AGNI_RUDRA,
+        .native = NativeUnlock::Expertise(59), // activeExpertise[1], Bit 27: Agni & Rudra Jet-Stream Level 2 (0x08000000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_3, .name = "Agni & Rudra Jet-Stream Level 3",
+        .description = "", .price = 15000, .prerequisite = UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_2,
+        .devilArm = DEVILARMUNLOCKS::AGNI_RUDRA,
+        .native = NativeUnlock::Expertise(60), // activeExpertise[1], Bit 28: Agni & Rudra Jet-Stream Level 3 (0x10000000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND, .name = "Agni & Rudra Whirlwind",
+        .description = "", .price = 7500, .nextTier = UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND_AIR,
+        .devilArm = DEVILARMUNLOCKS::AGNI_RUDRA,
+        .native = NativeUnlock::Expertise(62), // activeExpertise[1], Bit 30: Agni & Rudra Whirlwind (0x40000000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND_AIR, .name = "Agni & Rudra Air Whirlwind",
+        .description = "LockOn + Back + Melee while in air",
+        .price = 10000, .prerequisite = UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND,
+        .devilArm = DEVILARMUNLOCKS::AGNI_RUDRA,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::AGNI_RUDRA_AIR_HIKE, .name = "Agni & Rudra Air Hike",
+        .description = "", .price = 20000, .devilArm = DEVILARMUNLOCKS::AGNI_RUDRA,
+        .native = NativeUnlock::Expertise(211), // activeExpertise[6], Bit 19: Agni & Rudra Air Hike (0x00080000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_1, .name = "Nevan Reverb Shock Level 1",
+        .description = "", .price = 7500, .nextTier = UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_2,
+        .devilArm = DEVILARMUNLOCKS::NEVAN,
+        .native = NativeUnlock::Expertise(86), // activeExpertise[2], Bit 22: Nevan Reverb Shock Level 1 (0x00400000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_2, .name = "Nevan Reverb Shock Level 2",
+        .description = "", .price = 15000, .prerequisite = UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_1,
+        .devilArm = DEVILARMUNLOCKS::NEVAN,
+        .native = NativeUnlock::Expertise(87), // activeExpertise[2], Bit 23: Nevan Reverb Shock Level 2 (0x00800000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::NEVAN_BAT_RIFT_LEVEL_2, .name = "Nevan Bat Rift Level 2",
+        .description = "", .price = 10000, .devilArm = DEVILARMUNLOCKS::NEVAN,
+        .native = NativeUnlock::Expertise(85), // activeExpertise[2], Bit 21: Nevan Bat Rift Level 2 (0x00200000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::NEVAN_AIR_RAID, .name = "Nevan Air Raid",
+        .description = "", .price = 20000, .devilArm = DEVILARMUNLOCKS::NEVAN,
+        .native = NativeUnlock::Expertise(98), // activeExpertise[3], Bit 2: Nevan Air Raid (0x00000004)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::NEVAN_VOLUME_UP, .name = "Nevan Volume Up",
+        .description = "", .price = 20000, .devilArm = DEVILARMUNLOCKS::NEVAN,
+        .native = NativeUnlock::Expertise(97), // activeExpertise[3], Bit 1: Nevan Volume Up (0x00000002)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::BEOWULF_STRAIGHT_LEVEL_2, .name = "Beowulf Straight Level 2",
+        .description = "", .price = 10000, .devilArm = DEVILARMUNLOCKS::BEOWULF,
+        .native = NativeUnlock::Expertise(122), // activeExpertise[3], Bit 26: Beowulf Straight Level 2 (0x04000000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::BEOWULF_BEAST_UPPERCUT, .name = "Beowulf Beast Uppercut",
+        .description = "", .price = 7500, .nextTier = UNLOCK_DANTE::BEOWULF_RISING_DRAGON,
+        .devilArm = DEVILARMUNLOCKS::BEOWULF,
+        .native = NativeUnlock::Expertise(117), // activeExpertise[3], Bit 21: Beowulf Beast Uppercut (0x00200000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::BEOWULF_RISING_DRAGON, .name = "Beowulf Rising Dragon",
+        .description = "", .price = 15000, .prerequisite = UNLOCK_DANTE::BEOWULF_BEAST_UPPERCUT,
+        .nextTier = UNLOCK_DANTE::BEOWULF_RISING_DRAGON_AIR,
+        .devilArm = DEVILARMUNLOCKS::BEOWULF,
+        .native = NativeUnlock::Expertise(118), // activeExpertise[3], Bit 22: Beowulf Rising Dragon (0x00400000)
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::BEOWULF_RISING_DRAGON_AIR, .name = "Beowulf Air Dragon",
+        .description = "LockOn + Back + Melee while in air",
+        .price = 20000, .prerequisite = UNLOCK_DANTE::BEOWULF_RISING_DRAGON,
+        .devilArm = DEVILARMUNLOCKS::BEOWULF,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteDevilArms,
+        .unlockId = UNLOCK_DANTE::BEOWULF_AIR_HIKE, .name = "Beowulf Air Hike",
+        .description = "", .price = 20000, .devilArm = DEVILARMUNLOCKS::BEOWULF,
+        .native = NativeUnlock::Expertise(212), // activeExpertise[6], Bit 20: Beowulf Air Hike (0x00100000)
+    },
+};
 
-// activeExpertise[0] - Most Rebellion moves
-//                   |||| |||| |||| |||| |||| |||| +--------- Bit 7: Stinger Level 1
-//                   |||| |||| |||| |||| |||| |||+----------- Bit 8: Stinger Level 2
-//                   |||| |||| |||| ||+--------------------- Bit 13: Unknown (likely Drive (?))
-//                   |||| |||| |||| +----------------------- Bit 15: Sword Pierce
+constexpr ShopUnlockEntry kDanteGuns[] = {
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2, .name = "Ebony & Ivory Level 2",
+        .description = "", .price = 5000, .nextTier = UNLOCK_DANTE::EBONY_IVORY_LEVEL_3,
+        .native = NativeUnlock::Ranged(WEAPON::EBONY_IVORY, 1),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::EBONY_IVORY_LEVEL_3, .name = "Ebony & Ivory Level 3",
+        .description = "", .price = 10000, .prerequisite = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2,
+        .native = NativeUnlock::Ranged(WEAPON::EBONY_IVORY, 2),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::SHOTGUN_LEVEL_2, .name = "Shotgun Level 2",
+        .description = "", .price = 10000, .nextTier = UNLOCK_DANTE::SHOTGUN_LEVEL_3,
+        .gun = GUNUNLOCKS::SHOTGUN,
+        .native = NativeUnlock::Ranged(WEAPON::SHOTGUN, 1),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::SHOTGUN_LEVEL_3, .name = "Shotgun Level 3",
+        .description = "", .price = 20000, .prerequisite = UNLOCK_DANTE::SHOTGUN_LEVEL_2,
+        .gun = GUNUNLOCKS::SHOTGUN,
+        .native = NativeUnlock::Ranged(WEAPON::SHOTGUN, 2),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::ARTEMIS_LEVEL_2, .name = "Artemis Level 2",
+        .description = "", .price = 10000, .nextTier = UNLOCK_DANTE::ARTEMIS_LEVEL_3,
+        .gun = GUNUNLOCKS::ARTEMIS,
+        .native = NativeUnlock::Ranged(WEAPON::ARTEMIS, 1),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::ARTEMIS_LEVEL_3, .name = "Artemis Level 3",
+        .description = "", .price = 20000, .prerequisite = UNLOCK_DANTE::ARTEMIS_LEVEL_2,
+        .gun = GUNUNLOCKS::ARTEMIS,
+        .native = NativeUnlock::Ranged(WEAPON::ARTEMIS, 2),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::SPIRAL_LEVEL_2, .name = "Spiral Level 2",
+        .description = "", .price = 7500, .nextTier = UNLOCK_DANTE::SPIRAL_LEVEL_3,
+        .gun = GUNUNLOCKS::SPIRAL,
+        .native = NativeUnlock::Ranged(WEAPON::SPIRAL, 1),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::SPIRAL_LEVEL_3, .name = "Spiral Level 3",
+        .description = "", .price = 15000, .prerequisite = UNLOCK_DANTE::SPIRAL_LEVEL_2,
+        .gun = GUNUNLOCKS::SPIRAL,
+        .native = NativeUnlock::Ranged(WEAPON::SPIRAL, 2),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::KALINA_ANN_LEVEL_2, .name = "Kalina Ann Level 2",
+        .description = "", .price = 5000, .nextTier = UNLOCK_DANTE::KALINA_ANN_LEVEL_3,
+        .gun = GUNUNLOCKS::KALINA_ANN,
+        .native = NativeUnlock::Ranged(WEAPON::KALINA_ANN, 1),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteGuns,
+        .unlockId = UNLOCK_DANTE::KALINA_ANN_LEVEL_3, .name = "Kalina Ann Level 3",
+        .description = "", .price = 10000, .prerequisite = UNLOCK_DANTE::KALINA_ANN_LEVEL_2,
+        .gun = GUNUNLOCKS::KALINA_ANN,
+        .native = NativeUnlock::Ranged(WEAPON::KALINA_ANN, 2),
+    },
+};
 
-// activeExpertise[1] - Mostost Cerberus moves and start of Agni and Rudra
-//                   |||| |||| |||| |||| |||| |||| ||+------- Bit 5: Windmill
-//                   |||| |||| |||| |||| |||| |||| +--------- Bit 7: Revolver Level 2
-//                   |||| |||| |||| |||+-------------------- Bit 12: Crystal / Million Carats
-//                   |||| |||| |||| |+---------------------- Bit 14: Ice Age
-//                   |||| +--------------------------------- Bit 27: Jet Stream Level 2
-//                   |||+----------------------------------- Bit 28: Jet Stream Level 3
-//                   |+------------------------------------- Bit 30: Whirlwind
+constexpr ShopStyleEntry kDanteStyles[] = {
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::SWORDMASTER, .styleLevel = STYLE_LEVEL::LEVEL_TWO,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_TWO,
+        .name = "Swordmaster Level 2", .description = "", .price = 20000,
+        .native = NativeUnlock::StyleLevel(STYLE::SWORDMASTER, STYLE_LEVEL::LEVEL_TWO),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::SWORDMASTER, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedChildId = UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES,
+        .name = "Swordmaster Level 3", .description = "", .price = 30000,
+        .native = NativeUnlock::StyleLevel(STYLE::SWORDMASTER, STYLE_LEVEL::LEVEL_THREE),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::SWORDMASTER, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedUnlockId = UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES,
+        .name = "Swordmaster Level 4",
+        .description = "Air Tornado: With Beowulf: Neutral + Style while in air. Reduces Tornado damage across the board. Carries inertia.",
+        .price = 15000,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::GUNSLINGER, .styleLevel = STYLE_LEVEL::LEVEL_TWO,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_TWO,
+        .name = "Gunslinger Level 2", .description = "", .price = 20000,
+        .native = NativeUnlock::StyleLevel(STYLE::GUNSLINGER, STYLE_LEVEL::LEVEL_TWO),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::GUNSLINGER, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedChildId = UNLOCK_DANTE::GUNSLINGER_MODDED_MOVES,
+        .name = "Gunslinger Level 3", .description = "", .price = 30000,
+        .native = NativeUnlock::StyleLevel(STYLE::GUNSLINGER, STYLE_LEVEL::LEVEL_THREE),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::GUNSLINGER, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedUnlockId = UNLOCK_DANTE::GUNSLINGER_MODDED_MOVES,
+        .name = "Gunslinger Level 4",
+        .description = "Backslide: With Coyote-A: Lock On + Back + Style. Dante performs backslide, hitting enemies behind him.",
+        .price = 15000,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::TRICKSTER, .styleLevel = STYLE_LEVEL::LEVEL_TWO,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_TWO,
+        .name = "Trickster Level 2", .description = "", .price = 20000,
+        .native = NativeUnlock::StyleLevel(STYLE::TRICKSTER, STYLE_LEVEL::LEVEL_TWO),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::TRICKSTER, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedChildId = UNLOCK_DANTE::TRICKSTER_MODDED_MOVES,
+        .name = "Trickster Level 3", .description = "", .price = 30000,
+        .native = NativeUnlock::StyleLevel(STYLE::TRICKSTER, STYLE_LEVEL::LEVEL_THREE),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::TRICKSTER, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedUnlockId = UNLOCK_DANTE::TRICKSTER_MODDED_MOVES,
+        .name = "Trickster Level 4",
+        .description = "Ground Trick: Lock On + Back to Forward + Style.\nDante Teleports to the Ground near the enemy.",
+        .price = 15000,
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::ROYALGUARD, .styleLevel = STYLE_LEVEL::LEVEL_TWO,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_TWO,
+        .name = "Royal Guard Level 2", .description = "", .price = 20000,
+        .native = NativeUnlock::StyleLevel(STYLE::ROYALGUARD, STYLE_LEVEL::LEVEL_TWO),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::ROYALGUARD, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedChildId = UNLOCK_DANTE::ROYALGUARD_MODDED_MOVES,
+        .name = "Royal Guard Level 3", .description = "", .price = 30000,
+        .native = NativeUnlock::StyleLevel(STYLE::ROYALGUARD, STYLE_LEVEL::LEVEL_THREE),
+    },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::ROYALGUARD, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedUnlockId = UNLOCK_DANTE::ROYALGUARD_MODDED_MOVES,
+        .name = "Royal Guard Level 4",
+        .description = "DT-Infused Royalguard: Normal Blocks will consume DT instead, until you're low on DT. This will also prevent Guard Breaks by converting them into Normal Blocks.",
+        .price = 15000,
+    },
+};
 
-// activeExpertise[2] - Agni and Rudra Swordmaster moves and Nevan
-//                   |||| |||| |||| |||| |||| |||| |||| |+---- Bit 2: Crawler
-//                   |||| |||| |||| |||| |||| |||| |||| +---- Bit 3: Twister / Tempest
-//                   |||| |||| ||+-------------------------- Bit 20: Bat Rift Level 2
-//                   |||| |||| |+--------------------------- Bit 21: Reverb Shock Level 1
-//                   |||| |||| +---------------------------- Bit 22: Reverb Shock Level 2
-//                   |||+----------------------------------- Bit 27: Feedback / Crazy Roll
-//                   |+------------------------------------- Bit 29: Distortion
+constexpr ShopStyleEntry kVergilStyles[] = {
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilStyle,
+        .styleId = STYLE::DARK_SLAYER, .styleLevel = STYLE_LEVEL::LEVEL_TWO,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_TWO,
+        .name = "Dark Slayer Level 2", .description = "", .price = 20000,
+        .native = NativeUnlock::StyleLevel(STYLE::DARK_SLAYER, STYLE_LEVEL::LEVEL_TWO),
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilStyle,
+        .styleId = STYLE::DARK_SLAYER, .styleLevel = STYLE_LEVEL::LEVEL_THREE,
+        .styleExp = STYLE_LEVEL_EXP::LEVEL_THREE,
+        .moddedChildId = UNLOCK_VERGIL::DARK_SLAYER_MODDED_MOVES,
+        .name = "Dark Slayer Level 3", .description = "", .price = 30000,
+        .native = NativeUnlock::StyleLevel(STYLE::DARK_SLAYER, STYLE_LEVEL::LEVEL_THREE),
+    },
+};
 
-// activeExpertise[3] - Rest of Nevan and Beowulf moves
-//                   |||| |||| |||| |||| |||| |||| |||| ||+--- Bit 1: Volume Up
-//                   |||| |||| |||| |||| |||| |||| |||| |+---- Bit 2: Air Raid
-//                   |||| |||| ||+-------------------------- Bit 21: Beast Uppercut
-//                   |||| |||| |+--------------------------- Bit 22: Rising Dragon
-//                   |||| |+-------------------------------- Bit 26: Straight Level 2
-//                   |||+----------------------------------- Bit 28: Ground Volcano
-//                   ||+------------------------------------ Bit 29: Mid-Air Volcano
+constexpr ShopUnlockEntry kVergilDevilArms[] = {
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::SPRINT, .name = "Sprint",
+        .description = "Sprints out of combat, similar to DMC4 and 5's Speed Ability.",
+        .price = 3000, .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::RISING_SUN_AIR_TAUNT, .name = "Rising Sun Air Taunt",
+        .description = "With any Weapon or Style: Press Taunt button while in air.",
+        .price = 10000, .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1, .name = "Yamato Rapid Slash Level 1",
+        .description = "", .price = 5000, .nextTier = UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2,
+        .children = { UNLOCK_VERGIL::YAMATO_RISING_STAR, -1, -1, -1, -1 },
+        .native = NativeUnlock::Expertise(4), // activeExpertise[0], Bit 4: Yamato Rapid Slash Level 1 (0x00000010)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2, .name = "Yamato Rapid Slash Level 2",
+        .description = "", .price = 15000, .prerequisite = UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1,
+        .gateStyle = STYLE::DARK_SLAYER, .gateLevel = STYLE_LEVEL::LEVEL_THREE,
+        .native = NativeUnlock::Expertise(5), // activeExpertise[0], Bit 5: Yamato Rapid Slash Level 2 (0x00000020)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_RISING_STAR, .name = "Yamato Rising Star",
+        .description = "During Rapid Slash HOLD Melee.",
+        .price = 10000, .prerequisite = UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_HIGH_TIME, .name = "Yamato High Time",
+        .description = "Lock On + Back + HOLD Melee",
+        .price = 7500, .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1, .name = "Yamato Judgement Cut Level 1",
+        .description = "", .price = 10000, .nextTier = UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_2,
+        .native = NativeUnlock::Expertise(9), // activeExpertise[0], Bit 9: Yamato Judgement Cut Level 1 (0x00000200)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_2, .name = "Yamato Judgement Cut Level 2",
+        .description = "", .price = 20000, .prerequisite = UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1,
+        .gateStyle = STYLE::DARK_SLAYER, .gateLevel = STYLE_LEVEL::LEVEL_TWO,
+        .native = NativeUnlock::Expertise(10), // activeExpertise[0], Bit 10: Yamato Judgement Cut Level 2 (0x00000400)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::BEOWULF_STARFALL_LEVEL_2, .name = "Beowulf Starfall Level 2",
+        .description = "", .price = 7500,
+        .gateStyle = STYLE::DARK_SLAYER, .gateLevel = STYLE_LEVEL::LEVEL_TWO,
+        .native = NativeUnlock::Expertise(24), // activeExpertise[0], Bit 24: Beowulf Starfall Level 2 (0x01000000)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::BEOWULF_RISING_SUN, .name = "Beowulf Rising Sun",
+        .description = "", .price = 5000, .nextTier = UNLOCK_VERGIL::BEOWULF_RISING_SUN_AIR,
+        .native = NativeUnlock::Expertise(25), // activeExpertise[0], Bit 25: Beowulf Rising Sun (0x02000000)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::BEOWULF_RISING_SUN_AIR, .name = "Beowulf Air Rising Sun",
+        .description = "Lock On + Back + Melee while in air",
+        .price = 10000, .prerequisite = UNLOCK_VERGIL::BEOWULF_RISING_SUN,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2, .name = "Beowulf Lunar Phase Level 2",
+        .description = "", .price = 15000,
+        .gateStyle = STYLE::DARK_SLAYER, .gateLevel = STYLE_LEVEL::LEVEL_THREE,
+        .native = NativeUnlock::Expertise(27), // activeExpertise[0], Bit 27: Beowulf Lunar Phase Level 2 (0x08000000)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_AIR, .name = "Beowulf Air Lunar Phase",
+        .description = "Lock On + Forward + Melee while in air.",
+        .price = 20000, .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_2, .name = "Yamato & Force Edge Helm Breaker Level 2",
+        .description = "", .price = 13000,
+        .gateStyle = STYLE::DARK_SLAYER, .gateLevel = STYLE_LEVEL::LEVEL_THREE,
+        .native = NativeUnlock::Expertise(35), // activeExpertise[1], Bit 3: Yamato & Force Edge Helm Breaker Level 2 (0x00000008)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1, .name = "Yamato & Force Edge Stinger Level 1",
+        .description = "", .price = 5000, .nextTier = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2,
+        .children = { UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_AIR, -1, -1, -1, -1 },
+        .native = NativeUnlock::Expertise(38), // activeExpertise[1], Bit 6: Yamato & Force Edge Stinger Level 1 (0x00000040)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2, .name = "Yamato & Force Edge Stinger Level 2",
+        .description = "", .price = 10000, .prerequisite = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1,
+        .gateStyle = STYLE::DARK_SLAYER, .gateLevel = STYLE_LEVEL::LEVEL_TWO,
+        .native = NativeUnlock::Expertise(39), // activeExpertise[1], Bit 7: Yamato & Force Edge Stinger Level 2 (0x00000080)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_AIR, .name = "Yamato & Force Edge Air Stinger",
+        .description = "Lock On + Forward + Melee while in air.",
+        .price = 7500, .prerequisite = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
+        .unlockId = UNLOCK_VERGIL::YAMATO_FORCE_EDGE_ROUND_TRIP, .name = "Yamato & Force Edge Round Trip",
+        .description = "", .price = 10000,
+        .native = NativeUnlock::Expertise(40), // activeExpertise[1], Bit 8: Yamato & Force Edge Round Trip (0x00000100)
+    },
+};
 
-// activeExpertise[4] - Real Impact and Gunslinger Moves
-//                   |||| |||| |||| |||| |||| |||| |||| |||+-- Bit 0: Real Impact
-//                   |||| |||| |||| |+---------------------- Bit 18: Shotgun Stinger
-//                   |||| |+-------------------------------- Bit 26: Sphere
+constexpr ShopUnlockEntry kVergilSummonedSwords[] = {
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilSummonedSwords,
+        .unlockId = UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_2, .name = "Summoned Swords Level 2",
+        .description = "", .price = 7500, .nextTier = UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_3,
+        .native = NativeUnlock::Expertise(51), // activeExpertise[1], Bit 19: Summoned Swords Level 2 (0x00080000)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilSummonedSwords,
+        .unlockId = UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_3, .name = "Summoned Swords Level 3",
+        .description = "", .price = 15000, .prerequisite = UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_2,
+        .nextTier = UNLOCK_VERGIL::SUMMON_SWORDS_LEVEL_4,
+        .native = NativeUnlock::Expertise(52), // activeExpertise[1], Bit 20: Summoned Swords Level 3 (0x00100000)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilSummonedSwords,
+        .unlockId = UNLOCK_VERGIL::SUMMON_SWORDS_LEVEL_4, .name = "Summoned Swords Level 4",
+        .description = "Increases the speed of summoned swords by 2x, decreases their damage by half and increases hitstop from 3.0 to 8.0.\nExtra Speed DOES NOT apply to Blistering Swords.",
+        .price = 20000, .prerequisite = UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_3,
+        .extraMoveGated = true,
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilSummonedSwords,
+        .unlockId = UNLOCK_VERGIL::SPIRAL_SWORDS, .name = "Spiral Swords Level 1",
+        .description = "", .price = 20000, .nextTier = UNLOCK_VERGIL::STORM_SWORDS_MODDED,
+        .native = NativeUnlock::Expertise(53), // activeExpertise[1], Bit 21: Spiral Swords Level 1 (0x00200000)
+    },
+    {
+        .character = CHARACTER::VERGIL, .category = ShopCategory::VergilSummonedSwords,
+        .unlockId = UNLOCK_VERGIL::STORM_SWORDS_MODDED, .name = "Storm Swords Level 2",
+        .description = "Makes Storm Swords Launch Enemies. 60.0 displacement damage per sword hit.\nDisplacement damage changes to 60.0 per sword from 0.0.",
+        .price = 10000, .prerequisite = UNLOCK_VERGIL::SPIRAL_SWORDS,
+        .extraMoveGated = true,
+    },
+};
 
-// activeExpertise[5] - More Gunslinger Moves
-//                   |||| |||| |||| |||| |||| |||| ||+------- Bit 5: Sniper / Reflector
-//                   |||| |||| |||| |||| |||+--------------- Bit 12: Grapple
+template <size_t N>
+constexpr bool ContainsUnlockEntry(const ShopUnlockEntry (&entries)[N], const ShopUnlockEntry& entry) {
+    for (size_t index = 0; index < N; ++index) {
+        if (&entries[index] == &entry) return true;
+    }
+    return false;
+}
 
-// activeExpertise[6] - Dance Macabre and Air Hikes
-//                   |||| |||| |||| |||| |||| |||+----------- Bit 8: Dance Macabre 
-//                   |||| |||| |||| |+---------------------- Bit 18: Rebellion Air Hike
-//                   |||| |||| |||| +----------------------- Bit 19: Agni and Rudra Air Hike
-//                   |||| |||| |||+------------------------- Bit 20: Beowulf Air Hike
+template <size_t N>
+constexpr bool ContainsStyleEntry(const ShopStyleEntry (&entries)[N], const ShopStyleEntry& entry) {
+    for (size_t index = 0; index < N; ++index) {
+        if (&entries[index] == &entry) return true;
+    }
+    return false;
+}
 
-struct LevelHelper {
-    new_size_t index;
+constexpr bool IsAcceptedUnlockEntry(const ShopUnlockEntry& entry) {
+    switch (entry.category) {
+    case ShopCategory::DanteDevilArms: return ContainsUnlockEntry(kDanteDevilArms, entry);
+    case ShopCategory::DanteGuns: return ContainsUnlockEntry(kDanteGuns, entry);
+    case ShopCategory::VergilDevilArms: return ContainsUnlockEntry(kVergilDevilArms, entry);
+    case ShopCategory::VergilSummonedSwords: return ContainsUnlockEntry(kVergilSummonedSwords, entry);
+    default: return false;
+    }
+}
+
+constexpr bool IsAcceptedStyleEntry(const ShopStyleEntry& entry) {
+    switch (entry.category) {
+    case ShopCategory::DanteStyles: return ContainsStyleEntry(kDanteStyles, entry);
+    case ShopCategory::VergilStyle: return ContainsStyleEntry(kVergilStyles, entry);
+    default: return false;
+    }
+}
+
+constexpr const ShopUnlockEntry* FindUnlockEntry(uint8 character, int16 unlockId) {
+    if (character == CHARACTER::DANTE) {
+        for (const auto& entry : kDanteDevilArms) if (entry.unlockId == unlockId) return &entry;
+        for (const auto& entry : kDanteGuns) if (entry.unlockId == unlockId) return &entry;
+    } else if (character == CHARACTER::VERGIL) {
+        for (const auto& entry : kVergilDevilArms) if (entry.unlockId == unlockId) return &entry;
+        for (const auto& entry : kVergilSummonedSwords) if (entry.unlockId == unlockId) return &entry;
+    }
+    return nullptr;
+}
+
+constexpr const ShopStyleEntry* FindStyleEntry(uint8 character, uint8 styleId, uint8 styleLevel) {
+    if (character == CHARACTER::DANTE) {
+        for (const auto& entry : kDanteStyles) {
+            if (entry.moddedUnlockId < 0 && entry.styleId == styleId && entry.styleLevel == styleLevel) return &entry;
+        }
+    } else if (character == CHARACTER::VERGIL) {
+        for (const auto& entry : kVergilStyles) {
+            if (entry.moddedUnlockId < 0 && entry.styleId == styleId && entry.styleLevel == styleLevel) return &entry;
+        }
+    }
+    return nullptr;
+}
+
+constexpr bool GetRangedWeaponSlot(uint8 weapon, uint8& slot) {
+    if (weapon < WEAPON::EBONY_IVORY || weapon > WEAPON::KALINA_ANN) return false;
+    const uint8 index = static_cast<uint8>(weapon - WEAPON::EBONY_IVORY);
+    if (index >= RANGED_WEAPON_COUNT_DANTE) return false;
+    slot = index;
+    return true;
+}
+
+constexpr uint32 kMaxRangedWeaponLevel = 2u;
+
+constexpr uint32 GetShopStyleDiscountPercentPure(const ShopStyleEntry& entry, const float* styleExpPoints) {
+    if (entry.styleExp == 0) return 0;
+    const float ratio = (100.0f * styleExpPoints[entry.styleId]) / static_cast<float>(entry.styleExp);
+    if (!(ratio > 0.0f)) return 0;
+    if (ratio > 100.0f) return 100;
+    return static_cast<uint32>(ratio);
+}
+
+constexpr uint32 GetShopStylePricePure(const ShopStyleEntry& entry, const float* styleExpPoints) {
+    const uint32 discount = GetShopStyleDiscountPercentPure(entry, styleExpPoints);
+    return entry.price - (entry.price / 100) * discount;
+}
+
+template <size_t N>
+constexpr bool HasOwnedStyleGateDependentIn(const ShopUnlockEntry (&entries)[N], uint8 styleId, uint32 newLevel, const bool* unlocks) {
+    for (size_t index = 0; index < N; ++index) {
+        const ShopUnlockEntry& entry = entries[index];
+        if (entry.gateStyle != styleId) continue;
+        if (static_cast<uint32>(entry.gateLevel) <= newLevel) continue;
+        if (unlocks[entry.unlockId]) return true;
+    }
+    return false;
+}
+
+constexpr bool HasOwnedStyleGateDependent(uint8 character, uint8 styleId, uint32 newLevel, const bool* unlocks) {
+    if (character == CHARACTER::DANTE) {
+        return HasOwnedStyleGateDependentIn(kDanteDevilArms, styleId, newLevel, unlocks) ||
+               HasOwnedStyleGateDependentIn(kDanteGuns, styleId, newLevel, unlocks);
+    }
+    if (character == CHARACTER::VERGIL) {
+        return HasOwnedStyleGateDependentIn(kVergilDevilArms, styleId, newLevel, unlocks) ||
+               HasOwnedStyleGateDependentIn(kVergilSummonedSwords, styleId, newLevel, unlocks);
+    }
+    return false;
+}
+
+struct ShopValidationContext {
+    bool actorSystemEnabled;
+    bool maxMode;
+    bool extraMoves;
+    uint32 redOrbs;
+    const bool* unlocks;
+    const uint32* styleLevels;
+    const float* styleExpPoints;
+    const bool* devilArmUnlocks;
+    const bool* gunUnlocks;
+};
+
+constexpr ShopResult ValidateUnlockEntryPure(const ShopUnlockEntry& entry, ShopAction action, const ShopValidationContext& context) {
+    if (!context.actorSystemEnabled || context.maxMode) return ShopResult::Disabled;
+    if (!IsAcceptedUnlockEntry(entry)) return ShopResult::InvalidEntry;
+
+    const bool owned = context.unlocks[entry.unlockId];
+    if (action == ShopAction::Purchase) {
+        if (owned) return ShopResult::AlreadyOwned;
+        if (entry.extraMoveGated && !context.extraMoves) return ShopResult::ExtraMovesDisabled;
+        if (entry.devilArm >= 0 && !context.devilArmUnlocks[entry.devilArm]) return ShopResult::WeaponLocked;
+        if (entry.gun >= 0 && !context.gunUnlocks[entry.gun]) return ShopResult::WeaponLocked;
+        if (entry.prerequisite >= 0 && !context.unlocks[entry.prerequisite]) return ShopResult::PrerequisiteMissing;
+        if (entry.gateStyle != 0xFF && context.styleLevels[entry.gateStyle] < entry.gateLevel) return ShopResult::StyleGateMissing;
+        if (context.redOrbs < entry.price) return ShopResult::InsufficientFunds;
+        return ShopResult::Ok;
+    }
+
+    if (!owned) return ShopResult::NotOwned;
+    if (entry.nextTier >= 0 && context.unlocks[entry.nextTier]) return ShopResult::HasDependents;
+    for (size_t index = 0; index < 5; ++index) {
+        const int16 child = entry.children[index];
+        if (child >= 0 && context.unlocks[child]) return ShopResult::HasDependents;
+    }
+    if (context.redOrbs > 0xFFFFFFFFu - entry.price) return ShopResult::CreditOverflow;
+    return ShopResult::Ok;
+}
+
+constexpr ShopResult ValidateStyleEntryPure(const ShopStyleEntry& entry, ShopAction action, const ShopValidationContext& context) {
+    if (!context.actorSystemEnabled || context.maxMode) return ShopResult::Disabled;
+    if (!IsAcceptedStyleEntry(entry)) return ShopResult::InvalidEntry;
+    if (entry.styleId >= STYLE::MAX) return ShopResult::InvalidEntry;
+
+    if (entry.moddedUnlockId >= 0) {
+        if (action == ShopAction::Purchase) {
+            if (context.unlocks[entry.moddedUnlockId]) return ShopResult::AlreadyOwned;
+            if (!context.extraMoves) return ShopResult::ExtraMovesDisabled;
+            if (context.styleLevels[entry.styleId] != entry.styleLevel) return ShopResult::PrerequisiteMissing;
+            if (context.redOrbs < entry.price) return ShopResult::InsufficientFunds;
+            return ShopResult::Ok;
+        }
+        if (!context.unlocks[entry.moddedUnlockId]) return ShopResult::NotOwned;
+        if (context.redOrbs > 0xFFFFFFFFu - entry.price) return ShopResult::CreditOverflow;
+        return ShopResult::Ok;
+    }
+
+    const uint32 currentLevel = context.styleLevels[entry.styleId];
+    if (action == ShopAction::Purchase) {
+        if (currentLevel >= entry.styleLevel) return ShopResult::AlreadyOwned;
+        if (currentLevel + 1 != entry.styleLevel) return ShopResult::PrerequisiteMissing;
+        if (context.redOrbs < GetShopStylePricePure(entry, context.styleExpPoints)) return ShopResult::InsufficientFunds;
+        return ShopResult::Ok;
+    }
+
+    if (currentLevel != entry.styleLevel) return ShopResult::NotOwned;
+    if (entry.moddedChildId >= 0 && context.unlocks[entry.moddedChildId]) return ShopResult::HasDependents;
+    const uint32 newLevel = static_cast<uint32>(entry.styleLevel) - 1;
+    if (HasOwnedStyleGateDependent(entry.character, entry.styleId, newLevel, context.unlocks)) return ShopResult::HasDependents;
+    if (context.redOrbs > 0xFFFFFFFFu - entry.price) return ShopResult::CreditOverflow;
+    return ShopResult::Ok;
+}
+
+template <size_t N>
+constexpr void ImportNativeUnlocksFrom(const ShopUnlockEntry (&entries)[N], const byte32* expertise, const uint32* rangedWeaponLevels, bool* unlocks, bool authoritative = false) {
+    for (size_t index = 0; index < N; ++index) {
+        const ShopUnlockEntry& entry = entries[index];
+        bool owned = false;
+
+        if (entry.native.kind == NativeUnlockKind::ExpertiseBit) {
+            owned = (expertise[entry.native.Word()] & entry.native.Mask()) != 0;
+        } else if (entry.native.kind == NativeUnlockKind::RangedLevel) {
+            uint8 slot = 0;
+            if (GetRangedWeaponSlot(entry.native.weapon, slot)) {
+                const uint32 level = rangedWeaponLevels[slot];
+                owned = (level <= kMaxRangedWeaponLevel && level >= entry.native.tier);
+            }
+        } else {
+            continue;
+        }
+
+        // Authoritative refresh only clears native-backed entries, mod-only rows aren't touched.
+        if (owned) {
+            unlocks[entry.unlockId] = true;
+        } else if (authoritative) {
+            unlocks[entry.unlockId] = false;
+        }
+    }
+}
+
+constexpr void ImportNativeUnlocks(uint8 character, const byte32* expertise, const uint32* rangedWeaponLevels, bool* unlocks, bool authoritative = false) {
+    if (character == CHARACTER::DANTE) {
+        ImportNativeUnlocksFrom(kDanteDevilArms, expertise, rangedWeaponLevels, unlocks, authoritative);
+        ImportNativeUnlocksFrom(kDanteGuns, expertise, rangedWeaponLevels, unlocks, authoritative);
+    } else if (character == CHARACTER::VERGIL) {
+        ImportNativeUnlocksFrom(kVergilDevilArms, expertise, rangedWeaponLevels, unlocks, authoritative);
+        ImportNativeUnlocksFrom(kVergilSummonedSwords, expertise, rangedWeaponLevels, unlocks, authoritative);
+    }
+}
+
+template <size_t N>
+constexpr void ProjectExpertiseBitsFrom(const ShopUnlockEntry (&entries)[N], const bool* unlocks, byte32 (&words)[8]) {
+    for (size_t index = 0; index < N; ++index) {
+        const ShopUnlockEntry& entry = entries[index];
+        if (entry.native.kind == NativeUnlockKind::ExpertiseBit && unlocks[entry.unlockId]) {
+            words[entry.native.Word()] |= entry.native.Mask();
+        }
+    }
+}
+
+constexpr void ProjectPurchasedExpertise(uint8 character, const bool* unlocks, byte32 (&words)[8]) {
+    if (character == CHARACTER::DANTE) {
+        ProjectExpertiseBitsFrom(kDanteDevilArms, unlocks, words);
+        ProjectExpertiseBitsFrom(kDanteGuns, unlocks, words);
+    } else if (character == CHARACTER::VERGIL) {
+        ProjectExpertiseBitsFrom(kVergilDevilArms, unlocks, words);
+        ProjectExpertiseBitsFrom(kVergilSummonedSwords, unlocks, words);
+    }
+}
+
+template <size_t N>
+constexpr void ProjectRangedLevelsFrom(const ShopUnlockEntry (&entries)[N], const bool* unlocks, uint32 (&levels)[WEAPON_COUNT]) {
+    for (size_t index = 0; index < N; ++index) {
+        const ShopUnlockEntry& entry = entries[index];
+        if (entry.native.kind != NativeUnlockKind::RangedLevel || !unlocks[entry.unlockId]) continue;
+        uint8 slot = 0;
+        if (!GetRangedWeaponSlot(entry.native.weapon, slot)) continue;
+        if (levels[entry.native.weapon] < entry.native.tier) levels[entry.native.weapon] = entry.native.tier;
+    }
+}
+
+constexpr void ProjectRangedLevels(uint8 character, const bool* unlocks, uint32 (&levels)[WEAPON_COUNT]) {
+    if (character != CHARACTER::DANTE) return;
+    ProjectRangedLevelsFrom(kDanteGuns, unlocks, levels);
+}
+
+const ShopUnlockEntry* GetShopUnlockEntries(ShopCategory category, uint32& count) {
+    switch (category) {
+    case ShopCategory::DanteDevilArms: count = static_cast<uint32>(countof(kDanteDevilArms)); return kDanteDevilArms;
+    case ShopCategory::DanteGuns: count = static_cast<uint32>(countof(kDanteGuns)); return kDanteGuns;
+    case ShopCategory::VergilDevilArms: count = static_cast<uint32>(countof(kVergilDevilArms)); return kVergilDevilArms;
+    case ShopCategory::VergilSummonedSwords: count = static_cast<uint32>(countof(kVergilSummonedSwords)); return kVergilSummonedSwords;
+    default: count = 0; return nullptr;
+    }
+}
+
+const ShopStyleEntry* GetShopStyleEntries(ShopCategory category, uint32& count) {
+    switch (category) {
+    case ShopCategory::DanteStyles: count = static_cast<uint32>(countof(kDanteStyles)); return kDanteStyles;
+    case ShopCategory::VergilStyle: count = static_cast<uint32>(countof(kVergilStyles)); return kVergilStyles;
+    default: count = 0; return nullptr;
+    }
+}
+
+uint32 GetShopStyleDiscountPercent(const ShopStyleEntry& entry, const ExpData& expData) {
+    return GetShopStyleDiscountPercentPure(entry, expData.styleExpPoints);
+}
+
+uint32 GetShopStylePrice(const ShopStyleEntry& entry, const ExpData& expData) {
+    return GetShopStylePricePure(entry, expData.styleExpPoints);
+}
+
+ExpData* GetMissionExpDataForCharacter(uint8 character) {
+    if (character == CHARACTER::DANTE) return &missionExpDataDante;
+    if (character == CHARACTER::VERGIL) return &missionExpDataVergil;
+    return nullptr;
+}
+
+ShopValidationContext BuildShopValidationContext(const ExpData& expData, uint32 redOrbs) {
+    ShopValidationContext context{};
+    context.actorSystemEnabled = activeConfig.Actor.enable;
+    context.maxMode = Max();
+    context.extraMoves = activeCrimsonGameplay.Gameplay.General.extramoves;
+    context.redOrbs = redOrbs;
+    context.unlocks = expData.unlocks;
+    context.styleLevels = expData.styleLevels;
+    context.styleExpPoints = expData.styleExpPoints;
+    context.devilArmUnlocks = weaponProgression.devilArmUnlocks;
+    context.gunUnlocks = weaponProgression.gunUnlocks;
+    return context;
+}
+
+ShopResult ValidateShopUnlockEntry(const ShopUnlockEntry& entry, ShopAction action, const ExpData& expData, uint32 redOrbs) {
+    return ValidateUnlockEntryPure(entry, action, BuildShopValidationContext(expData, redOrbs));
+}
+
+ShopResult ValidateShopStyleEntry(const ShopStyleEntry& entry, ShopAction action, const ExpData& expData, uint32 redOrbs) {
+    return ValidateStyleEntryPure(entry, action, BuildShopValidationContext(expData, redOrbs));
+}
+
+const char* GetShopResultName(ShopResult result) {
+    switch (result) {
+    case ShopResult::Ok: return "Ok";
+    case ShopResult::Disabled: return "Disabled";
+    case ShopResult::InvalidEntry: return "InvalidEntry";
+    case ShopResult::AlreadyOwned: return "AlreadyOwned";
+    case ShopResult::NotOwned: return "NotOwned";
+    case ShopResult::PrerequisiteMissing: return "PrerequisiteMissing";
+    case ShopResult::StyleGateMissing: return "StyleGateMissing";
+    case ShopResult::WeaponLocked: return "WeaponLocked";
+    case ShopResult::ExtraMovesDisabled: return "ExtraMovesDisabled";
+    case ShopResult::InsufficientFunds: return "InsufficientFunds";
+    case ShopResult::CreditOverflow: return "CreditOverflow";
+    case ShopResult::HasDependents: return "HasDependents";
+    }
+    return "Unknown";
+}
+
+ShopResult ExecuteShopUnlockTransaction(const ShopUnlockEntry& entry, ShopAction action) {
+    auto missionDataAddr = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
+    if (!missionDataAddr) {
+        Log("Shop transaction rejected: mission data missing");
+        return ShopResult::InvalidEntry;
+    }
+    auto& missionData = *reinterpret_cast<MissionData*>(missionDataAddr);
+    ExpData* expData = GetMissionExpDataForCharacter(entry.character);
+    if (!expData) {
+        Log("Shop transaction rejected: invalid character for %s", entry.name ? entry.name : "");
+        return ShopResult::InvalidEntry;
+    }
+
+    const ShopResult result = ValidateShopUnlockEntry(entry, action, *expData, missionData.redOrbs);
+    if (result != ShopResult::Ok) {
+        Log("Shop transaction rejected (%s): %s", GetShopResultName(result), entry.name ? entry.name : "");
+        return result;
+    }
+
+    if (action == ShopAction::Purchase) {
+        missionData.redOrbs -= entry.price;
+        expData->unlocks[entry.unlockId] = true;
+    } else {
+        missionData.redOrbs += entry.price;
+        expData->unlocks[entry.unlockId] = false;
+    }
+    UpdatePlayerActorExps();
+    return ShopResult::Ok;
+}
+
+ShopResult ExecuteShopStyleTransaction(const ShopStyleEntry& entry, ShopAction action) {
+    auto missionDataAddr = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
+    if (!missionDataAddr) {
+        Log("Shop transaction rejected: mission data missing");
+        return ShopResult::InvalidEntry;
+    }
+    auto& missionData = *reinterpret_cast<MissionData*>(missionDataAddr);
+    ExpData* expData = GetMissionExpDataForCharacter(entry.character);
+    if (!expData) {
+        Log("Shop transaction rejected: invalid character for %s", entry.name ? entry.name : "");
+        return ShopResult::InvalidEntry;
+    }
+
+    const ShopResult result = ValidateShopStyleEntry(entry, action, *expData, missionData.redOrbs);
+    if (result != ShopResult::Ok) {
+        Log("Shop transaction rejected (%s): %s", GetShopResultName(result), entry.name ? entry.name : "");
+        return result;
+    }
+
+    const uint32 price = (entry.moddedUnlockId >= 0)
+        ? entry.price
+        : (action == ShopAction::Purchase ? GetShopStylePrice(entry, *expData) : entry.price);
+    if (action == ShopAction::Purchase) {
+        missionData.redOrbs -= price;
+    } else {
+        missionData.redOrbs += price;
+    }
+
+    if (entry.moddedUnlockId >= 0) {
+        expData->unlocks[entry.moddedUnlockId] = (action == ShopAction::Purchase);
+    } else {
+        HeldStyleExpData& heldStyleExpData = (entry.character == CHARACTER::DANTE)
+            ? heldStyleExpDataDante
+            : heldStyleExpDataVergil;
+        const uint8 newLevel = (action == ShopAction::Purchase)
+            ? entry.styleLevel
+            : static_cast<uint8>(entry.styleLevel - 1);
+        expData->styleLevels[entry.styleId] = newLevel;
+        expData->styleExpPoints[entry.styleId] = 0;
+        heldStyleExpData.missionStyleLevels[entry.styleId] = newLevel;
+        heldStyleExpData.accumulatedStylePoints[entry.styleId] = 0;
+    }
+    UpdatePlayerActorExps();
+    return ShopResult::Ok;
+}
+
+namespace LegacyNativePublisher {
+
+// Legacy native publisher mapping, kept unchanged; catalog projections do not use these tables.
+struct LegacyExpertiseHelper {
+    uint8 index;
+    byte32 flags;
+};
+
+struct LegacyLevelHelper {
+    uint8 index;
     uint32 level;
 };
 
-LevelHelper levelHelpers[] = {
+constexpr LegacyExpertiseHelper kExpertiseDante[] = {
+    {0, 0x80},
+    {0, 0x100},
+    {0, 0x2000},
+    {6, 0x40000},
+
+    {1, 0x40},
+    {1, 0x20},
+
+    {1, 0x4000000},
+    {1, 0x8000000},
+    {1, 0x40000000},
+    {6, 0x80000},
+
+    {2, 0x400000},
+    {2, 0x800000},
+    {2, 0x200000},
+    {3, 4},
+    {3, 2},
+
+    {3, 0x2000000},
+    {3, 0x200000},
+    {3, 0x400000},
+    {6, 0x100000},
+};
+
+constexpr LegacyExpertiseHelper kExpertiseVergil[] = {
+    {0, 0x10},
+    {0, 0x20},
+    {0, 0x200},
+    {0, 0x400},
+
+    {0, 0x800000},
+    {0, 0x2000000},
+    {0, 0x4000000},
+
+    {1, 4},
+    {1, 0x40},
+    {1, 0x80},
+    {1, 0x100},
+
+    {1, 0x40000},
+    {1, 0xC0000},
+    {1, 0x200000},
+};
+
+constexpr LegacyLevelHelper kLevelHelpers[] = {
     {WEAPON::EBONY_IVORY, 1},
     {WEAPON::EBONY_IVORY, 2},
     {WEAPON::SHOTGUN, 1},
@@ -525,36 +1493,245 @@ LevelHelper levelHelpers[] = {
     {WEAPON::KALINA_ANN, 2},
 };
 
-std::vector<byte32> originalExpertise = {
-	0b1111'1111'1111'1111'0101'1110'0111'1111, // 0xffff5e7f  // lacking sword pierce
-	0b1010'0111'1111'1111'1010'1111'0101'1111, // 0xa7ffaf5f  // lacking cerberus abilities
-	0b1010'1111'0001'1111'1111'1111'1111'0011, // 0xaf1ffff3  // lacking nevan and agni
-	0b1100'1011'1001'1111'1111'1111'1111'1001, // 0xcb9ffff9  // lacking beowulf forward
-	0b1111'1011'1111'1011'1111'1111'1111'1110, // 0xfbfbfffe  // lacking gunslinger artemis
-	0b1111'1111'1111'1111'1110'1111'1101'1111, // 0xffffefdf  // lacking Trick lvl 2 and rest of the gunslinger abilities
-	0b1111'1111'1110'0011'1111'1110'1111'1111, // 0xffe3feff  // lacking real impact and dance macabre
-	0b1111'1111'1111'1111'1111'1111'1111'1111  // 0xffffffff  
-};
-
-
-void RefundMoveExpertise(uint8 charId, int unlock)
-{
+void TransferUnlocksToVanilla() {
     auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
-    if (charId == CHARACTER::DANTE) {
-        const ExpertiseHelper& helper = expertiseHelpersDante[unlock];
-        sessionData.expertise[helper.index] &= ~helper.flags;
-        
-    }
-    else if (charId == CHARACTER::VERGIL) {
-        const ExpertiseHelper& helper = expertiseHelpersVergil[unlock];
-        sessionData.expertise[helper.index] &= ~helper.flags;
-    }
-    else {
+
+    if (!activeConfig.Actor.enable) {
         return;
+    }
+
+    auto saveIndex = g_saveIndex;
+    if (saveIndex >= SAVE_COUNT) {
+        return;
+    }
+
+    if (sessionData.character == CHARACTER::DANTE) {
+        for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
+            const LegacyExpertiseHelper& helper = kExpertiseDante[index];
+
+            if (sessionExpDataDante.unlocks[index]) {
+                sessionData.expertise[helper.index] |= helper.flags;
+            } else {
+                sessionData.expertise[helper.index] &= ~helper.flags;
+            }
+        }
+
+        for (int index = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; index < UNLOCK_DANTE::COUNT; index += 2) {
+            const LegacyLevelHelper& helper = kLevelHelpers[(index - UNLOCK_DANTE::EBONY_IVORY_LEVEL_2)];
+            uint32& weaponLevel = sessionData.rangedWeaponLevels[(helper.index - 5)];
+
+            if (sessionExpDataDante.unlocks[index + 1]) {
+                weaponLevel = 2;
+            } else if (sessionExpDataDante.unlocks[index]) {
+                weaponLevel = 1;
+            } else {
+                weaponLevel = 0;
+            }
+        }
+
+        for (int style = STYLE::SWORDMASTER; style <= STYLE::ROYALGUARD; ++style) {
+            sessionData.styleLevels[style] = sessionExpDataDante.styleLevels[style];
+            sessionData.styleExpPoints[style] = sessionExpDataDante.styleExpPoints[style];
+        }
+    }
+    else if (sessionData.character == CHARACTER::VERGIL) {
+        for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
+            const LegacyExpertiseHelper& helper = kExpertiseVergil[index];
+
+            if (sessionExpDataVergil.unlocks[index]) {
+                sessionData.expertise[helper.index] |= helper.flags;
+            } else {
+                sessionData.expertise[helper.index] &= ~helper.flags;
+            }
+        }
+
+        for (int style = STYLE::DARK_SLAYER; style <= STYLE::DARK_SLAYER; ++style) {
+            sessionData.styleLevels[style] = sessionExpDataVergil.styleLevels[style];
+            sessionData.styleExpPoints[style] = sessionExpDataVergil.styleExpPoints[style];
+        }
+    }
+
+    auto savingInGameDataAddr = *reinterpret_cast<byte8**>(appBaseAddr + 0xCF2548);
+    if (!savingInGameDataAddr) {
+        return;
+    }
+    auto& savingInGameData = *reinterpret_cast<SavingInGameData*>(savingInGameDataAddr);
+
+    if (sessionData.character == CHARACTER::DANTE) {
+        for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
+            const LegacyExpertiseHelper& helper = kExpertiseDante[index];
+
+            if (sessionExpDataDante.unlocks[index]) {
+                savingInGameData.expertise[helper.index] |= helper.flags;
+            } else {
+                sessionData.expertise[helper.index] &= ~helper.flags;
+                savingInGameData.expertise[helper.index] &= ~helper.flags;
+            }
+        }
+    }
+    else if (sessionData.character == CHARACTER::VERGIL) {
+        for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
+            const LegacyExpertiseHelper& helper = kExpertiseVergil[index];
+
+            if (sessionExpDataVergil.unlocks[index]) {
+                savingInGameData.expertise[helper.index] |= helper.flags;
+            } else {
+                savingInGameData.expertise[helper.index] &= ~helper.flags;
+            }
+        }
     }
 }
 
-void SavePlayerActorExp() {
+void ApplyReverseParity(SessionData& sessionData, const ExpData& danteExpData, const ExpData& vergilExpData) {
+    if (sessionData.character == CHARACTER::DANTE) {
+        for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
+            const LegacyExpertiseHelper& helper = kExpertiseDante[index];
+
+            if (danteExpData.unlocks[index] && !(sessionData.expertise[helper.index] & helper.flags)) {
+                sessionData.expertise[helper.index] += helper.flags;
+            } else if (!danteExpData.unlocks[index] && (sessionData.expertise[helper.index] & helper.flags)) {
+                sessionData.expertise[helper.index] -= helper.flags;
+            }
+        }
+
+        for (int index = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; index < UNLOCK_DANTE::COUNT; index += 2) {
+            const LegacyLevelHelper& helper = kLevelHelpers[(index - UNLOCK_DANTE::EBONY_IVORY_LEVEL_2)];
+            uint32& weaponLevel = sessionData.rangedWeaponLevels[(helper.index - 5)];
+
+            if (index + 1 < UNLOCK_DANTE::COUNT && danteExpData.unlocks[index + 1]) {
+                weaponLevel = 2;
+            } else if (danteExpData.unlocks[index]) {
+                weaponLevel = 1;
+            } else {
+                weaponLevel = 0;
+            }
+        }
+
+        for (int style = STYLE::SWORDMASTER; style <= STYLE::ROYALGUARD; ++style) {
+            sessionData.styleExpPoints[style] = danteExpData.styleExpPoints[style];
+            sessionData.styleLevels[style] = danteExpData.styleLevels[style];
+        }
+    } else if (sessionData.character == CHARACTER::VERGIL) {
+        for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
+            const LegacyExpertiseHelper& helper = kExpertiseVergil[index];
+
+            if (vergilExpData.unlocks[index] && !(sessionData.expertise[helper.index] & helper.flags)) {
+                sessionData.expertise[helper.index] += helper.flags;
+            } else if (!vergilExpData.unlocks[index] && (sessionData.expertise[helper.index] & helper.flags)) {
+                sessionData.expertise[helper.index] -= helper.flags;
+            }
+        }
+
+        sessionData.styleExpPoints[STYLE::DARK_SLAYER] = vergilExpData.styleExpPoints[STYLE::DARK_SLAYER];
+        sessionData.styleLevels[STYLE::DARK_SLAYER] = vergilExpData.styleLevels[STYLE::DARK_SLAYER];
+    }
+}
+
+} // namespace LegacyNativePublisher
+
+static byte8* ActivePlayerActor(uint8 playerIndex) {
+    if (playerIndex >= PLAYER_COUNT) {
+        return nullptr;
+    }
+    auto& playerData = GetPlayerData(playerIndex);
+    return GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN).baseAddr;
+}
+
+bool IsAnyPlayerActiveActor(byte8* actorBaseAddr) {
+    if (!actorBaseAddr) {
+        return false;
+    }
+    for (uint8 playerIndex = 0; playerIndex < activeConfig.Actor.playerCount; playerIndex++) {
+        if (ActivePlayerActor(playerIndex) == actorBaseAddr) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IsStyleExpOwner(byte8* actorBaseAddr) {
+    if (!actorBaseAddr) {
+        return false;
+    }
+    for (uint8 playerIndex = 0; playerIndex < activeConfig.Actor.playerCount; playerIndex++) {
+        if (ActivePlayerActor(playerIndex) != actorBaseAddr) {
+            continue;
+        }
+        const auto character = reinterpret_cast<PlayerActorData*>(actorBaseAddr)->character;
+        for (uint8 lowerIndex = 0; lowerIndex < playerIndex; lowerIndex++) {
+            auto* lowerActor = reinterpret_cast<PlayerActorData*>(ActivePlayerActor(lowerIndex));
+            if (lowerActor && lowerActor->character == character) {
+                return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+static bool KillExpCreditActive() {
+    return activeConfig.Actor.enable && activeConfig.Actor.playerCount >= 2;
+}
+
+typedef void(__fastcall* CPlAddStyleExperienceFn)(uintptr_t actorBaseAddr, float amount);
+
+static std::unique_ptr<Utility::Detour_t> s_addStyleExperienceHook;
+
+static void __fastcall CPlAddStyleExperienceHook(uintptr_t actorBaseAddr, float amount) {
+    const auto original = s_addStyleExperienceHook->GetTrampoline<CPlAddStyleExperienceFn>();
+    original(actorBaseAddr, amount);
+
+    if (!KillExpCreditActive()) {
+        return;
+    }
+
+    auto pool = *reinterpret_cast<uintptr_t**>(appBaseAddr + 0xC90E28);
+    if (!pool || actorBaseAddr != pool[3]) {
+        return;
+    }
+
+    // Kill and boss/script awards all hardcode player 1, so we share them with everyone.
+    uintptr_t credited[PLAYER_COUNT] = { actorBaseAddr };
+    uint8 creditedCount = 1;
+    for (uint8 playerIndex = 1; playerIndex < activeConfig.Actor.playerCount && playerIndex < PLAYER_COUNT; playerIndex++) {
+        byte8* other = ActivePlayerActor(playerIndex);
+        if (!other) {
+            continue;
+        }
+        const uintptr_t otherAddr = reinterpret_cast<uintptr_t>(other);
+        bool alreadyCredited = false;
+        for (uint8 index = 0; index < creditedCount; index++) {
+            if (credited[index] == otherAddr) {
+                alreadyCredited = true;
+                break;
+            }
+        }
+        if (alreadyCredited) {
+            continue;
+        }
+        credited[creditedCount++] = otherAddr;
+        original(otherAddr, amount);
+    }
+}
+
+void ToggleKillExpCreditDetours(bool enable) {
+    using namespace Utility;
+
+    static bool run = false;
+    if (run == enable) {
+        return;
+    }
+
+    if (!s_addStyleExperienceHook) {
+        s_addStyleExperienceHook = std::make_unique<Detour_t>(
+            (uintptr_t)appBaseAddr + 0x1FA2C0, &CPlAddStyleExperienceHook, 0, "CPlAddStyleExperience_sub_1401FA2C0");
+    }
+    s_addStyleExperienceHook->Toggle(enable);
+
+    run = enable;
+}
+
+void SavePlayerActorExp(byte8* actorBaseAddr) {
     if (!Enable() || Max()) {
         return;
     }
@@ -565,22 +1742,36 @@ void SavePlayerActorExp() {
 	auto& queuedMissionActorData = *reinterpret_cast<QueuedMissionActorData*>(missionDataAddr + 0xC0);
 	auto& activeMissionActorData = *reinterpret_cast<ActiveMissionActorData*>(missionDataAddr + 0x16C);
 
-    // Only player 1's active actor can accumulate exp.
+    uint8 playerIndex = 0;
+    if (actorBaseAddr) {
+        bool found = false;
+        for (uint8 index = 0; index < activeConfig.Actor.playerCount; index++) {
+            if (ActivePlayerActor(index) == actorBaseAddr) {
+                playerIndex = index;
+                found = true;
+                break;
+            }
+        }
+        if (!found || !IsStyleExpOwner(actorBaseAddr)) {
+            return;
+        }
+    }
+
     // Default actors are not updated.
 
-    auto& playerData = GetPlayerData(0);
+    auto& playerData = GetPlayerData(playerIndex);
 
-    auto& characterData = GetCharacterData(0, playerData.characterIndex, ENTITY::MAIN);
-    auto& newActorData  = GetNewActorData(0, playerData.characterIndex, ENTITY::MAIN);
+    auto& characterData = GetCharacterData(playerIndex, playerData.characterIndex, ENTITY::MAIN);
+    auto& newActorData  = GetNewActorData(playerIndex, playerData.characterIndex, ENTITY::MAIN);
 
-    auto& activeCharacterData = GetCharacterData(0, playerData.activeCharacterIndex, ENTITY::MAIN);
-    auto& activeNewActorData  = GetNewActorData(0, playerData.activeCharacterIndex, ENTITY::MAIN);
+    auto& activeCharacterData = GetCharacterData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
+    auto& activeNewActorData  = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
 
-    auto& leadCharacterData = GetCharacterData(0, 0, ENTITY::MAIN);
-    auto& leadNewActorData  = GetNewActorData(0, 0, ENTITY::MAIN);
+    auto& leadCharacterData = GetCharacterData(playerIndex, 0, ENTITY::MAIN);
+    auto& leadNewActorData  = GetNewActorData(playerIndex, 0, ENTITY::MAIN);
 
-    auto& mainCharacterData = GetCharacterData(0, playerData.characterIndex, ENTITY::MAIN);
-    auto& mainNewActorData  = GetNewActorData(0, playerData.characterIndex, ENTITY::MAIN);
+    auto& mainCharacterData = GetCharacterData(playerIndex, playerData.characterIndex, ENTITY::MAIN);
+    auto& mainNewActorData  = GetNewActorData(playerIndex, playerData.characterIndex, ENTITY::MAIN);
 
 
     if (!activeNewActorData.baseAddr) {
@@ -616,6 +1807,30 @@ void SavePlayerActorExp() {
 
     expData.styleLevels[style] = heldStyleExpData.accumulatedStyleLevels[style];
     expData.styleExpPoints[style] = heldStyleExpData.accumulatedStylePoints[style];
+
+    struct SavePlayerActorExpTraceSnapshot {
+        bool valid;
+        byte8* actor;
+        uint32 character;
+        uint32 style;
+        uint32 level;
+        float xp;
+    };
+    static SavePlayerActorExpTraceSnapshot traceSnapshot = {};
+    const uint32 storedLevel = expData.styleLevels[style];
+    const float storedExpPoints = expData.styleExpPoints[style];
+
+    if (!traceSnapshot.valid || traceSnapshot.actor != activeNewActorData.baseAddr || traceSnapshot.character != character
+        || traceSnapshot.style != style || traceSnapshot.level != storedLevel || traceSnapshot.xp != storedExpPoints) {
+        Log("ProgressionTrace savePlayerActorExp sourcePlayer=%u sourceActor=%llX character=%u style=%u storedLevel=%u storedExpPoints=%g",
+            static_cast<unsigned>(playerIndex), activeNewActorData.baseAddr, character, style, storedLevel, storedExpPoints);
+        traceSnapshot.valid = true;
+        traceSnapshot.actor = activeNewActorData.baseAddr;
+        traceSnapshot.character = character;
+        traceSnapshot.style = style;
+        traceSnapshot.level = storedLevel;
+        traceSnapshot.xp = storedExpPoints;
+    }
 }
 
 
@@ -660,38 +1875,22 @@ void UpdatePlayerActorExp(byte8* actorBaseAddr) {
 
 	//Reset
 	{
-			actorData.styleLevel = 0;
-			actorData.styleExpPoints = 0;
+		actorData.styleLevel = 0;
+		actorData.styleExpPoints = 0;
 
-			if (character == CHARACTER::DANTE) {
-					actorData.activeExpertise[0] = 0xFFFF5E7F;
-					actorData.activeExpertise[1] = 0xA7FFAF5F;
-					actorData.activeExpertise[2] = 0xAF1FFFF3;
-					actorData.activeExpertise[3] = 0xCB9FFFF9;
-					actorData.activeExpertise[4] = 0xFBFBFFFE;
-					actorData.activeExpertise[5] = 0xFFFFEFFD;
-					actorData.activeExpertise[6] = 0xFFE3FEFF;
-					actorData.activeExpertise[7] = 0xFFFFFFFF;
+		if (character == CHARACTER::DANTE) {
+			for_all(index, 8) {
+				actorData.activeExpertise[index] = kDanteDefaultExpertise[index];
 			}
-			else if (character == CHARACTER::VERGIL) {
-					actorData.activeExpertise[0] = 0xF4FFF9CF;
-					actorData.activeExpertise[1] = 0xFFC7FE37;
-					actorData.activeExpertise[2] = 0xFFFFFFFF;
-					actorData.activeExpertise[3] = 0xFFFFFFFF;
-					actorData.activeExpertise[4] = 0xFFFFFFFF;
-					actorData.activeExpertise[5] = 0xFFFFFFFF;
-					actorData.activeExpertise[6] = 0xFFFFFFFF;
-					actorData.activeExpertise[7] = 0xFFFFFFFF;
+		}
+		else if (character == CHARACTER::VERGIL) {
+			for_all(index, 8) {
+				actorData.activeExpertise[index] = kVergilDefaultExpertise[index];
 			}
+		}
 
-			SetMemory
-			(
-					actorData.newWeaponLevels,
-					0,
-					sizeof(actorData.newWeaponLevels)
-			);
+		SetMemory(actorData.newWeaponLevels, 0, sizeof(actorData.newWeaponLevels));
 	}
-
 
     if (Max()) {
         if ((actorData.style >= STYLE::SWORDMASTER) && (actorData.style <= STYLE::ROYALGUARD)) {
@@ -699,9 +1898,8 @@ void UpdatePlayerActorExp(byte8* actorBaseAddr) {
             actorData.styleExpPoints = 100000;
         }
 
-        // flag ExpData as unlocked in Arcade 
         SetMemory(actorData.activeExpertise, 0xFF, sizeof(actorData.activeExpertise));
-		SetMemory(ExpConfig::missionExpDataDante.unlocks, 1, sizeof(ExpConfig::missionExpDataDante.unlocks));
+        SetMemory(missionExpDataDante.unlocks, 1, sizeof(missionExpDataDante.unlocks));
         SetMemory(ExpConfig::missionExpDataVergil.unlocks, 1, sizeof(ExpConfig::missionExpDataVergil.unlocks));
         for (size_t i = 0; i < 4; i++) {
             ExpConfig::missionExpDataDante.styleLevels[i] = 2;
@@ -733,88 +1931,12 @@ void UpdatePlayerActorExp(byte8* actorBaseAddr) {
 
 	
 
-    auto UpdateOnce = [&](ExpertiseHelper& helper) {
-        actorData.activeExpertise[helper.index] += helper.flags; // Plus instead of or, because a custom bit size is used.
-    };
-
-    auto UpdateLoop = [&](ExpertiseHelper* helpers, new_size_t helperCount) {
-        for_all(helperIndex, helperCount) {
-            auto& helper = helpers[helperIndex];
-
-            UpdateOnce(helper);
-        }
-    };
-
-
-     
-    if (character == CHARACTER::DANTE) {
-        
-		switch (style) {
-		case STYLE::SWORDMASTER:
-		{
-			if (styleLevel == 1) {
-				UpdateLoop(expertiseHelpersDanteSwordmasterLevel2, countof(expertiseHelpersDanteSwordmasterLevel2));
-			}
-			else if (styleLevel == 2) {
-				UpdateLoop(expertiseHelpersDanteSwordmasterLevel3, countof(expertiseHelpersDanteSwordmasterLevel3));
-			}
-
-			break;
-		}
-		case STYLE::GUNSLINGER:
-		{
-			if (styleLevel == 1) {
-				UpdateLoop(expertiseHelpersDanteGunslingerLevel2, countof(expertiseHelpersDanteGunslingerLevel2));
-			}
-			else if (styleLevel == 2) {
-				UpdateLoop(expertiseHelpersDanteGunslingerLevel3, countof(expertiseHelpersDanteGunslingerLevel3));
-			}
-
-			break;
-		}
-		}
-
-
-        using namespace UNLOCK_DANTE;
-
-        for_each(index, REBELLION_STINGER_LEVEL_1, EBONY_IVORY_LEVEL_2) {
-            auto& unlock = expData.unlocks[index];
-            if (!unlock) {
-                continue;
-            }
-
-            auto& helper = expertiseHelpersDante[index];
-
-            UpdateOnce(helper);
-        }
-
-
-        for_each(index, EBONY_IVORY_LEVEL_2, COUNT) {
-            auto& unlock = expData.unlocks[index];
-            if (!unlock) {
-                continue;
-            }
-
-            auto& helper = levelHelpers[(index - EBONY_IVORY_LEVEL_2)];
-
-            actorData.newWeaponLevels[helper.index] = helper.level;
-        }
-    } else if (character == CHARACTER::VERGIL) {
-        using namespace UNLOCK_VERGIL;
-
-        for_all(index, COUNT) {
-            auto& unlock = expData.unlocks[index];
-            if (!unlock) {
-                continue;
-            }
-
-            auto& helper = expertiseHelpersVergil[index];
-
-            UpdateOnce(helper);
-        }
-    }
+	if (character == CHARACTER::DANTE) {
+		ApplyDanteStyleMasks(static_cast<uint8>(style), styleLevel, actorData.activeExpertise);
+	}
+	ProjectPurchasedExpertise(static_cast<uint8>(character), expData.unlocks, actorData.activeExpertise);
+	ProjectRangedLevels(static_cast<uint8>(character), expData.unlocks, actorData.newWeaponLevels);
 }
-
 
 void UpdatePlayerActorExps() {
     if (!Enable()) {
@@ -867,374 +1989,281 @@ void TransferUnlocksToActorSystem() {
 	}
 
 	if (sessionData.character == CHARACTER::DANTE) {
-
-		// Unlock Moves from Vanilla
-		for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
-			const ExpertiseHelper& helper = expertiseHelpersDante[index];
-
-			// Check if the specific bit in the expertise array is set and if the unlock array does not have it set to true
-			if (sessionData.expertise[helper.index] & helper.flags && !savedExpDataDante[saveIndex].unlocks[index]) {
-
-				// Set the corresponding unlock flag to true
-                savedExpDataDante[saveIndex].unlocks[index] = true;
-			}
-		}
-
-		// Unlock Weapon Levels from Vanilla
-		for (int index = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; index < UNLOCK_DANTE::COUNT; ++index) {
-			const LevelHelper& helper = levelHelpers[(index - UNLOCK_DANTE::EBONY_IVORY_LEVEL_2)];
-			uint8 weaponLevel = 0;
-
-			if (index % 2) {
-				weaponLevel = 1;
-			}
-			else {
-				weaponLevel = 2;
-			}
-
-			// Check if the current weapon level matches the helper's level
-			if (sessionData.rangedWeaponLevels[(helper.index - 5)] >= weaponLevel && !savedExpDataDante[saveIndex].unlocks[index]) {
-                savedExpDataDante[saveIndex].unlocks[index] = true;
-			}
-		}
-
-
-	}
-	else if (sessionData.character == CHARACTER::VERGIL) {
-
-		// Unlock Moves from Vanilla Vergil Edition
-		for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
-			const ExpertiseHelper& helper = expertiseHelpersVergil[index];
-
-
-			if (sessionData.expertise[helper.index] & helper.flags && !savedExpDataVergil[saveIndex].unlocks[index]) {
-
-                savedExpDataVergil[saveIndex].unlocks[index] = true;
-			}
-		}
+		ImportNativeUnlocks(CHARACTER::DANTE, sessionData.expertise, sessionData.rangedWeaponLevels, savedExpDataDante[saveIndex].unlocks);
+	} else if (sessionData.character == CHARACTER::VERGIL) {
+		ImportNativeUnlocks(CHARACTER::VERGIL, sessionData.expertise, sessionData.rangedWeaponLevels, savedExpDataVergil[saveIndex].unlocks);
 	}
 
-	using namespace rapidjson;
-	using namespace JSON;
+	const bool wroteExpFile = WriteExpFile();
 
-
-	ToJSON();
-
-
-	StringBuffer stringBuffer;
-	PrettyWriter<StringBuffer> prettyWriter(stringBuffer);
-
-    crimsonConfigRoot.Accept(prettyWriter);
-
-
-	auto name = stringBuffer.GetString();
-	auto size = strlen(name);
-
-	if (!SaveFile(location, name, size)) {
-		Log("SaveFile failed.");
-	}
-    
+	Log("ProgressionTrace companionWrite path=transferToActorSystem scene=%u saveIndex=%llu campaign=%u mission=%u result=%s",
+		static_cast<unsigned>(g_scene), saveIndex, static_cast<unsigned>(sessionData.character), sessionData.mission, wroteExpFile ? "ok" : "fail");
 }
 
 void TransferUnlocksToVanilla() {
-	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+	LegacyNativePublisher::TransferUnlocksToVanilla();
+}
 
-	// Only apply this when the Actor System is enabled
-	if (!activeConfig.Actor.enable) {
-		return;
-	}
+// Save hook runs after the payload was already built from SessionData, so push our progression into it before it's written
+void PublishProgressionToSavePayload() {
+    if (!activeConfig.Actor.enable) {
+        return;
+    }
 
-	auto saveIndex = g_saveIndex;
-	if (saveIndex >= SAVE_COUNT) {
-		return;
-	}
+    auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+    auto payloadAddr = CrimsonReversedCalls::GetSavePayload_sub_14033D740(0);
+    if (!payloadAddr) {
+        Log("ProgressionTrace savePayload result=missing");
+        return;
+    }
+    auto& payload = *reinterpret_cast<NativeSavePayload*>(payloadAddr);
 
-    // SESSION DATA
-	if (sessionData.character == CHARACTER::DANTE) {
-		// Sync Move Unlocks (Crimson to Vanilla)
-		for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
-			const ExpertiseHelper& helper = expertiseHelpersDante[index];
+    memcpy(payload.rangedWeaponLevels, sessionData.rangedWeaponLevels, sizeof(payload.rangedWeaponLevels));
+    memcpy(payload.styleLevels, sessionData.styleLevels, sizeof(payload.styleLevels));
+    memcpy(payload.styleExpPoints, sessionData.styleExpPoints, sizeof(payload.styleExpPoints));
+    memcpy(payload.expertise, sessionData.expertise, sizeof(payload.expertise));
 
-			if (sessionExpDataDante.unlocks[index]) {
-				sessionData.expertise[helper.index] |= helper.flags;
-			} else {
-				sessionData.expertise[helper.index] &= ~helper.flags;
-			}
-		}
+    Log("ProgressionTrace savePayload result=ok expertise=%08X,%08X,%08X,%08X,%08X,%08X,%08X,%08X",
+        static_cast<unsigned int>(payload.expertise[0]),
+        static_cast<unsigned int>(payload.expertise[1]),
+        static_cast<unsigned int>(payload.expertise[2]),
+        static_cast<unsigned int>(payload.expertise[3]),
+        static_cast<unsigned int>(payload.expertise[4]),
+        static_cast<unsigned int>(payload.expertise[5]),
+        static_cast<unsigned int>(payload.expertise[6]),
+        static_cast<unsigned int>(payload.expertise[7]));
+}
 
-		// Sync Weapon Levels (Crimson to Vanilla)
-		for (int index = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; index < UNLOCK_DANTE::COUNT; index += 2) {
-			const LevelHelper& helper = levelHelpers[(index - UNLOCK_DANTE::EBONY_IVORY_LEVEL_2)];
-			uint32& weaponLevel = sessionData.rangedWeaponLevels[(helper.index - 5)];
+// Only on a mode flip, from SceneGame before queued gets copied to active. Vanilla only ever sees the first two CCS melee/guns, and going back puts Vanilla's pair at the front of the CCS list.
+void SyncLoadoutOnModeSwitch(bool wasCCS, bool isCCS) {
+    if (wasCCS == isCCS) {
+        return;
+    }
 
-			if (sessionExpDataDante.unlocks[index + 1]) {
-				weaponLevel = 2;
-			} else if (sessionExpDataDante.unlocks[index]) {
-				weaponLevel = 1;
-			} else {
-				weaponLevel = 0;
-			}
-		}
+    auto& ccsData = GetQueuedCharacterData(0, 0, ENTITY::MAIN);
+    if (ccsData.character != CHARACTER::DANTE) {
+        Log("ProgressionTrace loadoutSync result=skipped reason=notDante");
+        return;
+    }
 
-		// Sync Style EXP (Crimson to Vanilla)
-		for (int style = STYLE::SWORDMASTER; style <= STYLE::ROYALGUARD; ++style) {
-			sessionData.styleLevels[style] = sessionExpDataDante.styleLevels[style];
-			sessionData.styleExpPoints[style] = sessionExpDataDante.styleExpPoints[style];
-		}
-	}
+    auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+    auto missionDataPtr = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
+    QueuedMissionActorData* queuedMission = nullptr;
+    ActiveMissionActorData* activeMission = nullptr;
+    if (missionDataPtr) {
+        queuedMission = reinterpret_cast<QueuedMissionActorData*>(missionDataPtr + 0xC0);
+        activeMission = reinterpret_cast<ActiveMissionActorData*>(missionDataPtr + 0x16C);
+    }
 
-	else if (sessionData.character == CHARACTER::VERGIL) {
-		// Sync Move Unlocks (Crimson to Vanilla)
-		for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
-			const ExpertiseHelper& helper = expertiseHelpersVergil[index];
+    auto isValidMelee = [](uint8 weapon) {
+        return weapon >= WEAPON::REBELLION && weapon <= WEAPON::BEOWULF_DANTE;
+    };
+    auto isValidRanged = [](uint8 weapon) {
+        return weapon >= WEAPON::EBONY_IVORY && weapon <= WEAPON::KALINA_ANN;
+    };
 
-			if (sessionExpDataVergil.unlocks[index]) {
-				sessionData.expertise[helper.index] |= helper.flags;
-			} else {
-				sessionData.expertise[helper.index] &= ~helper.flags;
-			}
-		}
+    if (wasCCS) {
+        auto pickPair = [](const uint8* weapons, uint8 count, uint8 maxCount, auto isValid, uint8 fallback, uint8* out) {
+            uint8 picked = 0;
+            for (uint8 i = 0; i < count && i < maxCount && picked < 2; ++i) {
+                if (!isValid(weapons[i])) {
+                    continue;
+                }
+                bool duplicate = false;
+                for (uint8 j = 0; j < picked; ++j) {
+                    if (out[j] == weapons[i]) {
+                        duplicate = true;
+                    }
+                }
+                if (!duplicate) {
+                    out[picked++] = weapons[i];
+                }
+            }
+            while (picked < 2) {
+                bool fallbackUsed = false;
+                for (uint8 j = 0; j < picked; ++j) {
+                    if (out[j] == fallback) {
+                        fallbackUsed = true;
+                    }
+                }
+                out[picked++] = fallbackUsed ? static_cast<uint8>(0xFF) : fallback; // WEAPON::VOID
+            }
+        };
 
-		// Sync Style EXP (Crimson to Vanilla)
-		for (int style = STYLE::DARK_SLAYER; style <= STYLE::DARK_SLAYER; ++style) {
-			sessionData.styleLevels[style] = sessionExpDataVergil.styleLevels[style];
-			sessionData.styleExpPoints[style] = sessionExpDataVergil.styleExpPoints[style];
-		}
-	}
+        uint8 vanillaWeapons[4] = {};
+        pickPair(ccsData.meleeWeapons, ccsData.meleeWeaponCount, MELEE_WEAPON_COUNT, isValidMelee, WEAPON::REBELLION, vanillaWeapons);
+        pickPair(ccsData.rangedWeapons, ccsData.rangedWeaponCount, RANGED_WEAPON_COUNT, isValidRanged, WEAPON::EBONY_IVORY, vanillaWeapons + 2);
 
-	auto savingInGameDataAddr = *reinterpret_cast<byte8**>(appBaseAddr + 0xCF2548);
-	if (!savingInGameDataAddr) {
-		return;
-	}
-	auto& savingInGameData = *reinterpret_cast<SavingInGameData*>(savingInGameDataAddr);
+        sessionData.weapons[0] = vanillaWeapons[0];
+        sessionData.weapons[1] = vanillaWeapons[1];
+        sessionData.weapons[2] = vanillaWeapons[2];
+        sessionData.weapons[3] = vanillaWeapons[3];
+        sessionData.meleeWeaponIndex = 0;
+        sessionData.rangedWeaponIndex = 2;
 
-    // SAVING-IN-GAME DATA
-	if (sessionData.character == CHARACTER::DANTE) {
-		// Sync Move Unlocks (Crimson to Vanilla)
-		for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
-			const ExpertiseHelper& helper = expertiseHelpersDante[index];
-
-			if (sessionExpDataDante.unlocks[index]) {
-				savingInGameData.expertise[helper.index] |= helper.flags;
-			} else {
-				sessionData.expertise[helper.index] &= ~helper.flags;
-				savingInGameData.expertise[helper.index] &= ~helper.flags;
-			}
-		}
-	}
-    else if (sessionData.character == CHARACTER::VERGIL) {
-        // Sync Move Unlocks (Crimson to Vanilla)
-        for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
-            const ExpertiseHelper& helper = expertiseHelpersVergil[index];
-
-            if (sessionExpDataVergil.unlocks[index]) {
-                savingInGameData.expertise[helper.index] |= helper.flags;
-            } else {
-                savingInGameData.expertise[helper.index] &= ~helper.flags;
+        if (queuedMission) {
+            for (uint8 i = 0; i < 4; ++i) {
+                queuedMission->weapons[i] = vanillaWeapons[i];
+                activeMission->weapons[i] = vanillaWeapons[i];
             }
         }
+    } else {
+        const uint8* vanillaWeapons = queuedMission ? queuedMission->weapons : sessionData.weapons;
+
+        auto mergeList = [](const uint8* vanillaPair, const uint8* oldList, uint8 oldCount, uint8 maxCount, auto isValid, uint8* out) {
+            uint8 mergedCount = 0;
+            auto append = [&](uint8 weapon) {
+                if (!isValid(weapon) || mergedCount >= maxCount) {
+                    return;
+                }
+                for (uint8 i = 0; i < mergedCount; ++i) {
+                    if (out[i] == weapon) {
+                        return;
+                    }
+                }
+                out[mergedCount++] = weapon;
+            };
+
+            append(vanillaPair[0]);
+            append(vanillaPair[1]);
+            // Vanilla only owns the first two slots, rest of CCS stays put. Old slot 0/1 only backfills a dupe.
+            for (uint8 i = 2; i < oldCount && i < maxCount; ++i) {
+                append(oldList[i]);
+            }
+            for (uint8 i = 0; i < 2 && i < oldCount; ++i) {
+                append(oldList[i]);
+            }
+
+            uint8 count = oldCount;
+            if (count < 2) {
+                count = 2;
+            }
+            if (count > maxCount) {
+                count = maxCount;
+            }
+            if (count > mergedCount) {
+                count = mergedCount;
+            }
+            return count;
+        };
+
+        uint8 newMelee[MELEE_WEAPON_COUNT] = {};
+        uint8 newMeleeCount = mergeList(vanillaWeapons, ccsData.meleeWeapons, ccsData.meleeWeaponCount, MELEE_WEAPON_COUNT, isValidMelee, newMelee);
+        for (uint8 i = 0; i < newMeleeCount; ++i) {
+            ccsData.meleeWeapons[i] = newMelee[i];
+        }
+        ccsData.meleeWeaponCount = newMeleeCount;
+
+        uint8 newRanged[RANGED_WEAPON_COUNT] = {};
+        uint8 newRangedCount = mergeList(vanillaWeapons + 2, ccsData.rangedWeapons, ccsData.rangedWeaponCount, RANGED_WEAPON_COUNT, isValidRanged, newRanged);
+        for (uint8 i = 0; i < newRangedCount; ++i) {
+            ccsData.rangedWeapons[i] = newRanged[i];
+        }
+        ccsData.rangedWeaponCount = newRangedCount;
+
+        ccsData.meleeWeaponIndex = 0;
+        ccsData.lastMeleeWeaponIndex = 0;
+        ccsData.rangedWeaponIndex = 0;
+        ccsData.lastRangedWeaponIndex = 0;
+    }
+
+    const char* dir = wasCCS ? "toVanilla" : "toCCS";
+    if (queuedMission) {
+        Log("ProgressionTrace loadoutSync dir=%s session=%02X,%02X,%02X,%02X mission=%02X,%02X,%02X,%02X ccsMelee=%02X,%02X,%02X,%02X,%02X ccsMeleeCount=%u ccsRanged=%02X,%02X,%02X,%02X,%02X ccsRangedCount=%u",
+            dir,
+            static_cast<unsigned>(sessionData.weapons[0]),
+            static_cast<unsigned>(sessionData.weapons[1]),
+            static_cast<unsigned>(sessionData.weapons[2]),
+            static_cast<unsigned>(sessionData.weapons[3]),
+            static_cast<unsigned>(queuedMission->weapons[0]),
+            static_cast<unsigned>(queuedMission->weapons[1]),
+            static_cast<unsigned>(queuedMission->weapons[2]),
+            static_cast<unsigned>(queuedMission->weapons[3]),
+            static_cast<unsigned>(ccsData.meleeWeapons[0]),
+            static_cast<unsigned>(ccsData.meleeWeapons[1]),
+            static_cast<unsigned>(ccsData.meleeWeapons[2]),
+            static_cast<unsigned>(ccsData.meleeWeapons[3]),
+            static_cast<unsigned>(ccsData.meleeWeapons[4]),
+            static_cast<unsigned>(ccsData.meleeWeaponCount),
+            static_cast<unsigned>(ccsData.rangedWeapons[0]),
+            static_cast<unsigned>(ccsData.rangedWeapons[1]),
+            static_cast<unsigned>(ccsData.rangedWeapons[2]),
+            static_cast<unsigned>(ccsData.rangedWeapons[3]),
+            static_cast<unsigned>(ccsData.rangedWeapons[4]),
+            static_cast<unsigned>(ccsData.rangedWeaponCount));
+    } else {
+        Log("ProgressionTrace loadoutSync dir=%s session=%02X,%02X,%02X,%02X mission=none ccsMelee=%02X,%02X,%02X,%02X,%02X ccsMeleeCount=%u ccsRanged=%02X,%02X,%02X,%02X,%02X ccsRangedCount=%u",
+            dir,
+            static_cast<unsigned>(sessionData.weapons[0]),
+            static_cast<unsigned>(sessionData.weapons[1]),
+            static_cast<unsigned>(sessionData.weapons[2]),
+            static_cast<unsigned>(sessionData.weapons[3]),
+            static_cast<unsigned>(ccsData.meleeWeapons[0]),
+            static_cast<unsigned>(ccsData.meleeWeapons[1]),
+            static_cast<unsigned>(ccsData.meleeWeapons[2]),
+            static_cast<unsigned>(ccsData.meleeWeapons[3]),
+            static_cast<unsigned>(ccsData.meleeWeapons[4]),
+            static_cast<unsigned>(ccsData.meleeWeaponCount),
+            static_cast<unsigned>(ccsData.rangedWeapons[0]),
+            static_cast<unsigned>(ccsData.rangedWeapons[1]),
+            static_cast<unsigned>(ccsData.rangedWeapons[2]),
+            static_cast<unsigned>(ccsData.rangedWeapons[3]),
+            static_cast<unsigned>(ccsData.rangedWeapons[4]),
+            static_cast<unsigned>(ccsData.rangedWeaponCount));
+    }
+}
+
+static void RefreshSessionExpFromNative(const SessionData& sessionData) {
+    if (sessionData.character == CHARACTER::DANTE) {
+        ImportNativeUnlocks(CHARACTER::DANTE, sessionData.expertise, sessionData.rangedWeaponLevels, sessionExpDataDante.unlocks, true);
+
+        for (int style = STYLE::SWORDMASTER; style <= STYLE::ROYALGUARD; ++style) {
+            sessionExpDataDante.styleExpPoints[style] = sessionData.styleExpPoints[style];
+            sessionExpDataDante.styleLevels[style] = sessionData.styleLevels[style];
+        }
+    }
+    else if (sessionData.character == CHARACTER::VERGIL) {
+        ImportNativeUnlocks(CHARACTER::VERGIL, sessionData.expertise, sessionData.rangedWeaponLevels, sessionExpDataVergil.unlocks, true);
+
+        sessionExpDataVergil.styleExpPoints[STYLE::DARK_SLAYER] = sessionData.styleExpPoints[STYLE::DARK_SLAYER];
+        sessionExpDataVergil.styleLevels[STYLE::DARK_SLAYER] = sessionData.styleLevels[STYLE::DARK_SLAYER];
     }
 }
 
 void InitializeCrimsonExpFromVanilla() {
-	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+    auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
 
-	if (sessionData.character == CHARACTER::DANTE) {
-        for (int i = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; i < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++i) {
-			const auto& helper = expertiseHelpersDante[i];
-			if (sessionData.expertise[helper.index] & helper.flags)
-				sessionExpDataDante.unlocks[i] = true;
-		}
+    RefreshSessionExpFromNative(sessionData);
 
-		for (int i = STYLE::SWORDMASTER; i <= STYLE::ROYALGUARD; ++i) {
-			sessionExpDataDante.styleExpPoints[i] = sessionData.styleExpPoints[i];
-			sessionExpDataDante.styleLevels[i] = sessionData.styleLevels[i];
-		}
-
-		for (int index = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; index < UNLOCK_DANTE::COUNT; ++index) {
-			const LevelHelper& helper = levelHelpers[(index - UNLOCK_DANTE::EBONY_IVORY_LEVEL_2)];
-			uint8 weaponLevel = 0;
-
-			if (index % 2) {
-				weaponLevel = 1;
-			} else {
-				weaponLevel = 2;
-			}
-
-			// Check if the current weapon level matches the helper's level
-			if (sessionData.rangedWeaponLevels[(helper.index - 5)] >= weaponLevel && !sessionExpDataDante.unlocks[index]) {
-				sessionExpDataDante.unlocks[index] = true;
-			}
-		}
-
-		sessionExpDataDante.hasPairedWithActorSystem = true;
-	} else if (sessionData.character == CHARACTER::VERGIL) {
-		for (int i = 0; i < UNLOCK_VERGIL::COUNT; ++i) {
-			const auto& helper = expertiseHelpersVergil[i];
-			if (sessionData.expertise[helper.index] & helper.flags)
-				sessionExpDataVergil.unlocks[i] = true;
-		}
-
-		sessionExpDataVergil.styleExpPoints[STYLE::DARK_SLAYER] = sessionData.styleExpPoints[STYLE::DARK_SLAYER];
-		sessionExpDataVergil.styleLevels[STYLE::DARK_SLAYER] = sessionData.styleLevels[STYLE::DARK_SLAYER];
-
-		sessionExpDataVergil.hasPairedWithActorSystem = true;
-	}
+    if (sessionData.character == CHARACTER::DANTE) {
+        sessionExpDataDante.hasPairedWithActorSystem = true;
+    }
+    else if (sessionData.character == CHARACTER::VERGIL) {
+        sessionExpDataVergil.hasPairedWithActorSystem = true;
+    }
 }
 
 void MaintainUnlockAndExpertiseParity() {
     auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
     // This is to be called when loading the save to maintain parity between the Vanilla System and Actor System unlocks
 
-	if (activeConfig.Actor.enable &&
-		((sessionData.character == CHARACTER::DANTE && !sessionExpDataDante.hasPairedWithActorSystem) ||
-			(sessionData.character == CHARACTER::VERGIL && !sessionExpDataVergil.hasPairedWithActorSystem))) {
+    const bool actorEnabled = activeConfig.Actor.enable;
+    const bool unpaired =
+        (sessionData.character == CHARACTER::DANTE && !sessionExpDataDante.hasPairedWithActorSystem) ||
+        (sessionData.character == CHARACTER::VERGIL && !sessionExpDataVergil.hasPairedWithActorSystem);
 
-		std::cout << "[Crimson] Initializing from Vanilla due to missing or reset session data.\n";
-		InitializeCrimsonExpFromVanilla();
-	}
-
-    if (activeConfig.Actor.enable) {
-        if (sessionData.character == CHARACTER::DANTE) {
-            
-            // Unlock Moves from Vanilla
-			for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
-                const ExpertiseHelper& helper = expertiseHelpersDante[index];
-
-				// Check if the specific bit in the expertise array is set and if the unlock array does not have it set to true
-				if (sessionData.expertise[helper.index] & helper.flags && !sessionExpDataDante.unlocks[index]) {
-
-					// Set the corresponding unlock flag to true
-					//sessionExpDataDante.unlocks[index] = true;
-				}
-			}
-
-            // Unlock Weapon Levels from Vanilla
-            for (int index = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; index < UNLOCK_DANTE::COUNT; ++index) {
-                const LevelHelper& helper = levelHelpers[(index - UNLOCK_DANTE::EBONY_IVORY_LEVEL_2)];
-                uint8 weaponLevel = 0;
-
-                if (index % 2) {
-                    weaponLevel = 1;
-                }
-                else {
-                    weaponLevel = 2;
-                }
-
-                // Check if the current weapon level matches the helper's level
-                if (sessionData.rangedWeaponLevels[(helper.index - 5)] >= weaponLevel  && !sessionExpDataDante.unlocks[index]) {
-                    //sessionExpDataDante.unlocks[index] = true;
-                }
-            }
-
-            // Sync Style EXP and Levels
-            for (int style = STYLE::SWORDMASTER; style <= STYLE::ROYALGUARD; ++style) {
-
-				sessionExpDataDante.styleExpPoints[style] = (std::max)(sessionExpDataDante.styleExpPoints[style], sessionData.styleExpPoints[style]);
-				sessionExpDataDante.styleLevels[style] = (std::max)(sessionExpDataDante.styleLevels[style], sessionData.styleLevels[style]);
-            }
-
-            // hasPairedWithActorSystem guarantees the pairing with the actor has occurred at least once 
-            // before pairing the moves from the Actor System to vanilla, so that the moves from vanilla
-            // won't get suddenly erased if someone has started Crimson from Vanilla.
-            sessionExpDataDante.hasPairedWithActorSystem = true;
-
-            TransferUnlocksToVanilla();
-        }
-        else if (sessionData.character == CHARACTER::VERGIL) {
-			
-			// Unlock Moves from Vanilla Vergil Edition
-			for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
-				const ExpertiseHelper& helper = expertiseHelpersVergil[index];
-
-				
-				if (sessionData.expertise[helper.index] & helper.flags && !sessionExpDataVergil.unlocks[index]) {
-
-					sessionExpDataVergil.unlocks[index] = true;
-				}
-			}
-
-            sessionExpDataVergil.styleExpPoints[STYLE::DARK_SLAYER] = (std::max)(sessionExpDataVergil.styleExpPoints[STYLE::DARK_SLAYER], sessionData.styleExpPoints[STYLE::DARK_SLAYER]);
-            sessionExpDataVergil.styleLevels[STYLE::DARK_SLAYER] = (std::max)(sessionExpDataVergil.styleLevels[STYLE::DARK_SLAYER], sessionData.styleLevels[STYLE::DARK_SLAYER]);
-
-            sessionExpDataVergil.hasPairedWithActorSystem = true;
-        }
-		
-   
-    }
-    else { // Not in actor System
-
-        if (sessionData.character == CHARACTER::DANTE && sessionExpDataDante.hasPairedWithActorSystem) {
-
-			// Reverse operation: Set expertise flags based on unlocked moves 
-			for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
-				const ExpertiseHelper& helper = expertiseHelpersDante[index];
-
-				// Check if the unlock flag is set to true and if the expertise does not already have that unlock
-				// if it's true, unlock move on Vanilla from the Actor System
-				if (sessionExpDataDante.unlocks[index] && !(sessionData.expertise[helper.index] & helper.flags)) {
-
-					sessionData.expertise[helper.index] += helper.flags;
-				}
-				else if (!sessionExpDataDante.unlocks[index] && (sessionData.expertise[helper.index] & helper.flags)) {
-
-					// if you've sold the move on the Actor System, disable it on vanilla
-					sessionData.expertise[helper.index] -= helper.flags;
-				}
-
-			}
-
-			// Reverse operation: Set weapon levels based on unlocked weapon levels
-			for (int index = UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; index < UNLOCK_DANTE::COUNT; index += 2) {
-				const LevelHelper& helper = levelHelpers[(index - UNLOCK_DANTE::EBONY_IVORY_LEVEL_2)];
-				uint32& weaponLevel = sessionData.rangedWeaponLevels[(helper.index - 5)];
-
-				// Check if the next index is within bounds
-				if (index + 1 < UNLOCK_DANTE::COUNT && sessionExpDataDante.unlocks[index + 1]) {
-					weaponLevel = 2; 
-				}
-				else if (sessionExpDataDante.unlocks[index]) {
-					weaponLevel = 1; 
-				}
-				else {
-					weaponLevel = 0; 
-				}
-			}
-
-
-			for (int style = STYLE::SWORDMASTER; style <= STYLE::ROYALGUARD; ++style) {
-
-                sessionData.styleExpPoints[style] = sessionExpDataDante.styleExpPoints[style];
-                sessionData.styleLevels[style] = sessionExpDataDante.styleLevels[style];
-			}
-        }
-        else if (sessionData.character == CHARACTER::VERGIL && sessionExpDataVergil.hasPairedWithActorSystem) {
-
-//          // Reverse Operation: Vergil Edition
-			for (int index = 0; index < UNLOCK_VERGIL::COUNT; ++index) {
-				const ExpertiseHelper& helper = expertiseHelpersVergil[index];
-
-				if (sessionExpDataVergil.unlocks[index] && !(sessionData.expertise[helper.index] & helper.flags)) {
-
-					sessionData.expertise[helper.index] += helper.flags;
-				}
-				else if (!sessionExpDataVergil.unlocks[index] && (sessionData.expertise[helper.index] & helper.flags)) {
-
-					// if you've sold the move on the Actor System, disable it on vanilla
-					sessionData.expertise[helper.index] -= helper.flags;
-				}
-
-			}
-
-            sessionData.styleExpPoints[STYLE::DARK_SLAYER] = sessionExpDataVergil.styleExpPoints[STYLE::DARK_SLAYER];
-            sessionData.styleLevels[STYLE::DARK_SLAYER] = sessionExpDataVergil.styleLevels[STYLE::DARK_SLAYER];
-
-        }
-
+    if (actorEnabled && unpaired) {
+        std::cout << "[Crimson] Initializing from Vanilla due to missing or reset session data.\n";
     }
 
- 	std::cout << "Exp Paired! " << std::endl;
+    if (actorEnabled) {
+        InitializeCrimsonExpFromVanilla();
+    }
+    else {
+        RefreshSessionExpFromNative(sessionData);
+    }
 
+    std::cout << "Exp Paired! " << std::endl;
 }
 
 void MarkAsPairedWithActorSystem() {
@@ -1355,8 +2384,279 @@ void IncStyleExpPoints(byte8* actorBaseAddr) {
 
     DebugLogFunction(actorBaseAddr);
 
-    SavePlayerActorExp();
+    SavePlayerActorExp(actorBaseAddr);
 }
 
 }; // namespace Exp
+
+namespace {
+struct ShopTestState {
+    bool unlocks[64] = {};
+    uint32 styleLevels[STYLE::MAX] = {};
+    float styleExpPoints[STYLE::MAX] = {};
+    bool devilArmUnlocks[DEVILARMUNLOCKS::COUNT] = {};
+    bool gunUnlocks[GUNUNLOCKS::COUNT] = {};
+    uint32 redOrbs = 0;
+    bool actorSystemEnabled = true;
+    bool maxMode = false;
+    bool extraMoves = true;
+
+    constexpr ShopValidationContext Context() const {
+        ShopValidationContext context{};
+        context.actorSystemEnabled = actorSystemEnabled;
+        context.maxMode = maxMode;
+        context.extraMoves = extraMoves;
+        context.redOrbs = redOrbs;
+        context.unlocks = unlocks;
+        context.styleLevels = styleLevels;
+        context.styleExpPoints = styleExpPoints;
+        context.devilArmUnlocks = devilArmUnlocks;
+        context.gunUnlocks = gunUnlocks;
+        return context;
+    }
+};
+
+template <size_t N>
+constexpr bool CheckExtraMoveGating(const ShopUnlockEntry (&entries)[N], int16 baseCount) {
+    for (size_t i = 0; i < N; ++i) {
+        if (entries[i].extraMoveGated != (entries[i].unlockId > baseCount)) return false;
+    }
+    return true;
+}
+static_assert(CheckExtraMoveGating(kDanteDevilArms, UNLOCK_DANTE::COUNT));
+static_assert(CheckExtraMoveGating(kDanteGuns, UNLOCK_DANTE::COUNT));
+static_assert(CheckExtraMoveGating(kVergilDevilArms, UNLOCK_VERGIL::COUNT));
+static_assert(CheckExtraMoveGating(kVergilSummonedSwords, UNLOCK_VERGIL::COUNT));
+
+template <size_t N>
+constexpr bool CheckStyleNatives(const ShopStyleEntry (&entries)[N]) {
+    for (size_t i = 0; i < N; ++i) {
+        const ShopStyleEntry& entry = entries[i];
+        if (entry.moddedUnlockId < 0) {
+            if (entry.native.kind != NativeUnlockKind::StyleLevel) return false;
+            if (entry.native.style != entry.styleId || entry.native.tier != entry.styleLevel) return false;
+        } else if (entry.native.kind != NativeUnlockKind::None) {
+            return false;
+        }
+    }
+    return true;
+}
+static_assert(CheckStyleNatives(kDanteStyles));
+static_assert(CheckStyleNatives(kVergilStyles));
+
+template <size_t N>
+constexpr bool CheckUnlockCatalog(const ShopUnlockEntry (&entries)[N], uint8 character, ShopCategory category) {
+    for (size_t i = 0; i < N; ++i) {
+        if (entries[i].character != character || entries[i].category != category) return false;
+    }
+    return true;
+}
+static_assert(CheckUnlockCatalog(kDanteDevilArms, CHARACTER::DANTE, ShopCategory::DanteDevilArms));
+static_assert(CheckUnlockCatalog(kDanteGuns, CHARACTER::DANTE, ShopCategory::DanteGuns));
+static_assert(CheckUnlockCatalog(kVergilDevilArms, CHARACTER::VERGIL, ShopCategory::VergilDevilArms));
+static_assert(CheckUnlockCatalog(kVergilSummonedSwords, CHARACTER::VERGIL, ShopCategory::VergilSummonedSwords));
+
+template <size_t N>
+constexpr bool CheckStyleCatalog(const ShopStyleEntry (&entries)[N], uint8 character, ShopCategory category) {
+    for (size_t i = 0; i < N; ++i) {
+        if (entries[i].character != character || entries[i].category != category) return false;
+    }
+    return true;
+}
+static_assert(CheckStyleCatalog(kDanteStyles, CHARACTER::DANTE, ShopCategory::DanteStyles));
+static_assert(CheckStyleCatalog(kVergilStyles, CHARACTER::VERGIL, ShopCategory::VergilStyle));
+
+constexpr bool TestShopProjectionBits() {
+    byte32 words[8] = {};
+    for (size_t i = 0; i < 8; ++i) words[i] = kDanteDefaultExpertise[i];
+    bool unlocks[64] = {};
+    unlocks[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2] = true;
+    unlocks[UNLOCK_DANTE::BEOWULF_STRAIGHT_LEVEL_2] = true;
+    ProjectPurchasedExpertise(CHARACTER::DANTE, unlocks, words);
+    if (words[1] != (kDanteDefaultExpertise[1] | 0x80u)) return false;
+    if (words[3] != (kDanteDefaultExpertise[3] | 0x04000000u)) return false;
+    if (words[0] != kDanteDefaultExpertise[0]) return false;
+
+    uint32 levels[WEAPON_COUNT] = {};
+    bool gunUnlocks[64] = {};
+    gunUnlocks[UNLOCK_DANTE::EBONY_IVORY_LEVEL_2] = true;
+    ProjectRangedLevels(CHARACTER::DANTE, gunUnlocks, levels);
+    if (levels[WEAPON::EBONY_IVORY] != 1) return false;
+    gunUnlocks[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3] = true;
+    ProjectRangedLevels(CHARACTER::DANTE, gunUnlocks, levels);
+    if (levels[WEAPON::EBONY_IVORY] != 2) return false;
+    return true;
+}
+static_assert(TestShopProjectionBits());
+
+constexpr bool TestShopStyleMaskSeparation() {
+    byte32 words[8] = {};
+    for (size_t i = 0; i < 8; ++i) words[i] = kDanteDefaultExpertise[i];
+    ApplyDanteStyleMasks(STYLE::SWORDMASTER, 2, words);
+    if (words[1] != (kDanteDefaultExpertise[1] | 0x5000u)) return false;
+    if (words[4] != (kDanteDefaultExpertise[4] | 0x1u)) return false;
+
+    bool unlocks[64] = {};
+    unlocks[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2] = true;
+    ProjectPurchasedExpertise(CHARACTER::DANTE, unlocks, words);
+    if (words[1] != (kDanteDefaultExpertise[1] | 0x5000u | 0x80u)) return false;
+    return true;
+}
+static_assert(TestShopStyleMaskSeparation());
+
+constexpr bool TestShopRangedImport() {
+    byte32 expertise[8] = {};
+    uint32 ranged[5] = {};
+    bool unlocks[64] = {};
+    ranged[0] = 1;
+    ImportNativeUnlocks(CHARACTER::DANTE, expertise, ranged, unlocks);
+    if (!unlocks[UNLOCK_DANTE::EBONY_IVORY_LEVEL_2] || unlocks[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3]) return false;
+
+    bool unlocksInvalid[64] = {};
+    ranged[0] = 3;
+    ImportNativeUnlocks(CHARACTER::DANTE, expertise, ranged, unlocksInvalid);
+    if (unlocksInvalid[UNLOCK_DANTE::EBONY_IVORY_LEVEL_2] || unlocksInvalid[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3]) return false;
+
+    bool unlocksMax[64] = {};
+    ranged[0] = 2;
+    ranged[1] = 2;
+    ImportNativeUnlocks(CHARACTER::DANTE, expertise, ranged, unlocksMax);
+    if (!unlocksMax[UNLOCK_DANTE::EBONY_IVORY_LEVEL_2] || !unlocksMax[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3]) return false;
+    if (!unlocksMax[UNLOCK_DANTE::SHOTGUN_LEVEL_2] || !unlocksMax[UNLOCK_DANTE::SHOTGUN_LEVEL_3]) return false;
+    if (unlocksMax[UNLOCK_DANTE::ARTEMIS_LEVEL_2]) return false;
+
+    byte32 bits[8] = {};
+    bits[1] = 0x80u;
+    bool unlocksBits[64] = {};
+    ImportNativeUnlocks(CHARACTER::DANTE, bits, ranged, unlocksBits);
+    if (!unlocksBits[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2]) return false;
+    if (unlocksBits[UNLOCK_DANTE::CERBERUS_WINDMILL]) return false;
+    return true;
+}
+static_assert(TestShopRangedImport());
+
+constexpr bool TestShopAuthoritativeImport() {
+    byte32 expertise[8] = {};
+    uint32 ranged[5] = {};
+    ranged[0] = 1;
+
+    bool additive[64] = {};
+    additive[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2] = true;
+    additive[UNLOCK_DANTE::EBONY_IVORY_LEVEL_2] = true;
+    additive[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3] = true;
+    additive[UNLOCK_DANTE::SPRINT] = true;
+    ImportNativeUnlocks(CHARACTER::DANTE, expertise, ranged, additive);
+    if (!additive[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2]) return false;
+    if (!additive[UNLOCK_DANTE::EBONY_IVORY_LEVEL_2]) return false;
+    if (!additive[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3]) return false;
+    if (!additive[UNLOCK_DANTE::SPRINT]) return false;
+
+    bool authoritative[64] = {};
+    authoritative[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2] = true;
+    authoritative[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3] = true;
+    authoritative[UNLOCK_DANTE::SPRINT] = true;
+    ImportNativeUnlocks(CHARACTER::DANTE, expertise, ranged, authoritative, true);
+    if (authoritative[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2]) return false;
+    if (!authoritative[UNLOCK_DANTE::EBONY_IVORY_LEVEL_2]) return false;
+    if (authoritative[UNLOCK_DANTE::EBONY_IVORY_LEVEL_3]) return false;
+    if (!authoritative[UNLOCK_DANTE::SPRINT]) return false;
+    return true;
+}
+static_assert(TestShopAuthoritativeImport());
+
+constexpr bool TestShopValidationGuards() {
+    ShopTestState state{};
+    state.redOrbs = 50000;
+
+    const ShopUnlockEntry* cerbRevolver = FindUnlockEntry(CHARACTER::DANTE, UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2);
+    if (!cerbRevolver) return false;
+    if (ValidateUnlockEntryPure(*cerbRevolver, ShopAction::Purchase, state.Context()) != ShopResult::WeaponLocked) return false;
+    state.devilArmUnlocks[DEVILARMUNLOCKS::CERBERUS] = true;
+    if (ValidateUnlockEntryPure(*cerbRevolver, ShopAction::Purchase, state.Context()) != ShopResult::Ok) return false;
+    state.redOrbs = cerbRevolver->price - 1;
+    if (ValidateUnlockEntryPure(*cerbRevolver, ShopAction::Purchase, state.Context()) != ShopResult::InsufficientFunds) return false;
+    state.redOrbs = 0;
+    if (ValidateUnlockEntryPure(*cerbRevolver, ShopAction::Refund, state.Context()) != ShopResult::NotOwned) return false;
+
+    const ShopUnlockEntry* sprint = FindUnlockEntry(CHARACTER::DANTE, UNLOCK_DANTE::SPRINT);
+    if (!sprint) return false;
+    state.extraMoves = false;
+    if (ValidateUnlockEntryPure(*sprint, ShopAction::Purchase, state.Context()) != ShopResult::ExtraMovesDisabled) return false;
+    state.extraMoves = true;
+    state.maxMode = true;
+    if (ValidateUnlockEntryPure(*sprint, ShopAction::Purchase, state.Context()) != ShopResult::Disabled) return false;
+    return true;
+}
+static_assert(TestShopValidationGuards());
+
+constexpr bool TestShopStyleGateAndDependencies() {
+    ShopTestState state{};
+    state.redOrbs = 50000;
+    state.unlocks[UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1] = true;
+    state.styleLevels[STYLE::DARK_SLAYER] = STYLE_LEVEL::LEVEL_TWO;
+
+    const ShopUnlockEntry* rapidSlash2 = FindUnlockEntry(CHARACTER::VERGIL, UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2);
+    if (!rapidSlash2) return false;
+    if (ValidateUnlockEntryPure(*rapidSlash2, ShopAction::Purchase, state.Context()) != ShopResult::StyleGateMissing) return false;
+    state.styleLevels[STYLE::DARK_SLAYER] = STYLE_LEVEL::LEVEL_THREE;
+    if (ValidateUnlockEntryPure(*rapidSlash2, ShopAction::Purchase, state.Context()) != ShopResult::Ok) return false;
+
+    state.unlocks[UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2] = true;
+    const ShopUnlockEntry* rapidSlash1 = FindUnlockEntry(CHARACTER::VERGIL, UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1);
+    if (!rapidSlash1) return false;
+    if (ValidateUnlockEntryPure(*rapidSlash1, ShopAction::Refund, state.Context()) != ShopResult::HasDependents) return false;
+    state.unlocks[UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2] = false;
+    state.unlocks[UNLOCK_VERGIL::YAMATO_RISING_STAR] = true;
+    if (ValidateUnlockEntryPure(*rapidSlash1, ShopAction::Refund, state.Context()) != ShopResult::HasDependents) return false;
+
+    const ShopStyleEntry* darkSlayer3 = FindStyleEntry(CHARACTER::VERGIL, STYLE::DARK_SLAYER, STYLE_LEVEL::LEVEL_THREE);
+    if (!darkSlayer3) return false;
+    state.unlocks[UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2] = true;
+    if (ValidateStyleEntryPure(*darkSlayer3, ShopAction::Refund, state.Context()) != ShopResult::HasDependents) return false;
+    return true;
+}
+static_assert(TestShopStyleGateAndDependencies());
+
+constexpr bool TestShopStyleDiscountAndTiers() {
+    const ShopStyleEntry* sm2 = FindStyleEntry(CHARACTER::DANTE, STYLE::SWORDMASTER, STYLE_LEVEL::LEVEL_TWO);
+    const ShopStyleEntry* sm3 = FindStyleEntry(CHARACTER::DANTE, STYLE::SWORDMASTER, STYLE_LEVEL::LEVEL_THREE);
+    if (!sm2 || !sm3) return false;
+
+    float styleExp[STYLE::MAX] = {};
+    styleExp[STYLE::SWORDMASTER] = 15000.0f;
+    if (GetShopStyleDiscountPercentPure(*sm2, styleExp) != 50) return false;
+    if (GetShopStylePricePure(*sm2, styleExp) != 10000) return false;
+    styleExp[STYLE::SWORDMASTER] = 40000.0f;
+    if (GetShopStyleDiscountPercentPure(*sm2, styleExp) != 100) return false;
+    if (GetShopStylePricePure(*sm2, styleExp) != 0) return false;
+
+    ShopTestState state{};
+    state.styleExpPoints[STYLE::SWORDMASTER] = 15000.0f;
+    state.redOrbs = 10000;
+    if (ValidateStyleEntryPure(*sm2, ShopAction::Purchase, state.Context()) != ShopResult::Ok) return false;
+
+    state.styleExpPoints[STYLE::SWORDMASTER] = 0.0f;
+    state.styleLevels[STYLE::SWORDMASTER] = 0;
+    if (ValidateStyleEntryPure(*sm3, ShopAction::Purchase, state.Context()) != ShopResult::PrerequisiteMissing) return false;
+    state.styleLevels[STYLE::SWORDMASTER] = 1;
+    state.redOrbs = sm3->price;
+    if (ValidateStyleEntryPure(*sm3, ShopAction::Purchase, state.Context()) != ShopResult::Ok) return false;
+    if (ValidateStyleEntryPure(*sm2, ShopAction::Purchase, state.Context()) != ShopResult::AlreadyOwned) return false;
+    return true;
+}
+static_assert(TestShopStyleDiscountAndTiers());
+
+constexpr bool TestShopRefundCreditOverflow() {
+    const ShopUnlockEntry* stinger1 = FindUnlockEntry(CHARACTER::DANTE, UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1);
+    if (!stinger1) return false;
+    ShopTestState state{};
+    state.unlocks[UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1] = true;
+    state.redOrbs = 0xFFFFFFFFu - stinger1->price;
+    if (ValidateUnlockEntryPure(*stinger1, ShopAction::Refund, state.Context()) != ShopResult::Ok) return false;
+    state.redOrbs += 1;
+    if (ValidateUnlockEntryPure(*stinger1, ShopAction::Refund, state.Context()) != ShopResult::CreditOverflow) return false;
+    return true;
+}
+static_assert(TestShopRefundCreditOverflow());
+} // namespace
 } // namespace ExpConfig

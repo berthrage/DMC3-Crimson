@@ -28,6 +28,7 @@
 #include "Config.hpp"
 #include "Event.hpp"
 #include "CrimsonProgression.hpp"
+#include "CrimsonWeaponPickups.hpp"
 #include "Global.hpp"
 #include "Camera.hpp"
 #include "CrimsonGUI.hpp"
@@ -349,6 +350,8 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         CrimsonDetours::ToggleCerbDamageFix(true);
         CrimsonDetours::ToggleStyleLevellingCCSFix(true);
 		CrimsonEnemyAITarget::EnemyAIMultiplayerTargettingDetours(true);
+		ExpConfig::ToggleKillExpCreditDetours(true);
+		CrimsonWeaponPickups::ToggleDetours(true);
 		CrimsonStageInteraction::InitHooks();
 		CrimsonBlendingEffects::InitHooks();
 		CrimsonCostume::InitHooks();

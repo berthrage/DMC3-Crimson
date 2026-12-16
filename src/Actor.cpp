@@ -3557,9 +3557,9 @@ bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer) {
 		: heldStyleExpDataVergil;
 
 	if (actorData.style >= STYLE::SWORDMASTER && actorData.style <= STYLE::ROYALGUARD) {
-		actorData.styleLevel = heldStyleExpDataDante.accumulatedStyleLevels[style];
+		actorData.styleLevel = heldStyleExpData.accumulatedStyleLevels[style];
 	}
-	actorData.styleExpPoints = heldStyleExpDataDante.accumulatedStylePoints[style];
+	actorData.styleExpPoints = heldStyleExpData.accumulatedStylePoints[style];
 	if (actorData.eventData[0].event == ACTOR_EVENT::IDLE && actorData.character == CHARACTER::DANTE) {
 		if (darkslayer) {
 			// Tracked in CrimsonDarkslayer, the Yamato is drawn partway through the clip
@@ -3946,11 +3946,13 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		? heldStyleExpDataDante
 		: heldStyleExpDataVergil;
 
-	heldStyleExpData.accumulatedStyleLevels[actorData.style] = actorData.styleLevel;
-	heldStyleExpData.accumulatedStylePoints[actorData.style] = actorData.styleExpPoints;
+	if (ExpConfig::IsStyleExpOwner(actorBaseAddr) || !ExpConfig::IsAnyPlayerActiveActor(actorBaseAddr)) {
+		heldStyleExpData.accumulatedStyleLevels[actorData.style] = actorData.styleLevel;
+		heldStyleExpData.accumulatedStylePoints[actorData.style] = actorData.styleExpPoints;
+	}
 
-	if (IsActiveActor(actorData)) {
-		ExpConfig::SavePlayerActorExp(); // then store it in ExpData
+	if (ExpConfig::IsStyleExpOwner(actorBaseAddr)) {
+		ExpConfig::SavePlayerActorExp(actorBaseAddr); // then store it in ExpData
 	}
 
 	CrimsonFX::StyleSwitchDrawText(actorBaseAddr);
@@ -15553,6 +15555,10 @@ void SceneGame() {
     // 	lastHitPoints  [playerIndex] = activeActorData.hitPoints;
     // 	lastMagicPoints[playerIndex] = activeActorData.magicPoints;
     // }
+
+    if (!updateConfig) {
+        ExpConfig::SyncLoadoutOnModeSwitch(activeConfig.Actor.enable, queuedConfig.Actor.enable);
+    }
 
     CopyMemory(&activeConfig.Actor, &queuedConfig.Actor, sizeof(activeConfig.Actor));
 

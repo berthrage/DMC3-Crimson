@@ -362,47 +362,11 @@ void FixWeaponUnlocksDante() {
 		ladyExists = false;
 	}
 
-	// Unlock Beowulf for Dante in Vergil's Campaign in Mission 14 if it hasn't happened.
-	if (sessionData.character == CHARACTER::VERGIL &&
-		sessionData.mission == 14 &&
-		eventData.room == ROOM::LAIR_OF_JUDGEMENT_RUINS &&
-		missionData.itemCounts[ITEM::BEOWULF] != 1) {
-		if (missionData.itemCounts[ITEM::BEOWULF] < 1) {
-			Log("Unlocking Beowulf for Dante in Vergil's Campaign in CCS.");
-			missionData.itemCounts[ITEM::BEOWULF] = 1;
-			RegisterMissionDataUnlock_sub_1401AA6E0(missionData.CEventMissionAddr, ITEM::BEOWULF, -1);
-		}
-	}
-
 	if (doppelExists && !doppelAlive && doppelMissionContext) {
 		sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER] = 1;
 		doppelExists = false;
 	} else if (!doppelMissionContext) {
 		doppelExists = false;
-	}
-}
-
-void PairVanillaWeaponSlots() {
-	if (!activeConfig.Actor.enable) {
-		return;
-	}
-	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
-	auto& activeCharacterData = GetActiveCharacterData(0, 0, ENTITY::MAIN);
-	if (activeCharacterData.character != CHARACTER::DANTE) {
-		return;
-	}
-
-	sessionData.weapons[0] = activeCharacterData.meleeWeapons[0];
-	if (weaponProgression.meleeWeaponIds.size() > 1) {
-		sessionData.weapons[1] = activeCharacterData.meleeWeapons[1];
-	} else {
-		sessionData.weapons[1] = 255; // WEAPON::VOID;
-	}
-	sessionData.weapons[2] = activeCharacterData.rangedWeapons[0];
-	if (weaponProgression.rangedWeaponIds.size() > 1) {
-		sessionData.weapons[3] = activeCharacterData.rangedWeapons[1];
-	} else {
-		sessionData.weapons[3] = 255; // WEAPON::VOID;
 	}
 }
 
@@ -1323,6 +1287,72 @@ bool CheckIfWeaponIdIsUnlocked(uint8 weaponId) {
 	return false;
 }
 
+namespace {
+struct WeaponRewardTraceState {
+	uint8 missionCounts[ITEM::COUNT] = {};
+	uint8 sessionUnlocks[WEAPONANDSTYLEUNLOCKS::COUNT] = {};
+	bool missionInitialized = false;
+	bool sessionInitialized = false;
+};
+
+WeaponRewardTraceState weaponRewardTraceState;
+
+constexpr uint8 kWeaponRewardMissionItems[] = {
+	ITEM::CERBERUS,
+	ITEM::AGNI_RUDRA,
+	ITEM::NEVAN,
+	ITEM::BEOWULF,
+	ITEM::SHOTGUN,
+	ITEM::ARTEMIS,
+	ITEM::SPIRAL,
+	ITEM::KALINA_ANN,
+};
+
+void TraceMissionWeaponRewardState(const SessionData& sessionData, const MissionData& missionData) {
+	auto& state = weaponRewardTraceState;
+	if (!state.missionInitialized) {
+		for (uint8 itemId : kWeaponRewardMissionItems) {
+			state.missionCounts[itemId] = missionData.itemCounts[itemId];
+		}
+		state.missionInitialized = true;
+		return;
+	}
+	for (uint8 itemId : kWeaponRewardMissionItems) {
+		const uint8 oldValue = state.missionCounts[itemId];
+		const uint8 newValue = missionData.itemCounts[itemId];
+		if (oldValue == newValue) {
+			continue;
+		}
+		Log("ProgressionTrace weapon source=mission field=missionData.itemCounts[%u] itemId=%u old=%u new=%u campaign=%u mission=%u scene=%u",
+			static_cast<unsigned>(itemId), static_cast<unsigned>(itemId), static_cast<unsigned>(oldValue), static_cast<unsigned>(newValue),
+			static_cast<unsigned>(sessionData.character), sessionData.mission, static_cast<unsigned>(g_scene));
+		state.missionCounts[itemId] = newValue;
+	}
+}
+
+void TraceSessionWeaponRewardState(const SessionData& sessionData) {
+	auto& state = weaponRewardTraceState;
+	if (!state.sessionInitialized) {
+		for (int unlockId = 0; unlockId < WEAPONANDSTYLEUNLOCKS::COUNT; ++unlockId) {
+			state.sessionUnlocks[unlockId] = sessionData.weaponAndStyleUnlocks[unlockId] ? 1 : 0;
+		}
+		state.sessionInitialized = true;
+		return;
+	}
+	for (int unlockId = 0; unlockId < WEAPONANDSTYLEUNLOCKS::COUNT; ++unlockId) {
+		const uint8 oldValue = state.sessionUnlocks[unlockId];
+		const uint8 newValue = sessionData.weaponAndStyleUnlocks[unlockId] ? 1 : 0;
+		if (oldValue == newValue) {
+			continue;
+		}
+		Log("ProgressionTrace weapon source=session field=sessionData.weaponAndStyleUnlocks[%u] itemId=%u old=%u new=%u campaign=%u mission=%u scene=%u",
+			static_cast<unsigned>(unlockId), static_cast<unsigned>(unlockId), static_cast<unsigned>(oldValue), static_cast<unsigned>(newValue),
+			static_cast<unsigned>(sessionData.character), sessionData.mission, static_cast<unsigned>(g_scene));
+		state.sessionUnlocks[unlockId] = newValue;
+	}
+}
+}
+
 
 void WeaponProgressionTracking() {
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
@@ -1361,6 +1391,10 @@ void WeaponProgressionTracking() {
 				break;
 			}
 		}
+		auto name_10723 = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
+		if (name_10723) {
+			TraceMissionWeaponRewardState(sessionData, *reinterpret_cast<MissionData*>(name_10723));
+		}
 	} else if (g_scene == SCENE::MISSION_SELECT || g_scene == SCENE::MAIN || g_scene == SCENE::MISSION_START) {
 		for (size_t i = 0; i < WEAPONANDSTYLEUNLOCKS::COUNT; i++) {
 			switch (i) {
@@ -1390,6 +1424,7 @@ void WeaponProgressionTracking() {
 				break;
 			}
 		}
+		TraceSessionWeaponRewardState(sessionData);
 	}
 	
 	// Track Unlocked Weapon Quantity
@@ -1788,7 +1823,6 @@ void TriggerOnTickFuncs() {
  	CrimsonOnTick::TrackMissionStyleLevels();
  	CrimsonOnTick::TrackMultiplayerStylishPts();
 	HUD_SyncVanillaStyleMeters();
-	CrimsonOnTick::PairVanillaWeaponSlots();
 	CrimsonGameModes::TrackGameMode();
 	CrimsonGameModes::TrackCheats();
 	CrimsonGameModes::TrackMissionResultGameMode();

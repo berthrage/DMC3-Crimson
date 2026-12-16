@@ -363,6 +363,12 @@ bool SaveFile(HANDLE fileHandle, const void* addr, new_size_t size) {
             return false;
         }
 
+        if (bytesWritten != size2) {
+            SetLastError(ERROR_WRITE_FAULT);
+
+            return false;
+        }
+
         pos += size2;
         size -= size2;
 
@@ -402,13 +408,24 @@ bool SaveFile(const char* location, const void* addr, new_size_t size, byte32 fl
     }
 
 
-    SaveFile(fileHandle, addr, size);
+    bool result = SaveFile(fileHandle, addr, size);
+
+    byte32 error = result ? 0 : GetLastError();
 
 
-    CloseFile(fileHandle);
+    if (!CloseFile(fileHandle)) {
+        if (result) {
+            result = false;
+            error  = GetLastError();
+        }
+    }
+
+    if (!result) {
+        SetLastError(error);
+    }
 
 
-    return true;
+    return result;
 }
 
 #pragma endregion

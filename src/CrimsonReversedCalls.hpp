@@ -133,4 +133,7 @@ namespace CrimsonReversedCalls {
 	// gfxTexture vtable +0x10 and +0x18, the GPU side of a loaded texture
 	extern char GfxTextureCreate_sub_140046AF0(GfxTexture* texture);
 	extern void GfxTextureRelease_sub_1400465E0(GfxTexture* texture);
+
+	extern uintptr_t GetSavePayload_sub_14033D740(uint32 slot);
+	extern uintptr_t CItemKey_Create_sub_1401B55E0(uintptr_t parentMatrix, const ItemPlacementEntry* entry);
 }

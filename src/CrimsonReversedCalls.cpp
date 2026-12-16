@@ -398,4 +398,12 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x2BB720, Byte8Ptr, ResourceRequest_t*)(request);
 	}
 
+	uintptr_t GetSavePayload_sub_14033D740(uint32 slot) {
+		return GAME_CALL_SAFE(0x33D740, uintptr_t, uint32)(slot);
+	}
+
+	uintptr_t CItemKey_Create_sub_1401B55E0(uintptr_t parentMatrix, const ItemPlacementEntry* entry) {
+		return GAME_CALL_SAFE(0x1B55E0, uintptr_t, uintptr_t, const ItemPlacementEntry*)(parentMatrix, entry);
+	}
+
 }

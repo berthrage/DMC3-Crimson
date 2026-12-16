@@ -6208,141 +6208,6 @@ const char* tabNames[] = {
 	"Items",
 };
 
-struct ShopExperienceHelper {
-	const char* name;
-	const char* description;
-	int64 id;
-	uint32 price;
-	int64 last;
-	int64 next;
-	int64 devilarm;
-	int64 gun;
-	int64 child[5];
-};
-
-struct ShopExperienceStyleHelper {
-	const char* name;
-	const char* description;
-	uint32 price;
-	int64 styleid;
-	int64 stylelevel;
-	int64 styleexp;
-	int64 moddedunlock;
-	int64 moddedchild;
-};
-
-
-ShopExperienceHelper shopHelpersDante[] = {
-	{"Sprint","Sprints out of combat, similar to DMC4 and 5's Speed Ability.", UNLOCK_DANTE::SPRINT, 3000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Ecstasy Air Taunt","With any Weapon or Style: Press Taunt button while in air.", UNLOCK_DANTE::ECSTASY_AIR_TAUNT, 10000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Rebellion Stinger Level 1","",UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1, 2500, -1, UNLOCK_DANTE::REBELLION_STINGER_LEVEL_2,-1,-1, {UNLOCK_DANTE::REBELLION_STINGER_AIR,-1,-1,-1,-1}},
-	{"Rebellion Stinger Level 2","",UNLOCK_DANTE::REBELLION_STINGER_LEVEL_2, 10000, UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Rebellion Air Stinger","Lock On + Forward + Melee while in air.",UNLOCK_DANTE::REBELLION_STINGER_AIR, 5000, UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Rebellion Drive","",UNLOCK_DANTE::REBELLION_DRIVE, 10000, -1, UNLOCK_DANTE::REBELLION_OVERDRIVE,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Rebellion Overdrive","Hold Melee during Drive to charge, then while releasing the projectile, press Melee again to perform Overdrive.\nQuick Drive can also be held to charge for 1s, then press Melee during the swing for Overdrive.",UNLOCK_DANTE::REBELLION_OVERDRIVE, 10000, UNLOCK_DANTE::REBELLION_DRIVE, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Air Hike","",UNLOCK_DANTE::REBELLION_AIR_HIKE, 20000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Cerberus Revolver Level 2","",UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2, 15000, -1, -1,DEVILARMUNLOCKS::CERBERUS,-1, {-1,-1,-1,-1,-1}},
-	{"Cerberus Air Revolver","Lock On + Forward + Melee while in air.",UNLOCK_DANTE::CERBERUS_REVOLVER_AIR, 5000, -1, -1,DEVILARMUNLOCKS::CERBERUS,-1, {-1,-1,-1,-1,-1}},
-	{"Cerberus Windmill","",UNLOCK_DANTE::CERBERUS_WINDMILL, 7500, -1, -1,DEVILARMUNLOCKS::CERBERUS,-1, {-1,-1,-1,-1,-1}},
-	{"Agni & Rudra Jet-Stream Level 2","",UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_2, 10000, -1, UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_3,DEVILARMUNLOCKS::AGNI_RUDRA,-1, {-1,-1,-1,-1,-1}},
-	{"Agni & Rudra Jet-Stream Level 3","",UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_3, 15000, UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_2, -1,DEVILARMUNLOCKS::AGNI_RUDRA,-1, {-1,-1,-1,-1,-1}},
-	{"Agni & Rudra Whirlwind","",UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND, 7500, -1, UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND_AIR,DEVILARMUNLOCKS::AGNI_RUDRA,-1, {-1,-1,-1,-1,-1}},
-	{"Agni & Rudra Air Whirlwind","LockOn + Back + Melee while in air",UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND_AIR, 10000, UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND, -1,DEVILARMUNLOCKS::AGNI_RUDRA,-1, {-1,-1,-1,-1,-1}},
-	//{"Agni & Rudra Air Hike",UNLOCK_DANTE::AGNI_RUDRA_AIR_HIKE, 20000, -1, -1,DEVILARMUNLOCKS::AGNI_RUDRA,-1},
-	{"Nevan Reverb Shock Level 1","",UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_1, 7500, -1, UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_2,DEVILARMUNLOCKS::NEVAN,-1, {-1,-1,-1,-1,-1}},
-	{"Nevan Reverb Shock Level 2","",UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_2, 15000, UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_1, -1,DEVILARMUNLOCKS::NEVAN,-1, {-1,-1,-1,-1,-1}},
-	{"Nevan Bat Rift Level 2","",UNLOCK_DANTE::NEVAN_BAT_RIFT_LEVEL_2, 10000, -1, -1,DEVILARMUNLOCKS::NEVAN,-1, {-1,-1,-1,-1,-1}},
-	{"Nevan Air Raid","",UNLOCK_DANTE::NEVAN_AIR_RAID, 20000, -1, -1,DEVILARMUNLOCKS::NEVAN,-1, {-1,-1,-1,-1,-1}},
-	{"Nevan Volume Up","",UNLOCK_DANTE::NEVAN_VOLUME_UP, 20000, -1, -1,DEVILARMUNLOCKS::NEVAN,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Straight Level 2","",UNLOCK_DANTE::BEOWULF_STRAIGHT_LEVEL_2, 10000, -1, -1,DEVILARMUNLOCKS::BEOWULF,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Beast Uppercut","",UNLOCK_DANTE::BEOWULF_BEAST_UPPERCUT, 7500, -1, UNLOCK_DANTE::BEOWULF_RISING_DRAGON,DEVILARMUNLOCKS::BEOWULF,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Rising Dragon","",UNLOCK_DANTE::BEOWULF_RISING_DRAGON, 15000, UNLOCK_DANTE::BEOWULF_BEAST_UPPERCUT, UNLOCK_DANTE::BEOWULF_RISING_DRAGON_AIR, DEVILARMUNLOCKS::BEOWULF,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Air Dragon","LockOn + Back + Melee while in air",UNLOCK_DANTE::BEOWULF_RISING_DRAGON_AIR, 20000, UNLOCK_DANTE::BEOWULF_RISING_DRAGON, -1,DEVILARMUNLOCKS::BEOWULF,-1, {-1,-1,-1,-1,-1}},
-	//{"Beowulf Air Hike",UNLOCK_DANTE::BEOWULF_AIR_HIKE, 20000, -1, -1,DEVILARMUNLOCKS::BEOWULF,-1},
-};
-
-ShopExperienceHelper shopHelpersDanteGuns[] = {
-	{"Ebony & Ivory Level 2","",UNLOCK_DANTE::EBONY_IVORY_LEVEL_2, 5000, -1, UNLOCK_DANTE::EBONY_IVORY_LEVEL_3,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Ebony & Ivory Level 3","",UNLOCK_DANTE::EBONY_IVORY_LEVEL_3, 10000, UNLOCK_DANTE::EBONY_IVORY_LEVEL_2, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Shotgun Level 2","",UNLOCK_DANTE::SHOTGUN_LEVEL_2, 10000, -1, UNLOCK_DANTE::SHOTGUN_LEVEL_3,-1,GUNUNLOCKS::SHOTGUN, {-1,-1,-1,-1,-1}},
-	{"Shotgun Level 3","",UNLOCK_DANTE::SHOTGUN_LEVEL_3, 20000, UNLOCK_DANTE::SHOTGUN_LEVEL_2, -1,-1,GUNUNLOCKS::SHOTGUN, {-1,-1,-1,-1,-1}},
-	{"Artemis Level 2","",UNLOCK_DANTE::ARTEMIS_LEVEL_2, 10000, -1, UNLOCK_DANTE::ARTEMIS_LEVEL_3,-1,GUNUNLOCKS::ARTEMIS, {-1,-1,-1,-1,-1}},
-	{"Artemis Level 3","",UNLOCK_DANTE::ARTEMIS_LEVEL_3, 20000, UNLOCK_DANTE::ARTEMIS_LEVEL_2, -1,-1,GUNUNLOCKS::ARTEMIS, {-1,-1,-1,-1,-1}},
-	{"Spiral Level 2","",UNLOCK_DANTE::SPIRAL_LEVEL_2, 7500, -1, UNLOCK_DANTE::SPIRAL_LEVEL_3,-1,GUNUNLOCKS::SPIRAL, {-1,-1,-1,-1,-1}},
-	{"Spiral Level 3","",UNLOCK_DANTE::SPIRAL_LEVEL_3, 15000, UNLOCK_DANTE::SPIRAL_LEVEL_2, -1,-1,GUNUNLOCKS::SPIRAL, {-1,-1,-1,-1,-1}},
-	{"Kalina Ann Level 2","",UNLOCK_DANTE::KALINA_ANN_LEVEL_2, 5000, -1, UNLOCK_DANTE::KALINA_ANN_LEVEL_3,-1,GUNUNLOCKS::KALINA_ANN, {-1,-1,-1,-1,-1}},
-	{"Kalina Ann Level 3","",UNLOCK_DANTE::KALINA_ANN_LEVEL_3, 10000, UNLOCK_DANTE::KALINA_ANN_LEVEL_2, -1,-1,GUNUNLOCKS::KALINA_ANN, {-1,-1,-1,-1,-1}},
-};
-
-ShopExperienceStyleHelper shopHelpersDanteStyle[] = {
-	//{"Doppelganger Level 2", 20000, STYLE::DOPPELGANGER,STYLE_LEVEL::LEVEL_TWO,STYLE_LEVEL_EXP::LEVEL_TWO},
-//	{"Doppelganger Level 3", 30000, STYLE::DOPPELGANGER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE},
-
-//	{"Quicksilver Level 2", 20000, STYLE::QUICKSILVER,STYLE_LEVEL::LEVEL_TWO,STYLE_LEVEL_EXP::LEVEL_TWO},
-//	{"Quicksilver Level 3", 30000, STYLE::QUICKSILVER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE},
-
-	{"Swordmaster Level 2", "",20000, STYLE::SWORDMASTER,STYLE_LEVEL::LEVEL_TWO,STYLE_LEVEL_EXP::LEVEL_TWO,-1,-1},
-	{"Swordmaster Level 3","", 30000, STYLE::SWORDMASTER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,-1,UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES},
-	{"Swordmaster Level 4","Air Tornado: With Beowulf: Neutral + Style while in air. Reduces Tornado damage across the board. Carries inertia.", 15000, STYLE::SWORDMASTER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE, UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES,-1},
-	
-	{"Gunslinger Level 2", "", 20000, STYLE::GUNSLINGER,STYLE_LEVEL::LEVEL_TWO,STYLE_LEVEL_EXP::LEVEL_TWO,-1,-1},
-	{"Gunslinger Level 3","", 30000, STYLE::GUNSLINGER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,-1,UNLOCK_DANTE::GUNSLINGER_MODDED_MOVES},
-	{"Gunslinger Level 4", "Backslide: With Coyote-A: Lock On + Back + Style. Dante performs backslide, hitting enemies behind him.",15000, STYLE::GUNSLINGER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,UNLOCK_DANTE::GUNSLINGER_MODDED_MOVES,-1},
-
-
-	{"Trickster Level 2", "",20000, STYLE::TRICKSTER,STYLE_LEVEL::LEVEL_TWO,STYLE_LEVEL_EXP::LEVEL_TWO,-1,-1},
-	{"Trickster Level 3", "",30000, STYLE::TRICKSTER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,-1,UNLOCK_DANTE::TRICKSTER_MODDED_MOVES},
-	{"Trickster Level 4", "Ground Trick: Lock On + Back to Forward + Style.\n"
-				"Dante Teleports to the Ground near the enemy.",15000, STYLE::TRICKSTER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,UNLOCK_DANTE::TRICKSTER_MODDED_MOVES,-1},
-
-	{"Royal Guard Level 2", "",20000, STYLE::ROYALGUARD,STYLE_LEVEL::LEVEL_TWO,STYLE_LEVEL_EXP::LEVEL_TWO,-1,-1},
-	{"Royal Guard Level 3", "",30000, STYLE::ROYALGUARD,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,-1,UNLOCK_DANTE::ROYALGUARD_MODDED_MOVES},
-	{"Royal Guard Level 4", "DT-Infused Royalguard: Normal Blocks will consume DT instead, until you're low on DT. This will also prevent Guard Breaks by converting them into Normal Blocks.",15000, STYLE::ROYALGUARD,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,UNLOCK_DANTE::ROYALGUARD_MODDED_MOVES,-1},
-
-
-};
-
-ShopExperienceStyleHelper shopHelpersVergilStyle[] = {
-	{"Dark Slayer Level 2", "",20000,STYLE::DARK_SLAYER,STYLE_LEVEL::LEVEL_TWO,STYLE_LEVEL_EXP::LEVEL_TWO,-1,-1},
-	{"Dark Slayer Level 3", "",30000,STYLE::DARK_SLAYER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,-1,UNLOCK_VERGIL::DARK_SLAYER_MODDED_MOVES},
-	//{"Dark Slayer Level 4", "Allows Vergil to Trick Up instead of Air Tricking when using the Style Button without Lock On.\n"
-	//			"Similar to DMC5.",15000,STYLE::DARK_SLAYER,STYLE_LEVEL::LEVEL_THREE,STYLE_LEVEL_EXP::LEVEL_THREE,UNLOCK_VERGIL::DARK_SLAYER_MODDED_MOVES,-1},
-};
-
-
-ShopExperienceHelper shopHelpersVergil[] = {
-	{"Sprint","Sprints out of combat, similar to DMC4 and 5's Speed Ability.", UNLOCK_VERGIL::SPRINT, 3000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Rising Sun Air Taunt","With any Weapon or Style: Press Taunt button while in air.", UNLOCK_VERGIL::RISING_SUN_AIR_TAUNT, 10000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato Rapid Slash Level 1","",UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1, 5000, -1, UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2,-1,-1, {UNLOCK_VERGIL::YAMATO_RISING_STAR,-1,-1,-1,-1}},
-	{"Yamato Rapid Slash Level 2","",UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2, 15000, UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato Rising Star","During Rapid Slash HOLD Melee.",UNLOCK_VERGIL::YAMATO_RISING_STAR, 10000, UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato High Time","Lock On + Back + HOLD Melee",UNLOCK_VERGIL::YAMATO_HIGH_TIME, 7500, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato Judgement Cut Level 1","",UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1, 10000, -1, UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_2,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato Judgement Cut Level 2","",UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_2, 20000, UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Starfall Level 2","",UNLOCK_VERGIL::BEOWULF_STARFALL_LEVEL_2, 7500, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Rising Sun","",UNLOCK_VERGIL::BEOWULF_RISING_SUN, 5000, -1, UNLOCK_VERGIL::BEOWULF_RISING_SUN_AIR,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Air Rising Sun","Lock On + Back + Melee while in air",UNLOCK_VERGIL::BEOWULF_RISING_SUN_AIR, 10000, UNLOCK_VERGIL::BEOWULF_RISING_SUN, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Lunar Phase Level 2","",UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2, 15000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Beowulf Air Lunar Phase","Lock On + Forward + Melee while in air.",UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_AIR, 20000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato & Force Edge Helm Breaker Level 2","",UNLOCK_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_2, 13000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato & Force Edge Stinger Level 1","",UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1, 5000, -1, UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2,-1,-1, {UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_AIR,-1,-1,-1,-1}},
-	{"Yamato & Force Edge Stinger Level 2","",UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2, 10000, UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato & Force Edge Air Stinger","Lock On + Forward + Melee while in air.",UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_AIR, 7500, UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Yamato & Force Edge Round Trip","",UNLOCK_VERGIL::YAMATO_FORCE_EDGE_ROUND_TRIP, 10000, -1, -1,-1,-1, {-1,-1,-1,-1,-1}},
-
-};
-
-ShopExperienceHelper shopHelpersVergilGuns[] = {
-	{"Summoned Swords Level 2","", UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_2, 7500, -1, UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_3,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Summoned Swords Level 3","", UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_3, 15000, UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_2, UNLOCK_VERGIL::SUMMON_SWORDS_LEVEL_4,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Summoned Swords Level 4","Increases the speed of summoned swords by 2x, decreases their damage by half and increases hitstop from 3.0 to 8.0.\n"
-	"Extra Speed DOES NOT apply to Blistering Swords.",UNLOCK_VERGIL::SUMMON_SWORDS_LEVEL_4, 20000, UNLOCK_VERGIL::SUMMONED_SWORDS_LEVEL_3, -1,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Spiral Swords Level 1","",UNLOCK_VERGIL::SPIRAL_SWORDS, 20000,-1, UNLOCK_VERGIL::STORM_SWORDS_MODDED,-1,-1, {-1,-1,-1,-1,-1}},
-	{"Storm Swords Level 2","Makes Storm Swords Launch Enemies. 60.0 displacement damage per sword hit.\n"
-				"Displacement damage changes to 60.0 per sword from 0.0.",UNLOCK_VERGIL::STORM_SWORDS_MODDED, 10000, UNLOCK_VERGIL::SPIRAL_SWORDS, -1,-1,-1, {-1,-1,-1,-1,-1}},
-};
-
-
 struct ShopItemHelper {
 	const uint8 itemIndex;
 	const uint8 buyIndex;
@@ -6372,9 +6237,8 @@ enum {
 };
 
 // Function Declarations
-void ShowExperienceTab(int charID,ExpConfig::ExpData& expData, ShopExperienceHelper* helpers, new_size_t helperCount, MissionData& missionData,uint64 baseMoveCount);
-void ShowExperienceStyleTab(ExpConfig::ExpData& expData,ShopExperienceStyleHelper* styleHelpers, new_size_t styleHelperCount, MissionData& missionData, uint8 character);
-
+void ShowExperienceTab(const ExpConfig::ShopUnlockEntry* entries, new_size_t entryCount, MissionData& missionData, ExpConfig::ExpData& expData);
+void ShowExperienceStyleTab(const ExpConfig::ShopStyleEntry* entries, new_size_t entryCount, MissionData& missionData, ExpConfig::ExpData& expData);
 void ShowItemTab(MissionData& missionData, QueuedMissionActorData& queuedMissionActorData, ActiveMissionActorData& activeMissionActorData, bool unlockDevilTrigger);
 void HandleItemPurchase(uint8 itemHelperIndex, MissionData& missionData, ActiveMissionActorData& activeMissionActorData, uint32 price);
 void HandleItemSale(uint8 itemHelperIndex, MissionData& missionData, ActiveMissionActorData& activeMissionActorData);
@@ -6534,24 +6398,42 @@ void ShopWindow() {
 					ImGui::Text("");
 
 					switch (tabIndex) {
-					case TAB::DANTE_DEVILARM:
-						ShowExperienceTab(CHARACTER::DANTE,ExpConfig::missionExpDataDante, shopHelpersDante, sizeof(shopHelpersDante) / sizeof(ShopExperienceHelper), missionData,UNLOCK_DANTE::COUNT);
+					case TAB::DANTE_DEVILARM: {
+						uint32 entryCount = 0;
+						const auto* entries = ExpConfig::GetShopUnlockEntries(ExpConfig::ShopCategory::DanteDevilArms, entryCount);
+						ShowExperienceTab(entries, entryCount, missionData, ExpConfig::missionExpDataDante);
 						break;
-					case TAB::DANTE_GUN:
-						ShowExperienceTab(CHARACTER::DANTE, ExpConfig::missionExpDataDante, shopHelpersDanteGuns, sizeof(shopHelpersDanteGuns) / sizeof(ShopExperienceHelper), missionData, UNLOCK_DANTE::COUNT);
+					}
+					case TAB::DANTE_GUN: {
+						uint32 entryCount = 0;
+						const auto* entries = ExpConfig::GetShopUnlockEntries(ExpConfig::ShopCategory::DanteGuns, entryCount);
+						ShowExperienceTab(entries, entryCount, missionData, ExpConfig::missionExpDataDante);
 						break;
-					case TAB::DANTE_STYLE:
-						ShowExperienceStyleTab(ExpConfig::missionExpDataDante, shopHelpersDanteStyle, sizeof(shopHelpersDanteStyle) / sizeof(ShopExperienceStyleHelper), missionData, CHARACTER::DANTE);
+					}
+					case TAB::DANTE_STYLE: {
+						uint32 entryCount = 0;
+						const auto* entries = ExpConfig::GetShopStyleEntries(ExpConfig::ShopCategory::DanteStyles, entryCount);
+						ShowExperienceStyleTab(entries, entryCount, missionData, ExpConfig::missionExpDataDante);
 						break;
-					case TAB::VERGIL_DEVILARM:
-						ShowExperienceTab(CHARACTER::VERGIL, ExpConfig::missionExpDataVergil, shopHelpersVergil, sizeof(shopHelpersVergil) / sizeof(ShopExperienceHelper), missionData, UNLOCK_VERGIL::COUNT);
+					}
+					case TAB::VERGIL_DEVILARM: {
+						uint32 entryCount = 0;
+						const auto* entries = ExpConfig::GetShopUnlockEntries(ExpConfig::ShopCategory::VergilDevilArms, entryCount);
+						ShowExperienceTab(entries, entryCount, missionData, ExpConfig::missionExpDataVergil);
 						break;
-					case TAB::VERGIL_GUN:
-						ShowExperienceTab(CHARACTER::VERGIL, ExpConfig::missionExpDataVergil, shopHelpersVergilGuns, sizeof(shopHelpersVergilGuns) / sizeof(ShopExperienceHelper), missionData, UNLOCK_VERGIL::COUNT);
+					}
+					case TAB::VERGIL_GUN: {
+						uint32 entryCount = 0;
+						const auto* entries = ExpConfig::GetShopUnlockEntries(ExpConfig::ShopCategory::VergilSummonedSwords, entryCount);
+						ShowExperienceTab(entries, entryCount, missionData, ExpConfig::missionExpDataVergil);
 						break;
-					case TAB::VERGIL_STYLE:
-						ShowExperienceStyleTab(ExpConfig::missionExpDataVergil, shopHelpersVergilStyle, sizeof(shopHelpersVergilStyle) / sizeof(ShopExperienceStyleHelper), missionData, CHARACTER::VERGIL);
+					}
+					case TAB::VERGIL_STYLE: {
+						uint32 entryCount = 0;
+						const auto* entries = ExpConfig::GetShopStyleEntries(ExpConfig::ShopCategory::VergilStyle, entryCount);
+						ShowExperienceStyleTab(entries, entryCount, missionData, ExpConfig::missionExpDataVergil);
 						break;
+					}
 					case TAB::ITEMS:
 						ShowItemTab(missionData, queuedMissionActorData, activeMissionActorData, unlockDevilTrigger);
 						break;
@@ -6569,49 +6451,8 @@ void ShopWindow() {
 }
 
 
-void ShowStyleLevelsTab(ExpConfig::ExpData& expData, MissionData& missionData) {
-// 	auto Buy = [&]() {
-// 		if (missionData.redOrbs < helper.price) {
-// 			FMOD_PlaySound(0, 19);
-// 			return;
-// 		}
-// 
-// 		missionData.redOrbs -= helper.price;
-// 		FMOD_PlaySound(0, 18);
-// 		expData.unlocks[helperIndex] = true;
-// 		ExpConfig::UpdatePlayerActorExps();
-// 		};
-// 
-// 	if (GUI_Button("Swordmaster Level 2", ImVec2(500.0f, 80.0f))) {
-// 		Buy();
-// 	}
-// 
-// 	GUI_PopDisable(condition);
-// 
-// 	// Display price and bullet point in a new column
-// 	ImGui::SameLine(120);
-// 
-// 	bool priceCondition = (missionData.redOrbs < helper.price);
-// 	ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 0, 0, 1));
-// 	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[UI::g_UIContext.DefaultFontSize * 1.5f]);
-// 	constexpr auto BULLET = u8"•";
-// 	ImGui::Text((const char*)BULLET);
-// 	ImGui::PopFont();
-// 	ImGui::PopStyleColor();
-// 
-// 	GUI_PushDisable(priceCondition);
-// 	ImGui::SameLine();
-// 	ImGui::Text("%u", helper.price);
-// 	GUI_PopDisable(priceCondition);
-}
-
-
-void ShowExperienceTab(int charID, ExpConfig::ExpData& expData, ShopExperienceHelper* helpers, new_size_t helperCount, MissionData& missionData, uint64 baseMoveCount) {
-	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
-
-	const float columnWidth = 0.48f * queuedConfig.globalScale;
+void ShowExperienceTab(const ExpConfig::ShopUnlockEntry* entries, new_size_t entryCount, MissionData& missionData, ExpConfig::ExpData& expData) {
 	const float rowHeight = 40.0f * queuedConfig.globalScale;
-	int columnTracker = 0;
 	// Center the table within the available width
 	{
 		float availW = ImGui::GetContentRegionAvail().x;
@@ -6620,68 +6461,33 @@ void ShowExperienceTab(int charID, ExpConfig::ExpData& expData, ShopExperienceHe
 		if (off > 0.0f) ImGui::SetCursorPosX(off);
 	}
 	if (ImGui::BeginTable("SkillTable", 4)) {
-		ImGui::TableSetupColumn("Col1", ImGuiTableColumnFlags_WidthAuto, 675.0f * scaleFactorY); // Default to 100.0f
-		ImGui::TableSetupColumn("SellCol1", ImGuiTableColumnFlags_WidthAuto, 155.0f * scaleFactorY); // Default to 200.0f
-		ImGui::TableSetupColumn("Col2", ImGuiTableColumnFlags_WidthAuto, 675.0f * scaleFactorY); // Default to 100.0f
-		ImGui::TableSetupColumn("SellCol2", ImGuiTableColumnFlags_WidthAuto, 155.0f * scaleFactorY); // Default to 200.0f
+		ImGui::TableSetupColumn("Col1", ImGuiTableColumnFlags_WidthAuto, 675.0f * scaleFactorY);
+		ImGui::TableSetupColumn("SellCol1", ImGuiTableColumnFlags_WidthAuto, 155.0f * scaleFactorY);
+		ImGui::TableSetupColumn("Col2", ImGuiTableColumnFlags_WidthAuto, 675.0f * scaleFactorY);
+		ImGui::TableSetupColumn("SellCol2", ImGuiTableColumnFlags_WidthAuto, 155.0f * scaleFactorY);
 		ImGui::TableNextRow(0, rowHeight);
 
-		for (size_t helperIndex = 0; helperIndex < helperCount; ++helperIndex) {
-			auto& helper = helpers[helperIndex];
+		for (size_t entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
+			auto& entry = entries[entryIndex];
 
-			// Check if the item is accessible (prerequisites met)
-			bool canAccess = true;
-			if (helper.devilarm > -1 && !weaponProgression.devilArmUnlocks[helper.devilarm])
-				canAccess = false;
-			if (helper.gun > -1 && !weaponProgression.gunUnlocks[helper.gun])
-				canAccess = false;
-			// Don't allow buying modded moves if extra moves are turned off (still show if already purchased)
-			if (helper.id > baseMoveCount && !activeCrimsonGameplay.Gameplay.General.extramoves && !expData.unlocks[helper.id])
-				canAccess = false;
+			const ExpConfig::ShopResult buyResult = ExpConfig::ValidateShopUnlockEntry(entry, ExpConfig::ShopAction::Purchase, expData, missionData.redOrbs);
+			const bool buyDisabled = buyResult != ExpConfig::ShopResult::Ok && buyResult != ExpConfig::ShopResult::InsufficientFunds;
+			const ExpConfig::ShopResult sellResult = ExpConfig::ValidateShopUnlockEntry(entry, ExpConfig::ShopAction::Refund, expData, missionData.redOrbs);
+			const bool sellDisabled = sellResult != ExpConfig::ShopResult::Ok;
 
-			columnTracker++;
 			ImGui::TableNextColumn();
 			auto Buy = [&]() {
-				if (missionData.redOrbs < helper.price) {
-					FMOD_PlaySound(0, 19);
-					return;
-				}
-
-				missionData.redOrbs -= helper.price;
-				FMOD_PlaySound(0, 18);
-				expData.unlocks[helper.id] = true;
-				ExpConfig::UpdatePlayerActorExps();
-				};
+				const auto result = ExpConfig::ExecuteShopUnlockTransaction(entry, ExpConfig::ShopAction::Purchase);
+				FMOD_PlaySound(0, result == ExpConfig::ShopResult::Ok ? 18 : 19);
+			};
 
 			auto Sell = [&]() {
-				missionData.redOrbs += helper.price;
-				FMOD_PlaySound(0, 18);
-				expData.unlocks[helper.id] = false;
-				//only refund move expertise if it's not a modded move.
-				//if (helper.id < baseMoveCount)
-					//ExpConfig::RefundMoveExpertise(charID, helper.id);
-				//Make sure everything relying on this move is properly disabled
-				if (helper.next > -1)
-					expData.unlocks[helper.next] = false;
-				for (int64 childIndex = 0; childIndex < 5; ++childIndex) {
-					if(helper.child[childIndex] > -1)
-						expData.unlocks[helper.child[childIndex]] = false;
-				}
+				const auto result = ExpConfig::ExecuteShopUnlockTransaction(entry, ExpConfig::ShopAction::Refund);
+				FMOD_PlaySound(0, result == ExpConfig::ShopResult::Ok ? 18 : 19);
+			};
 
-
-				// Sets the flag off on sessionData expertise to also update non Actor System
-	// 			const auto& expertiseHelper =
-	// 				(sessionData.character == CHARACTER::DANTE)
-	// 				? ExpConfig::expertiseHelpersDante[helperIndex]
-	// 				: ExpConfig::expertiseHelpersVergil[helperIndex];
-	// 
-	// 			sessionData.expertise[expertiseHelper.index] -= expertiseHelper.flags;
-				ExpConfig::UpdatePlayerActorExps();
-				};
-
-			bool alreadyPurchased = expData.unlocks[helper.id];
-			bool condition = (alreadyPurchased || ((helper.last > -1) && !expData.unlocks[helper.last]) || !canAccess);
-			GUI_PushDisable(condition);
+			const bool alreadyPurchased = expData.unlocks[entry.unlockId];
+			GUI_PushDisable(buyDisabled);
 
 			// Begin a new row
 			ImGui::BeginGroup();
@@ -6692,7 +6498,7 @@ void ShowExperienceTab(int charID, ExpConfig::ExpData& expData, ShopExperienceHe
 			}
 			ImVec2 btnSize(555.0f * scaleFactorY, 80.0f * scaleFactorY);
 			ImVec2 btnPos = ImGui::GetCursorScreenPos();
-			bool result = GUI_Button(helper.name, btnSize);
+			bool result = GUI_Button(entry.name, btnSize);
 			if (alreadyPurchased) {
 				ImGui::PopStyleColor(3);
 				const char* soldOutText = "SOLD OUT";
@@ -6703,30 +6509,25 @@ void ShowExperienceTab(int charID, ExpConfig::ExpData& expData, ShopExperienceHe
 				ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize(), textPos, IM_COL32(200, 60, 60, 255), soldOutText);
 				ImGui::PopFont();
 			}
-			if (helper.description != "")
-			{
+			if (entry.description[0] != '\0') {
 				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
 					ImGui::BeginTooltip();
 					ImGui::SetWindowFontScale(scaleFactorY);
 					ImGui::PushTextWrapPos(555.0f * scaleFactorY);
-					ImGui::Text(helper.description);
+					ImGui::Text(entry.description);
 					ImGui::PopTextWrapPos();
 					ImGui::EndTooltip();
 				}
-				//TooltipHelper("(?)", helper.description);
 			}
-			if (result && canAccess) {
-				
+			if (result) {
 				Buy();
 			}
 
-			GUI_PopDisable(condition);
+			GUI_PopDisable(buyDisabled);
 
-			// Display price and bullet point in a new column
 			ImGui::SameLine(120 * scaleFactorY);
 
-			bool priceCondition = (missionData.redOrbs < helper.price);
-			// Red orb icon instead of bullet
+			bool priceCondition = (missionData.redOrbs < entry.price);
 			if (auto* orbTex = CrimsonHUD::getRedOrbTexture(); orbTex && orbTex->IsValid()) {
 				constexpr float ORB_ASPECT = 142.0f / 200.0f;
 				float orbHeight = UI::g_UIContext.DefaultFontSize * 1.5f * scaleFactorY;
@@ -6747,10 +6548,9 @@ void ShowExperienceTab(int charID, ExpConfig::ExpData& expData, ShopExperienceHe
 			GUI_PushDisable(priceCondition);
 			ImGui::SameLine();
 
-			// Price with backdrop shadow (same styling as RedOrbCounterWindow)
 			{
 				char numBuf[32];
-				snprintf(numBuf, sizeof(numBuf), "%u", helper.price);
+				snprintf(numBuf, sizeof(numBuf), "%u", entry.price);
 				float fontSizePx = UI::g_UIContext.DefaultFontSize * 1.5f * scaleFactorY;
 				ImVec2 cursorPos = ImGui::GetCursorScreenPos();
 				ImU32 shadowColor = priceCondition ? IM_COL32(30, 3, 3, 255) : IM_COL32(100, 10, 10, 255);
@@ -6766,71 +6566,27 @@ void ShowExperienceTab(int charID, ExpConfig::ExpData& expData, ShopExperienceHe
 			}
 			GUI_PopDisable(priceCondition);
 
-			
-			
-
-			// Display the sell button in a new column
-			ImGui::EndGroup(); // End the group for the current row
+			ImGui::EndGroup();
 			ImGui::TableNextColumn();
-			//if (expData.unlocks[helper.id]) {
-				//check if there's a "next move" and if it's unlocked. That means we shouldn't be able to refund. 
-				condition = !expData.unlocks[helper.id] ||((helper.next > -1) && expData.unlocks[helper.next]);
-				//if next is a modded move and extra moves is off, ignore that requirement 
-				//if ((helper.next > baseMoveCount) && !activeCrimsonGameplay.Gameplay.General.extramoves)
-					//condition = false;
-				//check for extra children 
-				if (!condition) {
-					//hardcoded to 5 because I was being lazy, updated to base off array size when convenient
-					for (int64 childIndex = 0; childIndex < 5; ++childIndex) {
 
-						//should stop these pre-requisites from being valid if they're modded and we're disabled. 
-						//if (helper.child[childIndex] > baseMoveCount && !activeCrimsonGameplay.Gameplay.General.extramoves)
-							//continue;
+			GUI_PushDisable(sellDisabled);
 
-						condition = ((helper.child[childIndex] > -1) && expData.unlocks[helper.child[childIndex]]);
-						if (condition)
-							break;
-					}
-				}
+			if (GUI_Button("Sell", ImVec2(80.0f * scaleFactorY, 80.0f * scaleFactorY))) {
+				Sell();
+			}
+			GUI_PopDisable(sellDisabled);
 
-				GUI_PushDisable(condition);
-
-				if (GUI_Button("Sell",ImVec2(80.0f * scaleFactorY, 80.0f * scaleFactorY))) {
-					Sell();
-				}
-				GUI_PopDisable(condition);
-			//}
-
-
-			
-
-			if (helper.next == -1) {
-				ImGui::Spacing(); // Add spacing between rows
+			if (entry.nextTier == -1) {
+				ImGui::Spacing();
 				ImGui::TableNextRow(0, rowHeight);
 			}
-
-			//ImGui::TableNextColumn();
-			//if (columnTracker % 2 == 0) {
-			//	ImGui::TableNextRow(0, rowHeight);
-			//	ImGui::TableNextColumn();
-			//}
 		}
-	ImGui::EndTable();
+		ImGui::EndTable();
 	}
 }
 
-void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelper* styleHelpers, new_size_t styleHelperCount, MissionData& missionData, uint8 character) {
-	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
-
-	auto missionDataAddr = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
-	auto& missionDataRef = *reinterpret_cast<MissionData*>(missionDataAddr);
-	auto& queuedMissionActorData = *reinterpret_cast<QueuedMissionActorData*>(missionDataAddr + 0xC0);
-	auto& activeMissionActorData = *reinterpret_cast<ActiveMissionActorData*>(missionDataAddr + 0x16C);
-	//buying style upgrades here
-
-	const float columnWidth = 0.48f * queuedConfig.globalScale;
+void ShowExperienceStyleTab(const ExpConfig::ShopStyleEntry* entries, new_size_t entryCount, MissionData& missionData, ExpConfig::ExpData& expData) {
 	const float rowHeight = 40.0f * queuedConfig.globalScale;
-	int columnTracker = 0;
 	// Center the table within the available width
 	{
 		float availW = ImGui::GetContentRegionAvail().x;
@@ -6839,67 +6595,42 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 		if (off > 0.0f) ImGui::SetCursorPosX(off);
 	}
 	if (ImGui::BeginTable("SkillTable", 6)) {
-		ImGui::TableSetupColumn("Col1", ImGuiTableColumnFlags_WidthAuto, 455.0f * scaleFactorY); // Default to 100.0f
-		ImGui::TableSetupColumn("SellCol1", ImGuiTableColumnFlags_WidthAuto, 110.0f * scaleFactorY); // Default to 200.0f
-		ImGui::TableSetupColumn("Col2", ImGuiTableColumnFlags_WidthAuto, 455.0f * scaleFactorY); // Default to 100.0f
-		ImGui::TableSetupColumn("SellCol2", ImGuiTableColumnFlags_WidthAuto, 110.0f * scaleFactorY); // Default to 200.0f
-		ImGui::TableSetupColumn("Col3", ImGuiTableColumnFlags_WidthAuto, 455.0f * scaleFactorY); // Default to 100.0f
-		ImGui::TableSetupColumn("SellCol3", ImGuiTableColumnFlags_WidthAuto, 110.0f * scaleFactorY); // Default to 200.0f
-		for (size_t helperIndex = 0; helperIndex < styleHelperCount; ++helperIndex) {
-			auto& helper = styleHelpers[helperIndex];
+		ImGui::TableSetupColumn("Col1", ImGuiTableColumnFlags_WidthAuto, 455.0f * scaleFactorY);
+		ImGui::TableSetupColumn("SellCol1", ImGuiTableColumnFlags_WidthAuto, 110.0f * scaleFactorY);
+		ImGui::TableSetupColumn("Col2", ImGuiTableColumnFlags_WidthAuto, 455.0f * scaleFactorY);
+		ImGui::TableSetupColumn("SellCol2", ImGuiTableColumnFlags_WidthAuto, 110.0f * scaleFactorY);
+		ImGui::TableSetupColumn("Col3", ImGuiTableColumnFlags_WidthAuto, 455.0f * scaleFactorY);
+		ImGui::TableSetupColumn("SellCol3", ImGuiTableColumnFlags_WidthAuto, 110.0f * scaleFactorY);
 
-			//Check if the style is owned (for styles that can be missed like Quicksilver/Doppelganger)
-			bool styleOwned = true;
-			if (helper.styleid > -1) {
-				if (helper.styleid == STYLE::QUICKSILVER and !sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::QUICKSILVER])
-					styleOwned = false;
-				if (helper.styleid == STYLE::DOPPELGANGER and !sessionData.weaponAndStyleUnlocks[WEAPONANDSTYLEUNLOCKS::DOPPELGANGER])
-					styleOwned = false;
+		for (size_t entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
+			auto& entry = entries[entryIndex];
+			if (entry.styleId >= STYLE::MAX) {
+				continue;
 			}
 
-			//Just making sure our style id is in range
-			if (helper.styleid >= STYLE::MAX)
-				continue;
+			const ExpConfig::ShopResult buyResult = ExpConfig::ValidateShopStyleEntry(entry, ExpConfig::ShopAction::Purchase, expData, missionData.redOrbs);
+			const bool buyDisabled = buyResult != ExpConfig::ShopResult::Ok && buyResult != ExpConfig::ShopResult::InsufficientFunds;
+			const ExpConfig::ShopResult sellResult = ExpConfig::ValidateShopStyleEntry(entry, ExpConfig::ShopAction::Refund, expData, missionData.redOrbs);
+			const bool sellDisabled = sellResult != ExpConfig::ShopResult::Ok;
 
-			//Check if we're doing modded style or vanilla style
-			if (helper.moddedunlock > -1) {
-				//don't allow buying if extra_shop disabled AND modded move not already purchased (expData.unlocks[moddedunlock] false)
-				bool canAccess = styleOwned;
-				if (!activeCrimsonGameplay.Gameplay.General.extramoves && !expData.unlocks[helper.moddedunlock])
-					canAccess = false;
-
-
+			if (entry.moddedUnlockId > -1) {
 				ImGui::TableNextColumn();
-				//calculates how far through leveling up a style you were as a percentage
 
 				auto Buy = [&]() {
-					if (missionData.redOrbs < helper.price) {
-						FMOD_PlaySound(0, 19);
-						return;
-					}
-
-					missionData.redOrbs -= helper.price;
-					FMOD_PlaySound(0, 18);
-					expData.unlocks[helper.moddedunlock] = true;
-					ExpConfig::UpdatePlayerActorExps();
+					const auto result = ExpConfig::ExecuteShopStyleTransaction(entry, ExpConfig::ShopAction::Purchase);
+					FMOD_PlaySound(0, result == ExpConfig::ShopResult::Ok ? 18 : 19);
 				};
 
-
 				auto Sell = [&]() {
-					missionData.redOrbs += helper.price;
-					FMOD_PlaySound(0, 18);
-					expData.unlocks[helper.moddedunlock] = false;
-					ExpConfig::UpdatePlayerActorExps();
-					};
+					const auto result = ExpConfig::ExecuteShopStyleTransaction(entry, ExpConfig::ShopAction::Refund);
+					FMOD_PlaySound(0, result == ExpConfig::ShopResult::Ok ? 18 : 19);
+				};
 
-				//Buy Button gui element starts
-				bool alreadyPurchased = expData.unlocks[helper.moddedunlock];
-				bool condition = alreadyPurchased || (expData.styleLevels[helper.styleid] != STYLE_LEVEL::LEVEL_THREE) || !canAccess;
-				GUI_PushDisable(condition);
+				const bool alreadyPurchased = expData.unlocks[entry.moddedUnlockId];
+				GUI_PushDisable(buyDisabled);
 
-				// Begin a new row
 				ImGui::BeginGroup();
-				
+
 				if (alreadyPurchased) {
 					ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.25f, 0.25f, 1.0f));
 					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.25f, 0.25f, 1.0f));
@@ -6907,10 +6638,8 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 				}
 				ImVec2 btnSize(375.0f * scaleFactorY, 80.0f * scaleFactorY);
 				ImVec2 btnPos = ImGui::GetCursorScreenPos();
-				if (GUI_Button(helper.name, btnSize)) {
-					if (canAccess) {
-						Buy();
-					}
+				if (GUI_Button(entry.name, btnSize)) {
+					Buy();
 				}
 				if (alreadyPurchased) {
 					ImGui::PopStyleColor(3);
@@ -6923,25 +6652,21 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 					ImGui::PopFont();
 				}
 
-				if (helper.description != "")
-				{
+				if (entry.description[0] != '\0') {
 					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
 						ImGui::BeginTooltip();
 						ImGui::SetWindowFontScale(scaleFactorY);
 						ImGui::PushTextWrapPos(375.0f * scaleFactorY);
-						ImGui::Text(helper.description);
+						ImGui::Text(entry.description);
 						ImGui::PopTextWrapPos();
 						ImGui::EndTooltip();
 					}
-					//TooltipHelper("(?)", helper.description);
 				}
 
-				GUI_PopDisable(condition);
+				GUI_PopDisable(buyDisabled);
 
-				// Display price and bullet point in a new column
 				ImGui::SameLine(90);
 
-				// Red orb icon instead of bullet
 				if (auto* orbTex = CrimsonHUD::getRedOrbTexture(); orbTex && orbTex->IsValid()) {
 					constexpr float ORB_ASPECT = 142.0f / 200.0f;
 					float orbHeight = UI::g_UIContext.DefaultFontSize * 1.5f * scaleFactorY;
@@ -6960,10 +6685,9 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 				}
 				ImGui::SameLine();
 
-				// Price with backdrop shadow (same styling as RedOrbCounterWindow)
 				{
 					char numBuf[32];
-					snprintf(numBuf, sizeof(numBuf), "%u", helper.price);
+					snprintf(numBuf, sizeof(numBuf), "%u", entry.price);
 					float fontSizePx = UI::g_UIContext.DefaultFontSize * 1.5f * scaleFactorY;
 					ImVec2 cursorPos = ImGui::GetCursorScreenPos();
 					ImU32 shadowColor = IM_COL32(100, 10, 10, 255);
@@ -6975,80 +6699,40 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 						UI::g_ImGuiFont_RedOrbRusso[UI::g_UIContext.DefaultFontSize * 1.5f],
 						fontSizePx, cursorPos, textColor, numBuf);
 					ImVec2 ts = UI::g_ImGuiFont_RedOrbRusso[UI::g_UIContext.DefaultFontSize * 1.5f]->CalcTextSizeA(fontSizePx, FLT_MAX, 0.0f, numBuf);
-				ImGui::Dummy(ts);
+					ImGui::Dummy(ts);
 				}
 
-				//Sell button begins:
-				// Display the sell button in a new column
-				ImGui::EndGroup(); // End the group for the current row
+				ImGui::EndGroup();
 				ImGui::TableNextColumn();
-				//Disable selling when: The item is not our current style level OR if there's a modded style linked to this style that's been purchased.
-				bool sellcondition = !expData.unlocks[helper.moddedunlock];
-				GUI_PushDisable(sellcondition);
 
+				GUI_PushDisable(sellDisabled);
 				if (GUI_Button("Sell", ImVec2(80.0f * scaleFactorY, 80.0f * scaleFactorY))) {
 					Sell();
 				}
-				GUI_PopDisable(sellcondition);
+				GUI_PopDisable(sellDisabled);
 
-
-				ImGui::Spacing(); // Add spacing between rows
+				ImGui::Spacing();
 				ImGui::TableNextRow(0, rowHeight);
-
-
 			}
 			else {
 				ImGui::TableNextColumn();
-				//calculates how far through leveling up a style you were as a percentage
-				uint32 percentage_discount = static_cast<uint32>(floor(100 * expData.styleExpPoints[helper.styleid] / helper.styleexp));
-				if (percentage_discount < 0)
-					percentage_discount = 0;
-				if (percentage_discount > 100)
-					percentage_discount = 100;
 
-				//calculates cost of red orbs as the base price with a percentage discount based on how close you were to leveling up style
-				//so 30% of the exp to level 2 = 30% discount
-				uint32 rorb_cost_calculated = helper.price - (static_cast<uint32>(helper.price / 100) * percentage_discount);
-
+				const uint32 percentage_discount = ExpConfig::GetShopStyleDiscountPercent(entry, expData);
+				const uint32 rorb_cost_calculated = ExpConfig::GetShopStylePrice(entry, expData);
 
 				auto Buy = [&]() {
-					if (missionData.redOrbs < rorb_cost_calculated) {
-						FMOD_PlaySound(0, 19);
-						return;
-					}
-					HeldStyleExpData& heldStyleExpData = (character == CHARACTER::DANTE)
-						? heldStyleExpDataDante
-						: heldStyleExpDataVergil;
-					missionData.redOrbs -= rorb_cost_calculated;
-					FMOD_PlaySound(0, 18);
-					expData.styleLevels[helper.styleid] = helper.stylelevel;
-					expData.styleExpPoints[helper.styleid] = 0;
-					heldStyleExpData.missionStyleLevels[helper.styleid] = helper.stylelevel;
-					heldStyleExpData.accumulatedStylePoints[helper.styleid] = 0;
-					ExpConfig::UpdatePlayerActorExps();
-					};
-
+					const auto result = ExpConfig::ExecuteShopStyleTransaction(entry, ExpConfig::ShopAction::Purchase);
+					FMOD_PlaySound(0, result == ExpConfig::ShopResult::Ok ? 18 : 19);
+				};
 
 				auto Sell = [&]() {
-					missionData.redOrbs += helper.price;
-					FMOD_PlaySound(0, 18);
-					HeldStyleExpData& heldStyleExpData = (character == CHARACTER::DANTE)
-						? heldStyleExpDataDante
-						: heldStyleExpDataVergil;
+					const auto result = ExpConfig::ExecuteShopStyleTransaction(entry, ExpConfig::ShopAction::Refund);
+					FMOD_PlaySound(0, result == ExpConfig::ShopResult::Ok ? 18 : 19);
+				};
 
-					expData.styleLevels[helper.styleid] = helper.stylelevel - 1;
-					expData.styleExpPoints[helper.styleid] = 0;
-					heldStyleExpData.missionStyleLevels[helper.styleid] = helper.stylelevel - 1;
-					heldStyleExpData.accumulatedStylePoints[helper.styleid] = 0;
-					ExpConfig::UpdatePlayerActorExps();
-					};
+				const bool alreadyPurchased = (expData.styleLevels[entry.styleId] >= entry.styleLevel);
+				GUI_PushDisable(buyDisabled);
 
-				//Buy Button gui element starts
-				bool condition = !(expData.styleLevels[helper.styleid] + 1 == helper.stylelevel);
-				bool alreadyPurchased = (expData.styleLevels[helper.styleid] >= helper.stylelevel);
-				GUI_PushDisable(condition || alreadyPurchased);
-
-				// Begin a new row
 				ImGui::BeginGroup();
 
 				if (alreadyPurchased) {
@@ -7056,20 +6740,18 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 					ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.25f, 0.25f, 0.25f, 1.0f));
 					ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.25f, 0.25f, 0.25f, 1.0f));
 				}
-				if (GUI_Button(alreadyPurchased ? "SOLD OUT" : helper.name, ImVec2(375.0f * scaleFactorY, 80.0f * scaleFactorY))) {
+				if (GUI_Button(alreadyPurchased ? "SOLD OUT" : entry.name, ImVec2(375.0f * scaleFactorY, 80.0f * scaleFactorY))) {
 					Buy();
 				}
 				if (alreadyPurchased) {
 					ImGui::PopStyleColor(3);
 				}
 
-				GUI_PopDisable(condition || alreadyPurchased);
+				GUI_PopDisable(buyDisabled);
 
-				// Display price and bullet point in a new column
 				ImGui::SameLine(90);
 
-				bool priceCondition = (missionData.redOrbs < rorb_cost_calculated) || condition || alreadyPurchased;
-				// Red orb icon instead of bullet
+				bool priceCondition = (missionData.redOrbs < rorb_cost_calculated) || buyDisabled;
 				if (auto* orbTex = CrimsonHUD::getRedOrbTexture(); orbTex && orbTex->IsValid()) {
 					constexpr float ORB_ASPECT = 142.0f / 200.0f;
 					float orbHeight = UI::g_UIContext.DefaultFontSize * 1.5f * scaleFactorY;
@@ -7087,7 +6769,6 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 					ImGui::PopStyleColor();
 				}
 
-
 				GUI_PushDisable(priceCondition);
 				ImGui::SameLine();
 				if (!alreadyPurchased) {
@@ -7095,7 +6776,6 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 					ImU32 shadowColor = priceCondition ? IM_COL32(30, 3, 3, 255) : IM_COL32(100, 10, 10, 255);
 					ImU32 textColor = priceCondition ? IM_COL32(80, 80, 80, 255) : IM_COL32(255, 255, 255, 255);
 
-					// Price with backdrop shadow (same styling as RedOrbCounterWindow)
 					char numBuf[32];
 					snprintf(numBuf, sizeof(numBuf), "%u", rorb_cost_calculated);
 					ImVec2 cursorPos = ImGui::GetCursorScreenPos();
@@ -7108,7 +6788,7 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 					ImVec2 ts = UI::g_ImGuiFont_RedOrbRusso[UI::g_UIContext.DefaultFontSize * 1.5f]->CalcTextSizeA(fontSizePx, FLT_MAX, 0.0f, numBuf);
 					ImGui::Dummy(ts);
 
-					if (rorb_cost_calculated != helper.price) {
+					if (rorb_cost_calculated != entry.price) {
 						ImGui::SameLine(0, 0);
 						ImGui::Text(" (%u%% off!)", percentage_discount);
 						ImGui::SameLine();
@@ -7119,24 +6799,18 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 				}
 				GUI_PopDisable(priceCondition);
 
-
-
-				//Sell button begins:
-				// Display the sell button in a new column
-				ImGui::EndGroup(); // End the group for the current row
+				ImGui::EndGroup();
 				ImGui::TableNextColumn();
-				//Disable selling when: The item is not our current style level OR if there's a modded style linked to this style that's been purchased.
-				bool sellcondition = (expData.styleLevels[helper.styleid] != helper.stylelevel) || (helper.moddedchild > -1 && expData.unlocks[helper.moddedchild]);
-				GUI_PushDisable(sellcondition);
+
+				GUI_PushDisable(sellDisabled);
 
 				if (GUI_Button("Sell", ImVec2(80.0f * scaleFactorY, 80.0f * scaleFactorY))) {
 					Sell();
 				}
-				GUI_PopDisable(sellcondition);
+				GUI_PopDisable(sellDisabled);
 
-
-				if (helper.stylelevel == STYLE_LEVEL::LEVEL_THREE && (helper.moddedchild == -1 || !activeCrimsonGameplay.Gameplay.General.extramoves)) {
-					ImGui::Spacing(); // Add spacing between rows
+				if (entry.styleLevel == STYLE_LEVEL::LEVEL_THREE && (entry.moddedChildId == -1 || !activeCrimsonGameplay.Gameplay.General.extramoves)) {
+					ImGui::Spacing();
 					ImGui::TableNextRow(0, rowHeight);
 				}
 			}
@@ -7144,8 +6818,6 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 		ImGui::EndTable();
 	}
 }
-
-
 void ShowItemTab(MissionData& missionData, QueuedMissionActorData& queuedMissionActorData, ActiveMissionActorData& activeMissionActorData, bool unlockDevilTrigger) {
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
 	for (int itemHelperIndex = 0; itemHelperIndex < sizeof(itemHelpers) / sizeof(ShopItemHelper); ++itemHelperIndex) {
@@ -7438,7 +7110,7 @@ void ExpWindow() {
         ImGui::Text("");
 
 
-        auto FunctionOnce = [&](ExpConfig::ExpData& expData, const char* name, Shop::ShopExperienceHelper* shopHelpers, new_size_t count) {
+        auto FunctionOnce = [&](ExpConfig::ExpData& expData, const char* name, ExpConfig::ShopCategory category) {
             if (!ImGui::CollapsingHeader(name)) {
                 return;
             }
@@ -7462,8 +7134,10 @@ void ExpWindow() {
 
 
             ImGui::Text("unlocks");
-            for_all(index, count) {
-                GUI_Checkbox(shopHelpers[index].name, expData.unlocks[index]);
+            uint32 entryCount = 0;
+            const auto* entries = ExpConfig::GetShopUnlockEntries(category, entryCount);
+            for_all(index, entryCount) {
+                GUI_Checkbox(entries[index].name, expData.unlocks[entries[index].unlockId]);
             }
             ImGui::Text("");
 
@@ -7474,26 +7148,25 @@ void ExpWindow() {
         };
 
 
-        auto FunctionLoop = [&](ExpConfig::ExpData* expDataAddr, const char** saveNames, Shop::ShopExperienceHelper* shopHelpers, new_size_t count) {
+        auto FunctionLoop = [&](ExpConfig::ExpData* expDataAddr, const char** saveNames, ExpConfig::ShopCategory category) {
             for_all(saveIndex, SAVE_COUNT) {
                 auto& expData = expDataAddr[saveIndex];
 
-                FunctionOnce(expData, saveNames[saveIndex], shopHelpers, count);
+                FunctionOnce(expData, saveNames[saveIndex], category);
             }
         };
 
 
-        FunctionOnce(ExpConfig::missionExpDataDante, "Dante Mission", Shop::shopHelpersDante, countof(Shop::shopHelpersDante));
-        FunctionOnce(ExpConfig::sessionExpDataDante, "Dante Session", Shop::shopHelpersDante, countof(Shop::shopHelpersDante));
-        FunctionLoop(ExpConfig::savedExpDataDante, saveNamesDante, Shop::shopHelpersDante, countof(Shop::shopHelpersDante));
+        FunctionOnce(ExpConfig::missionExpDataDante, "Dante Mission", ExpConfig::ShopCategory::DanteDevilArms);
+        FunctionOnce(ExpConfig::sessionExpDataDante, "Dante Session", ExpConfig::ShopCategory::DanteDevilArms);
+        FunctionLoop(ExpConfig::savedExpDataDante, saveNamesDante, ExpConfig::ShopCategory::DanteDevilArms);
         ImGui::Text("");
 
 
-        FunctionOnce(ExpConfig::missionExpDataVergil, "Vergil Mission", Shop::shopHelpersVergil, countof(Shop::shopHelpersVergil));
-        FunctionOnce(ExpConfig::sessionExpDataVergil, "Vergil Session", Shop::shopHelpersVergil, countof(Shop::shopHelpersVergil));
-        FunctionLoop(ExpConfig::savedExpDataVergil, saveNamesVergil, Shop::shopHelpersVergil, countof(Shop::shopHelpersVergil));
+        FunctionOnce(ExpConfig::missionExpDataVergil, "Vergil Mission", ExpConfig::ShopCategory::VergilDevilArms);
+        FunctionOnce(ExpConfig::sessionExpDataVergil, "Vergil Session", ExpConfig::ShopCategory::VergilDevilArms);
+        FunctionLoop(ExpConfig::savedExpDataVergil, saveNamesVergil, ExpConfig::ShopCategory::VergilDevilArms);
         ImGui::Text("");
-
 
         auto Content = [&](PlayerActorData& actorData) {
             ImGui::PushItemWidth(200);

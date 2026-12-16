@@ -628,15 +628,160 @@ void UpdateGlobalSaveIndex() {
     // }
 }
 
+static void LogProgressionCharacterData(const char* state, uint8 playerIndex, uint8 characterIndex, const CharacterData& characterData) {
+    Log("ProgressionTrace characterData state=%s player=%u characterIndex=%u character=%u meleeWeaponCount=%u meleeWeapons=%02X,%02X,%02X,%02X,%02X meleeWeaponIndex=%u rangedWeaponCount=%u rangedWeapons=%02X,%02X,%02X,%02X,%02X rangedWeaponIndex=%u",
+        state,
+        static_cast<unsigned>(playerIndex),
+        static_cast<unsigned>(characterIndex),
+        static_cast<unsigned>(characterData.character),
+        static_cast<unsigned>(characterData.meleeWeaponCount),
+        static_cast<unsigned>(characterData.meleeWeapons[0]),
+        static_cast<unsigned>(characterData.meleeWeapons[1]),
+        static_cast<unsigned>(characterData.meleeWeapons[2]),
+        static_cast<unsigned>(characterData.meleeWeapons[3]),
+        static_cast<unsigned>(characterData.meleeWeapons[4]),
+        static_cast<unsigned>(characterData.meleeWeaponIndex),
+        static_cast<unsigned>(characterData.rangedWeaponCount),
+        static_cast<unsigned>(characterData.rangedWeapons[0]),
+        static_cast<unsigned>(characterData.rangedWeapons[1]),
+        static_cast<unsigned>(characterData.rangedWeapons[2]),
+        static_cast<unsigned>(characterData.rangedWeapons[3]),
+        static_cast<unsigned>(characterData.rangedWeapons[4]),
+        static_cast<unsigned>(characterData.rangedWeaponIndex));
+}
+
+static void LogProgressionBoundary(const char* boundary) {
+    auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+    Log("ProgressionTrace boundary=%s scene=%u saveIndex=%llu campaign=%u mission=%u weapons=%02X,%02X,%02X,%02X,%02X,%02X,%02X,%02X meleeSelector=%u rangedSelector=%u style=%u styleLevels=%u,%u,%u,%u,%u,%u styleExpPoints=%g,%g,%g,%g,%g,%g rangedWeaponLevels=%u,%u,%u,%u,%u weaponAndStyleUnlocks=%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u expertise=%08X,%08X,%08X,%08X,%08X,%08X,%08X,%08X",
+        boundary,
+        static_cast<unsigned>(g_scene),
+        g_saveIndex,
+        static_cast<unsigned>(sessionData.character),
+        sessionData.mission,
+        static_cast<unsigned>(sessionData.weapons[0]),
+        static_cast<unsigned>(sessionData.weapons[1]),
+        static_cast<unsigned>(sessionData.weapons[2]),
+        static_cast<unsigned>(sessionData.weapons[3]),
+        static_cast<unsigned>(sessionData.weapons[4]),
+        static_cast<unsigned>(sessionData.weapons[5]),
+        static_cast<unsigned>(sessionData.weapons[6]),
+        static_cast<unsigned>(sessionData.weapons[7]),
+        sessionData.meleeWeaponIndex,
+        sessionData.rangedWeaponIndex,
+        sessionData.style,
+        sessionData.styleLevels[0],
+        sessionData.styleLevels[1],
+        sessionData.styleLevels[2],
+        sessionData.styleLevels[3],
+        sessionData.styleLevels[4],
+        sessionData.styleLevels[5],
+        sessionData.styleExpPoints[0],
+        sessionData.styleExpPoints[1],
+        sessionData.styleExpPoints[2],
+        sessionData.styleExpPoints[3],
+        sessionData.styleExpPoints[4],
+        sessionData.styleExpPoints[5],
+        sessionData.rangedWeaponLevels[0],
+        sessionData.rangedWeaponLevels[1],
+        sessionData.rangedWeaponLevels[2],
+        sessionData.rangedWeaponLevels[3],
+        sessionData.rangedWeaponLevels[4],
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[0]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[1]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[2]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[3]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[4]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[5]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[6]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[7]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[8]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[9]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[10]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[11]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[12]),
+        static_cast<unsigned>(sessionData.weaponAndStyleUnlocks[13]),
+        static_cast<unsigned int>(sessionData.expertise[0]),
+        static_cast<unsigned int>(sessionData.expertise[1]),
+        static_cast<unsigned int>(sessionData.expertise[2]),
+        static_cast<unsigned int>(sessionData.expertise[3]),
+        static_cast<unsigned int>(sessionData.expertise[4]),
+        static_cast<unsigned int>(sessionData.expertise[5]),
+        static_cast<unsigned int>(sessionData.expertise[6]),
+        static_cast<unsigned int>(sessionData.expertise[7]));
+
+    for (uint8 playerIndex = 0; playerIndex < PLAYER_COUNT; ++playerIndex) {
+        auto& activePlayerData = GetActivePlayerData(playerIndex);
+        auto& queuedPlayerData = GetQueuedPlayerData(playerIndex);
+
+        for (uint8 characterIndex = 0; characterIndex < CHARACTER_COUNT; ++characterIndex) {
+            LogProgressionCharacterData("active", playerIndex, characterIndex, activePlayerData.characterData[characterIndex][ENTITY::MAIN]);
+            LogProgressionCharacterData("queued", playerIndex, characterIndex, queuedPlayerData.characterData[characterIndex][ENTITY::MAIN]);
+        }
+    }
+}
+
+static void LogProgressionStyleTrace(byte8* actorBaseAddr, const PlayerActorData& actorData) {
+    uint8 matchedPlayer = static_cast<uint8>(PLAYER_COUNT);
+    for (uint8 playerIndex = 0; playerIndex < activeConfig.Actor.playerCount && playerIndex < PLAYER_COUNT; ++playerIndex) {
+        auto& playerData = GetPlayerData(playerIndex);
+        if (playerData.activeCharacterIndex >= CHARACTER_COUNT) {
+            continue;
+        }
+        auto& activeNewActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, ENTITY::MAIN);
+        if (activeNewActorData.baseAddr == actorBaseAddr) {
+            matchedPlayer = playerIndex;
+            break;
+        }
+    }
+
+    struct StyleTraceSnapshot {
+        bool valid;
+        byte8* actor;
+        uint32 character;
+        uint32 style;
+        uint32 level;
+        float xp;
+        uint8 player;
+    };
+    static StyleTraceSnapshot snapshots[PLAYER_COUNT + 1] = {};
+    const uint8 slot = (matchedPlayer < PLAYER_COUNT) ? matchedPlayer : static_cast<uint8>(PLAYER_COUNT);
+    auto& snapshot = snapshots[slot];
+
+    if (snapshot.valid && snapshot.actor == actorBaseAddr && snapshot.character == actorData.character && snapshot.style == actorData.style
+        && snapshot.level == actorData.styleLevel && snapshot.xp == actorData.styleExpPoints && snapshot.player == matchedPlayer) {
+        return;
+    }
+
+    if (matchedPlayer < PLAYER_COUNT) {
+        Log("ProgressionTrace style actor=%llX character=%u style=%u level=%u xp=%g player=%u",
+            actorBaseAddr, actorData.character, actorData.style, actorData.styleLevel, actorData.styleExpPoints, static_cast<unsigned>(matchedPlayer));
+    } else {
+        Log("ProgressionTrace style actor=%llX character=%u style=%u level=%u xp=%g player=unmatched",
+            actorBaseAddr, actorData.character, actorData.style, actorData.styleLevel, actorData.styleExpPoints);
+    }
+
+    snapshot.valid = true;
+    snapshot.actor = actorBaseAddr;
+    snapshot.character = actorData.character;
+    snapshot.style = actorData.style;
+    snapshot.level = actorData.styleLevel;
+    snapshot.xp = actorData.styleExpPoints;
+    snapshot.player = matchedPlayer;
+}
+
 void Save() {
     LogFunction();
 
     UpdateGlobalSaveIndex();
 
+    ExpConfig::SyncSessionExpFromMission();
     ExpConfig::TransferUnlocksToActorSystem();
     ExpConfig::TransferUnlocksToVanilla();
+    ExpConfig::PublishProgressionToSavePayload();
     ExpConfig::MarkAsPairedWithActorSystem();
     ExpConfig::SaveExp();
+
+    LogProgressionBoundary("save");
 }
 
 void Load() {
@@ -646,6 +791,8 @@ void Load() {
 
     ExpConfig::LoadExp();
     ExpConfig::MaintainUnlockAndExpertiseParity();
+
+    LogProgressionBoundary("load");
 }
 
 void IncStyleExpPoints(byte8* actorBaseAddr) {
@@ -655,6 +802,8 @@ void IncStyleExpPoints(byte8* actorBaseAddr) {
     auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
 
     DebugLog("%s %llX %g", FUNC_NAME, actorBaseAddr, actorData.styleExpPoints);
+
+    LogProgressionStyleTrace(actorBaseAddr, actorData);
 
     ExpConfig::Exp::IncStyleExpPoints(actorBaseAddr);
 }
