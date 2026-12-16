@@ -13818,6 +13818,7 @@ void DanteGameplayOptions() {
 			TooltipHelper("(?)", "(Dante Only) Makes Dante's Doppelganger a full copy of his Actor System loadout, with its own Weapons and Styles.\n"
 				"While in Doppelganger Style with the clone out, double-tap D-pad Left to cycle the clone's attack delay (1, 30 or 60 frames).\n"
 				"The delay keeps applying after switching to another Style, and a single D-pad Left still switches to Gunslinger.\n"
+				"In story mode, your choice carries over between rooms and missions and is stored when you save the game.\n"
 				"Off uses the vanilla Doppelganger instead: the Devil Trigger button adjusts the clone's attack delay while it is out\n"
 				"(Devil Trigger can't be used until it's dismissed), and summoning it cancels an active Devil Trigger.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
