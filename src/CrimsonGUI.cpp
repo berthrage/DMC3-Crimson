@@ -12289,7 +12289,7 @@ void TrainingSection() {
 			}
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 70%.");
-
+			
 			if (activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters) {
 				ImGui::TableNextColumn();
 
@@ -12936,7 +12936,6 @@ void VisualSection(size_t defaultFontSize) {
 
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-
 
 			ImGui::PopItemWidth();
 

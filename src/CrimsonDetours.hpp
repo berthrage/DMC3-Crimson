@@ -191,6 +191,7 @@ void ToggleCerberusCrashFix(bool enable);
 void ToggleVergilM3CrashFix(bool enable);
 void ToggleMission5CrashFix(bool enable);
 void ToggleVideoAudioDeviceFix(bool enable);
+void ToggleMovieExtensionFix(bool enable);
 void ToggleUltrawideFix(bool enable);
 void ToggleCullingFix(bool enable);
 void ToggleCerbDamageFix(bool enable);

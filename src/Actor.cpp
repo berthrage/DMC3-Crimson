@@ -3204,7 +3204,6 @@ static void ApplyDoppelgangerOverlay(PlayerActorData& cloneActorData) {
 }
 
 static uint64 SetModelEffectModeWrapper(byte8* actorBaseAddr, uint32 mode, int32 color, float param) {
-
     bool overlayClone = false;
     if (mode == 7 && actorBaseAddr && activeConfig.Actor.enable) {
         auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
@@ -10437,7 +10436,6 @@ void ToggleStyleFixes(bool enable) {
 
     // Gunslinger Fixes
     {
-
         // Allow Wild Stomp
         Write<byte8>((appBaseAddr + 0x1E7F5F), (enable) ? 0xEB : 0x74);
         /*

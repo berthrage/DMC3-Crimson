@@ -359,6 +359,7 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         CrimsonDetours::ToggleVergilM3CrashFix(true);
         CrimsonDetours::ToggleMission5CrashFix(true);
         CrimsonDetours::ToggleVideoAudioDeviceFix(true);
+        CrimsonDetours::ToggleMovieExtensionFix(true);
         CrimsonPatches::ToggleM6CrashFix(true);
         CrimsonPatches::ToggleTempFixHighFPSEnigmaShls(true);
         CrimsonDetours::ToggleArkhamPt2GrabCrashFix(true);

@@ -234,6 +234,11 @@ namespace CrimsonDetours {
 		void* g_FixVideoAudioDevice_Call;
 		void FixVideoAudioDeviceDetour();
 
+		// FixMovieExtension
+		std::uint64_t g_FixMovieExtension_ReturnAddr;
+		std::uint64_t g_FixMovieExtension_ExtTail;
+		void FixMovieExtensionDetour();
+
 		// Ultrawide
 		std::uint64_t g_UltrawideCamera_ReturnAddr;
 		std::uint64_t g_UltrawideText_ReturnAddr;
@@ -3117,7 +3122,7 @@ void ToggleHoldToCrazyCombo(bool enable) {
 		queuedCrimsonGameplay.Gameplay.General.crazyComboMashRequirement = 3;
 		UpdateCrazyComboLevelMultiplier();
 	} else if (activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement == 3) {
-		// Only restore if it's still our forced 3, a preset may already have set it
+		// Only restore if it's still our forced 3, a preset may have already set it
 		activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement = previousCComboMashRequirement;
 		queuedCrimsonGameplay.Gameplay.General.crazyComboMashRequirement = previousCComboMashRequirement;
 		UpdateCrazyComboLevelMultiplier();
@@ -3703,6 +3708,26 @@ void ToggleVideoAudioDeviceFix(bool enable) {
 	g_FixVideoAudioDevice_FailAddr = (uintptr_t)appBaseAddr + 0x3C978; // the XAudio2Create failure path
 	g_FixVideoAudioDevice_Call = &DMC3VideoAudio::CreateMasteringVoice;
 	FixVideoAudioDeviceHook->Toggle(enable);
+
+	run = enable;
+}
+
+void ToggleMovieExtensionFix(bool enable) {
+	using namespace Utility;
+	static bool run = false;
+	if (run == enable) {
+		return;
+	}
+
+	// Movie name build, the 5 byte ext copy leaves ".webm" unterminated
+	// dmc3.exe+32C146 - 89 08                - mov [rax],ecx
+	// dmc3.exe+32C148 - 0F B6 0D D5C61D00    - movzx ecx,byte ptr [dmc3.exe+508824]
+	// dmc3.exe+32C14F - 88 48 04             - mov [rax+04],cl
+	static std::unique_ptr<Utility::Detour_t> FixMovieExtensionHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x32C146, &FixMovieExtensionDetour, 12);
+	g_FixMovieExtension_ReturnAddr = FixMovieExtensionHook->GetReturnAddress();
+	g_FixMovieExtension_ExtTail = (uintptr_t)appBaseAddr + 0x508824;
+	FixMovieExtensionHook->Toggle(enable);
 
 	run = enable;
 }

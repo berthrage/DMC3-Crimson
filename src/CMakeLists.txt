@@ -33,6 +33,7 @@ set(MASM_SRC
     masm/FixCrashM5.asm
     masm/FixCrashVergilM3.asm
     masm/FixVideoAudioDevice.asm
+    masm/FixMovieExtension.asm
     masm/Ultrawide.asm
     masm/FixCStageSetGateSpawn.asm
     masm/FixSecretMissionTimerFPS.asm
