@@ -61,7 +61,7 @@ CrimsonConfigGameplay CreateVanillaPreset() {
 	general.freeformSoftLock = false;
 	general.bufferlessReversals = false;
 	general.reversalWindow = false;
-	general.dmc4LockOnDirection = true;
+	general.dmc4LockOnDirection = false;
 	general.holdToCrazyCombo = false;
 	general.disableHeightRestriction = false;
 	general.improvedBufferedReversals = false;
@@ -325,14 +325,9 @@ static const CrimsonConfigGameplay CRIMSON_PRESET = CreateCrimsonPreset();
 const CrimsonConfigGameplayMask VANILLA_MASK = [] {
 	CrimsonConfigGameplayMask mask{};
 	// Example: these fields are optional for Vanilla
-	mask.Gameplay.General.crazyComboMashRequirement = false;
 	mask.Gameplay.General.holdToShoot = false;
-	mask.Gameplay.General.dmc4LockOnDirection = false;
-	mask.Gameplay.General.vanillaWeaponSwitchDelay = false;
 	mask.Gameplay.General.multiplayerDamageScaling = false;
-	mask.Gameplay.Dante.swapArtemisMultiLockNormalShot = false;
 	mask.Gameplay.Dante.artemisFixCloseRange = false;
-	mask.Gameplay.Dante.swapHammerVocalnoInputs = false;
 
 	mask.Gameplay.ExtraDifficulty.ldkMode = false;
 	mask.Gameplay.ExtraDifficulty.mustStyleMode = false;

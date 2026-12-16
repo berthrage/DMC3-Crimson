@@ -3040,7 +3040,7 @@ void ToggleCustomCameraSensitivity(bool enable) {
 void ToggleHoldToCrazyCombo(bool enable) {
     using namespace Utility;
     static bool run = false;
-	static uint8 previousCComboMashRequirement = activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement;
+	static uint8 previousCComboMashRequirement = defaultCrimsonGameplay.Gameplay.General.crazyComboMashRequirement;
 
 	if (run == enable) {
 		return;
@@ -3055,16 +3055,17 @@ void ToggleHoldToCrazyCombo(bool enable) {
 	holdToCrazyComboCall = &g_HoldToCrazyComboFuncA;
 
 	if (enable) {
+		if (activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement != 3) previousCComboMashRequirement = activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement;
 		activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement = 3;
 		queuedCrimsonGameplay.Gameplay.General.crazyComboMashRequirement = 3;
 		UpdateCrazyComboLevelMultiplier();
-	} else {
+	} else if (activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement == 3) {
+		// Only restore if it's still our forced 3, a preset may already have set it
 		activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement = previousCComboMashRequirement;
 		queuedCrimsonGameplay.Gameplay.General.crazyComboMashRequirement = previousCComboMashRequirement;
 		UpdateCrazyComboLevelMultiplier();
 	}
 
-	previousCComboMashRequirement = activeCrimsonGameplay.Gameplay.General.crazyComboMashRequirement;
     run = enable;
 }
 
