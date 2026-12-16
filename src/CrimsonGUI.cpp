@@ -14328,7 +14328,8 @@ void VergilGameplayOptions() {
 			TooltipHelper("(?)", "Press D-pad Left, Up or Right to summon Doppelganger with max, medium or no attack delay.\n"
 			"Press a different direction while it is out to change the delay, or the same direction to dismiss it.\n"
 			"Vergil's Doppelganger uses a separate resource called Mirage Gauge, indicated on his HUD as a white bar.\n"
-			"Mirage Gauge refills like DT (but is separate from it), and can be turned on/off at will, without a minimum amount required.");
+			"Mirage Gauge refills like DT (but is separate from it), and can be turned on/off at will, without a minimum amount required.\n"
+			"The clone uses Vergil's DT speed while he is transformed and benefits from Faster DT Rapid Slash when enabled.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();

@@ -9969,6 +9969,7 @@ void UpdateActorSpeed(byte8* baseAddr) {
                 relativeTiltController = (actorData.cameraDirection - (gamepad.leftStickPosition));
 
                 auto value = GetCurrentGameSpeed();
+                const auto* devilSpeedActor = &actorData;
 
 
                 if (mainActorData.styleData.rank >= STYLE_RANK::SWEET) {
@@ -10030,7 +10031,21 @@ void UpdateActorSpeed(byte8* baseAddr) {
                     goto Return;
                 }
 
-                if (!actorData.devil) {
+                if (entityIndex == ENTITY::CLONE &&
+                    actorData.character == CHARACTER::VERGIL &&
+                    activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger &&
+                    mainNewActorData.baseAddr) {
+                    const auto& owner = *reinterpret_cast<const PlayerActorData*>(mainNewActorData.baseAddr);
+                    if (owner.character == CHARACTER::VERGIL &&
+                        owner.doppelganger &&
+                        owner.cloneActorBaseAddr == actorBaseAddr &&
+                        owner.devil) {
+                        // The clone uses Vergil's DT speed while he's transformed.
+                        devilSpeedActor = &owner;
+                    }
+                }
+
+                if (!devilSpeedActor->devil) {
                     // IF IN AIR RISING SUN -- reduce initial wind up
                     if (actorData.character == CHARACTER::VERGIL &&
                         actorData.action == ACTION_VERGIL::BEOWULF_RISING_SUN &&
@@ -10067,12 +10082,12 @@ void UpdateActorSpeed(byte8* baseAddr) {
                 }
                 case CHARACTER::VERGIL:
                 {
-                    auto devilIndex = actorData.queuedMeleeWeaponIndex;
+                    auto devilIndex = devilSpeedActor->queuedMeleeWeaponIndex;
                     if (devilIndex > 2) {
                         devilIndex = 0;
                     }
 
-                    if (actorData.neroAngelo) {
+                    if (devilSpeedActor->neroAngelo) {
                         if (devilIndex > 1) {
                             devilIndex = 0;
                         }
