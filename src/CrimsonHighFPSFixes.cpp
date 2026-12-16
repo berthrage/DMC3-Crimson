@@ -1190,6 +1190,15 @@ constexpr uint32 kInputHistorySlotCount = 8;
 constexpr double kVanillaFrameSeconds = 1.0 / 60.0;
 constexpr double kInputHistoryMaxTickSeconds = 0.1;
 
+struct InputSnapshotHeader {
+	uint16 held;
+	uint16 previousHeld;
+	uint16 pressed;
+	uint16 released;
+};
+
+static_assert(sizeof(InputSnapshotHeader) == 8, "Input snapshot header size");
+
 struct InputHistoryEntry {
 	double time;
 	byte8 data[0x30];
@@ -1198,15 +1207,18 @@ struct InputHistoryEntry {
 struct InputHistorySlot {
 	byte8* ring;
 	byte8* buffer;
-	uint32 head;
+	uint64 serial;
 	uint32 count;
 	double clock;
 	int64 lastTick;
+	int32 playbackOffset;
+	uint64 playbackReadSerial;
+	uint64 playbackEmittedSerial;
+	byte8 playbackScratch[0x30];
 	InputHistoryEntry entries[kInputHistoryCapacity];
 };
 
 InputHistorySlot g_inputHistorySlots[kInputHistorySlotCount];
-byte8 g_zeroInputSnapshot[0x30] = {};
 
 byte8* RingBuffer(byte8* ring) {
 	return *reinterpret_cast<byte8**>(ring + 0x28);
@@ -1224,11 +1236,44 @@ InputHistorySlot* FindInputHistorySlot(byte8* ring) {
 	return nullptr;
 }
 
+InputHistoryEntry& EntryAt(InputHistorySlot& slot, uint64 serial) {
+	return slot.entries[static_cast<uint32>((serial - 1) % kInputHistoryCapacity)];
+}
+
+const InputHistoryEntry& EntryAt(const InputHistorySlot& slot, uint64 serial) {
+	return slot.entries[static_cast<uint32>((serial - 1) % kInputHistoryCapacity)];
+}
+
+InputSnapshotHeader ReadInputSnapshotHeader(const byte8* data) {
+	InputSnapshotHeader header = {};
+	memcpy(&header, data, sizeof(header));
+	return header;
+}
+
+bool IsProtectedInput(const InputHistorySlot& slot, uint64 serial, uint64 oldest) {
+	const auto current = ReadInputSnapshotHeader(EntryAt(slot, serial).data);
+	if (serial <= oldest) {
+		return current.held != 0 || current.pressed != 0 || current.released != 0;
+	}
+	const auto prior = ReadInputSnapshotHeader(EntryAt(slot, serial - 1).data);
+	return current.held != prior.held
+		|| (current.pressed & ~prior.pressed) != 0
+		|| (current.released & ~prior.released) != 0;
+}
+
+void ResetInputHistoryPlayback(InputHistorySlot& slot) {
+	slot.playbackOffset = 0;
+	slot.playbackReadSerial = 0;
+	slot.playbackEmittedSerial = 0;
+	memset(slot.playbackScratch, 0, sizeof(slot.playbackScratch));
+}
+
 void ResetInputHistorySlot(InputHistorySlot& slot) {
-	slot.head = 0;
+	slot.serial = 0;
 	slot.count = 0;
 	slot.lastTick = 0;
 	slot.buffer = RingBuffer(slot.ring);
+	ResetInputHistoryPlayback(slot);
 }
 
 InputHistorySlot& AcquireInputHistorySlot(byte8* ring) {
@@ -1284,10 +1329,10 @@ uint64 DoppelgangerInputHistoryPush(byte8* ring, byte8* input) {
 	slot.lastTick = now.QuadPart;
 	slot.clock += dt;
 
-	auto& entry = slot.entries[slot.head];
+	slot.serial++;
+	auto& entry = EntryAt(slot, slot.serial);
 	entry.time = slot.clock;
 	memcpy(entry.data, input, kInputSnapshotSize);
-	slot.head = (slot.head + 1) % kInputHistoryCapacity;
 	if (slot.count < kInputHistoryCapacity) {
 		slot.count++;
 	}
@@ -1296,39 +1341,85 @@ uint64 DoppelgangerInputHistoryPush(byte8* ring, byte8* input) {
 }
 
 // Replaces the calls to CPlInputHistory_GetDelayed_sub_1402EE040 (dmc3.exe+1F8922, +1F8DAB). The
-// offset is -frames at 60 fps; the snapshot returned is the one recorded that long ago in real time.
+// offset is -frames at 60 fps; playback tracks the due sample and keeps button transitions.
 byte8* DoppelgangerInputHistoryGetDelayed(byte8* ring, int32 offset) {
 	using GetDelayed_t = byte8*(__fastcall*)(byte8*, int32);
 	auto original = reinterpret_cast<GetDelayed_t>(appBaseAddr + 0x2EE040);
 
 	auto slot = ring ? FindInputHistorySlot(ring) : nullptr;
-	if (!slot || slot->count == 0 || offset >= 0 || slot->buffer != RingBuffer(ring)) {
+	if (!slot || slot->count == 0 || offset >= 0) {
+		return original(ring, offset);
+	}
+	if (slot->buffer != RingBuffer(ring)) {
+		ResetInputHistorySlot(*slot);
 		return original(ring, offset);
 	}
 
-	const double target = slot->clock - static_cast<double>(-offset) * kVanillaFrameSeconds;
-	auto entryAt = [&](uint32 age) -> InputHistoryEntry& {
-		return slot->entries[(slot->head + kInputHistoryCapacity - 1 - age) % kInputHistoryCapacity];
-	};
+	if (slot->playbackOffset == offset && slot->playbackReadSerial == slot->serial) {
+		return slot->playbackScratch;
+	}
 
-	uint32 found = slot->count;
-	for (uint32 age = 0; age < slot->count; age++) {
-		if (entryAt(age).time <= target) {
-			found = age;
+	const uint64 oldest = slot->serial - slot->count + 1;
+	const double target = slot->clock - static_cast<double>(-offset) * kVanillaFrameSeconds;
+	uint64 preferred = 0;
+	for (uint64 serial = slot->serial; serial >= oldest; serial--) {
+		if (EntryAt(*slot, serial).time <= target) {
+			preferred = serial;
+			if (serial < slot->serial && (EntryAt(*slot, serial + 1).time - target) < (target - EntryAt(*slot, serial).time)) {
+				preferred = serial + 1;
+			}
+			break;
+		}
+		if (serial == oldest) {
 			break;
 		}
 	}
 
-	if (found == slot->count) {
-		// Not enough history yet: the ring was just cleared, so vanilla hands back an empty input.
-		return (slot->count == kInputHistoryCapacity) ? entryAt(slot->count - 1).data : g_zeroInputSnapshot;
+	if (!preferred) {
+		if (slot->count < kInputHistoryCapacity) {
+			if (slot->playbackOffset != offset) {
+				slot->playbackEmittedSerial = 0;
+			}
+			slot->playbackOffset = offset;
+			slot->playbackReadSerial = slot->serial;
+			memset(slot->playbackScratch, 0, sizeof(slot->playbackScratch));
+			return slot->playbackScratch;
+		}
+		preferred = oldest;
 	}
 
-	// Pick whichever recorded tick lies closest to the target time.
-	if (found > 0 && (entryAt(found - 1).time - target) < (target - entryAt(found).time)) {
-		found--;
+	const bool offsetChanged = slot->playbackOffset != offset;
+	const bool laterPush = slot->playbackReadSerial != slot->serial;
+	const uint64 previousEmitted = slot->playbackEmittedSerial;
+	uint64 chosen = preferred;
+	if (!offsetChanged) {
+		const uint64 start = std::max(previousEmitted + 1, oldest);
+		for (uint64 serial = start; serial < preferred; serial++) {
+			if (IsProtectedInput(*slot, serial, oldest)) {
+				chosen = serial;
+				break;
+			}
+		}
+		if (chosen < previousEmitted) {
+			chosen = previousEmitted;
+		}
 	}
-	return entryAt(found).data;
+
+	memset(slot->playbackScratch, 0, sizeof(slot->playbackScratch));
+	memcpy(slot->playbackScratch, EntryAt(*slot, chosen).data, kInputSnapshotSize);
+	if (laterPush && chosen == previousEmitted) {
+		InputSnapshotHeader header = {};
+		memcpy(&header, slot->playbackScratch, sizeof(header));
+		header.previousHeld = header.held;
+		header.pressed = 0;
+		header.released = 0;
+		memcpy(slot->playbackScratch, &header, sizeof(header));
+	}
+
+	slot->playbackOffset = offset;
+	slot->playbackReadSerial = slot->serial;
+	slot->playbackEmittedSerial = chosen;
+	return slot->playbackScratch;
 }
 
 // Replaces the memset in the ring clear of CPlStyleActionController_sub_1401E8F80 (dmc3.exe+1E92B5).

@@ -2409,7 +2409,6 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		}
 	}
 
-	auto& gamepad = GetGamepad(actorData.newGamepad);
 	auto& actionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer :
 		crimsonPlayer[playerIndex].actionTimerClone;
 	auto& actionTimerNotTrickChange = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimerNotTrickChange :
@@ -2427,7 +2426,9 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 	auto& jCut = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].jCut : crimsonPlayer[playerIndex].jCutClone;
 
-	bool meleeDown = (gamepad.buttons[0] & GetBinding(BINDING::MELEE_ATTACK)) != 0;
+	// Clone charge/release reads its delayed input, main stays live.
+	const auto heldButtons = (entityIndex == ENTITY::CLONE) ? actorData.buttons[0] : GetGamepad(actorData.newGamepad).buttons[0];
+	bool meleeDown = (heldButtons & GetBinding(BINDING::MELEE_ATTACK)) != 0;
 
 	static float lockedHoldTime[PLAYER_COUNT][ENTITY_COUNT] = { 0 };
 	static bool chargeInitialized[PLAYER_COUNT][ENTITY_COUNT] = { false };
