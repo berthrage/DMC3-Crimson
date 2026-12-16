@@ -11,6 +11,7 @@
 #include <processthreadsapi.h>
 #include <process.h>
 #include "Core/Core.hpp"
+#include "CrimsonVersion.hpp"
 
 #define USE_THREAD 1
 
@@ -859,6 +860,7 @@ void InstallCrashHandler(const char* crashFilePath) {
     gCrashFilePath = (char*)crashFilePath;
 
     Log("InstallCrashHandler:\n  crashFilePath: '%s'\n", crashFilePath );
+    Append("Crimson version: %s\n", CrimsonVersion::Text());
 
     // don't bother sending crash reports when running under Wine
     // as they're not helpful

@@ -2,6 +2,7 @@
 #include "../ThirdParty/ImGui/imgui.h"
 #include "../ThirdParty/ImGui/imgui_internal.h"
 #include "WebAPICalls.hpp"
+#include "CrimsonVersion.hpp"
 #include <vector>
 #include <array>
 #include <string>
@@ -162,9 +163,9 @@ namespace UI {
 		} LatestVersion;
 
 		struct {
-			uint32_t Major = 0;
-			uint32_t Minor = 5;
-			char	 PatchLetter = 'b';
+			uint32_t Major = CrimsonVersion::major;
+			uint32_t Minor = CrimsonVersion::minor;
+			char	 PatchLetter = CrimsonVersion::patchLetter;
 		} CurrentVersion;
 
 		struct {

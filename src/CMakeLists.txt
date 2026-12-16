@@ -235,6 +235,10 @@ file(GLOB MAIN_SRC
     CrimsonDetours.hpp
     CrimsonEnemyAITarget.cpp
     CrimsonEnemyAITarget.hpp
+    CrimsonExeBuilds.hpp
+    CrimsonVersion.hpp
+    CrimsonExePatcher.cpp
+    CrimsonExePatcher.hpp
     CrimsonFastcallDetours.cpp
     CrimsonFastcallDetours.hpp
     CrimsonAnimation.cpp
@@ -299,6 +303,8 @@ file(GLOB MAIN_SRC
     CrimsonReversedCalls.hpp
     CrimsonSDL.cpp
     CrimsonSDL.hpp
+    CrimsonSha256.cpp
+    CrimsonSha256.hpp
     CrimsonVibration.cpp
     CrimsonVibration.hpp
     CrimsonVibrationState.hpp
@@ -548,4 +554,21 @@ target_link_libraries(${PROJECT_NAME} PUBLIC ${CXX_LIBS}) # Dependencies
 
 set_target_properties(${PROJECT_NAME} PROPERTIES 
 OUTPUT_NAME CrashHandler)
+
+project(CrimsonExeSwap)
+
+add_executable(${PROJECT_NAME} WIN32
+            CrimsonExeSwap.cpp
+            CrimsonSha256.cpp
+            CrimsonSha256.hpp
+)
+
+target_compile_options(${PROJECT_NAME} PRIVATE
+    ${CXX_FLAGS}
+)
+
+target_link_libraries(${PROJECT_NAME} PRIVATE user32)
+
+set_target_properties(${PROJECT_NAME} PROPERTIES 
+OUTPUT_NAME CrimsonExeSwap)
 

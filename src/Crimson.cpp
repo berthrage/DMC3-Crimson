@@ -50,6 +50,8 @@
 #include "CrimsonHighFPSFixes.hpp"
 #include "CrimsonMusicSwitcher.hpp"
 #include "CrashHandlerLoader.hpp"
+#include "CrimsonExePatcher.hpp"
+#include "CrimsonVersion.hpp"
 #include "CrimsonUltrawide.hpp"
 #include "CrimsonButtonPrompts.hpp"
 #include "CrimsonTitleScreen.hpp"
@@ -70,6 +72,16 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         InitLog("logs", "Crimson.txt");
 
         Log("Session started.");
+        Log("Crimson %s", CrimsonVersion::Text());
+
+        switch (CrimsonExePatcher::Run()) {
+        case CrimsonExePatcher::Result::Relaunching:
+            return 1;
+        case CrimsonExePatcher::Result::Unsupported:
+            return 0;
+        default:
+            break;
+        }
 
         InstallCrashHandlerFromDll(".\\logs\\CrimsonCrash.dmp");
 
