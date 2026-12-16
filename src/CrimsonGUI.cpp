@@ -14002,7 +14002,7 @@ void VergilGameplayOptions() {
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
 			ImGui::SameLine();
-			TooltipHelper("(?)", "With Force Edge: Lock On + Back to Forward + Melee.");
+			TooltipHelper("(?)", "With Force Edge: Lock On + Back to Forward + Melee.\nRound Trip also lasts 50% longer.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			// Second row

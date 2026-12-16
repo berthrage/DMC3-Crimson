@@ -38,6 +38,7 @@
 #include "StyleSwitchFX.hpp"
 #include "Core/Macros.h"
 #include <deque>
+#include <unordered_map>
 #include "Training.hpp"
 #include "CrimsonDetours.hpp"
 #include "CrimsonSDL.hpp"
@@ -2941,6 +2942,25 @@ void VergilDownertia(byte8* actorBaseAddr) {
 		// Reset flag if not in the action or the attack event
 		airTauntRisingSunTweak.hasAppliedVerticalPullMultiplier = false;
 	}
+}
+
+// Round Trip copies roundTripDuration into its lifetime on spawn, RoundTripUpdate_sub_1401D85D0
+void VergilRoundTripDuration(byte8* actorBaseAddr) {
+	if (!actorBaseAddr) {
+		return;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	if (actorData.character != CHARACTER::VERGIL) return;
+	auto charSettings2 = reinterpret_cast<CharSettings2*>(actorData.actionData[5]);
+	if (!charSettings2) return;
+
+	// Keyed by pointer so we never capture an already scaled value as vanilla
+	static std::unordered_map<CharSettings2*, float> s_vanillaDuration;
+	auto it = s_vanillaDuration.find(charSettings2);
+	if (it == s_vanillaDuration.end()) {
+		it = s_vanillaDuration.emplace(charSettings2, charSettings2->roundTripDuration).first;
+	}
+	charSettings2->roundTripDuration = activeCrimsonGameplay.Gameplay.Vergil.roundTripTweaks ? it->second * 1.5f : it->second;
 }
 
 void FasterDarkslayerTricks() {
