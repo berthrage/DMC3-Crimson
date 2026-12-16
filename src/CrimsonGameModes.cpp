@@ -537,10 +537,8 @@ CrimsonConfigGameplay CreateVanillaPreset() {
 	general.improvedBufferedReversals = false;
 	general.increasedJCSpheres = false;
 	general.disableJCRestriction = false;
-	general.increasedEnemyJuggleTime = false;
 	general.fasterTurnRate = false;
 	general.vanillaWeaponSwitchDelay = CrimsonConfigGameplay::Gameplay::General::VANILLA_WEAPON_SWITCH_DELAY;
-	general.disableSoulEaterInvis = false;
 	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::OFF;
 
 	// Dante section
@@ -552,7 +550,6 @@ CrimsonConfigGameplay CreateVanillaPreset() {
 	dante.foursomeTime = false;
 	dante.aerialMovesTweaks = false;
 	dante.downertiaD = false;
-	dante.shotgunAirShotTweaks = false;
 	dante.driveRework = false;
 	dante.disableAirSlashKnockback = false;
 	dante.airStinger = false;
@@ -614,8 +611,6 @@ CrimsonConfigGameplay CreateStyleSwitcherPreset() {
 	general.dmc4LockOnDirection = true;
 	general.increasedJCSpheres = false;
 	general.disableJCRestriction = true;
-	general.increasedEnemyJuggleTime = false;
-	general.disableSoulEaterInvis = false;
 	general.disableHeightRestriction = true;
 	general.fasterTurnRate = true;
 	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::ALTERNATING;
@@ -629,7 +624,6 @@ CrimsonConfigGameplay CreateStyleSwitcherPreset() {
 	dante.foursomeTime = true;
 	dante.aerialMovesTweaks = false;
 	dante.downertiaD = false;
-	dante.shotgunAirShotTweaks = false;
 	dante.driveRework = false;
 	dante.disableAirSlashKnockback = false;
 	dante.airStinger = false;
@@ -707,8 +701,6 @@ CrimsonConfigGameplay CreateCrimsonPreset() {
 	general.improvedBufferedReversals = true;
 	general.increasedJCSpheres = true;
 	general.disableJCRestriction = true;
-	general.increasedEnemyJuggleTime = true;
-	general.disableSoulEaterInvis = true;
 	general.fasterTurnRate = true;
 	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::FULL;
 
@@ -721,7 +713,6 @@ CrimsonConfigGameplay CreateCrimsonPreset() {
 	dante.foursomeTime = true;
 	dante.aerialMovesTweaks = true;
 	dante.downertiaD = true;
-	dante.shotgunAirShotTweaks = true;
 	dante.driveRework = true;
 	dante.disableAirSlashKnockback = true;
 	dante.airStinger = true;
@@ -816,6 +807,7 @@ const CrimsonConfigGameplayMask VANILLA_MASK = [] {
 	mask.Cheats.Training.disableRegularEnemyAttacks = false;
 	mask.Cheats.Training.disableTimers = false;
 	mask.Cheats.Training.infiniteBossLadyBullets = false;
+	mask.Cheats.Training.disableSoulEaterInvis = false;
 	mask.Cheats.General.customDamage = false;
 	mask.Cheats.Damage.playerReceivedDmgMult = false;
 	mask.Cheats.Damage.enemyReceivedDmgMult = false;
@@ -881,6 +873,7 @@ const CrimsonConfigGameplayMask STYLE_SWITCHER_MASK = [] {
 	mask.Cheats.Training.disableRegularEnemyAttacks = false;
 	mask.Cheats.Training.disableTimers = false;
 	mask.Cheats.Training.infiniteBossLadyBullets = false;
+	mask.Cheats.Training.disableSoulEaterInvis = false;
 	mask.Cheats.General.customDamage = false;
 	mask.Cheats.Damage.playerReceivedDmgMult = false;
 	mask.Cheats.Damage.enemyReceivedDmgMult = false;
@@ -956,6 +949,7 @@ const CrimsonConfigGameplayMask CRIMSON_MASK = [] {
 	mask.Cheats.Training.disableRegularEnemyAttacks = false;
 	mask.Cheats.Training.disableTimers = false;
 	mask.Cheats.Training.infiniteBossLadyBullets = false;
+	mask.Cheats.Training.disableSoulEaterInvis = false;
 	mask.Cheats.General.customDamage = false;
 	mask.Cheats.Damage.playerReceivedDmgMult = false;
 	mask.Cheats.Damage.enemyReceivedDmgMult = false;
@@ -1066,7 +1060,7 @@ void UpdateCheatsPostPreset() {
 	ToggleAirHikeCoreAbility(activeCrimsonGameplay.Gameplay.Dante.airHikeCoreAbility);
 	CrimsonPatches::ToggleRoyalguardForceJustFrameRelease(activeCrimsonGameplay.Cheats.Dante.forceRoyalRelease);
 	CrimsonPatches::DisableAirSlashKnockback(activeCrimsonGameplay.Gameplay.Dante.disableAirSlashKnockback);
-	CrimsonPatches::ToggleDisableSoulEaterInvis(activeCrimsonGameplay.Gameplay.General.disableSoulEaterInvis);
+	CrimsonPatches::ToggleDisableSoulEaterInvis(activeCrimsonGameplay.Cheats.Training.disableSoulEaterInvis);
 	ToggleRebellionInfiniteSwordPierce(activeCrimsonGameplay.Cheats.Dante.infiniteSwordPierce);
 	ToggleYamatoForceEdgeInfiniteRoundTrip(activeCrimsonGameplay.Cheats.Vergil.infiniteRoundTrip);
 	ToggleEbonyIvoryFoursomeTime(activeCrimsonGameplay.Gameplay.Dante.foursomeTime);
@@ -1140,7 +1134,7 @@ void UpdateCheatsPostPreset() {
 	CrimsonDetours::ToggleStyleRankHudNoFadeout(activeCrimsonConfig.HudOptions.disableStyleRankHudFadeout);
 	CrimsonDetours::ToggleDMC4LockOnDirection(activeCrimsonGameplay.Gameplay.General.dmc4LockOnDirection);
 
-	CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Gameplay.General.increasedEnemyJuggleTime);
+	CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
 	//CrimsonPatches::SetEnemyDTMode(activeCrimsonGameplay.Gameplay.ExtraDifficulty.enemyDTMode);
 }
 
@@ -1438,7 +1432,9 @@ void CrimsonGameModes::TrackCheats() {
 		activeCheats.Training.infiniteHP != currentPreset.Cheats.Training.infiniteHP ||
 		activeCheats.Training.infiniteDT != currentPreset.Cheats.Training.infiniteDT ||
 		activeCheats.Training.disableTimers != currentPreset.Cheats.Training.disableTimers ||
-		activeCheats.Training.infiniteBossLadyBullets != currentPreset.Cheats.Training.infiniteBossLadyBullets;
+		activeCheats.Training.infiniteBossLadyBullets != currentPreset.Cheats.Training.infiniteBossLadyBullets ||
+		activeCheats.Training.disableSoulEaterInvis != currentPreset.Cheats.Training.disableSoulEaterInvis ||
+		activeCheats.Training.increasedEnemyJuggleTime != currentPreset.Cheats.Training.increasedEnemyJuggleTime;
 
 	updateCheatFlag(trainingChanged, CHEATS::TRAINING);
 

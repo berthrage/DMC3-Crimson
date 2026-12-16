@@ -12288,6 +12288,20 @@ void TrainingSection() {
 				ToggleDisableTimer(activeCrimsonGameplay.Cheats.Training.disableTimers);
 			}
 			
+			ImGui::TableNextColumn();
+
+			if (GUI_Checkbox2("Disable Soul Eater Invisibility", activeCrimsonGameplay.Cheats.Training.disableSoulEaterInvis, queuedCrimsonGameplay.Cheats.Training.disableSoulEaterInvis)) {
+				CrimsonPatches::ToggleDisableSoulEaterInvis(activeCrimsonGameplay.Cheats.Training.disableSoulEaterInvis);
+			}
+
+			ImGui::TableNextColumn();
+
+			if (GUI_Checkbox2("Increased Enemy Juggle Time", activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime, queuedCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime)) {
+				CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
+			}
+			ImGui::SameLine();
+			TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 70%.");
+
 			if (activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters) {
 				ImGui::TableNextColumn();
 
@@ -13313,17 +13327,6 @@ void GeneralGameplayOptions() {
 
 			ImGui::TableNextColumn();
 
-			if (GUI_Checkbox2("Increased Enemy Juggle Time",
-				activeCrimsonGameplay.Gameplay.General.increasedEnemyJuggleTime,
-				queuedCrimsonGameplay.Gameplay.General.increasedEnemyJuggleTime,
-				activeCrimsonGameplayMask.Gameplay.General.increasedEnemyJuggleTime)) {
-				CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Gameplay.General.increasedEnemyJuggleTime);
-			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Increases stagger value of moves in the air, subtly altering the gravity in combat.");
-
-			ImGui::TableNextColumn();
-
 			GUI_Checkbox2("Faster Turn Rate",
 				activeCrimsonGameplay.Gameplay.General.fasterTurnRate,
 				queuedCrimsonGameplay.Gameplay.General.fasterTurnRate,
@@ -13346,14 +13349,6 @@ void GeneralGameplayOptions() {
 				"Crimson Mode and Style Switcher default to 0. Changing it is optional.\n"
 				"Vanilla Mode (CCS off) uses the original delay of 12 and requires that value to stay in Vanilla Mode.");
 
-			ImGui::TableNextColumn();
-			if (GUI_Checkbox2("Disable Soul Eater Invisibility",
-				activeCrimsonGameplay.Gameplay.General.disableSoulEaterInvis,
-				queuedCrimsonGameplay.Gameplay.General.disableSoulEaterInvis,
-				activeCrimsonGameplayMask.Gameplay.General.disableSoulEaterInvis)) {
-				CrimsonPatches::ToggleDisableSoulEaterInvis(activeCrimsonGameplay.Gameplay.General.disableSoulEaterInvis);
-			}
-			
 			ImGui::TableNextColumn();
 			GUI_PushDisable(!activeConfig.Actor.enable);
 			if (GUI_Checkbox2("Multiplayer Damage Scaling",
@@ -13477,20 +13472,6 @@ void DanteGameplayOptions() {
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Makes the next move executed before 0.30 seconds of uptime on Air Flicker or Sky Dance have increased downwards inertia.\n"
 				"Jump Cancelling won't interrupt this behavior.\n");
-			GUI_PopDisable(!activeConfig.Actor.enable);
-
-			ImGui::TableNextColumn();
-
-			GUI_PushDisable(!activeConfig.Actor.enable);
-			if (GUI_Checkbox2("Shotgun Air Shot Tweaks",
-				activeCrimsonGameplay.Gameplay.Dante.shotgunAirShotTweaks,
-				queuedCrimsonGameplay.Gameplay.Dante.shotgunAirShotTweaks,
-				activeCrimsonGameplayMask.Gameplay.Dante.shotgunAirShotTweaks)) {
-			}
-			ImGui::SameLine();
-			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Tweaks Air Shotgun Gravity to be lower, making you rise less.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13934,6 +13915,20 @@ void DanteCheatOptions() {
 			}
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Makes Rebellion's Sword Pierce last for an indefinite amount of time.");
+
+			ImGui::TableNextColumn();
+
+			GUI_PushDisable(!activeConfig.Actor.enable);
+			if (GUI_Checkbox2("Shotgun Air Shot Tweaks",
+				activeCrimsonGameplay.Cheats.Dante.shotgunAirShotTweaks,
+				queuedCrimsonGameplay.Cheats.Dante.shotgunAirShotTweaks,
+				activeCrimsonGameplayMask.Cheats.Dante.shotgunAirShotTweaks)) {
+			}
+			ImGui::SameLine();
+			GUI_CCSRequirementButton();
+			ImGui::SameLine();
+			TooltipHelper("(?)", "Tweaks Air Shotgun Gravity to be lower, making you rise less.");
+			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::EndTable();
 		}
@@ -15578,6 +15573,15 @@ void TrainingWindow() {
 					ToggleDisableTimer(activeCrimsonGameplay.Cheats.Training.disableTimers);
 				}
 				ImGui::TableNextColumn();
+				if (GUI_Checkbox2("Disable Soul Eater Invisibility", activeCrimsonGameplay.Cheats.Training.disableSoulEaterInvis, queuedCrimsonGameplay.Cheats.Training.disableSoulEaterInvis)) {
+					CrimsonPatches::ToggleDisableSoulEaterInvis(activeCrimsonGameplay.Cheats.Training.disableSoulEaterInvis);
+				}
+				ImGui::TableNextColumn();
+				if (GUI_Checkbox2("Increased Enemy Juggle Time", activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime, queuedCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime)) {
+					CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
+				}
+				ImGui::SameLine();
+				TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 70%.");
 				//GUI_Checkbox("turn on void - debug, variable might be removed", CrimsonTrainingRoom::trainingRoomEnabled);
 				//CrimsonTrainingRoom::DrawShopWidget();
 

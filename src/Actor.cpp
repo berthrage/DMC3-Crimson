@@ -9952,7 +9952,7 @@ void UpdateActorSpeed(byte8* baseAddr) {
                 CrimsonGameplay::VergilAdjustAirMovesPos(actorBaseAddr);
                 CrimsonGameplay::GravityCorrections(actorBaseAddr);
 
-                if (activeCrimsonGameplay.Gameplay.Dante.shotgunAirShotTweaks) {
+                if (activeCrimsonGameplay.Cheats.Dante.shotgunAirShotTweaks) {
                     CrimsonGameplay::ShotgunAirShotTweaks(actorBaseAddr);
                 }
 

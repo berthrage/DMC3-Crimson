@@ -19,10 +19,8 @@ struct CrimsonConfigGameplayMask {
 			bool improvedBufferedReversals = true;
 			bool increasedJCSpheres = true;
 			bool disableJCRestriction = true;
-			bool increasedEnemyJuggleTime = true;
 			bool fasterTurnRate = true;
 			bool vanillaWeaponSwitchDelay = true;
-			bool disableSoulEaterInvis = true;
 			bool multiplayerDamageScaling = true;
 			bool consecutiveDirectionalMoves = true;
 
@@ -44,10 +42,8 @@ struct CrimsonConfigGameplayMask {
 					std::make_pair("improvedBufferedReversals", &Self::improvedBufferedReversals),
 					std::make_pair("increasedJCSpheres", &Self::increasedJCSpheres),
 					std::make_pair("disableJCRestriction", &Self::disableJCRestriction),
-					std::make_pair("increasedEnemyJuggleTime", &Self::increasedEnemyJuggleTime),
 					std::make_pair("fasterTurnRate", &Self::fasterTurnRate),
 					std::make_pair("vanillaWeaponSwitchDelay", &Self::vanillaWeaponSwitchDelay),
-					std::make_pair("disableSoulEaterInvis", &Self::disableSoulEaterInvis),
 					std::make_pair("multiplayerDamageScaling", &Self::multiplayerDamageScaling),
 					std::make_pair("consecutiveDirectionalMoves", &Self::consecutiveDirectionalMoves)
 				);
@@ -62,7 +58,6 @@ struct CrimsonConfigGameplayMask {
 			bool foursomeTime = true;
 			bool aerialMovesTweaks = true;
 			bool downertiaD = true;
-			bool shotgunAirShotTweaks = true;
 			bool driveRework = true;
 			bool disableAirSlashKnockback = true;
 			bool airStinger = true;
@@ -97,7 +92,6 @@ struct CrimsonConfigGameplayMask {
 					std::make_pair("foursomeTime", &Self::foursomeTime),
 					std::make_pair("aerialMovesTweaks", &Self::aerialMovesTweaks),
 					std::make_pair("downertiaD", &Self::downertiaD),
-					std::make_pair("shotgunAirShotTweaks", &Self::shotgunAirShotTweaks),
 					std::make_pair("driveRework", &Self::driveRework),
 					std::make_pair("disableAirSlashKnockback", &Self::disableAirSlashKnockback),
 					std::make_pair("airStinger", &Self::airStinger),
@@ -227,6 +221,8 @@ struct CrimsonConfigGameplayMask {
 			bool disableRegularEnemyAttacks = true;
 			bool disableTimers = true;
 			bool infiniteBossLadyBullets = true;
+			bool disableSoulEaterInvis = true;
+			bool increasedEnemyJuggleTime = true;
 
 			template <typename Self = Training>
 			static constexpr auto Metadata() {
@@ -235,7 +231,9 @@ struct CrimsonConfigGameplayMask {
 					std::make_pair("infiniteDT", &Self::infiniteDT),
 					std::make_pair("disableRegularEnemyAttacks", &Self::disableRegularEnemyAttacks),
 					std::make_pair("disableTimers", &Self::disableTimers),
-					std::make_pair("infiniteBossLadyBullets", &Self::infiniteBossLadyBullets)
+					std::make_pair("infiniteBossLadyBullets", &Self::infiniteBossLadyBullets),
+					std::make_pair("disableSoulEaterInvis", &Self::disableSoulEaterInvis),
+					std::make_pair("increasedEnemyJuggleTime", &Self::increasedEnemyJuggleTime)
 				);
 			}
 		} Training;
@@ -332,13 +330,15 @@ struct CrimsonConfigGameplayMask {
 			bool forceRoyalRelease = true;
 			bool infiniteShredder = true;
 			bool infiniteSwordPierce = true;
+			bool shotgunAirShotTweaks = true;
 
 			template <typename Self = Dante>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
 					std::make_pair("forceRoyalRelease", &Self::forceRoyalRelease),
 					std::make_pair("infiniteShredder", &Self::infiniteShredder),
-					std::make_pair("infiniteSwordPierce", &Self::infiniteSwordPierce)
+					std::make_pair("infiniteSwordPierce", &Self::infiniteSwordPierce),
+					std::make_pair("shotgunAirShotTweaks", &Self::shotgunAirShotTweaks)
 				);
 			}
 		} Dante;
