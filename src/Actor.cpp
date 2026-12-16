@@ -10418,21 +10418,6 @@ void ToggleStyleFixes(bool enable) {
 
     // Gunslinger Fixes
     {
-        // Allow Charging
-        WriteAddress((appBaseAddr + 0x21607C), (enable) ? (appBaseAddr + 0x216082) : (appBaseAddr + 0x216572), 6);
-        /*
-        dmc3.exe+21606F - 83 BF 38630000 01 - cmp dword ptr [rdi+00006338],01
-        dmc3.exe+21607C - 0F85 F0040000     - jne dmc3.exe+216572
-        dmc3.exe+216082 - 83 BF 943E0000 02 - cmp dword ptr [rdi+00003E94],02
-        */
-
-        // Allow Charged Shot
-        WriteAddress((appBaseAddr + 0x1E6AAD), (enable) ? (appBaseAddr + 0x1E6AB3) : (appBaseAddr + 0x1E64A9), 6);
-        /*
-        dmc3.exe+1E6AA7 - 3B 83 38630000 - cmp eax,[rbx+00006338]
-        dmc3.exe+1E6AAD - 0F85 F6F9FFFF  - jne dmc3.exe+1E64A9
-        dmc3.exe+1E6AB3 - 83 7B 78 00    - cmp dword ptr [rbx+78],00
-        */
 
         // Allow Wild Stomp
         Write<byte8>((appBaseAddr + 0x1E7F5F), (enable) ? 0xEB : 0x74);
@@ -10448,6 +10433,28 @@ void ToggleStyleFixes(bool enable) {
     dmc3.exe+1E8F98 - 74 0D - je dmc3.exe+1E8FA7
     dmc3.exe+1E8F9A - 32 C0 - xor al,al
     */
+}
+
+namespace Actor {
+void ToggleFreeGunCharge(bool ccsEnabled) {
+    bool enable = ccsEnabled && activeCrimsonGameplay.Gameplay.Dante.freeGunCharge;
+
+    // Allow Charging
+    WriteAddress((appBaseAddr + 0x21607C), (enable) ? (appBaseAddr + 0x216082) : (appBaseAddr + 0x216572), 6);
+    /*
+    dmc3.exe+21606F - 83 BF 38630000 01 - cmp dword ptr [rdi+00006338],01
+    dmc3.exe+21607C - 0F85 F0040000     - jne dmc3.exe+216572
+    dmc3.exe+216082 - 83 BF 943E0000 02 - cmp dword ptr [rdi+00003E94],02
+    */
+
+    // Allow Charged Shot
+    WriteAddress((appBaseAddr + 0x1E6AAD), (enable) ? (appBaseAddr + 0x1E6AB3) : (appBaseAddr + 0x1E64A9), 6);
+    /*
+    dmc3.exe+1E6AA7 - 3B 83 38630000 - cmp eax,[rbx+00006338]
+    dmc3.exe+1E6AAD - 0F85 F6F9FFFF  - jne dmc3.exe+1E64A9
+    dmc3.exe+1E6AB3 - 83 7B 78 00    - cmp dword ptr [rbx+78],00
+    */
+}
 }
 
 bool DevilButtonCheck(PlayerActorData& actorData) {
@@ -14035,6 +14042,7 @@ void Toggle(bool enable) {
 
     ToggleMainActorFixes(enable);
     ToggleStyleFixes(enable);
+    Actor::ToggleFreeGunCharge(enable);
     ToggleIsWeaponReady(enable);
     ToggleMobility(enable);
     ToggleColor(enable);

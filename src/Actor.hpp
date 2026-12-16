@@ -495,6 +495,7 @@ void ToggleDergil(uint8 value);
 
 namespace Actor {
 void Toggle(bool enable);
+void ToggleFreeGunCharge(bool ccsEnabled);
 }
 
 void ToggleAirHikeCoreAbility(bool enable);

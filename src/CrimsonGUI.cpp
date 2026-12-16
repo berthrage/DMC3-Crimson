@@ -13284,7 +13284,8 @@ void GeneralGameplayOptions() {
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Lets Directional Moves like Stinger be done back to back without another move in between.\n"
 				"Alternating: switches between the two highest unlocked levels (e.g. Stinger Lv. 2, Lv. 1, Lv. 2). Only for moves with more than one level unlocked.\n"
-				"Full: repeats the same level, works for every directional move.");
+				"Full: repeats the same level, works for every directional move.\n"
+				"Style Switcher accepts Off or Alternating.");
 
 			ImGui::EndTable();
 		}
@@ -13706,6 +13707,20 @@ void DanteGameplayOptions() {
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Makes Charged Shots Shotgun launch enemies instead of knocking them back,"
 				"\nharkening to the old DMC1 days. Makes shotgun charge slightly faster.");
+			ImGui::TableNextColumn();
+
+			GUI_PushDisable(!activeConfig.Actor.enable);
+			if (GUI_Checkbox2("Charge Guns Without Gunslinger",
+				activeCrimsonGameplay.Gameplay.Dante.freeGunCharge,
+				queuedCrimsonGameplay.Gameplay.Dante.freeGunCharge,
+				activeCrimsonGameplayMask.Gameplay.Dante.freeGunCharge)) {
+				Actor::ToggleFreeGunCharge(activeConfig.Actor.enable);
+			}
+			ImGui::SameLine();
+			GUI_CCSRequirementButton();
+			ImGui::SameLine();
+			TooltipHelper("(?)", "Allows Dante to charge guns outside of Gunslinger Style.");
+			GUI_PopDisable(!activeConfig.Actor.enable);
 			ImGui::TableNextColumn();
 
 			GUI_PushDisable(!activeConfig.Actor.enable);

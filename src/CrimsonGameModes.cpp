@@ -100,6 +100,7 @@ CrimsonConfigGameplay CreateVanillaPreset() {
 	dante.swapArtemisMultiLockNormalShot = false;
 	dante.swapHammerVocalnoInputs = false;
 	dante.chargedShotgunLaunches = false;
+	dante.freeGunCharge = false;
 	dante.doppelgangerSplitSync = false;
 	dante.advDoppelganger = false;
 	dante.quickGrapple = false;
@@ -146,7 +147,7 @@ CrimsonConfigGameplay CreateStyleSwitcherPreset() {
 	general.disableSoulEaterInvis = false;
 	general.disableHeightRestriction = true;
 	general.fasterTurnRate = true;
-	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::OFF;
+	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::ALTERNATING;
 
 	// Dante section
 	auto& dante = preset.Gameplay.Dante;
@@ -175,6 +176,7 @@ CrimsonConfigGameplay CreateStyleSwitcherPreset() {
 	dante.groundTrick = false;
 	//dante.swapDancePierceInputs = false;
 	dante.chargedShotgunLaunches = false;
+	dante.freeGunCharge = true;
 	dante.doppelgangerSplitSync = false;
 	dante.advDoppelganger = false;
 	dante.quickGrapple = false;
@@ -266,6 +268,7 @@ CrimsonConfigGameplay CreateCrimsonPreset() {
 	dante.groundTrick = true;
 	dante.swapDancePierceInputs = true;
 	dante.advDoppelganger = true;
+	dante.freeGunCharge = true;
 
 	// Vergil section
 	auto& vergil = preset.Gameplay.Vergil;
@@ -383,6 +386,7 @@ const CrimsonConfigGameplayMask STYLE_SWITCHER_MASK = [] {
 	mask.Gameplay.General.reversalWindow = false;
 	mask.Gameplay.General.dmc4LockOnDirection = false;
 	mask.Gameplay.General.fasterTurnRate = false;
+	mask.Gameplay.General.consecutiveDirectionalMoves = false;
 	mask.Gameplay.Dante.swapArtemisMultiLockNormalShot = false;
 	mask.Gameplay.Dante.artemisFixCloseRange = false;
 	mask.Gameplay.Dante.swapDancePierceInputs = false;
@@ -663,6 +667,8 @@ void CrimsonGameModes::SetGameModeMasked(uint8 mode) {
 	// This function sets the game mode using masked assignment,
 	// meaning it only updates fields that are obligatory,
 	// while ignoring the options that aren't obligatory for the mode.
+	const bool previousFreeGunCharge = activeCrimsonGameplay.Gameplay.Dante.freeGunCharge;
+	const uint8 previousPreset = activeCrimsonGameplay.GameMode.preset;
 	switch (mode) {
 	case GAMEMODEPRESETS::VANILLA:
 		AssignMembersMasked(activeCrimsonGameplay, VANILLA_PRESET, VANILLA_MASK);
@@ -673,6 +679,11 @@ void CrimsonGameModes::SetGameModeMasked(uint8 mode) {
 	case GAMEMODEPRESETS::STYLE_SWITCHER:
 		AssignMembersMasked(activeCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK);
 		AssignMembersMasked(queuedCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK);
+		// Vanilla forces Off, so coming from it we fall back to Style Switcher's Alternating default
+		if (previousPreset == GAMEMODEPRESETS::VANILLA) {
+			activeCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::ALTERNATING;
+			queuedCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::ALTERNATING;
+		}
 		activeCrimsonGameplayMask = STYLE_SWITCHER_MASK;
 		queuedConfig.Actor.enable = true;
 		break;
@@ -688,6 +699,11 @@ void CrimsonGameModes::SetGameModeMasked(uint8 mode) {
 	// Set the preset field explicitly
 	activeCrimsonGameplay.GameMode.preset = mode;
 	queuedCrimsonGameplay.GameMode.preset = mode;
+
+	// Startup toggles Actor before masked sync, so refresh the gun charge branches here.
+	if (activeCrimsonGameplay.Gameplay.Dante.freeGunCharge != previousFreeGunCharge) {
+		Actor::ToggleFreeGunCharge(activeConfig.Actor.enable);
+	}
 }
 
 void CrimsonGameModes::TrackGameMode() {
@@ -699,7 +715,9 @@ void CrimsonGameModes::TrackGameMode() {
 
 	// Use masked matching for each preset
 	bool matchesVanilla = ConfigsMatchMasked(activeCrimsonGameplay, VANILLA_PRESET, VANILLA_MASK);
-	bool matchesStyleSwitcher = ConfigsMatchMasked(activeCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK);
+	bool matchesStyleSwitcher = ConfigsMatchMasked(activeCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK) &&
+		(activeCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves == CONSECUTIVEDIRECTIONALMOVES::OFF ||
+		 activeCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves == CONSECUTIVEDIRECTIONALMOVES::ALTERNATING);
 	bool matchesCrimson = ConfigsMatchMasked(activeCrimsonGameplay, CRIMSON_PRESET, CRIMSON_MASK);
 
 	// Restore the original preset value
