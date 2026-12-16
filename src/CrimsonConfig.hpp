@@ -985,6 +985,9 @@ struct CrimsonConfig {
 			}
 		};
 
+		// Volumes Classic Visual Style muted, put back by Hybrid/Modern
+		uint8 preClassicVolumes[13] = { 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100 };
+
 		template <typename Self = CachedSettings>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
@@ -993,7 +996,8 @@ struct CrimsonConfig {
 				std::make_pair("lastMaxMeleeWeaponCountVergil", &Self::lastMaxMeleeWeaponCountVergil),
 				std::make_pair("lastEquippedMeleeWeapons", &Self::lastEquippedMeleeWeapons),
 				std::make_pair("lastEquippedRangedWeapons", &Self::lastEquippedRangedWeapons),
-				std::make_pair("lastEquippedMeleeWeaponsVergil", &Self::lastEquippedMeleeWeaponsVergil)
+				std::make_pair("lastEquippedMeleeWeaponsVergil", &Self::lastEquippedMeleeWeaponsVergil),
+				std::make_pair("preClassicVolumes", &Self::preClassicVolumes)
 			);
 		}
 	} CachedSettings;
