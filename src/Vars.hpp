@@ -4197,7 +4197,7 @@ struct PlayerActorDataBase : ActorDataBase {
     float effectAnchor[3]; // 0x3FCC // position the effectMatrices are rebuilt around every frame
     _(20);
     byte32 activeExpertise[8]; // 0x3FEC
-    _(32);
+    byte32 ownedExpertise[8]; // 0x400C
     byte32 queuedExpertise[8]; // 0x402C
     _(160);
     float maxHitPoints; // 0x40EC
@@ -4362,6 +4362,7 @@ static_assert(offsetof(PlayerActorDataBase, sumAttackCount) == 0x3FAE);
 static_assert(offsetof(PlayerActorDataBase, rotationOffset) == 0x3FB0);
 static_assert(offsetof(PlayerActorDataBase, effectAnchor) == 0x3FCC);
 static_assert(offsetof(PlayerActorDataBase, activeExpertise) == 0x3FEC);
+static_assert(offsetof(PlayerActorDataBase, ownedExpertise) == 0x400C);
 static_assert(offsetof(PlayerActorDataBase, queuedExpertise) == 0x402C);
 static_assert(offsetof(PlayerActorDataBase, maxHitPoints) == 0x40EC);
 static_assert(offsetof(PlayerActorDataBase, hitPoints) == 0x411C);

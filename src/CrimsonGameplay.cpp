@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <thread>
 #include <chrono>
+#include <bit>
 #include <math.h>
 #include <cstring>
 #include "../ThirdParty/glm/glm.hpp"
@@ -49,6 +50,9 @@
 #include "CrimsonAnimation.hpp"
 #include "CrimsonYamato.hpp"
 #include "CrimsonOnTick.hpp"
+
+extern "C" bool g_ConsecutiveDirectionalMoves_Full;
+extern "C" bool g_ConsecutiveDirectionalMoves_Bypassed;
 
 namespace CrimsonGameplay {
 
@@ -3234,288 +3238,131 @@ void FreeformSoftLockController(byte8* actorBaseAddr) {
 	}
 }
 
-void ConsecutiveDirectionalMoves(byte8* actorBaseAddr) {
-	using namespace ACTION_DANTE;
-	using namespace ACTION_VERGIL;
+namespace {
+
+struct DirectionalMoveFamily {
+	uint8 character;
+	uint8 firstAction;
+	uint8 lastAction;
+	uint8 word;
+	byte32 mask;
+};
+
+constexpr byte32 DirectionalMoveFamilyMask(int firstAction, int lastAction) {
+	const int firstBit = firstAction % 32;
+	const int lastBit = lastAction % 32;
+	const byte32 lowMask = (1u << firstBit) - 1u;
+	const byte32 highMask = 0xFFFFFFFFu >> (31 - lastBit);
+	return highMask & ~lowMask;
+}
+
+// Action ids line up with the expertise bit ids for these families.
+constexpr DirectionalMoveFamily MakeDirectionalMoveFamily(int character, int firstAction, int lastAction) {
+	return { static_cast<uint8>(character), static_cast<uint8>(firstAction), static_cast<uint8>(lastAction),
+		static_cast<uint8>(firstAction / 32), DirectionalMoveFamilyMask(firstAction, lastAction) };
+}
+
+constexpr DirectionalMoveFamily kDirectionalMoveFamilies[] = {
+	MakeDirectionalMoveFamily(CHARACTER::DANTE, ACTION_DANTE::REBELLION_STINGER_LEVEL_1, ACTION_DANTE::REBELLION_STINGER_LEVEL_2),
+	MakeDirectionalMoveFamily(CHARACTER::DANTE, ACTION_DANTE::CERBERUS_REVOLVER_LEVEL_1, ACTION_DANTE::CERBERUS_REVOLVER_LEVEL_2),
+	MakeDirectionalMoveFamily(CHARACTER::DANTE, ACTION_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_1, ACTION_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_3),
+	MakeDirectionalMoveFamily(CHARACTER::DANTE, ACTION_DANTE::NEVAN_REVERB_SHOCK_LEVEL_1, ACTION_DANTE::NEVAN_REVERB_SHOCK_LEVEL_2),
+	MakeDirectionalMoveFamily(CHARACTER::DANTE, ACTION_DANTE::BEOWULF_STRAIGHT_LEVEL_1, ACTION_DANTE::BEOWULF_STRAIGHT_LEVEL_2),
+	MakeDirectionalMoveFamily(CHARACTER::VERGIL, ACTION_VERGIL::YAMATO_RAPID_SLASH_LEVEL_1, ACTION_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2),
+	MakeDirectionalMoveFamily(CHARACTER::VERGIL, ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1, ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2),
+	MakeDirectionalMoveFamily(CHARACTER::VERGIL, ACTION_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_1, ACTION_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2),
+};
+
+const DirectionalMoveFamily* FindDirectionalMoveFamily(uint8 character, uint8 action) {
+	for (const auto& family : kDirectionalMoveFamilies) {
+		if (family.character == character && action >= family.firstAction && action <= family.lastAction) {
+			return &family;
+		}
+	}
+	return nullptr;
+}
+
+constexpr byte32 AlternateDirectionalMoveWord(byte32 activeWord, byte32 ownedWord, byte32 familyMask, bool alternate) {
+	byte32 word = activeWord & ~familyMask;
+	const byte32 highest = std::bit_floor(activeWord & familyMask);
+	if (highest == 0) {
+		return word;
+	}
+	word |= highest;
+	if (alternate) {
+		word |= std::bit_floor(ownedWord & familyMask & (highest - 1));
+	}
+	return word;
+}
+
+static_assert(AlternateDirectionalMoveWord(0x00000100u, 0x00000180u, 0x00000180u, true) == 0x00000180u);
+static_assert(AlternateDirectionalMoveWord(0x00000080u, 0x00000180u, 0x00000180u, true) == 0x00000080u);
+static_assert(AlternateDirectionalMoveWord(0x00000100u, 0x00000100u, 0x00000180u, true) == 0x00000100u);
+static_assert(AlternateDirectionalMoveWord(0x10000000u, 0x1C000000u, 0x1C000000u, true) == 0x18000000u);
+static_assert(AlternateDirectionalMoveWord(0x1C000000u, 0x1C000000u, 0x1C000000u, true) == 0x18000000u);
+static_assert(AlternateDirectionalMoveWord(0x18000000u, 0x1C000000u, 0x1C000000u, false) == 0x10000000u);
+static_assert(AlternateDirectionalMoveWord(0x00000102u, 0x00000180u, 0x00000180u, true) == 0x00000182u);
+
+uint8 TriggerTieredDirectionalMoves(byte8* actorBaseAddr, uint8(__fastcall* trampoline)(byte8*)) {
 	if (!actorBaseAddr) {
-		return;
+		return trampoline(actorBaseAddr);
 	}
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
-	if (!IsActiveCharacterActor(actorData)) return;
-	if (actorData.character != CHARACTER::DANTE && actorData.character != CHARACTER::VERGIL) return;
-	if (!activeCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves) return;
-	auto playerIndex = actorData.newPlayerIndex;
-	auto entityIndex = actorData.newEntityIndex;
-	auto lockOn = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON));
-	auto& gamepad = GetGamepad(actorData.newGamepad);
-	auto tiltDirection = GetRelativeTiltDirection(actorData);
-	auto radius = gamepad.leftStickRadius;
-	auto& actionTimer = (entityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer :
-		crimsonPlayer[playerIndex].actionTimerClone;
-	auto& stingerInput = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].stingerInput :
-		crimsonPlayer[playerIndex].stingerInputClone;
-	auto& risingStarInput = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].risingStarInput :
-		crimsonPlayer[playerIndex].risingStarInputClone;
-	auto& inAirLunarPhase = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inAirLunarPhase :
-		crimsonPlayer[playerIndex].inAirLunarPhaseClone;
-	auto& inYamatoHighTime = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inYamatoHighTime :
-		crimsonPlayer[playerIndex].inYamatoHighTimeClone;
-
-	static bool prevMeleeButton[PLAYER_COUNT][ENTITY_COUNT] = {};
-	bool meleeButtonDown = (gamepad.buttons[0] & GetBinding(BINDING::MELEE_ATTACK)) != 0;
-	bool meleeButtonPressed = meleeButtonDown && !prevMeleeButton[playerIndex][entityIndex];
-	prevMeleeButton[playerIndex][entityIndex] = meleeButtonDown;
-
-	static bool prevStyleButton[PLAYER_COUNT][ENTITY_COUNT] = {};
-	bool styleButtonDown = (gamepad.buttons[0] & GetBinding(BINDING::STYLE_ACTION)) != 0;
-	bool styleButtonPressed = styleButtonDown && !prevStyleButton[playerIndex][entityIndex];
-	prevStyleButton[playerIndex][entityIndex] = styleButtonDown;
-
-	auto triggerConsecutiveAttack = [&](bool condition, float minActionTime, int actionToTrigger) {
-		if (condition && actionTimer >= minActionTime && meleeButtonPressed && CanQueueMeleeAttack(actorData)) {
-			actorData.action = actionToTrigger;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-			actionTimer = 0.0f;
-			return true;
-		}
-
-		return false;
-	};
-
-	auto triggerConsecutiveAttackWithReset = [&](bool condition, float minActionTime, int actionToTrigger, bool& resetFlag) {
-		if (triggerConsecutiveAttack(condition, minActionTime, actionToTrigger)) {
-			resetFlag = false;
-			return true;
-		}
-
-		return false;
-	};
-
-	auto triggerConsecutiveStyleAttack = [&](bool condition, float minActionTime, int actionToTrigger) {
-		if (condition && actionTimer >= minActionTime && styleButtonPressed && CanQueueStyleAction(actorData)) {
-			actorData.action = actionToTrigger;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-			actionTimer = 0.0f;
-			return true;
-		}
-
-		return false;
-	};
-
-	if (actorData.character == CHARACTER::DANTE) {
-		auto weapon = actorData.newWeapons[actorData.meleeWeaponIndex];
-		auto rangedWeapon = actorData.newWeapons[actorData.rangedWeaponIndex];
-		// Consecutive Stinger level 2
-		triggerConsecutiveAttackWithReset(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::REBELLION && actorData.action == REBELLION_STINGER_LEVEL_2,
-			0.78f,
-			REBELLION_STINGER_LEVEL_2,
-			stingerInput.meleeReleasedStinger);
-
-		// Consecutive Stinger level 1
-		triggerConsecutiveAttackWithReset(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::REBELLION && actorData.action == REBELLION_STINGER_LEVEL_1,
-			0.38f,
-			REBELLION_STINGER_LEVEL_1,
-			stingerInput.meleeReleasedStinger);
-
-		// Override Serp's Stinger lvl 1 Intersperse
-		if (actorData.action == REBELLION_STINGER_LEVEL_1 && weapon == WEAPON::REBELLION &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::REBELLION_STINGER_LEVEL_2]) {
-			actorData.action = REBELLION_STINGER_LEVEL_2;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-			stingerInput.meleeReleasedStinger = false;
-		}
-
-		// Consecutive High Times
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::DOWN) && weapon == WEAPON::REBELLION && actorData.action == REBELLION_HIGH_TIME,
-			0.5f,
-			REBELLION_HIGH_TIME);
-
-		// Consecutive Cerberus Revolver lvl 2
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::CERBERUS && actorData.action == CERBERUS_REVOLVER_LEVEL_2,
-			0.78f,
-			CERBERUS_REVOLVER_LEVEL_2);
-
-		// Consecutive Cerberus Revolver lvl 1
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::CERBERUS && actorData.action == CERBERUS_REVOLVER_LEVEL_1,
-			0.38f,
-			CERBERUS_REVOLVER_LEVEL_1);
-
-		// Override Serp's Cerberus Revolver lvl 1 Intersperse
-		if (actorData.action == CERBERUS_REVOLVER_LEVEL_1 && weapon == WEAPON::CERBERUS &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::CERBERUS_REVOLVER_LEVEL_2]) {
-			actorData.action = CERBERUS_REVOLVER_LEVEL_2;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-		}
-
-		// Consecutive Cerberus Windmill
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::DOWN) && weapon == WEAPON::CERBERUS && actorData.action == CERBERUS_WINDMILL,
-			0.78f,
-			CERBERUS_WINDMILL);
-
-		// Consecutive Agni Rudra Jet Stream level 3
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::AGNI_RUDRA && actorData.action == AGNI_RUDRA_JET_STREAM_LEVEL_3,
-			0.38f,
-			AGNI_RUDRA_JET_STREAM_LEVEL_3);
-
-		// Consecutive Agni Rudra Jet Stream level 2
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::AGNI_RUDRA && actorData.action == AGNI_RUDRA_JET_STREAM_LEVEL_2,
-			0.38f,
-			AGNI_RUDRA_JET_STREAM_LEVEL_2);
-
-		// Consecutive Agni Rudra Jet Stream level 1
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::AGNI_RUDRA && actorData.action == AGNI_RUDRA_JET_STREAM_LEVEL_1,
-			0.38f,
-			AGNI_RUDRA_JET_STREAM_LEVEL_1);
-
-		// Override Serp's Agni Rudra Jet Stream lvl 1 Intersperse
-		if (actorData.action == AGNI_RUDRA_JET_STREAM_LEVEL_1 && weapon == WEAPON::AGNI_RUDRA &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_2]) {
-			actorData.action = AGNI_RUDRA_JET_STREAM_LEVEL_2;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-		}
-
-		// Override Serp's Agni Rudra Jet Stream lvl 2 Intersperse
-		if (actorData.action == AGNI_RUDRA_JET_STREAM_LEVEL_2 && weapon == WEAPON::AGNI_RUDRA &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::AGNI_RUDRA_JET_STREAM_LEVEL_3]) {
-			actorData.action = AGNI_RUDRA_JET_STREAM_LEVEL_3;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-		}
-
-		// Consecutive Agni Rudra Whirlwind
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::DOWN) && weapon == WEAPON::AGNI_RUDRA && actorData.action == AGNI_RUDRA_WHIRLWIND,
-			0.38f,
-			AGNI_RUDRA_WHIRLWIND);
-
-		// Consecutive Nevan Reverb Shock lvl 2
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::NEVAN && actorData.action == NEVAN_REVERB_SHOCK_LEVEL_2,
-			0.38f,
-			NEVAN_REVERB_SHOCK_LEVEL_2);
-
-		// Consecutive Nevan Reverb Shock lvl 1
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::NEVAN && actorData.action == NEVAN_REVERB_SHOCK_LEVEL_1,
-			0.38f,
-			NEVAN_REVERB_SHOCK_LEVEL_1);
-
-		// Override Serp's Nevan Reverb Shock lvl 1 Intersperse
-		if (actorData.action == NEVAN_REVERB_SHOCK_LEVEL_1 && weapon == WEAPON::NEVAN &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::NEVAN_REVERB_SHOCK_LEVEL_2]) {
-			actorData.action = NEVAN_REVERB_SHOCK_LEVEL_2;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-		}
-
-		// Consecutive Beowulf Straight lvl 2
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::BEOWULF_DANTE && actorData.action == BEOWULF_STRAIGHT_LEVEL_2,
-			0.38f,
-			BEOWULF_STRAIGHT_LEVEL_2);
-
-		// Consecutive Beowulf Straight lvl 1
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::BEOWULF_DANTE && actorData.action == BEOWULF_STRAIGHT_LEVEL_1,
-			0.38f,
-			BEOWULF_STRAIGHT_LEVEL_1);
-
-		// Override Serp's Beowulf Straight lvl 1 Intersperse
-		if (actorData.action == BEOWULF_STRAIGHT_LEVEL_1 && weapon == WEAPON::BEOWULF_DANTE &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::BEOWULF_STRAIGHT_LEVEL_2]) {
-			actorData.action = BEOWULF_STRAIGHT_LEVEL_2;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-		}
-
-		// Consecutive Shotgun Stinger
-		triggerConsecutiveStyleAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && rangedWeapon == WEAPON::SHOTGUN && actorData.action == SHOTGUN_GUN_STINGER,
-			0.38f,
-			SHOTGUN_GUN_STINGER);
-
+	const bool alternate = activeCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves == CONSECUTIVEDIRECTIONALMOVES::ALTERNATING;
+	// Vanilla already filters lower tiers; CCS still needs the scoped busy mask when alternation is off.
+	if (!activeConfig.Actor.enable && !alternate) {
+		return trampoline(actorBaseAddr);
 	}
-	else if (actorData.character == CHARACTER::VERGIL) {
-		auto weapon = actorData.newWeapons[actorData.activeMeleeWeaponIndex];
-		// Consecutive Rapid Slash level 2
-        triggerConsecutiveAttackWithReset(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::YAMATO_VERGIL && actorData.action == YAMATO_RAPID_SLASH_LEVEL_2,
-			0.78f,
-			YAMATO_RAPID_SLASH_LEVEL_2,
-			risingStarInput.meleeReleasedRisingStar);
+	if (!(actorData.state & STATE::BUSY) || (actorData.state & STATE::IN_AIR)) {
+		return trampoline(actorBaseAddr);
+	}
+	const auto* family = FindDirectionalMoveFamily(actorData.character, actorData.action);
+	if (!family) {
+		return trampoline(actorBaseAddr);
+	}
 
-		// Consecutive Rapid Slash level 1
-        triggerConsecutiveAttackWithReset(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::YAMATO_VERGIL && actorData.action == YAMATO_RAPID_SLASH_LEVEL_1,
-			0.38f,
-			YAMATO_RAPID_SLASH_LEVEL_1,
-			risingStarInput.meleeReleasedRisingStar);
+	auto& activeWord = actorData.activeExpertise[family->word];
+	const byte32 originalWord = activeWord;
+	// CCS projects ownership into activeExpertise; vanilla reads the native ownership bank.
+	const byte32 ownedWord = activeConfig.Actor.enable ? originalWord : actorData.ownedExpertise[family->word];
+	const byte32 effectiveWord = AlternateDirectionalMoveWord(originalWord, ownedWord, family->mask, alternate);
+	if (effectiveWord == originalWord) {
+		return trampoline(actorBaseAddr);
+	}
 
-		// Override Serp's Rapid Slash lvl 1 Intersperse
-		if (actorData.action == YAMATO_RAPID_SLASH_LEVEL_1 && weapon == WEAPON::YAMATO_VERGIL &&
-			ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_RAPID_SLASH_LEVEL_2]) {
-			actorData.action = YAMATO_RAPID_SLASH_LEVEL_2;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
+	// Scope the temporary word to the native call, then restore only the family bits.
+	activeWord = effectiveWord;
+	const uint8 result = trampoline(actorBaseAddr);
+	activeWord = (activeWord & ~family->mask) | (originalWord & family->mask);
+	return result;
+}
+
+} // namespace
+
+uint8 TriggerDirectionalMoves(byte8* actorBaseAddr, uint8(__fastcall* trampoline)(byte8*)) {
+	g_ConsecutiveDirectionalMoves_Full = activeCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves == CONSECUTIVEDIRECTIONALMOVES::FULL;
+	g_ConsecutiveDirectionalMoves_Bypassed = false;
+	if (!actorBaseAddr) {
+		return trampoline(actorBaseAddr);
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	const uint8 previousAction = actorData.action;
+	const uint8 result = TriggerTieredDirectionalMoves(actorBaseAddr, trampoline);
+	if (result == 1 && g_ConsecutiveDirectionalMoves_Bypassed && actorData.action == previousAction && actorData.lastAction == previousAction) {
+		// The action doesn't change, so our timers wouldn't restart on their own
+		if (IsActiveCharacterActor(actorData) && actorData.newPlayerIndex < PLAYER_COUNT) {
+			const auto playerIndex = actorData.newPlayerIndex;
+			const bool isMain = actorData.newEntityIndex == ENTITY::MAIN;
+			auto& actionTimer = isMain ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
+			auto& stingerInput = isMain ? crimsonPlayer[playerIndex].stingerInput : crimsonPlayer[playerIndex].stingerInputClone;
+			auto& risingStarInput = isMain ? crimsonPlayer[playerIndex].risingStarInput : crimsonPlayer[playerIndex].risingStarInputClone;
+			actionTimer = 0;
+			stingerInput.meleeReleasedStinger = false;
 			risingStarInput.meleeReleasedRisingStar = false;
 		}
-
-		// Consecutive Force Edge Stinger level 2
-		triggerConsecutiveAttackWithReset(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::YAMATO_FORCE_EDGE && actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2,
-			0.78f,
-			YAMATO_FORCE_EDGE_STINGER_LEVEL_2,
-			stingerInput.meleeReleasedStinger);
-
-		// Consecutive Force Edge Stinger level 1
-		triggerConsecutiveAttackWithReset(
-			lockOn && (tiltDirection == TILT_DIRECTION::UP) && weapon == WEAPON::YAMATO_FORCE_EDGE && actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1,
-			0.38f,
-			YAMATO_FORCE_EDGE_STINGER_LEVEL_1,
-			stingerInput.meleeReleasedStinger);
-
-		// Override Serp's Force Edge Stinger lvl 1 Intersperse
-		if (actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1 && weapon == WEAPON::YAMATO_FORCE_EDGE &&
-			ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2]) {
-			actorData.action = YAMATO_FORCE_EDGE_STINGER_LEVEL_2;
-			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-			stingerInput.meleeReleasedStinger = false;
-		}
-
-		// Consecutive Force Edge High Times
-		triggerConsecutiveAttack(
-			lockOn && (tiltDirection == TILT_DIRECTION::DOWN) && weapon == WEAPON::YAMATO_FORCE_EDGE && actorData.action == YAMATO_FORCE_EDGE_HIGH_TIME && !inYamatoHighTime,
-			0.5f,
-			YAMATO_FORCE_EDGE_HIGH_TIME);
-
-		// Consecutive Beowulf Lunar Phase lvl 2 -- buggy, let's not do it for now
-// 		triggerConsecutiveAttack(
-// 			lockOn && (tiltDirection == TILT_DIRECTION::UP) && actorData.action == ACTION_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2,
-// 			0.38f,
-// 			BEOWULF_LUNAR_PHASE_LEVEL_2);
-// 
-// 		// Consecutive Beowulf Lunar Phase lvl 1
-// 		triggerConsecutiveAttack(
-// 			lockOn && (tiltDirection == TILT_DIRECTION::UP) && actorData.action == ACTION_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_1,
-// 			0.38f,
-// 			BEOWULF_LUNAR_PHASE_LEVEL_1);
-// 
-// 		// Override Serp's Beowulf Lunar Phase lvl 1 Intersperse
-// 		if (actorData.action == ACTION_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_1 &&
-// 			ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2]) {
-// 			actorData.action = BEOWULF_LUNAR_PHASE_LEVEL_2;
-// 			func_1E0800_TriggerEvent(actorData, ACTOR_EVENT::ATTACK, 0, 0);
-// 		}
-// 
-// 		if (actorData.action == BEOWULF_LUNAR_PHASE_LEVEL_2 && actionTimer <= 0.001f && !inAirLunarPhase) {
-// 			CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110((uintptr_t)actorBaseAddr, 1, 6.83f, -0.35f);
-// 		}
 	}
+	g_ConsecutiveDirectionalMoves_Bypassed = false;
+	return result;
 }
 
 void BulletMagnetism(byte8* actorBaseAddr) {

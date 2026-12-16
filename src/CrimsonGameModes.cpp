@@ -70,7 +70,7 @@ CrimsonConfigGameplay CreateVanillaPreset() {
 	general.increasedEnemyJuggleTime = false;
 	general.fasterTurnRate = false;
 	general.disableSoulEaterInvis = false;
-	general.consecutiveDirectionalMoves = false;
+	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::OFF;
 
 	// Dante section
 	auto& dante = preset.Gameplay.Dante;
@@ -146,7 +146,7 @@ CrimsonConfigGameplay CreateStyleSwitcherPreset() {
 	general.disableSoulEaterInvis = false;
 	general.disableHeightRestriction = true;
 	general.fasterTurnRate = true;
-	general.consecutiveDirectionalMoves = false;
+	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::OFF;
 
 	// Dante section
 	auto& dante = preset.Gameplay.Dante;
@@ -237,7 +237,7 @@ CrimsonConfigGameplay CreateCrimsonPreset() {
 	general.increasedEnemyJuggleTime = true;
 	general.disableSoulEaterInvis = true;
 	general.fasterTurnRate = true;
-	general.consecutiveDirectionalMoves = true;
+	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::FULL;
 
 	// Dante section
 	auto& dante = preset.Gameplay.Dante;

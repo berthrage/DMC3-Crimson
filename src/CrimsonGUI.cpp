@@ -1808,6 +1808,12 @@ std::vector<std::string> SwordFormationShortcutNames = {
 	"Inverted",
 };
 
+std::vector<std::string> ConsecutiveDirectionalMovesNames = {
+	"Off",
+	"Alternating",
+	"Full",
+};
+
 std::vector<std::string> weaponWheelThemeNames = {
 	"Crimson",
 	"Crimson Early Beta",
@@ -13581,16 +13587,17 @@ void GeneralGameplayOptions() {
 				"4 Players -> 0.4");
 
 			ImGui::TableNextColumn();
-			GUI_PushDisable(!activeConfig.Actor.enable);
-			GUI_Checkbox2("Consecutive Directional Moves",
+			ImGui::PushItemWidth(itemWidth * 0.5f);
+			GUI_ComboVectorString2("Consecutive Directional Moves",
+				ConsecutiveDirectionalMovesNames,
 				activeCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves,
 				queuedCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves,
 				activeCrimsonGameplayMask.Gameplay.General.consecutiveDirectionalMoves);
-			GUI_PopDisable(!activeConfig.Actor.enable);
+			ImGui::PopItemWidth();
 			ImGui::SameLine();
-			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Allows Directional Moves like Stinger to be executed consecutively without another move in between.");
+			TooltipHelper("(?)", "Lets Directional Moves like Stinger be done back to back without another move in between.\n"
+				"Alternating: switches between the two highest unlocked levels (e.g. Stinger Lv. 2, Lv. 1, Lv. 2). Only for moves with more than one level unlocked.\n"
+				"Full: repeats the same level, works for every directional move.");
 
 			ImGui::EndTable();
 		}

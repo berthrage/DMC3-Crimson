@@ -29,6 +29,14 @@ namespace SWORDFORMATIONSHORTCUT {
 	};
 }
 
+namespace CONSECUTIVEDIRECTIONALMOVES {
+	enum {
+		OFF,
+		ALTERNATING,
+		FULL,
+	};
+}
+
 struct CrimsonConfigGameplay {
 	struct Gameplay {
 
@@ -52,7 +60,7 @@ struct CrimsonConfigGameplay {
 			float vanillaWeaponSwitchDelay = 12;
 			bool disableSoulEaterInvis = true;
 			bool multiplayerDamageScaling = true;
-			bool consecutiveDirectionalMoves = true;
+			uint8 consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::FULL;
             
 
 			// Templated so the metadata tuple only gets built in TUs that actually use it

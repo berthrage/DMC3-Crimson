@@ -93,6 +93,13 @@ namespace CrimsonDetours {
 		bool g_MistPass_Disable = false;
 		void MistPassDetour();
 
+		// ConsecutiveDirectionalMoves
+		uintptr_t g_ConsecutiveDirectionalMoves_ReturnAddr;
+		uintptr_t g_ConsecutiveDirectionalMoves_SkipAddr;
+		bool g_ConsecutiveDirectionalMoves_Full = false;
+		bool g_ConsecutiveDirectionalMoves_Bypassed = false;
+		void ConsecutiveDirectionalMovesDetour();
+
 		std::uint64_t g_ActorHitOverlay_ReturnAddrs[4];
 		decltype(&ApplyHitModelEffect) g_ActorHitOverlay_Call;
 		void ActorHitResetOverlayDetour();
@@ -2207,6 +2214,16 @@ void InitDetours() {
 	g_MistPass_SkipAddr = (uintptr_t)appBaseAddr + 0x4013F;
 	g_MistPass_MaskAddr = (uintptr_t)appBaseAddr + 0x560BA0;
 	MistPassHook->Toggle(true);
+
+	// CPlTriggerMoves_sub_1401E5B90, same action filter. Full Consecutive Directional Moves lets the current directional record through
+	// dmc3.exe+1E5D59 - 0F B6 47 04 - movzx eax,byte ptr [rdi+04]
+	// dmc3.exe+1E5D5D - 38 46 08 - cmp [rsi+08],al
+	// dmc3.exe+1E5D60 - 0F 84 C8 00 00 00 - je dmc3.exe+1E5E2E
+	static std::unique_ptr<Utility::Detour_t> ConsecutiveDirectionalMovesHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E5D59, &ConsecutiveDirectionalMovesDetour, 13);
+	g_ConsecutiveDirectionalMoves_ReturnAddr = ConsecutiveDirectionalMovesHook->GetReturnAddress();
+	g_ConsecutiveDirectionalMoves_SkipAddr = (uintptr_t)appBaseAddr + 0x1E5E2E;
+	ConsecutiveDirectionalMovesHook->Toggle(true);
 
 	// CameraHittingWallDetection
 	// dmc3.exe+60301 - 45 8B F7              - mov r14d,r15d

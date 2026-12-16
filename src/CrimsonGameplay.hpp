@@ -80,7 +80,7 @@ float DrainDTBar(float currentDT, float maxDT, float elapsedTime, bool dtOn, flo
 float DrainMirageGauge(float currentMP, float elapsedTime, float totalDrainTime);
 void LastEventStateQueue(byte8* actorBaseAddr);
 void FreeformSoftLockController(byte8* actorBaseAddr);
-void ConsecutiveDirectionalMoves(byte8* actorBaseAddr);
+uint8 TriggerDirectionalMoves(byte8* actorBaseAddr, uint8(__fastcall* trampoline)(byte8*));
 void BulletMagnetism(byte8* actorBaseAddr);
 void StoreInertia(byte8* actorBaseAddr);
 void InertiaController(byte8* actorBaseAddr);

@@ -675,13 +675,13 @@ namespace CrimsonFastcallDetours{
  }
 
  // dmc3.exe+1E5B90 - 40 55 - push rbp
- static void __fastcall CPlTriggerMoves_sub_1401E5B90(byte8* actorBaseAddr) {
-     typedef void(__fastcall* TriggerMovesTrampoline)(byte8*);
+ static uint8 __fastcall CPlTriggerMoves_sub_1401E5B90(byte8* actorBaseAddr) {
+     typedef uint8(__fastcall* TriggerMovesTrampoline)(byte8*);
      uintptr_t trampoline_raw = s_TriggerMovesHook->GetTrampoline();
      TriggerMovesTrampoline trampoline = (TriggerMovesTrampoline)trampoline_raw;
 
      CrimsonDarkslayer::UpdateMoveTable(actorBaseAddr);
-     trampoline(actorBaseAddr);
+     return CrimsonGameplay::TriggerDirectionalMoves(actorBaseAddr, trampoline);
  }
 
  // dmc3.exe+8DA10 - 48 89 5C 24 08 - mov [rsp+08],rbx

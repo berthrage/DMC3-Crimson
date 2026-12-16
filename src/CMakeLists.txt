@@ -103,6 +103,7 @@ set(MASM_SRC
     masm/CameraRecenter.asm
     masm/SkipCutscenes.asm
     masm/ScaleDoppelgangerFluxAlpha.asm
+    masm/ConsecutiveDirectionalMoves.asm
 )
 
 set (ASM_LIBS)
