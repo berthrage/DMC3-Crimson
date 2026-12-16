@@ -6927,6 +6927,7 @@ struct DarkslayerState {
     uint8 ownerCharacterIndex = 0;
     uint8 ownerEntityIndex = 0;
     bool styleFlashActive = false;
+    bool styleFlashAwarded = false;
     float styleSwitchLastFrame = 0; // switch clip frame last update, a drop means the clip wrapped
     bool engineMove = false;   // a game action (the Stinger placeholder) runs instead of one of ours
     bool quicksilverMatrix = false; // blade and sheath CDraws are in the quicksilver colour mode

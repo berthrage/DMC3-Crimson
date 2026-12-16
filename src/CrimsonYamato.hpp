@@ -10,5 +10,7 @@ void UpdateYamatoHighTime(byte8* actorBaseAddr, bool inYamatoHighTime);
 bool GetYamatoHighTimeEffectAlive(PlayerActorData& actorData, uintptr_t pub, uint8 expectedAction, bool& alive);
 bool SoftenYamatoHighTimeShake(PlayerActorData& actorData, uint8 preset);
 void ApplyYamatoHighTimeBladeTurn(byte8* weaponAddr);
+// characterSettings is Vergil's Character Settings 3 (actor+0x3DF8), the values the award reads
+void AwardSheathStyle(PlayerActorData& actorData, byte8* characterSettings);
 
 }

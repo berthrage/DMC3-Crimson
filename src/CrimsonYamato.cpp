@@ -56,9 +56,9 @@ static float s_yamatoHighTimeFrame[PLAYER_COUNT][ENTITY_COUNT];
 static bool s_yamatoHighTimeBladeFlipped[PLAYER_COUNT][ENTITY_COUNT] = {};
 
 // Combo 3's sheath award, style + DT when the enemy is close. ExecuteYamatoCombo3Move_sub_14021B650
-static void AwardYamatoSheathStyle(PlayerActorData& actorData) {
+void AwardSheathStyle(PlayerActorData& actorData, byte8* characterSettings) {
 	auto pool = CrimsonReversedCalls::GetActorPool();
-	auto settings = reinterpret_cast<uintptr_t>(actorData.actionData[5]); // actor+0x3DF8
+	auto settings = reinterpret_cast<uintptr_t>(characterSettings); // actor+0x3DF8
 	if (!pool || !pool[8] || !settings) return;
 	float searchRange = CrimsonReversedCalls::GetSheathStyleSearchRange();
 	uintptr_t closest = CrimsonReversedCalls::FindClosestActorInRange_sub_1401A5070(pool[8], &actorData.position, searchRange);
@@ -181,7 +181,7 @@ void UpdateYamatoHighTime(byte8* actorBaseAddr, bool inYamatoHighTime) {
 				// Combo 3's sheath click, Yamato sound type 11 index 2
 				CrimsonReversedCalls::PlaySFXWithPos_ByType_sub_140339930(CrimsonReversedCalls::GetSFXContext(),
 					2, (uintptr_t)&actorData.position, 11);
-				AwardYamatoSheathStyle(actorData);
+				AwardSheathStyle(actorData, actorData.actionData[5]);
 				s_yamatoHighTimeSheathSoundPlayed[playerIndex][entityIndex] = true;
 			}
 		}

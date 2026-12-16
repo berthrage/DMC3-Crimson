@@ -18,6 +18,7 @@
 #include "CrimsonProgression.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonSDL.hpp"
+#include "CrimsonYamato.hpp"
 #include "DMC3Input.hpp"
 #include "File.hpp"
 #include "Global.hpp"
@@ -325,6 +326,11 @@ float* GetYamatoSlashMatrix(DarkslayerState& state) {
     return anchor ? anchor->matrix : nullptr;
 }
 
+// The sheath click pays out like Vergil's Combo 3, with Vergil's settings since Dante's don't have them
+void AwardStyleFlash(PlayerActorData& actorData) {
+    CrimsonYamato::AwardSheathStyle(actorData, File_staticFiles[pl021][11]);
+}
+
 constexpr uint32 kYamatoDamageCount = 8;
 constexpr float kYamatoDamageScale  = 0.7f;
 DamageData s_yamatoDamage[kYamatoDamageCount];
@@ -576,6 +582,7 @@ void ExecuteCombo3(PlayerActorData& actorData, DarkslayerState& state) {
             SetBladeTip(state, true);
             state.bladePose = YAMATO_POSE::SLASH_TAIL;
             CrimsonFX::PlayVanillaEffect(EffectId::SLASH, GetYamatoSlashMatrix(state), actorData);
+            state.styleFlashAwarded = false;
             recoverState++;
         } else {
             if (actorData.weaponMotionState[6] == 5) {
@@ -591,6 +598,10 @@ void ExecuteCombo3(PlayerActorData& actorData, DarkslayerState& state) {
         if (CrimsonReversedCalls::CPlUpdateMotion_sub_1401EF8E0((uintptr_t)&actorData) == 4) {
             CrimsonReversedCalls::CPlReturnToNeutral_sub_1401E0030((uintptr_t)&actorData, 5);
         } else {
+            if (actorData.weaponMotionState[6] == 2 && !state.styleFlashAwarded) {
+                state.styleFlashAwarded = true;
+                AwardStyleFlash(actorData);
+            }
             if (actorData.weaponMotionState[6] == 1) {
                 state.bladePose = YAMATO_POSE::SHEATHED;
             }
@@ -697,6 +708,7 @@ void ExecuteUpperSlash(PlayerActorData& actorData, DarkslayerState& state) {
             StartClip(actorData, Clip::COMBO_TAIL);
             state.bladePose = YAMATO_POSE::SLASH_TAIL;
             CrimsonFX::PlayVanillaEffect(EffectId::SLASH, GetYamatoSlashMatrix(state), actorData);
+            state.styleFlashAwarded = false;
             recoverState++;
         } else {
             if (actorData.weaponMotionState[6] == 0xB) {
@@ -712,6 +724,11 @@ void ExecuteUpperSlash(PlayerActorData& actorData, DarkslayerState& state) {
         if (CrimsonReversedCalls::CPlUpdateMotion_sub_1401EF8E0((uintptr_t)&actorData) == 4) {
             CrimsonReversedCalls::CPlReturnToNeutral_sub_1401E0030((uintptr_t)&actorData, 5);
         } else {
+            // Same place Vergil's Combo 3 awards, lines up with the tail clip's sheath click
+            if (actorData.weaponMotionState[6] == 2 && !state.styleFlashAwarded) {
+                state.styleFlashAwarded = true;
+                AwardStyleFlash(actorData);
+            }
             if (actorData.weaponMotionState[6] == 1) {
                 state.bladePose = YAMATO_POSE::SHEATHED;
             }
