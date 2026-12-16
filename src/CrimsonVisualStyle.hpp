@@ -20,6 +20,7 @@ struct VisualStyleTracking {
 	bool styleRanksMeter = true;
 	bool stylishPtsCounter = true;
 	bool lockOn = true;
+	bool doppelgangerFlux = true;
 	std::string selectedHUD = "Crimson HUD 2.0";
 	std::string titleScreen = "Crimson";
 
@@ -35,6 +36,7 @@ struct VisualStyleTracking {
 			std::make_pair("styleRanksMeter", &Self::styleRanksMeter),
 			std::make_pair("stylishPtsCounter", &Self::stylishPtsCounter),
 			std::make_pair("lockOn", &Self::lockOn),
+			std::make_pair("doppelgangerFlux", &Self::doppelgangerFlux),
 			std::make_pair("selectedHUD", &Self::selectedHUD),
 			std::make_pair("titleScreen", &Self::titleScreen)
 		);

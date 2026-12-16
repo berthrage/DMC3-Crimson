@@ -1283,4 +1283,198 @@ void UpdateYawEffectMatrix(PlayerActorData& actorData) {
     matrix[14] = actorData.effectAnchor[2];
 }
 
+namespace {
+
+constexpr int FLUX_SLOT_COUNT = PLAYER_COUNT * CHARACTER_COUNT;
+constexpr int FLUX_MAX_MATCHES = 16;
+constexpr int FLUX_GROUP = 3;
+constexpr uint16 FLUX_INDEX = 0x3C;
+constexpr uintptr_t CVALUE_VTABLE_RVA = 0x508680;
+constexpr uintptr_t CGENERATOR_VTABLE_RVA = 0x5073F8;
+constexpr uint32 FLUX_DIRECT_EFFECT_A = 0x609;
+constexpr uint32 FLUX_DIRECT_EFFECT_B = 0x60A;
+constexpr uint32 FLUX_EMITTED_EFFECT = 0x14F;
+constexpr uintptr_t WORK_LAYER_HEAD_OFFSET = 0xB * sizeof(uintptr_t);
+constexpr uintptr_t WORK_NEXT_OFFSET = 0x30;
+
+struct DoppelgangerFluxSlot {
+    alignas(16) float anchor[16];
+    uint32 color = 0;
+    bool desired = false;
+    bool hadEffect = false;
+    bool loggedFailure = false;
+};
+
+DoppelgangerFluxSlot s_fluxSlots[FLUX_SLOT_COUNT];
+
+bool IsFluxCloneVisible(const PlayerActorDataBase& clone) {
+    return clone.visibility != 0 && !clone.dead;
+}
+
+} // namespace
+
+// Sustained electric layer on the Doppelganger clone, coloured by cloneRate.
+void UpdateDoppelgangerFlux() {
+    for (auto& slot : s_fluxSlots) {
+        slot.desired = false;
+    }
+
+    if (g_scene == SCENE::GAME && !InCutscene()) {
+        if (activeConfig.Actor.enable) {
+            ForEachSpawnedPlayerActor([&](PlayerActorData& owner, NewActorData&, uint8 playerIndex, uint8 characterIndex, uint8 entityIndex) {
+                if (entityIndex != ENTITY::MAIN || playerIndex >= PLAYER_COUNT || characterIndex >= CHARACTER_COUNT) return;
+                if (!owner.cloneActorBaseAddr) return;
+
+                bool active = false;
+                if (owner.character == CHARACTER::DANTE) {
+                    active = activeCrimsonConfig.VisualStyle.doppelgangerFlux &&
+                        (owner.doppelganger || owner.cloneStatus == CLONE_STATUS::ACTIVE);
+                } else if (owner.character == CHARACTER::VERGIL) {
+                    active = activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger && owner.doppelganger;
+                }
+                if (!active || owner.cloneRate > 2) return;
+
+                auto& clone = *reinterpret_cast<PlayerActorData*>(owner.cloneActorBaseAddr);
+                if (!IsFluxCloneVisible(clone)) return;
+                if (clone.newPlayerIndex >= PLAYER_COUNT || clone.newCharacterIndex >= CHARACTER_COUNT || clone.newEntityIndex >= ENTITY_COUNT) return;
+                auto& cloneNewActorData = GetNewActorData(clone.newPlayerIndex, clone.newCharacterIndex, clone.newEntityIndex);
+                if (cloneNewActorData.baseAddr != reinterpret_cast<byte8*>(&clone) || cloneNewActorData.visibility == Visibility_Hide) return;
+
+                auto* metadata = CREATE_EFFECT_BONE_LOOKUP::GetBoneMetadataFromNewPool(clone,
+                    CREATE_EFFECT_BONE_LOOKUP::GetCreateEffectBoneSlot(clone, 1));
+                auto* physics = CREATE_EFFECT_BONE_LOOKUP::GetBonePhysicsData(metadata);
+                if (!physics) return;
+
+                auto& slot = s_fluxSlots[playerIndex * CHARACTER_COUNT + characterIndex];
+                std::memcpy(slot.anchor, physics, sizeof(float) * 16);
+                slot.color = CrimsonUtil::Uint8toAABBGGRR(activeCrimsonConfig.VFX.doppelgangerFluxColors[owner.cloneRate]);
+                slot.desired = (slot.color >> 24) != 0;
+            });
+        } else {
+            auto* owner = GetVanillaPlayerActor();
+            if (owner && owner->character == CHARACTER::DANTE && activeCrimsonConfig.VisualStyle.doppelgangerFlux &&
+                (owner->doppelganger || owner->cloneStatus == CLONE_STATUS::ACTIVE) &&
+                owner->cloneRate <= 2 && owner->cloneActorBaseAddr) {
+                auto& clone = *reinterpret_cast<PlayerActorDataBase*>(owner->cloneActorBaseAddr);
+                if (IsFluxCloneVisible(clone)) {
+                    uint32 boneSlot = CrimsonReversedCalls::CPlGetActiveModelIndex_sub_1401FAA50(reinterpret_cast<uintptr_t>(&clone)) + 1;
+                    auto* metadata = CREATE_EFFECT_BONE_LOOKUP::GetBoneMetadataFromBasePool(clone, boneSlot);
+                    auto* physics = CREATE_EFFECT_BONE_LOOKUP::GetBonePhysicsData(metadata);
+                    if (physics) {
+                        auto& slot = s_fluxSlots[0];
+                        std::memcpy(slot.anchor, physics, sizeof(float) * 16);
+                        slot.color = CrimsonUtil::Uint8toAABBGGRR(activeCrimsonConfig.VFX.doppelgangerFluxColors[owner->cloneRate]);
+                        slot.desired = (slot.color >> 24) != 0;
+                    }
+                }
+            }
+        }
+    }
+
+    bool anyDesired = false;
+    bool anyPrior = false;
+    for (auto& slot : s_fluxSlots) {
+        anyDesired |= slot.desired;
+        anyPrior |= slot.hadEffect;
+        if (!slot.desired) {
+            slot.loggedFailure = false;
+        }
+    }
+    if (!anyDesired && !anyPrior) return;
+
+    uintptr_t matches[FLUX_SLOT_COUNT][FLUX_MAX_MATCHES] = {};
+    uint8 matchCounts[FLUX_SLOT_COUNT] = {};
+
+    auto* manager = CrimsonReversedCalls::sCWorkManager();
+    if (!manager) return;
+    const uintptr_t cValueVtable = reinterpret_cast<uintptr_t>(appBaseAddr + CVALUE_VTABLE_RVA);
+    uintptr_t object = *reinterpret_cast<uintptr_t*>(manager + WORK_LAYER_HEAD_OFFSET);
+    int visited = 0;
+    while (object && visited++ < 4096) {
+        uintptr_t next = *reinterpret_cast<uintptr_t*>(object + WORK_NEXT_OFFSET);
+        if (*reinterpret_cast<uintptr_t*>(object) == cValueVtable) {
+            auto& value = *reinterpret_cast<CValue_t*>(object);
+            if ((value.lifeState == 1 || value.lifeState == 2) && value.group == FLUX_GROUP && value.index == FLUX_INDEX) {
+                for (int slotIndex = 0; slotIndex < FLUX_SLOT_COUNT; ++slotIndex) {
+                    if (value.parentMatrix != static_cast<void*>(&s_fluxSlots[slotIndex].anchor[0])) continue;
+                    if (matchCounts[slotIndex] < FLUX_MAX_MATCHES) {
+                        matches[slotIndex][matchCounts[slotIndex]++] = object;
+                    }
+                    break;
+                }
+            }
+        }
+        object = next;
+    }
+
+    for (int slotIndex = 0; slotIndex < FLUX_SLOT_COUNT; ++slotIndex) {
+        auto& slot = s_fluxSlots[slotIndex];
+        int keep = -1;
+        if (slot.desired) {
+            for (int i = 0; i < matchCounts[slotIndex]; ++i) {
+                auto& value = *reinterpret_cast<CValue_t*>(matches[slotIndex][i]);
+                if (value.colorMode == 2 && value.color == slot.color) {
+                    keep = i;
+                    break;
+                }
+            }
+        }
+        for (int i = 0; i < matchCounts[slotIndex]; ++i) {
+            if (i == keep) continue;
+            CrimsonReversedCalls::Destroy_sub_1403261E0(reinterpret_cast<void*>(matches[slotIndex][i]));
+        }
+        if (!slot.desired) {
+            slot.hadEffect = false;
+            continue;
+        }
+        if (keep >= 0) {
+            slot.hadEffect = true;
+            slot.loggedFailure = false;
+            continue;
+        }
+        uintptr_t effectAddr = CrimsonReversedCalls::PlayVFX_sub_1402E7CA0(FLUX_GROUP, FLUX_INDEX, 0, 8);
+        if (!effectAddr) {
+            slot.hadEffect = false;
+            if (!slot.loggedFailure) {
+                slot.loggedFailure = true;
+                Log("Doppelganger flux effect allocation failed (slot %u)", (uint32)slotIndex);
+            }
+            continue;
+        }
+        auto& effect = *reinterpret_cast<CValue_t*>(effectAddr);
+        effect.parentMatrix = static_cast<void*>(&slot.anchor[0]);
+        effect.ownerFlag = 1;
+        effect.attachFlag = 1;
+        effect.colorMode = 2;
+        effect.color = slot.color;
+        slot.hadEffect = true;
+        slot.loggedFailure = false;
+    }
+}
+
+uint32 ScaleDoppelgangerFluxAlpha(const void* owner, uint32 alpha, uint32 effectIndex) {
+    if (!owner || alpha == 0) return alpha;
+
+    uintptr_t expectedVtable;
+    if (effectIndex == FLUX_EMITTED_EFFECT) {
+        expectedVtable = reinterpret_cast<uintptr_t>(appBaseAddr + CGENERATOR_VTABLE_RVA);
+    } else if (effectIndex == FLUX_DIRECT_EFFECT_A || effectIndex == FLUX_DIRECT_EFFECT_B) {
+        expectedVtable = reinterpret_cast<uintptr_t>(appBaseAddr + CVALUE_VTABLE_RVA);
+    } else {
+        return alpha;
+    }
+    if (*reinterpret_cast<const uintptr_t*>(owner) != expectedVtable) return alpha;
+
+    const void* anchor = effectIndex == FLUX_EMITTED_EFFECT
+        ? reinterpret_cast<const CGenerator*>(owner)->matrixPtr
+        : reinterpret_cast<const CValue_t*>(owner)->parentMatrix;
+    if (!anchor) return alpha;
+
+    for (const auto& slot : s_fluxSlots) {
+        if (static_cast<const void*>(&slot.anchor[0]) != anchor) continue;
+        return (alpha * (slot.color >> 24) + 127) / 255;
+    }
+    return alpha;
+}
+
 }

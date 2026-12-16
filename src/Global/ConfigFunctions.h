@@ -641,6 +641,16 @@ void LoadConfig()
 
 	MigrateCameraAccelerationKeys(crimsonConfigRoot);
 
+	// Classic configs predate Doppelganger Flux; keep it off when the key is missing.
+	bool classicVisualStyleMissingFlux = false;
+	if (crimsonConfigRoot.HasMember("VisualStyle") && crimsonConfigRoot["VisualStyle"].IsObject()) {
+		auto& visualStyle = crimsonConfigRoot["VisualStyle"];
+		if (!visualStyle.HasMember("doppelgangerFlux") && visualStyle.HasMember("preset")
+			&& visualStyle["preset"].IsUint() && visualStyle["preset"].GetUint() == VISUALSTYLEPRESETS::CLASSIC) {
+			classicVisualStyleMissingFlux = true;
+		}
+	}
+
 	// CreateMembers would add the new key, so remember whether the file had it.
 	bool hadProfileData = false;
 	if (crimsonConfigRoot.HasMember("Actor") && crimsonConfigRoot["Actor"].IsObject()) {
@@ -681,6 +691,10 @@ void LoadConfig()
 
 	ToConfig(queuedConfig);
 	ParseConfig(crimsonConfigRoot, queuedCrimsonConfig);
+
+	if (classicVisualStyleMissingFlux) {
+		queuedCrimsonConfig.VisualStyle.doppelgangerFlux = false;
+	}
 
 	if (hadOldCameraSensitivity) {
 		queuedCrimsonConfig.Camera.sensitivityLevel = LegacyPadSensitivityLevel(oldCameraSensitivity);

@@ -13128,6 +13128,34 @@ void VisualSection(size_t defaultFontSize) {
 			ImGui::EndTable();
 		}
 	}
+
+	GUI_Checkbox2("Doppelganger Flux", activeCrimsonConfig.VisualStyle.doppelgangerFlux, queuedCrimsonConfig.VisualStyle.doppelgangerFlux);
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("Dante only. Adds sustained lightning to Dante's Doppelganger, using the delay palette shared by Dante and Vergil.\n"
+			"Vergil's Mirage Trigger always uses it when active, regardless of this checkbox. VFX Colors are unaffected.\n"
+			"Swatch opacity scales the lightning: 100% stock strength, 0% hidden.");
+	}
+
+	const char* fluxDelayNames[3] = { "Haste", "Medium", "Full Delay" };
+	for (int delay = 0; delay < 3; ++delay) {
+		ImGui::SameLine();
+		if (GUI_ColorEdit4("", queuedCrimsonConfig.VFX.doppelgangerFluxColors[delay],
+				ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaPreview | ImGuiColorEditFlags_AlphaBar)) {
+			CopyMemory(&activeCrimsonConfig.VFX.doppelgangerFluxColors[delay],
+				&queuedCrimsonConfig.VFX.doppelgangerFluxColors[delay],
+				sizeof(activeCrimsonConfig.VFX.doppelgangerFluxColors[delay]));
+		}
+		ImGui::SameLine();
+		ImGui::Text(fluxDelayNames[delay]);
+	}
+
+	ImGui::SameLine();
+	if (GUI_ResetButton()) {
+		CopyMemory(&activeCrimsonConfig.VFX.doppelgangerFluxColors, &defaultCrimsonConfig.VFX.doppelgangerFluxColors,
+			sizeof(activeCrimsonConfig.VFX.doppelgangerFluxColors));
+		CopyMemory(&queuedCrimsonConfig.VFX.doppelgangerFluxColors, &defaultCrimsonConfig.VFX.doppelgangerFluxColors,
+			sizeof(queuedCrimsonConfig.VFX.doppelgangerFluxColors));
+	}
 	
 	ImGui::Text("");
 

@@ -23,6 +23,7 @@ static const VisualStyleTracking CLASSIC_TRACKING = []() {
 	t.styleRanksMeter    = false;
 	t.stylishPtsCounter  = false;
 	t.lockOn             = false;
+	t.doppelgangerFlux   = false;
 	t.selectedHUD        = "Classic HUD";
 	t.titleScreen        = "Classic";
 	return t;
@@ -61,6 +62,7 @@ void PopulateTracking(VisualStyleTracking& t, const CrimsonConfig& c) {
 	t.styleRanksMeter   = c.CrimsonHudAddons.styleRanksMeter;
 	t.stylishPtsCounter = c.CrimsonHudAddons.stylishPtsCounter;
 	t.lockOn            = c.CrimsonHudAddons.lockOn;
+	t.doppelgangerFlux  = c.VisualStyle.doppelgangerFlux;
 	t.selectedHUD       = c.HudOptions.selectedHUD;
 	t.titleScreen       = c.GUI.titleScreen;
 }
@@ -132,6 +134,7 @@ void SetVisualStylePreset(uint8 mode) {
 		cfg.CrimsonHudAddons.styleRanksMeter    = chosen->styleRanksMeter;
 		cfg.CrimsonHudAddons.stylishPtsCounter  = chosen->stylishPtsCounter;
 		cfg.CrimsonHudAddons.lockOn             = chosen->lockOn;
+		cfg.VisualStyle.doppelgangerFlux         = chosen->doppelgangerFlux;
 		// HudOptions
 		cfg.HudOptions.selectedHUD              = chosen->selectedHUD;
 		if (titleApplied) {

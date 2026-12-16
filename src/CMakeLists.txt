@@ -101,6 +101,7 @@ set(MASM_SRC
     masm/MouseCameraYaw.asm
     masm/CameraRecenter.asm
     masm/SkipCutscenes.asm
+    masm/ScaleDoppelgangerFluxAlpha.asm
 )
 
 set (ASM_LIBS)

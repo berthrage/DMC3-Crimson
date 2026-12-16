@@ -13,6 +13,9 @@ byte8* ComputeLockOnScreenData(PlayerActorData& actorData, const CameraData& cam
 void CalculateViewProperties(byte8* actorBaseAddr);
 void DTExplosionFXController(byte8* actorBaseAddr);
 void StyleRankHudFadeoutController();
+void UpdateDoppelgangerFlux();
+// Called from the CEffect model draw hook; scales the flux layer's native alpha by the swatch alpha.
+uint32 ScaleDoppelgangerFluxAlpha(const void* owner, uint32 alpha, uint32 effectIndex);
 
 #pragma endregion
 

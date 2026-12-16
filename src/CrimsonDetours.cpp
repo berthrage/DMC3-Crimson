@@ -48,6 +48,7 @@
 #include "CrimsonMouse.hpp"
 #include "CrimsonMouseCamera.hpp"
 #include "CrimsonStageInteraction.hpp"
+#include "CrimsonFX.hpp"
 
 namespace CrimsonDetours {
 
@@ -79,6 +80,11 @@ namespace CrimsonDetours {
 		std::uint64_t g_AddToMirageGauge_ReturnAddr;
 		void AddToMirageGaugeDetour();
 		void* g_AddToMirageGaugeCall;
+
+		// ScaleDoppelgangerFluxAlpha
+		std::uint64_t g_ScaleDoppelgangerFluxAlpha_ReturnAddr;
+		decltype(&CrimsonFX::ScaleDoppelgangerFluxAlpha) g_ScaleDoppelgangerFluxAlpha_Call;
+		void ScaleDoppelgangerFluxAlphaDetour();
 
 		std::uint64_t g_ActorHitOverlay_ReturnAddrs[4];
 		decltype(&ApplyHitModelEffect) g_ActorHitOverlay_Call;
@@ -2173,6 +2179,17 @@ void InitDetours() {
 	g_AddToMirageGauge_ReturnAddr = AddToMirageGaugeHook->GetReturnAddress();
 	AddToMirageGaugeHook->Toggle(true);
 	g_AddToMirageGaugeCall = &AddingToPlayersMirageGauge;
+
+	// dmc3.exe+2E6878 - 4C 8B 07 - mov r8,[rdi]
+	// dmc3.exe+2E687B - 48 8B CF - mov rcx,rdi
+	// CEffect_DrawModel_sub_1402E6040, ESI is the native alpha reused for the packed tint and SetMeshAlpha.
+	static std::unique_ptr<Utility::Detour_t> scaleDoppelgangerFluxAlphaHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2E6878, &ScaleDoppelgangerFluxAlphaDetour, 6);
+	g_ScaleDoppelgangerFluxAlpha_ReturnAddr = scaleDoppelgangerFluxAlphaHook->GetReturnAddress();
+	g_ScaleDoppelgangerFluxAlpha_Call = &CrimsonFX::ScaleDoppelgangerFluxAlpha;
+	if (!scaleDoppelgangerFluxAlphaHook->Toggle(true)) {
+		Log("Doppelganger flux: couldn't hook model draw alpha");
+	}
 
 	// CameraHittingWallDetection
 	// dmc3.exe+60301 - 45 8B F7              - mov r14d,r15d

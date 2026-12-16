@@ -5086,6 +5086,70 @@ static_assert(offsetof(CGenerator, position) == 0xB0);
 static_assert(offsetof(CGenerator, matrixPtr) == 0xC0);
 static_assert(offsetof(CGenerator, color) == 0xE0);
 
+struct CValue_t { // 0x150, PlayVFX group 3 work object (CValue)
+    void* vftable; // 0x00
+    uint8 state; // 0x08
+    _(7);
+    uint32 speedMask; // 0x10
+    float speed; // 0x14
+    float speedScale; // 0x18
+    uint32 lifeState; // 0x1C
+    _(0x10);
+    CValue_t* next; // 0x30 CWork layer list link
+    _(0x28);
+    int32 endSignal; // 0x60
+    uint8 paused; // 0x64
+    uint8 ownerFlag; // 0x65
+    uint8 hidden; // 0x66
+    _(1);
+    int32 group; // 0x68
+    uint16 index; // 0x6C
+    _(2);
+    float startDelay; // 0x70
+    _(4);
+    void* owner; // 0x78
+    float matrix[16]; // 0x80
+    void* parentMatrix; // 0xC0
+    void* unk_C8; // 0xC8
+    uint8 endAsLoop; // 0xD0
+    _(7);
+    uint32 attachFlag; // 0xD8 1 = native attachment
+    uint32 colorMode; // 0xDC 2 = custom colour, RGB only, inherited by children
+    uint32 color; // 0xE0 packed AABBGGRR
+    _(0xC);
+    float elapsed; // 0xF0 child delay timer
+    _(4);
+    void* children[8]; // 0xF8 child effect pointers
+    _(0x10);
+    void* dataRecord; // 0x148 VfxValueTable record
+};
+
+static_assert(offsetof(CValue_t, vftable) == 0x00);
+static_assert(offsetof(CValue_t, state) == 0x08);
+static_assert(offsetof(CValue_t, speedMask) == 0x10);
+static_assert(offsetof(CValue_t, speed) == 0x14);
+static_assert(offsetof(CValue_t, speedScale) == 0x18);
+static_assert(offsetof(CValue_t, lifeState) == 0x1C);
+static_assert(offsetof(CValue_t, next) == 0x30);
+static_assert(offsetof(CValue_t, endSignal) == 0x60);
+static_assert(offsetof(CValue_t, paused) == 0x64);
+static_assert(offsetof(CValue_t, ownerFlag) == 0x65);
+static_assert(offsetof(CValue_t, hidden) == 0x66);
+static_assert(offsetof(CValue_t, group) == 0x68);
+static_assert(offsetof(CValue_t, index) == 0x6C);
+static_assert(offsetof(CValue_t, startDelay) == 0x70);
+static_assert(offsetof(CValue_t, owner) == 0x78);
+static_assert(offsetof(CValue_t, matrix) == 0x80);
+static_assert(offsetof(CValue_t, parentMatrix) == 0xC0);
+static_assert(offsetof(CValue_t, endAsLoop) == 0xD0);
+static_assert(offsetof(CValue_t, attachFlag) == 0xD8);
+static_assert(offsetof(CValue_t, colorMode) == 0xDC);
+static_assert(offsetof(CValue_t, color) == 0xE0);
+static_assert(offsetof(CValue_t, elapsed) == 0xF0);
+static_assert(offsetof(CValue_t, children) == 0xF8);
+static_assert(offsetof(CValue_t, dataRecord) == 0x148);
+static_assert(sizeof(CValue_t) == 0x150);
+
 class CPl021Shl02Actor { // JDCShl
 public:
 	uint8_t aliveStatus; //0x0008

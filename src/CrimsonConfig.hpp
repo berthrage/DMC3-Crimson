@@ -301,12 +301,14 @@ struct CrimsonConfig {
 	struct VisualStyle {
 		uint8 preset = VISUALSTYLEPRESETS::MODERN;
 		bool tieVisualStyleToGameMode = false;
+		bool doppelgangerFlux = true;
 
 		template <typename Self = VisualStyle>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
 				std::make_pair("preset", &Self::preset),
-				std::make_pair("tieVisualStyleToGameMode", &Self::tieVisualStyleToGameMode)
+				std::make_pair("tieVisualStyleToGameMode", &Self::tieVisualStyleToGameMode),
+				std::make_pair("doppelgangerFlux", &Self::doppelgangerFlux)
 			);
 		}
 	} VisualStyle;
@@ -558,6 +560,11 @@ struct CrimsonConfig {
 		bool dtExplosionVFX = true;
 		uint8 dtExplosionColorDante[4] = { 48, 0, 10, 255 };
 		uint8 dtExplosionColorVergil[4] = { 2, 16, 43, 255 };
+		uint8 doppelgangerFluxColors[3][4] = {
+			{ 0xF7, 0x20, 0x20, 0x33 },
+			{ 0xFC, 0xFF, 0x00, 0x33 },
+			{ 0x00, 0x00, 0xFF, 0x33 },
+		};
 		bool dtActivationVibration = true;
 		bool originalJDCReference = false;
 
@@ -571,6 +578,7 @@ struct CrimsonConfig {
 				std::make_pair("dtExplosionVFX", &Self::dtExplosionVFX),
 				std::make_pair("dtExplosionColorDante", &Self::dtExplosionColorDante),
 				std::make_pair("dtExplosionColorVergil", &Self::dtExplosionColorVergil),
+				std::make_pair("doppelgangerFluxColors", &Self::doppelgangerFluxColors),
 				std::make_pair("dtActivationVibration", &Self::dtActivationVibration),
 				std::make_pair("originalJDCReference", &Self::originalJDCReference)
 			);

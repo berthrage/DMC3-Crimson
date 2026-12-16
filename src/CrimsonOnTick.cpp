@@ -36,6 +36,7 @@
 #include "CrimsonHighFPSFixes.hpp"
 #include "HUD.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonFX.hpp"
 #include "CrimsonDarkslayer.hpp"
 
 
@@ -1759,6 +1760,7 @@ void TriggerOnTickFuncs() {
 	g_VergilUnlocked = ((*reinterpret_cast<uint8*>(appBaseAddr + 0x564595) & 0x10) != 0);
 
 	CallGameplayFuncs();
+	CrimsonFX::UpdateDoppelgangerFlux();
 	ForceDifficultyController();
 	MultiplayerDamageScaling();
 	ControlMenuFadeouts();
