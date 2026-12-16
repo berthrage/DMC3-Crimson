@@ -212,6 +212,16 @@ extern "C" {
 	void FixBlisteringSwordsSpreadDetour1();
 	void FixBlisteringSwordsSpreadDetour2();
 
+	// FixRoundTripHighFPS
+	std::uint64_t g_FixRoundTripHitDelay_ReturnAddr1;
+	std::uint64_t g_FixRoundTripHitDelay_ReturnAddr2;
+	std::uint64_t g_FixRoundTripVertical_ReturnAddr1;
+	std::uint64_t g_FixRoundTripVertical_ReturnAddr2;
+	void FixRoundTripHitDelayDetour1();
+	void FixRoundTripHitDelayDetour2();
+	void FixRoundTripVerticalDetour1();
+	void FixRoundTripVerticalDetour2();
+
 	// FixCStageSetHang2Physics -- Chained metal balls: per tick damping, resting pull, gravity and hit impulse.
 	std::uint64_t g_FixCStageSetHang2_Damping_ReturnAddr;
 	std::uint64_t g_FixCStageSetHang2_Settle_ReturnAddr;
@@ -1054,6 +1064,46 @@ void FixBlisteringSwordsSpread(bool enable) {
 	run = enable;
 }
 
+// Round Trip's hit delay reload throws away the overshoot, so it hits more often at higher fps, and
+// it chases the target height by a flat 2.5 per tick. Carry the overshoot and scale the step by speed.
+void FixRoundTripHighFPS(bool enable) {
+	using namespace Utility;
+
+	static bool run = false;
+	if (run == enable) {
+		return;
+	}
+
+	// From RoundTripUpdate_sub_1401D85D0:
+	// dmc3.exe+1D8692 - 89 87 14 0E 00 00 - mov [rdi+00000E14],eax { hit delay reload }
+	static std::unique_ptr<Utility::Detour_t> roundTripHitDelayHook1 =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1D8692, &FixRoundTripHitDelayDetour1, 6);
+	g_FixRoundTripHitDelay_ReturnAddr1 = roundTripHitDelayHook1->GetReturnAddress();
+	roundTripHitDelayHook1->Toggle(enable);
+
+	// From RoundTripRetuningUpdate_sub_1401D9100:
+	// dmc3.exe+1D92BC - 89 87 14 0E 00 00 - mov [rdi+00000E14],eax { hit delay reload }
+	static std::unique_ptr<Utility::Detour_t> roundTripHitDelayHook2 =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1D92BC, &FixRoundTripHitDelayDetour2, 6);
+	g_FixRoundTripHitDelay_ReturnAddr2 = roundTripHitDelayHook2->GetReturnAddress();
+	roundTripHitDelayHook2->Toggle(enable);
+
+	// From RoundTripUpdate_sub_1401D85D0:
+	// dmc3.exe+1D87C4 - F3 0F 5C 05 D0 15 2F 00 - subss xmm0,[dmc3.exe+4C9D9C] { (2.50) height chase step }
+	static std::unique_ptr<Utility::Detour_t> roundTripVerticalHook1 =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1D87C4, &FixRoundTripVerticalDetour1, 8);
+	g_FixRoundTripVertical_ReturnAddr1 = roundTripVerticalHook1->GetReturnAddress();
+	roundTripVerticalHook1->Toggle(enable);
+
+	// dmc3.exe+1D87CE - F3 0F 58 05 C6 15 2F 00 - addss xmm0,[dmc3.exe+4C9D9C] { (2.50) }
+	static std::unique_ptr<Utility::Detour_t> roundTripVerticalHook2 =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1D87CE, &FixRoundTripVerticalDetour2, 8);
+	g_FixRoundTripVertical_ReturnAddr2 = roundTripVerticalHook2->GetReturnAddress();
+	roundTripVerticalHook2->Toggle(enable);
+
+	run = enable;
+}
+
 // The chained balls apply their damping, resting pull, gravity and hit impulse once per tick without
 // the ball speed, so at higher fps they swing stiffer and hits land weaker. Decay factors become
 // base^speed and the per tick steps are scaled by speed, which leaves 60fps untouched.
@@ -1601,6 +1651,7 @@ void ToggleAllFixes(bool enable) {
 	FixHomingProjectiles(enable);
 	FixSpiralRicochetRetrigger(enable);
 	FixBlisteringSwordsSpread(enable);
+	FixRoundTripHighFPS(enable);
 	FixCStageSetHang1Physics(enable);
 	FixCStageSetHang2Physics(enable);
 	FixDoppelgangerInputDelay(enable);

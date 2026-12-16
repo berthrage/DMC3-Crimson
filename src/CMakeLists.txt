@@ -86,6 +86,7 @@ set(MASM_SRC
     masm/FixHomingProjectiles.asm
     masm/FixSpiralRicochetRetrigger.asm
     masm/FixBlisteringSwordsSpread.asm
+    masm/FixRoundTripHighFPS.asm
     masm/KillWeaponMotionState.asm
     masm/KillWeaponMotionEffect.asm
     masm/AirTauntRoseSwingDetours.asm

@@ -16,6 +16,7 @@ namespace CrimsonHighFPSFixes {
 	void FixHomingProjectiles(bool enable);
 	void FixSpiralRicochetRetrigger(bool enable);
 	void FixBlisteringSwordsSpread(bool enable);
+	void FixRoundTripHighFPS(bool enable);
 	void FixDoppelgangerInputDelay(bool enable);
 	void FixCStageSetHang1Physics(bool enable);
 	void FixCStageSetHang2Physics(bool enable);
