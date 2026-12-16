@@ -159,7 +159,7 @@ struct LockOnHudDebug {
 	float ringEffectDrawScale = 0.9f;   // on-screen size multiplier of the drawn effect quad, around the ring centre
 	bool ringForeground = true;         // per character foreground sprite over the main ring, hue shifted to the ring colour
 	float ringForegroundScale[2] = { 1.23f, 1.23f }; // on-screen size multiplier of the foreground sprite around the ring centre, [0] Dante [1] Vergil
-	float ringForegroundOffset[2][2] = {};          // foreground shift as a fraction of the ring size (x, y down), so it holds at any distance
+	float ringForegroundOffset[2][2] = { { 0.0082f, 0.0053f }, { 0.01025f, 0.0090f } }; // foreground shift as a fraction of the ring size (x, y down), so it holds at any distance
 	bool ringEffectCustomDataColor = true; // colour the effect through its own custom data instead of tinting its target in code 
 	float ringEffectOffsetX = 0.0f;     // effect target pixels from the ring centre, y up
 	float ringEffectOffsetY = 0.0f;
