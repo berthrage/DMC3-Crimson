@@ -13958,7 +13958,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Makes Artemis' Multi-Lock and Normal Shot charge instantly.\n"
-				"Nerfs Artemis' Multi-Lock and Normal Shot projectile damage by 90-percent to compensate.");
+				"Reduces Artemis' Multi-Lock and Normal Shot projectile damage to 22% of normal to compensate.");
 
 			ImGui::TableNextColumn();
 
