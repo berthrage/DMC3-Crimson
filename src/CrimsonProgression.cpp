@@ -55,6 +55,9 @@ PlayerProfileData missionProfileData[PLAYER_COUNT] = {};
 PlayerProfileData sessionProfileData[PLAYER_COUNT] = {};
 PlayerProfileData profiles[SAVE_COUNT+1][PLAYER_COUNT] = {};
 
+static uint32 s_sessionDanteDoppelgangerDelays[PLAYER_COUNT] = {};
+static uint32 s_savedDanteDoppelgangerDelays[SAVE_COUNT][PLAYER_COUNT] = {};
+
 bool g_newGamePending = false;
 
 inline bool Enable() {
@@ -63,6 +66,24 @@ inline bool Enable() {
 
 bool Max() {
     return (activeConfig.absoluteUnit || activeConfig.Arcade.enable);
+}
+
+uint32 GetDanteDoppelgangerDelay(uint8 playerIndex) {
+    if (playerIndex >= PLAYER_COUNT) {
+        Log("Invalid Dante Doppelganger player index %u", static_cast<unsigned>(playerIndex));
+        return 0;
+    }
+
+    return s_sessionDanteDoppelgangerDelays[playerIndex];
+}
+
+void SetDanteDoppelgangerDelay(uint8 playerIndex, uint32 delay) {
+    if (playerIndex >= PLAYER_COUNT || delay >= DANTE_DOPPELGANGER_DELAY_COUNT) {
+        Log("Invalid Dante Doppelganger selection: player=%u delay=%u", static_cast<unsigned>(playerIndex), delay);
+        return;
+    }
+
+    s_sessionDanteDoppelgangerDelays[playerIndex] = delay;
 }
 
 #pragma region JSON
@@ -120,6 +141,9 @@ void CreateMembers() {
 
     CreateArray2<struct_t, SAVE_COUNT+1, PLAYER_COUNT>(crimsonConfigRoot, "profiles");
     CreateMembers_ProfileData(crimsonConfigRoot["profiles"], profiles);
+
+    uint32 defaultDelays[SAVE_COUNT][PLAYER_COUNT] = {};
+    CreateArray2<uint32, SAVE_COUNT, PLAYER_COUNT>(crimsonConfigRoot, "danteDoppelgangerDelays", defaultDelays);
 }
 
 #pragma endregion
@@ -145,6 +169,7 @@ void ToJSON() {
     ToJSON_ExpData(crimsonConfigRoot["Dante"], savedExpDataDante);
     ToJSON_ExpData(crimsonConfigRoot["Vergil"], savedExpDataVergil);
     ToJSON_ProfileData(crimsonConfigRoot["profiles"], profiles);
+    SetArray2<uint32, SAVE_COUNT, PLAYER_COUNT>(crimsonConfigRoot["danteDoppelgangerDelays"], s_savedDanteDoppelgangerDelays);
 }
 
 #pragma endregion
@@ -171,6 +196,18 @@ void ToExp() {
     ToExp_ExpData(savedExpDataDante, crimsonConfigRoot["Dante"]);
     ToExp_ExpData(savedExpDataVergil, crimsonConfigRoot["Vergil"]);
     ToExp_ProfileData(profiles, crimsonConfigRoot["profiles"]);
+
+    auto& delays = crimsonConfigRoot["danteDoppelgangerDelays"];
+    for_all(saveIndex, SAVE_COUNT) {
+        for_all(playerIndex, PLAYER_COUNT) {
+            auto delay = Get<uint32>(delays[saveIndex][playerIndex]);
+            if (delay >= DANTE_DOPPELGANGER_DELAY_COUNT) {
+                Log("Invalid saved Dante Doppelganger delay %u: slot=%llu player=%llu", delay, saveIndex, playerIndex);
+                delay = 0;
+            }
+            s_savedDanteDoppelgangerDelays[saveIndex][playerIndex] = delay;
+        }
+    }
 }
 
 #pragma endregion
@@ -302,6 +339,7 @@ void SaveExp() {
     if (g_scene != SCENE::BOOT) {
         savedExpDataDante[saveIndex] = sessionExpDataDante;
         savedExpDataVergil[saveIndex] = sessionExpDataVergil;
+        CopyMemory(s_savedDanteDoppelgangerDelays[saveIndex], s_sessionDanteDoppelgangerDelays, sizeof(s_sessionDanteDoppelgangerDelays));
 
         //Saves the queuedActor playerData to the sessionProfileData for the profile currently in use for all players.  
         for_all(playerIndex, PLAYER_COUNT) {
@@ -343,6 +381,7 @@ static void LogCompanionRead(const char* status) {
 
 void LoadExp() {
     g_newGamePending = false;
+    SetMemory(s_sessionDanteDoppelgangerDelays, 0, sizeof(s_sessionDanteDoppelgangerDelays));
 
     LogFunction();
 
@@ -408,6 +447,7 @@ void LoadExp() {
 
     sessionExpDataDante  = savedExpDataDante[saveIndex];
     sessionExpDataVergil = savedExpDataVergil[saveIndex];
+    CopyMemory(s_sessionDanteDoppelgangerDelays, s_savedDanteDoppelgangerDelays[saveIndex], sizeof(s_sessionDanteDoppelgangerDelays));
 
     for_all(playerIndex, PLAYER_COUNT) {
         sessionProfileData[playerIndex] = profiles[saveIndex][playerIndex];
@@ -2291,6 +2331,10 @@ void MarkAsPairedWithActorSystem() {
 namespace Exp {
 
 void InitSession() {
+    if (!activeConfig.Arcade.enable) {
+        SetMemory(s_sessionDanteDoppelgangerDelays, 0, sizeof(s_sessionDanteDoppelgangerDelays));
+    }
+
     if (!Enable()) {
         return;
     }

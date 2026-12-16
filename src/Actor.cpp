@@ -3258,9 +3258,10 @@ void ActivateDoppelganger(PlayerActorData& actorData) {
     dmc3.exe+1E92B5 - E8 30D91500       - call dmc3.exe+346BEA
     */
 
-    // Keep the player-selected Doppelganger delay on resummon; vanilla resets it
-    // to the fastest setting, but the Adv. Doppelganger exposes it as a setting.
-    if ((!activeCrimsonGameplay.Gameplay.Dante.advDoppelganger &&
+    if (actorData.character == CHARACTER::DANTE && actorData.newEntityIndex == ENTITY::MAIN &&
+        activeCrimsonGameplay.Gameplay.Dante.advDoppelganger && activeConfig.Actor.enable && !activeConfig.Arcade.enable) {
+        actorData.cloneRate = ExpConfig::GetDanteDoppelgangerDelay(actorData.newPlayerIndex);
+    } else if ((!activeCrimsonGameplay.Gameplay.Dante.advDoppelganger &&
         !activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger) || actorData.cloneRate > 2) {
         actorData.cloneRate = 0;
     }
@@ -3664,7 +3665,7 @@ bool DoppelgangerBlocksDevilTrigger(PlayerActorData& actorData) {
     return actorData.doppelganger && UsesVanillaDoppelgangerDT(actorData);
 }
 
-static constexpr uint32 kDoppelgangerInputDelayFrames[3] = {1, 30, 60};
+static constexpr uint32 kDoppelgangerInputDelayFrames[ExpConfig::DANTE_DOPPELGANGER_DELAY_COUNT] = {1, 30, 60};
 
 struct DoppelgangerDelayTapState {
     bool pending = false;
@@ -3817,7 +3818,10 @@ void DoppelgangerInputDelayController(PlayerActorData& actorData) {
         Log("Doppelganger delay tap (rate %u)\n", actorData.cloneRate);
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - tap.lastTap).count();
         if (tap.pending && elapsed <= kDoppelgangerDelayTapWindowMs) {
-            actorData.cloneRate = (actorData.cloneRate >= 2) ? 0 : actorData.cloneRate + 1;
+            actorData.cloneRate = (actorData.cloneRate >= ExpConfig::DANTE_DOPPELGANGER_DELAY_COUNT - 1) ? 0 : actorData.cloneRate + 1;
+            if (activeConfig.Actor.enable && !activeConfig.Arcade.enable) {
+                ExpConfig::SetDanteDoppelgangerDelay(playerIndex, actorData.cloneRate);
+            }
             Log("Doppelganger input delay: %u frames\n", kDoppelgangerInputDelayFrames[actorData.cloneRate]);
             tap.pending = false;
         } else {

@@ -162,6 +162,10 @@ void LoadExp();
 void InitExp();
 void ToggleKillExpCreditDetours(bool enable);
 
+constexpr uint32 DANTE_DOPPELGANGER_DELAY_COUNT = 3;
+uint32 GetDanteDoppelgangerDelay(uint8 playerIndex);
+void SetDanteDoppelgangerDelay(uint8 playerIndex, uint32 delay);
+
 void ApplyCampaignProfile(PlayerProfileData& profile, uint32 character, bool force = false);
 void ApplyCampaignProfileAll(uint32 character, bool force = false);
 void SaveArcadeProfile();
