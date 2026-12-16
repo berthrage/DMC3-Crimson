@@ -34,7 +34,7 @@ struct Range {
 // Pause check, sub_14023B060: START opens the menu, but its d-pad shortcuts must stay with player 1
 // Alt Players having pause will disable the TeleportToPlayer Air Trick so I'm being mindful of this
 constexpr Range PAUSE_RANGE = { 0x23B060, 0x23B220 };
-constexpr uint64_t PAUSE_MASK = 0x800;
+constexpr uint64_t PAD_START = 0x800;
 constexpr uint64_t ALL_BITS   = ~0ull;
 
 // UpdateOptionsPageToggles_sub_140291270 reads the pressed word twice, up at +291307 and
@@ -43,6 +43,14 @@ constexpr uintptr_t OPTIONS_TOGGLES_UP_RETURN   = 0x291307;
 constexpr uintptr_t OPTIONS_TOGGLES_DOWN_RETURN = 0x291354;
 constexpr uint64_t PAD_UP   = 0x1000;
 constexpr uint64_t PAD_DOWN = 0x4000;
+
+// CSceneBoot_LoadGameData_sub_1402386C0 calls GetPadPressedCombined_sub_14032CCD0 for pad 0 at +23871F
+// (return 0x238724) and tests the result against the live confirm mask.
+constexpr uintptr_t BOOT_PROMPT_CONFIRM_RETURN = 0x238724;
+
+// CSceneOpening_Update_sub_1402416F0 calls GetPadButtonsPressed_sub_14032CC90 for pad 0 at +241757
+// (return 0x24175C) and tests START (0x800).
+constexpr uintptr_t OPENING_VIDEO_SKIP_RETURN = 0x24175C;
 
 // The pressed reads in the in-game message boxes, RVA of the call after each one. They wait on the
 // confirm or cancel masks (or any button), so the menu binds advance the text like the pad does.
@@ -129,7 +137,7 @@ int MergeCount(uintptr_t returnAddress, int pad, uint64_t& mask) {
 		}
 	}
 	if (rva >= PAUSE_RANGE.begin && rva < PAUSE_RANGE.end) {
-		mask = PAUSE_MASK;
+		mask = PAD_START;
 	}
 	return (std::min)(static_cast<int>(activeConfig.Actor.playerCount), static_cast<int>(PLAYER_COUNT));
 }
@@ -215,10 +223,11 @@ template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 	uint64_t result = original(pads, pad);
 	uint64_t mask;
 	const uintptr_t returnAddress = reinterpret_cast<uintptr_t>(_ReturnAddress());
+	const uintptr_t rva = returnAddress - reinterpret_cast<uintptr_t>(appBaseAddr);
 	const int count = MergeCount(returnAddress, pad, mask);
 	const bool pauseRange = InPauseRange(returnAddress);
 	if (pauseRange && CrimsonGameplay::ShouldBlockPauseStart(static_cast<uint8>(pad))) {
-		result &= ~PAUSE_MASK;
+		result &= ~PAD_START;
 	}
 	for (int other = 1; other < count; other++) {
 		if (PadDrivesCamera(other) && !(pauseRange && CrimsonGameplay::ShouldBlockPauseStart(static_cast<uint8>(other)))) {
@@ -242,10 +251,17 @@ template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 
 	if constexpr (A == COMBINED_B) {
 		result |= OptionsTogglesWheel(returnAddress, pad);
+		if (rva == BOOT_PROMPT_CONFIRM_RETURN && pad == 0 && CrimsonMouseMenu::MenuInputAllowed()) {
+			result |= CrimsonMouseMenu::ConfirmPressedMask();
+		}
 	}
 
 	if constexpr (A == PRESSED) {
 		result |= TextAdvance(returnAddress, pad);
+		if (rva == OPENING_VIDEO_SKIP_RETURN && pad == 0 && CrimsonMouseMenu::MenuInputAllowed()
+			&& CrimsonMouseMenu::ConfirmPressed()) {
+			result |= PAD_START;
+		}
 	}
 
 	return result;

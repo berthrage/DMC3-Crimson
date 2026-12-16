@@ -46,7 +46,7 @@ uint64_t s_cancelPressed = 0;
 bool s_leftPressed     = false;
 bool s_wasFocused      = false;
 bool s_menuActive      = false;
-bool s_textConfirm     = false;
+bool s_confirmEdge     = false;
 bool s_textCancel      = false;
 
 bool s_buttonHeld[5]       = {};
@@ -3643,9 +3643,9 @@ void Update() {
 		s_actionWas[MENU_ACTIONS[i]] = state.down;
 	}
 
-	// Message boxes read the pad without ever being InMenuScene, so this one ignores eligibility.
+	// Message boxes, the boot save/load prompt and the opening video read the pad outside InMenuScene, so this one ignores eligibility.
 	const bool textAllowed = (focused && !ImGuiMouseOpen());
-	s_textConfirm = textAllowed && actionEdge[ACTION_CONFIRM];
+	s_confirmEdge = textAllowed && actionEdge[ACTION_CONFIRM];
 	s_textCancel  = textAllowed && actionEdge[ACTION_BACK];
 
 	s_held    = 0;
@@ -3709,11 +3709,16 @@ uint64_t PressedMask() {
 	return (s_currentUpdateScreen == MENU_SCREEN_COUNT + VERGILWEAPON_GENERIC_INDEX) ? pressed | s_cancelPressed : pressed;
 }
 
+bool ConfirmPressed() {
+	return s_confirmEdge;
+}
+
+uint32_t ConfirmPressedMask() {
+	return ConfirmPressed() ? Mask(CONFIRM_MASK_OFFSET) : 0;
+}
+
 uint32_t TextAdvanceMask() {
-	uint32_t mask = 0;
-	if (s_textConfirm) {
-		mask |= Mask(CONFIRM_MASK_OFFSET);
-	}
+	uint32_t mask = ConfirmPressedMask();
 	if (s_textCancel) {
 		mask |= Mask(CANCEL_MASK_OFFSET);
 	}

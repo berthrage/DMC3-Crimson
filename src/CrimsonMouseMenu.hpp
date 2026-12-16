@@ -2,8 +2,8 @@
 
 #include <cstdint>
 
-// Left click confirms and right click cancels. The pad accessors in CrimsonMenuInput hand these
-// back as synthetic buttons, so every screen reacts without per-screen code.
+// Menu confirm and cancel binds (left/right click by default) are handed back as synthetic pad
+// buttons by the accessors in CrimsonMenuInput, so every screen reacts without per-screen code.
 namespace CrimsonMouseMenu {
 
 extern bool g_showMenuRectsWindow;
@@ -28,6 +28,12 @@ bool MenuInputAllowed();
 
 // True while a game menu screen is up and listening, mouse and keyboard included.
 bool MenuActive();
+
+// Confirm edge on a fresh press, before menu eligibility, for the boot warning and opening video.
+bool ConfirmPressed();
+
+// Same edge as a pad mask, for the boot save/load prompt.
+uint32_t ConfirmPressedMask();
 
 // Confirm and cancel masks on a fresh edge, for the in-game message boxes that read the pad directly.
 uint32_t TextAdvanceMask();
