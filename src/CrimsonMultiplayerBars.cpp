@@ -17,6 +17,7 @@
 #include "CrimsonUtil.hpp"
 #include "ImGuiExtra.hpp"
 #include "UI/Texture2DD3D11.hpp"
+#include "UI/WeaponWheelAtlasData.hpp"
 #include "Vars.hpp"
 
 #include "stb_image.h"
@@ -25,11 +26,16 @@ namespace CrimsonMultiplayerBars {
 
 namespace {
 
+namespace Atlas = WW::Atlas;
+
 constexpr const char* kAtlasPath = R"(Crimson\assets\crimsonhud\hud2_atlases\atlas2.png)";
 constexpr const char* kStyleAtlasPath = R"(Crimson\assets\crimsonhud\hud2_atlases\atlas1.png)";
 
 // ImGui samples with wrap + mips, a wide clear border keeps far mips from bleeding the opposite edge in
 constexpr int ATLAS_PAD = 64;
+constexpr int HUD2_ATLAS_SIZE = 4096;
+// 8px clear border around isolated weapon crops keeps their mip chain clean.
+constexpr int WEAPON_ATLAS_PAD = 8;
 
 struct AtlasRect {
 	int left;
@@ -103,24 +109,24 @@ enum RangedIcon {
 	RANGED_COUNT,
 };
 
-constexpr const char* MELEE_ICON_PATHS[MELEE_COUNT] = {
-	R"(Crimson\assets\weaponwheel\melee\active\rebellion-awakened.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\rebellion-dormant.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\forceedge-dante.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\cerberus.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\agnirudra.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\nevan.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\beowulf.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\yamato.png)",
-	R"(Crimson\assets\weaponwheel\melee\active\forceedge-vergil.png)",
+constexpr Atlas::SpriteId MELEE_ICON_SPRITES[MELEE_COUNT] = {
+	Atlas::SpriteId::RebellionAwakenedActive,
+	Atlas::SpriteId::RebellionDormantActive,
+	Atlas::SpriteId::ForceEdgeActive,
+	Atlas::SpriteId::CerberusActive,
+	Atlas::SpriteId::AgniRudraActive,
+	Atlas::SpriteId::NevanActive,
+	Atlas::SpriteId::BeowulfActive,
+	Atlas::SpriteId::YamatoActive,
+	Atlas::SpriteId::YamatoForceEdgeActive,
 };
 
-constexpr const char* RANGED_ICON_PATHS[RANGED_COUNT] = {
-	R"(Crimson\assets\weaponwheel\guns\active\ebonyivory.png)",
-	R"(Crimson\assets\weaponwheel\guns\active\shotgun.png)",
-	R"(Crimson\assets\weaponwheel\guns\active\artemis.png)",
-	R"(Crimson\assets\weaponwheel\guns\active\spiral.png)",
-	R"(Crimson\assets\weaponwheel\guns\active\kalina.png)",
+constexpr Atlas::SpriteId RANGED_ICON_SPRITES[RANGED_COUNT] = {
+	Atlas::SpriteId::EbonyIvoryActive,
+	Atlas::SpriteId::ShotgunActive,
+	Atlas::SpriteId::ArtemisActive,
+	Atlas::SpriteId::SpiralActive,
+	Atlas::SpriteId::KalinaActive,
 };
 
 constexpr const char* MELEE_ICON_NAMES[MELEE_COUNT] = {
@@ -152,6 +158,8 @@ struct Sprite {
 	std::unique_ptr<Texture2DD3D11> texture;
 	ImVec2 uv0 = ImVec2(0, 0);
 	ImVec2 uv1 = ImVec2(1, 1);
+	ImVec2 canvasUv0 = ImVec2(0, 0);
+	ImVec2 canvasUv1 = ImVec2(1, 1);
 	float width = 0.0f;
 	float height = 0.0f;
 };
@@ -328,13 +336,16 @@ void AddRotatedSprite(ImDrawList* drawList, const Sprite& sprite, const ImVec2& 
 
 	const float cosine = std::cos(radians);
 	const float sine = std::sin(radians);
-	const float half = size * 0.5f;
+	const float left = (sprite.canvasUv0.x - 0.5f) * size;
+	const float top = (sprite.canvasUv0.y - 0.5f) * size;
+	const float right = (sprite.canvasUv1.x - 0.5f) * size;
+	const float bottom = (sprite.canvasUv1.y - 0.5f) * size;
 	auto rotate = [&](float x, float y) {
 		return ImVec2(center.x + x * cosine - y * sine, center.y + x * sine + y * cosine);
 	};
 
 	drawList->AddImageQuad(sprite.texture->GetTexture(),
-		rotate(-half, -half), rotate(half, -half), rotate(half, half), rotate(-half, half),
+		rotate(left, top), rotate(right, top), rotate(right, bottom), rotate(left, bottom),
 		sprite.uv0, ImVec2(sprite.uv1.x, sprite.uv0.y), sprite.uv1, ImVec2(sprite.uv0.x, sprite.uv1.y), color);
 }
 
@@ -492,19 +503,21 @@ void LintWhiteFilter(unsigned char* pixel) {
 using PixelFilter = void (*)(unsigned char* pixel);
 
 void LoadAtlasSprite(Sprite& sprite, const AtlasRect& rect, const unsigned char* atlas, int atlasWidth, int atlasHeight,
-	ID3D11Device* pd3dDevice, PixelFilter filter = nullptr) {
+	ID3D11Device* pd3dDevice, PixelFilter filter = nullptr, int pad = ATLAS_PAD) {
 	const int spriteWidth = rect.right - rect.left;
 	const int spriteHeight = rect.bottom - rect.top;
 	if (spriteWidth <= 0 || spriteHeight <= 0 || rect.left < 0 || rect.top < 0 || rect.right > atlasWidth || rect.bottom > atlasHeight) {
+		Log("[CrimsonMultiplayerBars] Invalid atlas rect L%d T%d R%d B%d for %dx%d atlas",
+			rect.left, rect.top, rect.right, rect.bottom, atlasWidth, atlasHeight);
 		return;
 	}
 
-	const int cropWidth = spriteWidth + ATLAS_PAD * 2;
-	const int cropHeight = spriteHeight + ATLAS_PAD * 2;
+	const int cropWidth = spriteWidth + pad * 2;
+	const int cropHeight = spriteHeight + pad * 2;
 
 	std::vector<unsigned char> pixels(static_cast<size_t>(cropWidth) * cropHeight * 4, 0);
 	for (int y = 0; y < spriteHeight; y++) {
-		unsigned char* row = pixels.data() + (static_cast<size_t>(y + ATLAS_PAD) * cropWidth + ATLAS_PAD) * 4;
+		unsigned char* row = pixels.data() + (static_cast<size_t>(y + pad) * cropWidth + pad) * 4;
 		std::memcpy(row, atlas + (static_cast<size_t>(rect.top + y) * atlasWidth + rect.left) * 4,
 			static_cast<size_t>(spriteWidth) * 4);
 		if (filter) {
@@ -514,13 +527,48 @@ void LoadAtlasSprite(Sprite& sprite, const AtlasRect& rect, const unsigned char*
 		}
 	}
 
-	sprite.uv0 = ImVec2(static_cast<float>(ATLAS_PAD) / cropWidth, static_cast<float>(ATLAS_PAD) / cropHeight);
-	sprite.uv1 = ImVec2(static_cast<float>(ATLAS_PAD + spriteWidth) / cropWidth, static_cast<float>(ATLAS_PAD + spriteHeight) / cropHeight);
+	sprite.uv0 = ImVec2(static_cast<float>(pad) / cropWidth, static_cast<float>(pad) / cropHeight);
+	sprite.uv1 = ImVec2(static_cast<float>(pad + spriteWidth) / cropWidth, static_cast<float>(pad + spriteHeight) / cropHeight);
 	sprite.width = static_cast<float>(spriteWidth);
 	sprite.height = static_cast<float>(spriteHeight);
 	sprite.texture = std::make_unique<Texture2DD3D11>(pixels.data(), cropWidth, cropHeight, pd3dDevice);
+	if (!sprite.texture->IsValid()) {
+		Log("[CrimsonMultiplayerBars] Failed to create atlas crop texture %dx%d: %s",
+			cropWidth, cropHeight, sprite.texture->GetLastError().c_str());
+	}
 }
 
+
+unsigned char* DecodeAtlasPage(const char* path, int expectedSize, int& width, int& height) {
+	width = 0;
+	height = 0;
+	unsigned char* pixels = stbi_load(path, &width, &height, nullptr, 4);
+	if (!pixels) {
+		const char* reason = stbi_failure_reason();
+		Log("[CrimsonMultiplayerBars] Failed to decode '%s': %s", path, reason ? reason : "unknown");
+		return nullptr;
+	}
+	if (width <= 0 || height <= 0 || width != expectedSize || height != expectedSize) {
+		Log("[CrimsonMultiplayerBars] Invalid atlas dimensions %dx%d for '%s', expected %dx%d",
+			width, height, path, expectedSize, expectedSize);
+		stbi_image_free(pixels);
+		return nullptr;
+	}
+	return pixels;
+}
+
+void LoadWeaponAtlasSprite(Sprite& sprite, Atlas::SpriteId id, const unsigned char* atlas, int atlasWidth, int atlasHeight,
+	ID3D11Device* pd3dDevice) {
+	const Atlas::Region& region = Atlas::Get(id);
+	const AtlasRect rect{ region.left, region.top, region.right, region.bottom };
+	LoadAtlasSprite(sprite, rect, atlas, atlasWidth, atlasHeight, pd3dDevice, nullptr, WEAPON_ATLAS_PAD);
+	sprite.canvasUv0 = ImVec2(
+		static_cast<float>(region.sourceLeft) / region.sourceWidth,
+		static_cast<float>(region.sourceTop) / region.sourceHeight);
+	sprite.canvasUv1 = ImVec2(
+		static_cast<float>(region.sourceLeft + (region.right - region.left)) / region.sourceWidth,
+		static_cast<float>(region.sourceTop + (region.bottom - region.top)) / region.sourceHeight);
+}
 } // namespace
 
 void InitTextures(ID3D11Device* pd3dDevice) {
@@ -530,7 +578,7 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 
 	int atlasWidth = 0;
 	int atlasHeight = 0;
-	unsigned char* atlas = stbi_load(kAtlasPath, &atlasWidth, &atlasHeight, nullptr, 4);
+	unsigned char* atlas = DecodeAtlasPage(kAtlasPath, HUD2_ATLAS_SIZE, atlasWidth, atlasHeight);
 	if (atlas) {
 		for (size_t i = 0; i < ATLAS_COUNT; i++) {
 			LoadAtlasSprite(s_Atlas[i], ATLAS_RECTS[i], atlas, atlasWidth, atlasHeight, pd3dDevice);
@@ -538,7 +586,7 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 		stbi_image_free(atlas);
 	}
 
-	atlas = stbi_load(kStyleAtlasPath, &atlasWidth, &atlasHeight, nullptr, 4);
+	atlas = DecodeAtlasPage(kStyleAtlasPath, HUD2_ATLAS_SIZE, atlasWidth, atlasHeight);
 	if (atlas) {
 		for (size_t i = 0; i < STYLE_COUNT; i++) {
 			LoadAtlasSprite(s_Styles[i], STYLE_RECTS[i], atlas, atlasWidth, atlasHeight, pd3dDevice);
@@ -548,11 +596,38 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 		stbi_image_free(atlas);
 	}
 
-	for (size_t i = 0; i < MELEE_COUNT; i++) {
-		s_Melee[i].texture = std::make_unique<Texture2DD3D11>(MELEE_ICON_PATHS[i], pd3dDevice);
-	}
-	for (size_t i = 0; i < RANGED_COUNT; i++) {
-		s_Ranged[i].texture = std::make_unique<Texture2DD3D11>(RANGED_ICON_PATHS[i], pd3dDevice);
+	const int pageCount = static_cast<int>(Atlas::PagePaths.size());
+	for (int page = 0; page < pageCount; page++) {
+		bool needed = false;
+		for (size_t i = 0; i < MELEE_COUNT && !needed; i++) {
+			needed = Atlas::Get(MELEE_ICON_SPRITES[i]).page == page;
+		}
+		for (size_t i = 0; i < RANGED_COUNT && !needed; i++) {
+			needed = Atlas::Get(RANGED_ICON_SPRITES[i]).page == page;
+		}
+		if (!needed) {
+			continue;
+		}
+
+		int pageWidth = 0;
+		int pageHeight = 0;
+		unsigned char* pagePixels = DecodeAtlasPage(Atlas::PagePaths[page], Atlas::PageSize, pageWidth, pageHeight);
+		if (!pagePixels) {
+			continue;
+		}
+
+		for (size_t i = 0; i < MELEE_COUNT; i++) {
+			if (Atlas::Get(MELEE_ICON_SPRITES[i]).page == page) {
+				LoadWeaponAtlasSprite(s_Melee[i], MELEE_ICON_SPRITES[i], pagePixels, pageWidth, pageHeight, pd3dDevice);
+			}
+		}
+		for (size_t i = 0; i < RANGED_COUNT; i++) {
+			if (Atlas::Get(RANGED_ICON_SPRITES[i]).page == page) {
+				LoadWeaponAtlasSprite(s_Ranged[i], RANGED_ICON_SPRITES[i], pagePixels, pageWidth, pageHeight, pd3dDevice);
+			}
+		}
+
+		stbi_image_free(pagePixels);
 	}
 }
 

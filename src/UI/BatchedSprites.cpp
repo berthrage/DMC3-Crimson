@@ -143,6 +143,7 @@ namespace Graphics {
     		const auto& spriteIdx   = spriteIndices[i];
             const auto& spriteInfo  = spriteDescs[spriteIdx];
             const auto& regionRect  = spriteInfo.GetRegionRect();
+            const auto& canvasRect  = spriteInfo.GetCanvasRect();
             const auto& tintCol     = spriteInfo.GetTint();
     
     		m_SpriteInstanceData.push_back(
@@ -153,6 +154,7 @@ namespace Graphics {
     				.Brightness     = spriteInfo.GetBrightness(),
                     .Tint           = { tintCol.R, tintCol.G, tintCol.B, tintCol.A },
                     .RectRegion     = { regionRect.L, regionRect.T, regionRect.R, regionRect.B },
+                    .CanvasRect     = { canvasRect.L, canvasRect.T, canvasRect.R, canvasRect.B },
                     .MaskStartIdx   = 0,
                     .MaskCount      = 0,
     				.Translation    = spriteInfo.GetTranslation(),
@@ -164,7 +166,7 @@ namespace Graphics {
 
         m_pTextureArray = pSpriteTextureArray;
     
-    	if (!m_pTextureArray) {
+    	if (!m_pTextureArray || !m_pTextureArray->IsValid()) {
     		Log("BatchedSprites: ERROR - Texture array invalid!");
     		return;
     	}
@@ -282,6 +284,7 @@ namespace Graphics {
                     float2   TextureDims  : TEXDIMS;
                     float4   Tint         : TINT; // RGBA
                     float4   RectRegion   : RECT; // LTRB
+                    float4   CanvasRect   : CANVASRECT; // LTRB
                     uint     MaskStartIdx : MASK_START_IDX;
                     uint     MaskCount    : MASK_COUNT;
                                           
@@ -293,7 +296,7 @@ namespace Graphics {
     				float4 Pos          : SV_POSITION;
     				float2 UV           : TEXCOORD0;
     				float4 Col          : COLOR0;
-                    float4 RectRegion   : RECT; // LTRB
+                    float2 CanvasUV     : CANVASUV;
                     float  AspectRatio  : ASPECT;
                     uint   MaskStartIdx : MASK_START_IDX;
                     uint   MaskCount    : MASK_COUNT;
@@ -308,8 +311,10 @@ namespace Graphics {
 
                     float2 rectSizeNormalized = float2(input.RectRegion.zw) - float2(input.RectRegion.xy);
                     float2 rectSizePixels     = input.TextureDims * rectSizeNormalized;
+                    float2 canvasCrop         = float2(input.CanvasRect.zw) - float2(input.CanvasRect.xy);
+                    float2 canvasSizePixels   = rectSizePixels / canvasCrop;
                     float  vpAspectRatio      = vpDims.x/vpDims.y;
-                    float  spriteAspectRatio  = rectSizePixels.x/rectSizePixels.y;
+                    float  spriteAspectRatio  = canvasSizePixels.x/canvasSizePixels.y;
                     float3 sizeFixScaleFactor = float3(1.0f, 1.0f, 1.0f);
 
                     const bool keepOrgSize   = (ratioFlags >> 0) & 1 == 1;
@@ -342,17 +347,21 @@ namespace Graphics {
                     }
                     else if (keepOrgSize)
                     {
-                        sizeFixScaleFactor.x *= rectSizePixels.x / vpDims.x;
-                        sizeFixScaleFactor.y *= rectSizePixels.y / vpDims.y;
+                        sizeFixScaleFactor.x *= canvasSizePixels.x / vpDims.x;
+                        sizeFixScaleFactor.y *= canvasSizePixels.y / vpDims.y;
                     }
 
-                    float4   origin      = float4(input.Pos * sizeFixScaleFactor, 1.0f);
+                    float2   localCanvas = lerp(float2(input.CanvasRect.xy), float2(input.CanvasRect.zw), input.UV);
+                    float3   croppedPos  = float3(localCanvas.x * 2.0f - 1.0f, 1.0f - localCanvas.y * 2.0f, 0.0f);
+                    bool     fullCanvas  = input.CanvasRect.x == 0.0f && input.CanvasRect.y == 0.0f && input.CanvasRect.z == 1.0f && input.CanvasRect.w == 1.0f;
+                    float3   localPos    = fullCanvas ? input.Pos : croppedPos;
+                    float4   origin      = float4(localPos * sizeFixScaleFactor, 1.0f);
                     float2   rectTopLeft = float2(input.RectRegion.x, input.RectRegion.y);
 
     				output.Pos          = mul(mul(origin, input.Transformn), projectionMatrix);
     				output.Col          = input.Col * input.Tint;
     				output.UV           = rectTopLeft + (input.UV * rectSizeNormalized);
-    				output.RectRegion   = input.RectRegion;
+                    output.CanvasUV     = localCanvas;
                     output.AspectRatio  = spriteAspectRatio;
                     output.MaskStartIdx = input.MaskStartIdx;
                     output.MaskCount    = input.MaskCount;
@@ -463,7 +472,7 @@ namespace Graphics {
     				float4 Pos          : SV_POSITION;
     				float2 UV           : TEXCOORD0;
     				float4 Col          : COLOR0;
-                    float4 RectRegion   : RECT; // LTRB
+                    float2 CanvasUV     : CANVASUV;
                     float  AspectRatio  : ASPECT;
                     uint   MaskStartIdx : MASK_START_IDX;
                     uint   MaskCount    : MASK_COUNT;
@@ -506,8 +515,7 @@ namespace Graphics {
     		    	outCol        = float4(outCol.xyz * input.Bright, outCol.w);
     		    	outCol.w      *= input.Opacity;
 
-                    float2 localUV = (input.UV - input.RectRegion.xy) / (input.RectRegion.zw - input.RectRegion.xy);
-                    float2 pBase   = float2(localUV.x * input.AspectRatio, 1.0f - localUV.y);
+                    float2 pBase   = float2(input.CanvasUV.x * input.AspectRatio, 1.0f - input.CanvasUV.y);
 
                     float mask = 1.0f;
 
@@ -751,6 +759,12 @@ namespace Graphics {
 
     bool BatchedSprites::Draw(ID3D11DeviceContext* pD3D11DeviceContext, bool clear)
     {
+        if (!m_pTextureArray || !m_pTextureArray->IsValid())
+        {
+            Log("BatchedSprites: ERROR - Texture array invalid!");
+            return false;
+        }
+
     	if (!UpdateSpriteInstanceInfoBuffer(pD3D11DeviceContext))
         {
     		Log("BatchedSprites: ERROR - Failed to update sprite info buffer");
@@ -1001,6 +1015,24 @@ namespace Graphics {
     	return true;
     }
     
+    BatchedSprites::VERTEX_SHADER_SPRITEINSTANCE_INFO BatchedSprites::CreateInstanceInfo(
+        const SpriteInfo& sd, const Texture2DArrayD3D11& textureArray)
+    {
+        return VERTEX_SHADER_SPRITEINSTANCE_INFO
+            {
+                .TextureIdx     = (uint32_t)sd.TextureIdx,
+                .Opacity        = sd.Opacity,
+                .Brightness     = sd.Brightness,
+                .TextureDims    = { textureArray.GetWidth(), textureArray.GetHeight() },
+                .Tint           = sd.Tint,
+                .RectRegion     = sd.RectRegion,
+                .CanvasRect     = sd.CanvasRect,
+                .MaskStartIdx   = sd.MaskStartIdx,
+                .MaskCount      = sd.MaskCount,
+                .Transform      = CreateTransformMatrix(sd.Translation, sd.Rotation, sd.Scale)
+            };
+    }
+
     bool BatchedSprites::CreateAndUpdateSpriteInfoBuffer(ID3D11Device* pD3D11Device)
     {
     	HRESULT hr;
@@ -1009,18 +1041,7 @@ namespace Graphics {
 		m_InstanceInfoBufferArray.clear();
 
     	for (const auto& sd : m_SpriteInstanceData) {
-            m_InstanceInfoBufferArray.push_back(VERTEX_SHADER_SPRITEINSTANCE_INFO
-                {
-    			    .TextureIdx     = (uint32_t)sd.TextureIdx,
-    			    .Opacity        = sd.Opacity,
-    			    .Brightness     = sd.Brightness,
-                    .TextureDims    = { m_pTextureArray->GetWidth(), m_pTextureArray->GetHeight() },
-                    .Tint           = sd.Tint,
-                    .RectRegion     = sd.RectRegion,
-                    .MaskStartIdx   = sd.MaskStartIdx,
-                    .MaskCount      = sd.MaskCount,
-                    .Transform      = CreateTransformMatrix(sd.Translation, sd.Rotation, sd.Scale)
-    			});
+            m_InstanceInfoBufferArray.push_back(CreateInstanceInfo(sd, *m_pTextureArray));
     	}
 
         size_t byteSize = m_InstanceInfoBufferArray.size() * sizeof(decltype(m_InstanceInfoBufferArray)::value_type);
@@ -1145,18 +1166,7 @@ namespace Graphics {
             m_InstanceInfoBufferArray.clear(); // Clear the old data
             for (const auto& sd : m_SpriteInstanceData)
             {
-                m_InstanceInfoBufferArray.push_back(VERTEX_SHADER_SPRITEINSTANCE_INFO
-                    {
-                        .TextureIdx     = (uint32_t)sd.TextureIdx,
-                        .Opacity        = sd.Opacity,
-                        .Brightness     = sd.Brightness,
-                        .TextureDims    = { m_pTextureArray->GetWidth(), m_pTextureArray->GetHeight() },
-                        .Tint           = sd.Tint,
-                        .RectRegion     = sd.RectRegion,
-                        .MaskStartIdx   = sd.MaskStartIdx,
-                        .MaskCount      = sd.MaskCount,
-                        .Transform      = CreateTransformMatrix(sd.Translation, sd.Rotation, sd.Scale)
-                    });
+                m_InstanceInfoBufferArray.push_back(CreateInstanceInfo(sd, *m_pTextureArray));
             }
         }
         else // If specific indices were given and the buffer size is not changed, only update the given indices
@@ -1168,18 +1178,7 @@ namespace Graphics {
                     continue;
 
                 const auto& sd = m_SpriteInstanceData[idx];
-                m_InstanceInfoBufferArray[idx] = VERTEX_SHADER_SPRITEINSTANCE_INFO
-                    {
-                        .TextureIdx     = (uint32_t)sd.TextureIdx,
-                        .Opacity        = sd.Opacity,
-                        .Brightness     = sd.Brightness,
-                        .TextureDims    = { m_pTextureArray->GetWidth(), m_pTextureArray->GetHeight() },
-                        .Tint           = sd.Tint,
-                        .RectRegion     = sd.RectRegion,
-                        .MaskStartIdx   = sd.MaskStartIdx,
-                        .MaskCount      = sd.MaskCount,
-                        .Transform      = CreateTransformMatrix(sd.Translation, sd.Rotation, sd.Scale)
-                    };
+                m_InstanceInfoBufferArray[idx] = CreateInstanceInfo(sd, *m_pTextureArray);
             }
         }
 

@@ -17,6 +17,7 @@ namespace Graphics
 		const auto& GetTexturePath() const { return m_TexturePath; }
 		const auto& GetArrayIdx() const { return m_ArrayIdx; };
 		const auto& GetRegionRect() const { return m_RegionRect; }
+		const auto& GetCanvasRect() const { return m_CanvasRect; }
 		const auto& GetTint() const { return m_Tint; }
 		const auto& GetOpacity() const { return m_Opacity; }
 		const auto& GetBrightness() const { return m_Brightness; }
@@ -28,6 +29,7 @@ namespace Graphics
 
 		void SetTextureIdx(size_t arrayIdx) { m_ArrayIdx = arrayIdx; }
 		void SetRegionRect(Rect regionRect) { m_RegionRect = regionRect; } // Normalized
+		void SetCanvasRect(Rect canvasRect) { m_CanvasRect = canvasRect; } // Normalized
 		void SetTint(Color tint) { m_Tint = tint; } // Normalized
 		void SetOpacity(float opacity) { m_Opacity = opacity; }
 		void SetBrightness(float brightness) { m_Brightness = brightness; }
@@ -41,6 +43,7 @@ namespace Graphics
 		std::string m_TexturePath;
 		size_t m_ArrayIdx;
 		Rect m_RegionRect;
+		Rect m_CanvasRect{ 0.0f, 0.0f, 1.0f, 1.0f };
 		Color m_Tint;
 		float m_Opacity, m_Brightness;
 		glm::vec3 m_Translation, m_RotationEuler, m_Scale;

@@ -1849,6 +1849,7 @@ std::vector<std::string> ConsecutiveDirectionalMovesNames = {
 };
 
 std::vector<std::string> weaponWheelThemeNames = {
+	"Crimson HUD 2.0",
 	"Crimson",
 	"Crimson Early Beta",
 	"DMC3 Switch",
@@ -2205,6 +2206,19 @@ void UpdateRangedWeaponIDs(PlayerActorData& actorData, std::vector<WW::WeaponIDs
 	}
 }
 
+static WW::WheelThemes ResolveWeaponWheelTheme(const std::string& theme, WW::WheelThemes charTheme) {
+	if (theme == "Crimson") {
+		return charTheme;
+	}
+	if (theme == "Crimson Early Beta") {
+		return charTheme == WW::WheelThemes::Dante ? WW::WheelThemes::BetaDante : WW::WheelThemes::BetaVergil;
+	}
+	if (theme == "Crimson HUD 2.0") {
+		return charTheme == WW::WheelThemes::Dante ? WW::WheelThemes::Hud2Dante : WW::WheelThemes::Hud2Vergil;
+	}
+	return WW::WheelThemes::Neutral;
+}
+
 struct WeaponWheelState {
 	int oldWeaponIndex = -1;
 	int oldCharIndex = -1;
@@ -2342,12 +2356,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 		pD3D11Device->GetImmediateContext(&pDeviceContext);
 
-		auto initialTheme = WW::WheelThemes::Neutral;
-		if (activeCrimsonConfig.WeaponWheel.theme == "Crimson") {
-			initialTheme = state.charTheme;
-		} else if (activeCrimsonConfig.WeaponWheel.theme == "Crimson Early Beta") {
-			initialTheme = state.charTheme == WW::WheelThemes::Dante ? WW::WheelThemes::BetaDante : WW::WheelThemes::BetaVergil;
-		}
+		auto initialTheme = ResolveWeaponWheelTheme(activeCrimsonConfig.WeaponWheel.theme, state.charTheme);
 
 		pWeaponWheel = std::make_unique<WW::WeaponWheel>(pD3D11Device, pDeviceContext, wheelSize.x, wheelSize.y,
 			state.currentWeapons[charIndex], initialTheme);
@@ -2375,12 +2384,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 			UpdateRangedWeaponIDs(actorData, state.currentWeapons, actorData.newCharacterIndex);
 		}
 
-		auto newTheme = WW::WheelThemes::Neutral;
-		if (activeCrimsonConfig.WeaponWheel.theme == "Crimson") {
-			newTheme = state.charTheme;
-		} else if (activeCrimsonConfig.WeaponWheel.theme == "Crimson Early Beta") {
-			newTheme = state.charTheme == WW::WheelThemes::Dante ? WW::WheelThemes::BetaDante : WW::WheelThemes::BetaVergil;
-		}
+		auto newTheme = ResolveWeaponWheelTheme(activeCrimsonConfig.WeaponWheel.theme, state.charTheme);
 		pWeaponWheel->SetWheelTheme(newTheme);
 		pWeaponWheel->SetWeapons(state.currentWeapons[charIndex]);
 		pWeaponWheel->SetActiveSlot((int)weaponIndex);
@@ -2388,12 +2392,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	// Switching Themes
 	if (state.oldTheme != activeCrimsonConfig.WeaponWheel.theme) {
-		auto switchTheme = WW::WheelThemes::Neutral;
-		if (activeCrimsonConfig.WeaponWheel.theme == "Crimson") {
-			switchTheme = state.charTheme;
-		} else if (activeCrimsonConfig.WeaponWheel.theme == "Crimson Early Beta") {
-			switchTheme = state.charTheme == WW::WheelThemes::Dante ? WW::WheelThemes::BetaDante : WW::WheelThemes::BetaVergil;
-		}
+		auto switchTheme = ResolveWeaponWheelTheme(activeCrimsonConfig.WeaponWheel.theme, state.charTheme);
 		pWeaponWheel->SetWheelTheme(switchTheme);
 		pWeaponWheel->SetWeapons(state.currentWeapons[charIndex]);
 		pWeaponWheel->SetActiveSlot((int)weaponIndex);

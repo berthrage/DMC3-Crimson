@@ -1,5 +1,7 @@
 #include "Texture2DArrayD3D11.hpp"
 
+#include "../Core/Core.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <format>
@@ -36,19 +38,60 @@ namespace Graphics
             thread.join();
 
         // All slices share the same size
+        bool valid = !filePaths.empty();
+        int expectedWidth = 0;
+        int expectedHeight = 0;
+
+        if (!valid)
+            Log("Texture2DArrayD3D11: No texture paths provided");
+
         for (size_t i = 0; i < sizes.size(); i++)
         {
-            if (m_ImageDataPtrs[i])
+            const int width  = sizes[i].first;
+            const int height = sizes[i].second;
+
+            if (!m_ImageDataPtrs[i])
             {
-                m_Width = sizes[i].first;
-                m_Height = sizes[i].second;
+                Log("Texture2DArrayD3D11: Failed to load texture '%s'", filePaths[i].c_str());
+                valid = false;
+                continue;
+            }
+
+            if (width <= 0 || height <= 0)
+            {
+                Log("Texture2DArrayD3D11: Invalid size %dx%d for texture '%s'", width, height, filePaths[i].c_str());
+                valid = false;
+                continue;
+            }
+
+            if (expectedWidth == 0 && expectedHeight == 0)
+            {
+                expectedWidth = width;
+                expectedHeight = height;
+            }
+            else if (width != expectedWidth || height != expectedHeight)
+            {
+                Log("Texture2DArrayD3D11: Size mismatch for texture '%s': %dx%d, expected %dx%d",
+                    filePaths[i].c_str(), width, height, expectedWidth, expectedHeight);
+                valid = false;
             }
         }
 
-        m_IsLoaded = Commit(pD3D11Device);
+        if (valid)
+        {
+            m_Width  = expectedWidth;
+            m_Height = expectedHeight;
+            m_IsLoaded = Commit(pD3D11Device);
+        }
 
         for (auto& imageDataPtr : m_ImageDataPtrs)
-            stbi_image_free(imageDataPtr);
+        {
+            if (imageDataPtr)
+            {
+                stbi_image_free(imageDataPtr);
+                imageDataPtr = nullptr;
+            }
+        }
     }
 
     Texture2DArrayD3D11::Texture2DArrayD3D11(const std::string& filePath, ID3D11Device* pD3D11Device)
@@ -58,13 +101,48 @@ namespace Graphics
         // Load from disk into raw RGBA buffers
         m_ImageDataPtrs.push_back(stbi_load(filePath.c_str(), &m_Width, &m_Height, nullptr, 4));
 
+        if (!m_ImageDataPtrs[0])
+        {
+            const char* reason = stbi_failure_reason();
+            Log("Texture2DArrayD3D11: Failed to load texture '%s': %s", filePath.c_str(), reason ? reason : "unknown");
+            return;
+        }
+
         m_IsLoaded = Commit(pD3D11Device);
 
         stbi_image_free(m_ImageDataPtrs[0]);
+        m_ImageDataPtrs[0] = nullptr;
     }
 
     bool Texture2DArrayD3D11::Commit(ID3D11Device* pD3D11Device)
     {
+        if (!pD3D11Device)
+        {
+            Log("Texture2DArrayD3D11: Invalid device");
+            return false;
+        }
+
+        if (m_Width <= 0 || m_Height <= 0)
+        {
+            Log("Texture2DArrayD3D11: Invalid texture array size %dx%d", m_Width, m_Height);
+            return false;
+        }
+
+        if (m_ImageDataPtrs.empty())
+        {
+            Log("Texture2DArrayD3D11: No texture slices");
+            return false;
+        }
+
+        for (size_t i = 0; i < m_ImageDataPtrs.size(); i++)
+        {
+            if (!m_ImageDataPtrs[i])
+            {
+                Log("Texture2DArrayD3D11: Missing image data for slice %zu", i);
+                return false;
+            }
+        }
+
         HRESULT hr = S_OK;
 
         // Create the texture

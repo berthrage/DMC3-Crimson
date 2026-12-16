@@ -20,6 +20,8 @@ namespace WW
         Vergil,
         BetaDante,
         BetaVergil,
+        Hud2Dante,
+        Hud2Vergil,
 
         Size
     };

@@ -1,5 +1,6 @@
 #include "WeaponWheel.hpp"
 
+#include "WeaponWheelAtlasData.hpp"
 #include "Sprite.hpp"
 
 #include <chrono>
@@ -8,140 +9,6 @@
 #include "../Core/Core.hpp"
 
 std::vector<Graphics::SpriteDesc> g_SpriteDescs;
-
-enum class TextureID
-{
-    ColoredDantePanel1Active = 0,
-    ColoredDantePanel2Active,
-    ColoredDantePanel3Active,
-    ColoredDantePanel4Active,
-    ColoredDantePanel5Active,
-
-    ColoredDantePanel1Inactive,
-    ColoredDantePanel2Inactive,
-    ColoredDantePanel3Inactive,
-    ColoredDantePanel4Inactive,
-    ColoredDantePanel5Inactive,
-
-    ColoredDanteArrow1,
-    ColoredDanteArrow2,
-    ColoredDanteArrow3,
-    ColoredDanteArrow4,
-    ColoredDanteArrow5,
-    ColoredDanteCenter,
-
-    ColoredVergilPanel1Active,
-    ColoredVergilPanel2Active,
-    ColoredVergilPanel3Active,
-    ColoredVergilPanel4Active,
-    ColoredVergilPanel5Active,
-
-    ColoredVergilPanel1Inactive,
-    ColoredVergilPanel2Inactive,
-    ColoredVergilPanel3Inactive,
-    ColoredVergilPanel4Inactive,
-    ColoredVergilPanel5Inactive,
-
-    ColoredVergilArrow1,
-    ColoredVergilArrow2,
-    ColoredVergilArrow3,
-    ColoredVergilArrow4,
-    ColoredVergilArrow5,
-    ColoredVergilCenter,
-
-    ColorlessPanel1Active,
-    ColorlessPanel2Active,
-    ColorlessPanel3Active,
-    ColorlessPanel4Active,
-    ColorlessPanel5Active,
-
-    ColorlessPanel1Inactive,
-    ColorlessPanel2Inactive,
-    ColorlessPanel3Inactive,
-    ColorlessPanel4Inactive,
-    ColorlessPanel5Inactive,
-
-    ColorlessArrow1,
-    ColorlessArrow2,
-    ColorlessArrow3,
-    ColorlessArrow4,
-    ColorlessArrow5,
-    ColorlessCenter,
-
-    RebellionAwakenedActive,
-    RebellionDormantActive,
-    CerberusActive,
-    AgniRudraActive,
-    NevanActive,
-    BeowulfActive,
-    ForceEdgeActive,
-
-    EbonyIvoryActive,
-    ShotgunActive,
-    ArtemisActive,
-    SpiralActive,
-    KalinaActive,
-
-    YamatoActive,
-    YamatoForceEdgeActive,
-
-    RebellionAwakenedInactive,
-    RebellionDormantInactive,
-    CerberusInactive,
-    AgniRudraInactive,
-    NevanInactive,
-    BeowulfInactive,
-    ForceEdgeInactive,
-
-    EbonyIvoryInactive,
-    ShotgunInactive,
-    ArtemisInactive,
-    SpiralInactive,
-    KalinaInactive,
-
-    YamatoInactive,
-    YamatoForceEdgeInactive,
-
-    BetaDantePanel1Active,
-    BetaDantePanel2Active,
-    BetaDantePanel3Active,
-    BetaDantePanel4Active,
-    BetaDantePanel5Active,
-
-    BetaDantePanel1Inactive,
-    BetaDantePanel2Inactive,
-    BetaDantePanel3Inactive,
-    BetaDantePanel4Inactive,
-    BetaDantePanel5Inactive,
-
-    BetaDanteArrow1,
-    BetaDanteArrow2,
-    BetaDanteArrow3,
-    BetaDanteArrow4,
-    BetaDanteArrow5,
-    BetaDanteCenter,
-
-    BetaVergilPanel1Active,
-    BetaVergilPanel2Active,
-    BetaVergilPanel3Active,
-    BetaVergilPanel4Active,
-    BetaVergilPanel5Active,
-
-    BetaVergilPanel1Inactive,
-    BetaVergilPanel2Inactive,
-    BetaVergilPanel3Inactive,
-    BetaVergilPanel4Inactive,
-    BetaVergilPanel5Inactive,
-
-    BetaVergilArrow1,
-    BetaVergilArrow2,
-    BetaVergilArrow3,
-    BetaVergilArrow4,
-    BetaVergilArrow5,
-    BetaVergilCenter,
-
-    Size
-};
 
 struct Transform
 {
@@ -498,189 +365,86 @@ static constexpr glm::vec3 s_WeaponNormalActiveScales[] {
 
 namespace WW
 {
+    using TextureID = Atlas::SpriteId;
+
     void LoadSpriteDescs()
     {
+        if (!g_SpriteDescs.empty())
+            return;
+
         g_SpriteDescs.reserve((size_t)TextureID::Size);
 
-        const std::filesystem::path textureRoot(R"(Crimson\assets\weaponwheel)");
+        for (size_t i = 0; i < (size_t)TextureID::Size; i++)
+        {
+            const auto& region = Atlas::Regions[i];
+            const float pageSize = (float)Atlas::PageSize;
 
-        size_t arrIdx = 0;
+            Graphics::Rect regionRect = {
+                region.left / pageSize,
+                region.top / pageSize,
+                region.right / pageSize,
+                region.bottom / pageSize
+            };
 
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsactive\panel1.png)").string().c_str(), arrIdx++); //ColoredDantePanel1Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsactive\panel2.png)").string().c_str(), arrIdx++); //ColoredDantePanel2Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsactive\panel3.png)").string().c_str(), arrIdx++); //ColoredDantePanel3Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsactive\panel4.png)").string().c_str(), arrIdx++); //ColoredDantePanel4Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsactive\panel5.png)").string().c_str(), arrIdx++); //ColoredDantePanel5Active
+            const float sourceWidth  = (float)region.sourceWidth;
+            const float sourceHeight = (float)region.sourceHeight;
+            Graphics::Rect canvasRect = {
+                region.sourceLeft / sourceWidth,
+                region.sourceTop / sourceHeight,
+                (region.sourceLeft + (region.right - region.left)) / sourceWidth,
+                (region.sourceTop + (region.bottom - region.top)) / sourceHeight
+            };
 
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsinactive\panel1.png)").string().c_str(), arrIdx++); //ColoredDantePanel1Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsinactive\panel2.png)").string().c_str(), arrIdx++); //ColoredDantePanel2Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsinactive\panel3.png)").string().c_str(), arrIdx++); //ColoredDantePanel3Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsinactive\panel4.png)").string().c_str(), arrIdx++); //ColoredDantePanel4Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\panelsinactive\panel5.png)").string().c_str(), arrIdx++); //ColoredDantePanel5Inactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\arrow1.png)").string().c_str(), arrIdx++); //ColoredDanteArrow1
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\arrow2.png)").string().c_str(), arrIdx++); //ColoredDanteArrow2
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\arrow3.png)").string().c_str(), arrIdx++); //ColoredDanteArrow3
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\arrow4.png)").string().c_str(), arrIdx++); //ColoredDanteArrow4
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\arrow5.png)").string().c_str(), arrIdx++); //ColoredDanteArrow5
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\dante\center.png)").string().c_str(), arrIdx++); //ColoredDanteCenter
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsactive\panel1.png)").string().c_str(), arrIdx++); //ColoredVergilPanel1Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsactive\panel2.png)").string().c_str(), arrIdx++); //ColoredVergilPanel2Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsactive\panel3.png)").string().c_str(), arrIdx++); //ColoredVergilPanel3Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsactive\panel4.png)").string().c_str(), arrIdx++); //ColoredVergilPanel4Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsactive\panel5.png)").string().c_str(), arrIdx++); //ColoredVergilPanel5Active
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsinactive\panel1.png)").string().c_str(), arrIdx++); //ColoredVergilPanel1Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsinactive\panel2.png)").string().c_str(), arrIdx++); //ColoredVergilPanel2Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsinactive\panel3.png)").string().c_str(), arrIdx++); //ColoredVergilPanel3Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsinactive\panel4.png)").string().c_str(), arrIdx++); //ColoredVergilPanel4Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\panelsinactive\panel5.png)").string().c_str(), arrIdx++); //ColoredVergilPanel5Inactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\arrow1.png)").string().c_str(), arrIdx++); //ColoredVergilArrow1
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\arrow2.png)").string().c_str(), arrIdx++); //ColoredVergilArrow2
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\arrow3.png)").string().c_str(), arrIdx++); //ColoredVergilArrow3
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\arrow4.png)").string().c_str(), arrIdx++); //ColoredVergilArrow4
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\arrow5.png)").string().c_str(), arrIdx++); //ColoredVergilArrow5
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson\vergil\center.png)").string().c_str(), arrIdx++); //ColoredVergilCenter
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsactive\panel1.png)").string().c_str(), arrIdx++); //ColorlessPanel1Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsactive\panel2.png)").string().c_str(), arrIdx++); //ColorlessPanel2Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsactive\panel3.png)").string().c_str(), arrIdx++); //ColorlessPanel3Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsactive\panel4.png)").string().c_str(), arrIdx++); //ColorlessPanel4Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsactive\panel5.png)").string().c_str(), arrIdx++); //ColorlessPanel5Active
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsinactive\panel1.png)").string().c_str(), arrIdx++); //ColorlessPanel1Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsinactive\panel2.png)").string().c_str(), arrIdx++); //ColorlessPanel2Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsinactive\panel3.png)").string().c_str(), arrIdx++); //ColorlessPanel3Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsinactive\panel4.png)").string().c_str(), arrIdx++); //ColorlessPanel4Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\panelsinactive\panel5.png)").string().c_str(), arrIdx++); //ColorlessPanel5Inactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\arrow1.png)").string().c_str(), arrIdx++); //ColorlessArrow1
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\arrow2.png)").string().c_str(), arrIdx++); //ColorlessArrow2
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\arrow3.png)").string().c_str(), arrIdx++); //ColorlessArrow3
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\arrow4.png)").string().c_str(), arrIdx++); //ColorlessArrow4
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\arrow5.png)").string().c_str(), arrIdx++); //ColorlessArrow5
-        g_SpriteDescs.emplace_back((textureRoot / R"(dmc3-switch\center.png)").string().c_str(), arrIdx++); //ColorlessCenter
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\rebellion-awakened.png)").string().c_str(), arrIdx++); //RebellionAwakenedActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\rebellion-dormant.png)").string().c_str(), arrIdx++); //RebellionDormantActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\cerberus.png)").string().c_str(), arrIdx++); //CerberusActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\agnirudra.png)").string().c_str(), arrIdx++); //AgniRudraActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\nevan.png)").string().c_str(), arrIdx++); //NevanActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\beowulf.png)").string().c_str(), arrIdx++); //BeowulfActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\forceedge-dante.png)").string().c_str(), arrIdx++); //ForceEdgeActive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\active\ebonyivory.png)").string().c_str(), arrIdx++); //EbonyIvoryActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\active\shotgun.png)").string().c_str(), arrIdx++); //ShotgunActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\active\artemis.png)").string().c_str(), arrIdx++); //ArtemisActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\active\spiral.png)").string().c_str(), arrIdx++); //SpiralActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\active\kalina.png)").string().c_str(), arrIdx++); //KalinaActive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\yamato.png)").string().c_str(), arrIdx++); //YamatoActive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\active\forceedge-vergil.png)").string().c_str(), arrIdx++); //YamatoForceEdgeActive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\rebellion-awakened.png)").string().c_str(), arrIdx++); //RebellionAwakenedInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\rebellion-dormant.png)").string().c_str(), arrIdx++); //RebellionDormantInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\cerberus.png)").string().c_str(), arrIdx++); //CerberusInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\agnirudra.png)").string().c_str(), arrIdx++); //AgniRudraInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\nevan.png)").string().c_str(), arrIdx++); //NevanInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\beowulf.png)").string().c_str(), arrIdx++); //BeowulfInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\forceedge-dante.png)").string().c_str(), arrIdx++); //ForceEdgeInactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\inactive\ebonyivory.png)").string().c_str(), arrIdx++); //EbonyIvoryInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\inactive\shotgun.png)").string().c_str(), arrIdx++); //ShotgunInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\inactive\artemis.png)").string().c_str(), arrIdx++); //ArtemisInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\inactive\spiral.png)").string().c_str(), arrIdx++); //SpiralInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(guns\inactive\kalina.png)").string().c_str(), arrIdx++); //KalinaInactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\yamato.png)").string().c_str(), arrIdx++); //YamatoInactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(melee\inactive\forceedge-vergil.png)").string().c_str(), arrIdx++); //YamatoForceEdgeInactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsactive\panel1.png)").string().c_str(), arrIdx++); //BetaDantePanel1Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsactive\panel2.png)").string().c_str(), arrIdx++); //BetaDantePanel2Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsactive\panel3.png)").string().c_str(), arrIdx++); //BetaDantePanel3Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsactive\panel4.png)").string().c_str(), arrIdx++); //BetaDantePanel4Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsactive\panel5.png)").string().c_str(), arrIdx++); //BetaDantePanel5Active
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsinactive\panel1.png)").string().c_str(), arrIdx++); //BetaDantePanel1Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsinactive\panel2.png)").string().c_str(), arrIdx++); //BetaDantePanel2Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsinactive\panel3.png)").string().c_str(), arrIdx++); //BetaDantePanel3Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsinactive\panel4.png)").string().c_str(), arrIdx++); //BetaDantePanel4Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\panelsinactive\panel5.png)").string().c_str(), arrIdx++); //BetaDantePanel5Inactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\arrow1.png)").string().c_str(), arrIdx++); //BetaDanteArrow1
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\arrow2.png)").string().c_str(), arrIdx++); //BetaDanteArrow2
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\arrow3.png)").string().c_str(), arrIdx++); //BetaDanteArrow3
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\arrow4.png)").string().c_str(), arrIdx++); //BetaDanteArrow4
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\arrow5.png)").string().c_str(), arrIdx++); //BetaDanteArrow5
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\dante\center.png)").string().c_str(), arrIdx++); //BetaDanteCenter
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsactive\panel1.png)").string().c_str(), arrIdx++); //BetaVergilPanel1Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsactive\panel2.png)").string().c_str(), arrIdx++); //BetaVergilPanel2Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsactive\panel3.png)").string().c_str(), arrIdx++); //BetaVergilPanel3Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsactive\panel4.png)").string().c_str(), arrIdx++); //BetaVergilPanel4Active
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsactive\panel5.png)").string().c_str(), arrIdx++); //BetaVergilPanel5Active
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsinactive\panel1.png)").string().c_str(), arrIdx++); //BetaVergilPanel1Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsinactive\panel2.png)").string().c_str(), arrIdx++); //BetaVergilPanel2Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsinactive\panel3.png)").string().c_str(), arrIdx++); //BetaVergilPanel3Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsinactive\panel4.png)").string().c_str(), arrIdx++); //BetaVergilPanel4Inactive
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\panelsinactive\panel5.png)").string().c_str(), arrIdx++); //BetaVergilPanel5Inactive
-
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\arrow1.png)").string().c_str(), arrIdx++); //BetaVergilArrow1
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\arrow2.png)").string().c_str(), arrIdx++); //BetaVergilArrow2
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\arrow3.png)").string().c_str(), arrIdx++); //BetaVergilArrow3
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\arrow4.png)").string().c_str(), arrIdx++); //BetaVergilArrow4
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\arrow5.png)").string().c_str(), arrIdx++); //BetaVergilArrow5
-        g_SpriteDescs.emplace_back((textureRoot / R"(crimson-early-beta\vergil\center.png)").string().c_str(), arrIdx++); //BetaVergilCenter
+            g_SpriteDescs.emplace_back(Atlas::PagePaths[region.page], (size_t)region.page, regionRect);
+            g_SpriteDescs.back().SetCanvasRect(canvasRect);
+        }
     }
 
-    constexpr TextureID GetWeaponTextureID(WeaponIDs id, bool activeState)
+    constexpr TextureID GetWeaponTextureID(WeaponIDs id)
     {
         switch (id)
         {
         case WeaponIDs::RebellionDormant:
-            return activeState ? TextureID::RebellionDormantActive : TextureID::RebellionDormantInactive;
+            return TextureID::RebellionDormantActive;
 
         case WeaponIDs::RebellionAwakened:
-            return activeState ? TextureID::RebellionAwakenedActive : TextureID::RebellionAwakenedInactive;
+            return TextureID::RebellionAwakenedActive;
 
         case WeaponIDs::ForceEdge:
-            return activeState ? TextureID::ForceEdgeActive : TextureID::ForceEdgeInactive;
+            return TextureID::ForceEdgeActive;
 
         case WeaponIDs::Cerberus:
-            return activeState ? TextureID::CerberusActive : TextureID::CerberusInactive;
+            return TextureID::CerberusActive;
 
         case WeaponIDs::AgniRudra:
-            return activeState ? TextureID::AgniRudraActive : TextureID::AgniRudraInactive;
+            return TextureID::AgniRudraActive;
 
         case WeaponIDs::Nevan:
-            return activeState ? TextureID::NevanActive : TextureID::NevanInactive;
+            return TextureID::NevanActive;
 
         case WeaponIDs::Beowulf:
-            return activeState ? TextureID::BeowulfActive : TextureID::BeowulfInactive;
+            return TextureID::BeowulfActive;
 
         case WeaponIDs::Yamato:
-            return activeState ? TextureID::YamatoActive : TextureID::YamatoInactive;
+            return TextureID::YamatoActive;
 
         case WeaponIDs::ForceEdgeYamato:
-            return activeState ? TextureID::YamatoForceEdgeActive : TextureID::YamatoForceEdgeInactive;
+            return TextureID::YamatoForceEdgeActive;
 
         case WeaponIDs::EbonyIvory:
-            return activeState ? TextureID::EbonyIvoryActive : TextureID::EbonyIvoryInactive;
+            return TextureID::EbonyIvoryActive;
 
         case WeaponIDs::Shotgun:
-            return activeState ? TextureID::ShotgunActive : TextureID::ShotgunInactive;
+            return TextureID::ShotgunActive;
 
         case WeaponIDs::Artemis:
-            return activeState ? TextureID::ArtemisActive : TextureID::ArtemisInactive;
+            return TextureID::ArtemisActive;
 
         case WeaponIDs::Spiral:
-            return activeState ? TextureID::SpiralActive : TextureID::SpiralInactive;
+            return TextureID::SpiralActive;
 
         case WeaponIDs::KalinaAnn:
-            return activeState ? TextureID::KalinaActive : TextureID::KalinaInactive;
+            return TextureID::KalinaActive;
 
         default:
             return TextureID::Size;
@@ -765,6 +529,58 @@ namespace WW
         }
 
         return TextureID::Size;
+    }
+
+    constexpr TextureID GetHud2DantePanelTextureID(size_t slot, bool activeState)
+    {
+        switch (slot)
+        {
+        case 0: return activeState ? TextureID::Hud2DantePanel1Active : TextureID::Hud2DantePanel1Inactive;
+        case 1: return activeState ? TextureID::Hud2DantePanel2Active : TextureID::Hud2DantePanel2Inactive;
+        case 2: return activeState ? TextureID::Hud2DantePanel3Active : TextureID::Hud2DantePanel3Inactive;
+        case 3: return activeState ? TextureID::Hud2DantePanel4Active : TextureID::Hud2DantePanel4Inactive;
+        case 4: return activeState ? TextureID::Hud2DantePanel5Active : TextureID::Hud2DantePanel5Inactive;
+        default: return TextureID::Size;
+        }
+    }
+
+    constexpr TextureID GetHud2VergilPanelTextureID(size_t slot, bool activeState)
+    {
+        switch (slot)
+        {
+        case 0: return activeState ? TextureID::Hud2VergilPanel1Active : TextureID::Hud2VergilPanel1Inactive;
+        case 1: return activeState ? TextureID::Hud2VergilPanel2Active : TextureID::Hud2VergilPanel2Inactive;
+        case 2: return activeState ? TextureID::Hud2VergilPanel3Active : TextureID::Hud2VergilPanel3Inactive;
+        case 3: return activeState ? TextureID::Hud2VergilPanel4Active : TextureID::Hud2VergilPanel4Inactive;
+        case 4: return activeState ? TextureID::Hud2VergilPanel5Active : TextureID::Hud2VergilPanel5Inactive;
+        default: return TextureID::Size;
+        }
+    }
+
+    constexpr TextureID GetHud2DanteArrowTextureID(size_t slot)
+    {
+        switch (slot)
+        {
+        case 0: return TextureID::Hud2DanteArrow1;
+        case 1: return TextureID::Hud2DanteArrow2;
+        case 2: return TextureID::Hud2DanteArrow3;
+        case 3: return TextureID::Hud2DanteArrow4;
+        case 4: return TextureID::Hud2DanteArrow5;
+        default: return TextureID::Size;
+        }
+    }
+
+    constexpr TextureID GetHud2VergilArrowTextureID(size_t slot)
+    {
+        switch (slot)
+        {
+        case 0: return TextureID::Hud2VergilArrow1;
+        case 1: return TextureID::Hud2VergilArrow2;
+        case 2: return TextureID::Hud2VergilArrow3;
+        case 3: return TextureID::Hud2VergilArrow4;
+        case 4: return TextureID::Hud2VergilArrow5;
+        default: return TextureID::Size;
+        }
     }
 
     constexpr TextureID GetNeutralArrowTextureID(size_t slot)
@@ -968,6 +784,12 @@ namespace WW
         case WheelThemes::BetaVergil:
             return GetBetaVergilPanelTextureID(panelSlot, activeState);
 
+        case WheelThemes::Hud2Dante:
+            return GetHud2DantePanelTextureID(panelSlot, activeState);
+
+        case WheelThemes::Hud2Vergil:
+            return GetHud2VergilPanelTextureID(panelSlot, activeState);
+
         default:
             return TextureID::Size;
         }
@@ -994,6 +816,12 @@ namespace WW
         case WheelThemes::BetaVergil:
             return GetBetaVergilArrowTextureID(panelSlot);
 
+        case WheelThemes::Hud2Dante:
+            return GetHud2DanteArrowTextureID(panelSlot);
+
+        case WheelThemes::Hud2Vergil:
+            return GetHud2VergilArrowTextureID(panelSlot);
+
         default:
             return TextureID::Size;
         }
@@ -1019,6 +847,12 @@ namespace WW
 
         case WheelThemes::BetaVergil:
             return TextureID::BetaVergilCenter;
+
+        case WheelThemes::Hud2Dante:
+            return TextureID::Hud2DanteCenter;
+
+        case WheelThemes::Hud2Vergil:
+            return TextureID::Hud2VergilCenter;
 
         default:
             return TextureID::Size;
@@ -1066,7 +900,7 @@ namespace WW
                 if (i > 4)
                     break;
 
-                spriteIds.push_back((size_t)GetWeaponTextureID(weaponIDs[i], false)); // 5th: The inactive weapons
+                spriteIds.push_back((size_t)GetWeaponTextureID(weaponIDs[i])); // 5th: The inactive weapons
             }
 
             for (size_t i = 0; i < weaponIDs.size(); i++)
@@ -1074,7 +908,7 @@ namespace WW
                 if (i > 4)
                     break;
 
-                spriteIds.push_back((size_t)GetWeaponTextureID(weaponIDs[i], true)); // 6th: The active weapons
+                spriteIds.push_back((size_t)GetWeaponTextureID(weaponIDs[i])); // 6th: The active weapons
             }
 
             for (size_t i = 0; i < weaponIDs.size(); i++)
@@ -1082,7 +916,7 @@ namespace WW
                 if (i > 4)
                     break;
 
-                spriteIds.push_back((size_t)GetWeaponTextureID(weaponIDs[i], true)); // 7th: The active weapon animation duplicates
+                spriteIds.push_back((size_t)GetWeaponTextureID(weaponIDs[i])); // 7th: The active weapon animation duplicates
             }
         }
 
@@ -1093,22 +927,41 @@ namespace WW
 
     void WeaponWheel::PreloadTextures(ID3D11Device* pD3D11Device)
     {
-        // Load the sprite descriptors only once
-        if (g_SpriteDescs.size() == 0) {
+        if (g_SpriteDescs.empty()) {
             LoadSpriteDescs();
-            Log("[WeaponWheel] Loaded %zu sprite descriptors from 'Crimson\\assets\\weaponwheel'", g_SpriteDescs.size());
+            Log("[WeaponWheel] Loaded %zu atlas sprite descriptors", g_SpriteDescs.size());
         }
 
-        // Initialize the texture array for the sprites only once
         if (!s_pTextureArray) {
+            if (!pD3D11Device) {
+                Log("[WeaponWheel] Cannot load atlas pages, null device");
+                return;
+            }
+
             const auto loadStart = std::chrono::steady_clock::now();
             std::vector<std::string> paths;
-            paths.reserve(g_SpriteDescs.size());
+            paths.reserve(Atlas::PagePaths.size());
 
-            for (const auto& sDesc : g_SpriteDescs)
-                paths.push_back(sDesc.GetTexturePath());
+            for (const char* pagePath : Atlas::PagePaths)
+                paths.emplace_back(pagePath);
 
-            s_pTextureArray = std::make_shared<Graphics::Texture2DArrayD3D11>(paths, pD3D11Device);
+            auto pTextureArray = std::make_shared<Graphics::Texture2DArrayD3D11>(paths, pD3D11Device);
+            if (!pTextureArray->IsValid()) {
+                const std::string& errorMsg = pTextureArray->GetLastErrorMsg();
+                if (errorMsg.empty())
+                    Log("[WeaponWheel] Failed to load %zu atlas pages", paths.size());
+                else
+                    Log("[WeaponWheel] Failed to load %zu atlas pages: %s", paths.size(), errorMsg.c_str());
+                return;
+            }
+
+            if (pTextureArray->GetWidth() != Atlas::PageSize || pTextureArray->GetHeight() != Atlas::PageSize) {
+                Log("[WeaponWheel] Atlas page size mismatch: got %dx%d, expected %dx%d",
+                    pTextureArray->GetWidth(), pTextureArray->GetHeight(), Atlas::PageSize, Atlas::PageSize);
+                return;
+            }
+
+            s_pTextureArray = std::move(pTextureArray);
             const auto loadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count();
             Log("[WeaponWheel] Texture array created with %zu textures in %.2f ms", paths.size(), loadMs);
         }
@@ -1863,6 +1716,11 @@ namespace WW
                 s_WeaponNormalInactiveScales[(size_t)m_Weapons[i]]
             );
 
+            m_pSpriteBatch->SetBrightness(
+                m_SpriteIndices.GetInactiveWeaponIdx(i),
+                Atlas::InactiveBrightness(GetWeaponTextureID(m_Weapons[i]))
+            );
+
             // Set the transformation for the active weapon sprites
             m_pSpriteBatch->SetTransform(
                 m_SpriteIndices.GetActiveWeaponIdx(i),
@@ -1926,7 +1784,7 @@ namespace WW
         //    centerPieceOpacity = m_pSpriteBatch->GetOpacity((size_t)GetCenterTextureID(m_ThemeID));
         //
         //    activePanelOpacity = m_pSpriteBatch->GetOpacity((size_t)GetPanelTextureID(m_ThemeID, m_PreviousActiveSlot, true));
-        //    activeWeaponOpacity = m_pSpriteBatch->GetOpacity((size_t)GetWeaponTextureID(m_PreviousWeapons[m_PreviousActiveSlot], true));
+        //    activeWeaponOpacity = m_pSpriteBatch->GetOpacity((size_t)GetWeaponTextureID(m_PreviousWeapons[m_PreviousActiveSlot]));
         //    activeArrowVisibility = m_pSpriteBatch->GetOpacity((size_t)GetArrowTextureID(m_ThemeID, m_PreviousActiveSlot));
         //} break;
 
@@ -1963,12 +1821,12 @@ namespace WW
                 //{
                 //    if (i != m_PreviousActiveSlot)
                 //    {
-                //        inactiveWeaponOpacity = m_pSpriteBatch->GetOpacity((size_t)GetWeaponTextureID(m_PreviousWeapons[i], false));
+                //        inactiveWeaponOpacity = m_pSpriteBatch->GetOpacity((size_t)GetWeaponTextureID(m_PreviousWeapons[i]));
                 //        inactivePanelOpacity = m_pSpriteBatch->GetOpacity((size_t)GetPanelTextureID(m_ThemeID, i, false));
                 //    }
                 //    else
                 //    {
-                //        inactiveWeaponOpacity = m_pSpriteBatch->GetOpacity((size_t)GetWeaponTextureID(m_PreviousWeapons[i], true));
+                //        inactiveWeaponOpacity = m_pSpriteBatch->GetOpacity((size_t)GetWeaponTextureID(m_PreviousWeapons[i]));
                 //        inactivePanelOpacity = m_pSpriteBatch->GetOpacity((size_t)GetPanelTextureID(m_ThemeID, i, true));
                 //    }
                 //} break;
@@ -2101,7 +1959,7 @@ namespace WW
                         break;
 
                     m_InactiveWeaponsIdx.push_back(m_SpriteIds.size());
-                    m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i], false));
+                    m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i]));
                 }
             }
 
@@ -2115,7 +1973,7 @@ namespace WW
                         break;
 
                     m_ActiveWeaponsIdx.push_back(m_SpriteIds.size());
-                    m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i], true));
+                    m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i]));
                 }
             }
 
@@ -2129,7 +1987,7 @@ namespace WW
                         break;
 
                     m_ActiveWeaponAnimationDupesIdx.push_back(m_SpriteIds.size());
-                    m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i], true));
+                    m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i]));
                 }
             }
         }

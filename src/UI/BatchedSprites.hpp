@@ -87,6 +87,7 @@ namespace Graphics {
     		float		 Brightness;
             glm::f32vec4 Tint; // RGBA
             glm::f32vec4 RectRegion; // LTRB
+            glm::f32vec4 CanvasRect; // LTRB
             uint32_t     MaskStartIdx;
             uint32_t     MaskCount;
     		glm::f32vec3 Translation;
@@ -103,6 +104,7 @@ namespace Graphics {
             glm::f32vec2 TextureDims;
             glm::f32vec4 Tint; // RGBA
             glm::f32vec4 RectRegion; // LTRB
+            glm::f32vec4 CanvasRect; // LTRB
             uint32_t     MaskStartIdx;
             uint32_t     MaskCount;
             glm::mat4x4	 Transform;
@@ -242,6 +244,7 @@ namespace Graphics {
     	bool CreateIndexBuffer(ID3D11Device* pD3D11Device);
     	bool CreateAndUpdateSpriteInfoBuffer(ID3D11Device* pD3D11Device);
         bool CreateAndUpdateMaskInfoBuffer(ID3D11Device* pD3D11Device);
+        static VERTEX_SHADER_SPRITEINSTANCE_INFO CreateInstanceInfo(const SpriteInfo& spriteInfo, const Texture2DArrayD3D11& textureArray);
     
         bool UpdateSpriteInstanceInfoBuffer(ID3D11DeviceContext* pD3D11DeviceContext);
     	bool UpdateVertexConstantBuffer(ID3D11DeviceContext* pD3D11DeviceContext, const VERTEX_CONSTANT_BUFFER& cBuffer);
@@ -320,6 +323,7 @@ namespace Graphics {
             { "TEXDIMS",        0, DXGI_FORMAT_R32G32_FLOAT,        1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, TextureDims),  D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "TINT",           0, DXGI_FORMAT_R32G32B32A32_FLOAT,  1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, Tint),         D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "RECT",           0, DXGI_FORMAT_R32G32B32A32_FLOAT,  1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, RectRegion),   D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
+            { "CANVASRECT",     0, DXGI_FORMAT_R32G32B32A32_FLOAT,  1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, CanvasRect),   D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "MASK_START_IDX", 0, DXGI_FORMAT_R32_UINT,            1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, MaskStartIdx), D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "MASK_COUNT",     0, DXGI_FORMAT_R32_UINT,            1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, MaskCount),    D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
 
