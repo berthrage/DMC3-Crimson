@@ -4432,7 +4432,7 @@ static bool IsBackwardsSwitchActive(T& actorData) {
 }
 
 // @Todo: Update Nero Angelo fix.
-template <typename T> void LinearMeleeWeaponSwitchController(T& actorData) {
+template <typename T> void LinearMeleeWeaponSwitchController(T& actorData, float switchDelay) {
     auto& playerData    = GetPlayerData(actorData);
     auto& characterData = GetCharacterData(actorData);
 
@@ -4502,7 +4502,7 @@ template <typename T> void LinearMeleeWeaponSwitchController(T& actorData) {
         return;
     }
 
-    actorData.meleeWeaponSwitchTimeout = activeCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay;
+    actorData.meleeWeaponSwitchTimeout = switchDelay;
 
     // Nero Angelo Fix
     {
@@ -4545,7 +4545,7 @@ template <typename T> void LinearMeleeWeaponSwitchController(T& actorData) {
     func_1EB0E0(actorData, 4);
 }
 
-template <typename T> void LinearRangedWeaponSwitchController(T& actorData) {
+template <typename T> void LinearRangedWeaponSwitchController(T& actorData, float switchDelay) {
     auto& playerData    = GetPlayerData(actorData);
     auto& characterData = GetCharacterData(actorData);
 
@@ -4605,7 +4605,7 @@ template <typename T> void LinearRangedWeaponSwitchController(T& actorData) {
         return;
     }
 
-    actorData.rangedWeaponSwitchTimeout = activeCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay;
+    actorData.rangedWeaponSwitchTimeout = switchDelay;
 
     UpdateRangedWeapon(actorData);
 
@@ -5052,7 +5052,7 @@ template <typename T> void DirectWeaponSwitchKeyboardController(T& actorData) {
 
     if (!switched) return;
 
-    actorData.meleeWeaponSwitchTimeout = activeCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay;
+    actorData.meleeWeaponSwitchTimeout = CrimsonConfigGameplay::Gameplay::General::VANILLA_WEAPON_SWITCH_DELAY;
 
     UpdateMeleeWeapon(actorData);
     UpdateRangedWeapon(actorData);
@@ -5189,26 +5189,44 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
         actorData.airSwordAttackCount = 0;
     }
 
-    if ((actorData.newCharacterIndex == playerData.activeCharacterIndex) &&
-        (actorData.newEntityIndex == ENTITY::MAIN)) {
+    const bool isActiveMain = (actorData.newCharacterIndex == playerData.activeCharacterIndex) &&
+        (actorData.newEntityIndex == ENTITY::MAIN);
+
+    if (isActiveMain) {
+        g_weaponWheelCameraLock[actorData.newPlayerIndex] = false;
+    }
+
+    const bool weaponWheelEnabled = HUD_WeaponWheelEnabled();
+    if (isActiveMain && weaponWheelEnabled) {
 
         DirectWeaponSwitchKeyboardController(actorData);
-
-        g_weaponWheelCameraLock[actorData.newPlayerIndex] = false;
 
         AnalogMeleeWeaponSwitchController(actorData);
         AnalogRangedWeaponSwitchController(actorData);
 
-        if (actorData.newPlayerIndex == 0) {
-            g_disableCameraRotation = g_weaponWheelCameraLock[0];
-        }
-
     } else {
-        LinearMeleeWeaponSwitchController(actorData);
+        const float switchDelay = weaponWheelEnabled
+            ? CrimsonConfigGameplay::Gameplay::General::VANILLA_WEAPON_SWITCH_DELAY
+            : activeCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay;
+        const auto previousMeleeWeaponIndex = characterData.meleeWeaponIndex;
+        LinearMeleeWeaponSwitchController(actorData, switchDelay);
+
+        if (isActiveMain && characterData.meleeWeaponIndex != previousMeleeWeaponIndex) {
+            characterData.lastMeleeWeaponIndex = characterData.meleeWeaponIndex;
+        }
 
         if constexpr (TypeMatch<T, PlayerActorDataDante>::value) {
-            LinearRangedWeaponSwitchController(actorData);
+            const auto previousRangedWeaponIndex = characterData.rangedWeaponIndex;
+            LinearRangedWeaponSwitchController(actorData, switchDelay);
+
+            if (isActiveMain && characterData.rangedWeaponIndex != previousRangedWeaponIndex) {
+                characterData.lastRangedWeaponIndex = characterData.rangedWeaponIndex;
+            }
         }
+    }
+
+    if (isActiveMain && actorData.newPlayerIndex == 0) {
+        g_disableCameraRotation = g_weaponWheelCameraLock[0];
     }
 
     return true;

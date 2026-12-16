@@ -14,7 +14,7 @@ DMC3 Crimson is an Overhaul Modification for Devil May Cry 3 (HD Collection vers
 • Quality of Life changes such as Hold to Crazy Combo, Bufferless Reversals   
 • New Moves, especially from later entries in the series  
 • An all new Third Person Camera   
-• DMC3 Switch-styled Weapon Wheel with full functionality and support for Custom Weapon Loadouts  
+• DMC3 Switch-styled Weapon Wheel with full functionality and support for Custom Weapon Loadouts; classic weapon switching is available under Interface > Weapon Wheel (Single Player), independent from presets. Its switch delay can be adjusted under Gameplay > General while using classic switching with CCS on.  
 • Visual additions with a new freshly made HUD and extra visual effects  
 • New Sound Effects such as a Style Rank Announcer  
 • A robust new UI menu for configuring all the options.  

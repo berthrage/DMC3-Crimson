@@ -539,6 +539,7 @@ CrimsonConfigGameplay CreateVanillaPreset() {
 	general.disableJCRestriction = false;
 	general.increasedEnemyJuggleTime = false;
 	general.fasterTurnRate = false;
+	general.vanillaWeaponSwitchDelay = CrimsonConfigGameplay::Gameplay::General::VANILLA_WEAPON_SWITCH_DELAY;
 	general.disableSoulEaterInvis = false;
 	general.consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::OFF;
 
@@ -856,6 +857,7 @@ const CrimsonConfigGameplayMask STYLE_SWITCHER_MASK = [] {
 	mask.Gameplay.General.reversalWindow = false;
 	mask.Gameplay.General.dmc4LockOnDirection = false;
 	mask.Gameplay.General.fasterTurnRate = false;
+	mask.Gameplay.General.vanillaWeaponSwitchDelay = false;
 	mask.Gameplay.General.consecutiveDirectionalMoves = false;
 	mask.Gameplay.Dante.swapArtemisMultiLockNormalShot = false;
 	mask.Gameplay.Dante.artemisFixCloseRange = false;
@@ -919,6 +921,7 @@ const CrimsonConfigGameplayMask CRIMSON_MASK = [] {
 	mask.Gameplay.General.bufferlessReversals = false;
 	mask.Gameplay.General.reversalWindow = false;
 	mask.Gameplay.General.fasterTurnRate = false;
+	mask.Gameplay.General.vanillaWeaponSwitchDelay = false;
 	mask.Gameplay.Dante.swapArtemisMultiLockNormalShot = false;
 	mask.Gameplay.Dante.swapDancePierceInputs = false;
 	mask.Gameplay.Dante.swapHammerVocalnoInputs = false;

@@ -1893,6 +1893,7 @@ void TriggerOnTickFuncs() {
  	CrimsonOnTick::TrackMissionStyleLevels();
  	CrimsonOnTick::TrackMultiplayerStylishPts();
 	HUD_SyncVanillaStyleMeters();
+	HUD_SyncWeaponHUDVisibility();
 	CrimsonGameModes::TrackGameMode();
 	CrimsonGameModes::TrackCheats();
 	CrimsonGameModes::TrackMissionResultGameMode();

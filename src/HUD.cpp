@@ -1253,6 +1253,13 @@ void ToggleForceVisibleHUD(bool enable) {
         }
     }
 
+
+    run = true;
+}
+
+static void ToggleForceVisibleWeaponHUD(bool enable) {
+    static bool run = false;
+
     {
         auto addr             = (appBaseAddr + 0x280DB9);
         constexpr uint32 size = 6;
@@ -2972,6 +2979,32 @@ static bool SeatAddonTransform(int seat, float screenWidth, float screenHeight, 
 	offsetX   = (1.0f - g.scale) * cornerPxX + p.moveX * kx + g.offsetX * unit;
 	offsetY   = (1.0f - g.scale) * cornerPxY - p.moveY * ky + g.offsetY * unit;
 	return true;
+}
+
+// The classic switch setting only applies to single player, multiplayer keeps the wheel on.
+bool HUD_WeaponWheelEnabled() {
+	return activeConfig.Actor.enable && (!activeCrimsonConfig.WeaponWheel.hide || activeConfig.Actor.playerCount > 1);
+}
+
+// Bottom weapon HUD stays visible. Classic switch UI (Vanilla Mode, or CCS with the wheel off) follows Wheel Always Show, otherwise Always Show Main HUD.
+static bool ClassicWeaponHUDAlwaysShow() {
+	if (!HUD_WeaponWheelEnabled()) {
+		const uint8 state = activeCrimsonConfig.WeaponWheel.alwaysShow;
+		return state == HUDELEMENTSHOWSTATE::ALWAYS ||
+			(state == HUDELEMENTSHOWSTATE::ONLY_IN_MP && activeConfig.Actor.playerCount > 1);
+	}
+	return activeCrimsonConfig.HudOptions.forceVisibleHUD;
+}
+
+// Per tick from CrimsonOnTick, only rewrites the patch when the state changes.
+void HUD_SyncWeaponHUDVisibility() {
+	static int8 s_lastState = -1;
+	const int8 state = ClassicWeaponHUDAlwaysShow() ? 1 : 0;
+	if (state == s_lastState) {
+		return;
+	}
+	s_lastState = state;
+	ToggleForceVisibleWeaponHUD(state == 1);
 }
 
 bool HUD_WheelPlacement(int player, bool melee, bool force1P, float screenWidth, float screenHeight, float& x, float& y, float& size) {

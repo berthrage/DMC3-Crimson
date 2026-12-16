@@ -57,7 +57,8 @@ struct CrimsonConfigGameplay {
 			bool disableJCRestriction = true;
 			bool increasedEnemyJuggleTime = true;
 			bool fasterTurnRate = true;
-			float vanillaWeaponSwitchDelay = 12;
+			static constexpr float VANILLA_WEAPON_SWITCH_DELAY = 12.0f;
+			float vanillaWeaponSwitchDelay = 0.0f;
 			bool disableSoulEaterInvis = true;
 			bool multiplayerDamageScaling = true;
 			uint8 consecutiveDirectionalMoves = CONSECUTIVEDIRECTIONALMOVES::FULL;

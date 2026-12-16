@@ -201,6 +201,10 @@ LockOnHudDebug& HUD_LockOnDebug();
 // "Lock-On HUD" debug window: shows the original lock-on cursor next to the Crimson rings and moves each by hand.
 void HUD_LockOnWindow(bool* open);
 
+// False when single player is set to the classic weapon switch UI, multiplayer always uses the wheel.
+bool HUD_WeaponWheelEnabled();
+void HUD_SyncWeaponHUDVisibility();
+
 // Weapon wheels (2D overlay) on the multiplayer layouts: splitscreen puts every player's wheels in the bottom corners of
 // their view (ranged left, melee right), the shared / single player camera uses the per seat positions of the
 // Multiplayer HUD window. One scale each (fraction of the view / screen height); the Weapon Wheel scale option only

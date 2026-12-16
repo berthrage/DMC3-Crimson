@@ -1902,13 +1902,11 @@ constexpr uint8 hudElementShowStateMap[3] = {
 const char* splitscreenWheelsNames[] = {
 	"Normal (Fades Out)",
 	"Persistent",
-	"Off",
 };
 
-constexpr uint8 splitscreenWheelsMap[3] = {
+constexpr uint8 splitscreenWheelsMap[2] = {
 	SPLITSCREENWHEELS::NORMAL,
 	SPLITSCREENWHEELS::PERSISTENT,
-	SPLITSCREENWHEELS::OFF,
 };
 
 const char* stylesDisplayStateNames[] = {
@@ -2111,11 +2109,6 @@ bool ScreenWheelsAlwaysShow() {
 		config.alwaysShow == HUDELEMENTSHOWSTATE::ALWAYS;
 }
 
-bool ScreenWheelsHidden() {
-	return activeCrimsonConfig.WeaponWheel.hide ||
-		(CrimsonSplitscreen::Enabled() && activeCrimsonConfig.WeaponWheel.splitscreenWheels == SPLITSCREENWHEELS::OFF);
-}
-
 #pragma endregion
 
 #pragma region Weapon Wheel Controllers
@@ -2232,7 +2225,7 @@ struct WeaponWheelState {
 
 bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChain, std::unique_ptr<WW::WeaponWheel>& pWeaponWheel, 
 	const char* windowName, bool cornerPositioning, ImVec2 windowPos, ImVec2 wheelSize, 
-	bool alwaysShow, bool trackHide, bool isMelee, WeaponWheelState& state,
+	bool alwaysShow, bool isMelee, WeaponWheelState& state,
 	float deltaTimeGameSpeed, float deltaTime) {
 
 	if (!InGame()) {
@@ -2248,6 +2241,19 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	if (InCutscene() || InCredits() || !activeConfig.Actor.enable || g_inGameCutscene ||
 		!((characterData.character == CHARACTER::DANTE) || (characterData.character == CHARACTER::VERGIL))) {
+		return false;
+	}
+
+	if (!HUD_WeaponWheelEnabled()) {
+		if (pWeaponWheel) {
+			if (pWeaponWheel->GetAnalogSwitchingMode()) {
+				pWeaponWheel->ToggleAnalogSwitchingUI(false);
+			}
+			if (pWeaponWheel->GetAlwaysVisible()) {
+				pWeaponWheel->ToggleAlwaysVisible(false);
+			}
+			pWeaponWheel->UpdateSwitchButtonHeldEnough(false, 500);
+		}
 		return false;
 	}
 
@@ -2503,10 +2509,6 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 		return false;
 	}
 
-	if (ScreenWheelsHidden() && trackHide) {
-		return true;
-	}
-
 	if (ImGui::Begin(windowName, &isOpen, ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration |
 		ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground)) {
 		ImGui::Image(pWeaponWheel->GetSRV(), wheelSize);
@@ -2648,7 +2650,7 @@ void WeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	if (WeaponWheelController(actorData, pSwapChain, meleeWeaponWheel[0], "MeleeWheel1P",
 		!inMultiplayer,
 		inMultiplayer ? multiplayerPosMelee : normalPos, inMultiplayer ? multiplayerSize : normalSize,
-		alwaysShow, true, true, stateMelee, deltaTimeMs, deltaTimeMs)) {
+		alwaysShow, true, stateMelee, deltaTimeMs, deltaTimeMs)) {
 
 		initialized = true;
 	}
@@ -2656,7 +2658,7 @@ void WeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	WeaponWheelController(actorData, pSwapChain, rangedWeaponWheel[0], "RangedWheel1P",
 		!inMultiplayer,
 		inMultiplayer ? multiplayerPosRanged : normalPos, inMultiplayer ? multiplayerSize : normalSize,
-		alwaysShow, true, false, stateRanged, deltaTimeMs, deltaTimeMs);
+		alwaysShow, false, stateRanged, deltaTimeMs, deltaTimeMs);
 }
 
 void WeaponWheelsMultiplayerController(IDXGISwapChain* pSwapChain) {
@@ -2709,7 +2711,7 @@ void WeaponWheelsMultiplayerController(IDXGISwapChain* pSwapChain) {
 		if (WeaponWheelController(actorData, pSwapChain, meleeWheel, meleeWheelName.c_str(),
 			false,
 			multiplayerPosMelee, multiplayerSize,
-			alwaysShow, true, true, stateMelee[playerIndex], deltaTimeMs, deltaTimeMs)) {
+			alwaysShow, true, stateMelee[playerIndex], deltaTimeMs, deltaTimeMs)) {
 
 			initializedMelee[playerIndex] = true;
 		}
@@ -2717,7 +2719,7 @@ void WeaponWheelsMultiplayerController(IDXGISwapChain* pSwapChain) {
 		WeaponWheelController(actorData, pSwapChain, rangedWheel, rangedWheelName.c_str(),
 			false,
 			multiplayerPosRanged, multiplayerSize,
-			alwaysShow, true, false, stateRanged[playerIndex], deltaTimeMs, deltaTimeMs);
+			alwaysShow, false, stateRanged[playerIndex], deltaTimeMs, deltaTimeMs);
 	}
 
 	multiplayerWheelsLoaded = true; 
@@ -2773,7 +2775,7 @@ void WorldSpaceWeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	if (WeaponWheelController(actorData, pSwapChain, meleeWheel, meleeWheelName.c_str(),
 		false,
 		meleeWheelPos, multiplayerSize,
-		alwaysShow, false, true,
+		alwaysShow, true,
 		stateMelee, deltaTimeMs, deltaTimeMs)) {
 		initialized = true;
 	}
@@ -2781,7 +2783,7 @@ void WorldSpaceWeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	WeaponWheelController(actorData, pSwapChain, rangedWheel, rangedWheelName.c_str(),
 		false,
 		rangedWheelPos, multiplayerSize,
-		alwaysShow, false, false,
+		alwaysShow, false,
 		stateRanged, deltaTimeMs, deltaTimeMs);
 
 }
@@ -2841,7 +2843,7 @@ void WorldSpaceWeaponWheelsController(IDXGISwapChain* pSwapChain) {
 		if (WeaponWheelController(actorData, pSwapChain, meleeWheel, meleeWheelName.c_str(),
 			false,
 			meleeWheelPos, multiplayerSize,
-			alwaysShow, false, true,
+			alwaysShow, true,
 			stateMelee[playerIndex], deltaTimeMs, deltaTimeMs)) {
 			initializedMelee[playerIndex] = true;
 		}
@@ -2849,7 +2851,7 @@ void WorldSpaceWeaponWheelsController(IDXGISwapChain* pSwapChain) {
 		WeaponWheelController(actorData, pSwapChain, rangedWheel, rangedWheelName.c_str(),
 			false,
 			rangedWheelPos, multiplayerSize,
-			alwaysShow, false, false,
+			alwaysShow, false,
 			stateRanged[playerIndex], deltaTimeMs, deltaTimeMs);
 	}
 }
@@ -10981,6 +10983,9 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			if (GUI_Checkbox2("Always Show Main HUD", activeCrimsonConfig.HudOptions.forceVisibleHUD, queuedCrimsonConfig.HudOptions.forceVisibleHUD)) {
 				ToggleForceVisibleHUD(activeCrimsonConfig.HudOptions.forceVisibleHUD);
 			}
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("The weapon HUD follows Wheel Always Show instead whenever the Classic Weapon Switch UI is in use (Vanilla Mode, or Classic Weapon Switch UI on in CCS).");
+			}
 
 			ImGui::PopItemWidth();
 
@@ -11235,9 +11240,15 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			ImGui::TableNextRow(0, rowWidth * 0.5f);
 			ImGui::TableNextColumn();
 
+			// Stays usable in Vanilla Mode since the classic weapon HUD follows it there too.
+			GUI_PopDisable(!activeConfig.Actor.enable);
 			UI::ComboMapValue2("Wheel Always Show (No Splitscreen)", hudElementShowStateNames, hudElementShowStateMap,
 				activeCrimsonConfig.WeaponWheel.alwaysShow,
 				queuedCrimsonConfig.WeaponWheel.alwaysShow);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Also applies to the Classic Weapon Switch UI, including Vanilla Mode (CCS off).");
+			}
+			GUI_PushDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
 		
@@ -11255,14 +11266,25 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			ImGui::TableNextRow(0, rowWidth * 0.5f);
 
 			ImGui::TableNextColumn();
-			UI::ComboMapValue2("Splitscreen Wheels", splitscreenWheelsNames, splitscreenWheelsMap,
+			uint8 splitscreenWheelsUi = queuedCrimsonConfig.WeaponWheel.splitscreenWheels == SPLITSCREENWHEELS::OFF
+				? SPLITSCREENWHEELS::NORMAL
+				: queuedCrimsonConfig.WeaponWheel.splitscreenWheels;
+			if (UI::ComboMapValue2("Splitscreen Wheels", splitscreenWheelsNames, splitscreenWheelsMap,
 				activeCrimsonConfig.WeaponWheel.splitscreenWheels,
-				queuedCrimsonConfig.WeaponWheel.splitscreenWheels);
+				splitscreenWheelsUi)) {
+				queuedCrimsonConfig.WeaponWheel.splitscreenWheels = splitscreenWheelsUi;
+			}
 
 			ImGui::TableNextColumn();
-			GUI_Checkbox2("Hide Weapon Wheel HUD",
+			const bool weaponWheelForced = queuedConfig.Actor.playerCount > 1;
+			GUI_PushDisable(weaponWheelForced);
+			GUI_Checkbox2("Classic Weapon Switch UI (Single Player)",
 				activeCrimsonConfig.WeaponWheel.hide,
 				queuedCrimsonConfig.WeaponWheel.hide);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Single player uses classic linear weapon switching and disables all Wheel features, including Analog Weapon Switching.\nAdjust the cooldown under Gameplay > General > Vanilla Weapon Switch Delay.\nVisibility follows Wheel Always Show, in Vanilla Mode too.\nVanilla Mode (CCS off) already uses the Classic Weapon Switch UI regardless of this checkbox.\nMultiplayer always forces the Weapon Wheel in all views.");
+			}
+			GUI_PopDisable(weaponWheelForced);
 
 			ImGui::TableNextRow(0, rowWidth * 0.5f);
 
@@ -13302,16 +13324,18 @@ void GeneralGameplayOptions() {
 			TooltipHelper("(?)", "Increases character turn speed.");
 
 			ImGui::TableNextColumn();
-			GUI_PushDisable(activeConfig.Actor.enable);
 			ImGui::PushItemWidth(itemWidth * 0.7f);
+			float defaultWeaponSwitchDelay = queuedConfig.Actor.enable
+				? defaultCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay
+				: CrimsonConfigGameplay::Gameplay::General::VANILLA_WEAPON_SWITCH_DELAY;
 			GUI_InputDefault2("Vanilla Weapon Switch Delay", activeCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay,
 				queuedCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay, 
-				defaultCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay, 1.0f, "%g", ImGuiInputTextFlags_EnterReturnsTrue);
+				defaultWeaponSwitchDelay, 1.0f, "%g", ImGuiInputTextFlags_EnterReturnsTrue);
 			ImGui::SameLine();
 			ImGui::PopItemWidth();
-			GUI_PopDisable(activeConfig.Actor.enable);
-			TooltipHelper("(?)", "Decreases the cooldown between switching weapons.\n"
-				"Doesn't affect the Weapon Wheel and only applies to the Vanilla game.");
+			TooltipHelper("(?)", "Sets the cooldown for Classic Weapon Switch UI (Options > Interface) with CCS on. Does not affect the Weapon Wheel.\n"
+				"Crimson Mode and Style Switcher default to 0. Changing it is optional.\n"
+				"Vanilla Mode (CCS off) uses the original delay of 12 and requires that value to stay in Vanilla Mode.");
 
 			ImGui::TableNextColumn();
 			if (GUI_Checkbox2("Disable Soul Eater Invisibility",
