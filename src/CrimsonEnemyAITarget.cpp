@@ -14,6 +14,7 @@
 #include <iostream>
 #include "CrimsonPatches.hpp"
 #include "CrimsonLDK.hpp"
+#include "CrimsonRevive.hpp"
 #include "Actor.hpp"
 
 namespace CrimsonEnemyAITarget {
@@ -285,6 +286,9 @@ size_t RebaseLockOnEntries(uintptr_t actorAddr, const float (&origin)[3], LockOn
 		if (!IsPlausiblePtr(entry)) {
 			break;
 		}
+		if (CrimsonRevive::IsCorpseLockOnEntry(entry)) {
+			continue;
+		}
 		const uintptr_t posObj = *reinterpret_cast<uintptr_t*>(entry + 0x18);
 		if (!IsPlausiblePtr(posObj)) {
 			continue;
@@ -338,7 +342,10 @@ void RunInLockOnPerspective(uintptr_t actorAddr, const std::function<void()>& fn
 
 static void __fastcall FetchPlayerLockOnTargetHook(uintptr_t actorAddr, __int64 a2) {
 	const auto original = s_fetchPlayerLockOnTargetHook->GetTrampoline<FetchPlayerLockOnTargetFn>();
-	RunInLockOnPerspective(actorAddr, [&]() { original(actorAddr, a2); });
+	RunInLockOnPerspective(actorAddr, [&]() {
+		CrimsonRevive::PrepareLockOnCorpses(reinterpret_cast<PlayerActorData*>(actorAddr));
+		original(actorAddr, a2);
+	});
 }
 
 // A lock is stored twice: in the actor's own table (actor+0x41C0, +0x205B, 0xFF when free) and on the shared enemy entry it
@@ -407,6 +414,9 @@ void LoadActorLockState(uintptr_t actorAddr, const uintptr_t* entries, size_t co
 	auto& saved = s_actorLockState[actorAddr];
 	const LockStateBytes empty = EmptyLockState();
 	for (size_t i = 0; i < count; i++) {
+		if (CrimsonRevive::IsCorpseLockOnEntry(entries[i])) {
+			continue;
+		}
 		const auto it = saved.find(entries[i]);
 		WriteLockState(entries[i], (it != saved.end()) ? it->second : empty);
 	}
@@ -416,6 +426,9 @@ void SaveActorLockState(uintptr_t actorAddr, const uintptr_t* entries, size_t co
 	auto& saved = s_actorLockState[actorAddr];
 	saved.clear();
 	for (size_t i = 0; i < count; i++) {
+		if (CrimsonRevive::IsCorpseLockOnEntry(entries[i])) {
+			continue;
+		}
 		LockStateBytes state;
 		if (ReadLockState(entries[i], state)) {
 			saved[entries[i]] = state;

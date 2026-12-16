@@ -92,6 +92,8 @@ public: // Controls
 	// Todo: Give these animations
 	void SetHPVitalityAmount(float vit); // 0.0f to 1.0f
 	void SetHPDamageAmount(float dmg); // 0.0f to 1.0f
+	void SetHPReviveFill(float fraction); // 0.0f to 1.0f
+	void ClearHPReviveFill();
 	void SetRGGuageAmount(float rg); // 0.0f to 1.0f
 	void SetActiveStyleExpFillAmount(float exp); // 0.0f to 1.0f
 	void SetDTFill(float dt); // 0.0f to 1.0f
@@ -203,6 +205,7 @@ private:
 	void SetSpriteMasks();
 	void UpdateHPBarVitality(float fraction);
 	void UpdateHPBarDamage(float fraction);
+	void ApplyHPReviveFill();
 	void UpdateRGGuage(float fraction);
 	void UpdateStyleExpBar(float fraction);
 	void UpdateDTBarOrbs(float fraction);
@@ -243,6 +246,8 @@ private: // Members
 
 	float	m_HPFill{ 1.0f }, m_DMGFill{ 1.0f }, m_DTFill{1.0f},
 			m_ActiveStyleExpFill{ 1.0f }, m_RoyalguardGuageFill{ 1.0f };
+	bool	m_ReviveActive{ false };
+	float	m_ReviveFill{ 0.0f };
 
 	Theme_t m_ThemeID{ Theme_t::Colored };
 	bool m_StraightHPBars{ false };

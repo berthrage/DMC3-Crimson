@@ -291,6 +291,10 @@ file(GLOB MAIN_SRC
     CrimsonOnTick.hpp
     CrimsonPatches.cpp
     CrimsonPatches.hpp
+    CrimsonRevive.cpp
+    CrimsonRevive.hpp
+    CrimsonReviveCollision.cpp
+    CrimsonReviveCollision.hpp
     CrimsonReversedCalls.cpp
     CrimsonReversedCalls.hpp
     CrimsonSDL.cpp

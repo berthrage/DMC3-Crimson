@@ -56,6 +56,8 @@ namespace CrimsonReversedCalls {
 	extern void ExecuteJDCMove_sub_14021C8A0(uintptr_t playerActorAddr);
 	extern void ShotgunFire_sub_140217FF0(PlayerActorData& actorData, uint8 mode = 8, uint32 unk3 = 0);
 	extern void ShotgunShlFire_sub_1401CA390(PlayerActorData& actorData, vec4& pos, vec4& pos2, uint8 mode = 0, uint16 shotType = 8);
+	// true uses Gold Orb recovery without spending an orb.
+	extern void RevivePlayerActor_sub_1401E1510(PlayerActorData& actorData, bool isGoldOrb);
 	extern void RigidnessCPlPlayerCoat_sub_1402C9DC0(PhysicsData* physicsData, ModelData* modelData, byte8* boneMatrix, byte8* prevMatrix);
 	extern void ClothSnapToPose_sub_1402CA0A0(PhysicsData* physicsData, ModelData* modelData, byte8* boneMatrix, byte8* prevMatrixOut, int32 steps);
 	extern void CDrawEffectBlock_SetQuicksilverMatrix_sub_140302150(byte8* drawBlock);
@@ -111,6 +113,14 @@ namespace CrimsonReversedCalls {
 	extern void ActorSetEntry_GetPosition(uintptr_t entry, vec4* out);
 	// vtable +0xC8/+0xD0 of owner+0x60, what CUIDLockOnCursor_UpdateTargetReticle_sub_140297320 reads for any lock-on target
 	extern bool LockOnTarget_GetHitPoints(uintptr_t owner, float& hp, float& maxHp);
+	// actor+0x60 interface vtable +0xB8.
+	using HitStyleCallback_t = void(__fastcall*)(byte8* actorInterface, const DamageData* damageData,
+		float computedDamage, float styleWeight, float styleMultiplier, uint8 doubled);
+	extern void CallActorHitStyleCallback(byte8* actorAddr, const DamageData* damageData,
+		float computedDamage, float styleWeight, float styleMultiplier, uint8 doubled);
+	extern byte8* GetKnownProjectileHitStyleOwner(byte8* actorAddr);
+	extern uint8 CollisionTestShape_sub_14005A980(void* ctx, const CollisionDataMetadata* attack,
+		const CollisionDataMetadata* sphere, vec4* hitPos);
 	// vtable +0x10 of a work object; frees its resources but leaves it linked in sCWorkManager.
 	extern void WorkObject_Destroy(byte8* object);
 

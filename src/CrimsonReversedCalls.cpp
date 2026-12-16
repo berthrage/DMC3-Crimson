@@ -158,6 +158,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x217FF0, void, PlayerActorData&, uint8, uint32)(actorData, mode, unk3);
 	}
 
+	void RevivePlayerActor_sub_1401E1510(PlayerActorData& actorData, bool isGoldOrb) {
+		GAME_CALL_SAFE(0x1E1510, void, PlayerActorData&, bool)(actorData, isGoldOrb);
+	}
+
 	void RigidnessCPlPlayerCoat_sub_1402C9DC0(PhysicsData* physicsData, ModelData* modelData, byte8* boneMatrix, byte8* prevMatrix) {
 		GAME_CALL_SAFE(0x2C9DC0, void, PhysicsData*, ModelData*, byte8*, byte8*)(physicsData, modelData, boneMatrix, prevMatrix);
 	}
@@ -315,6 +319,64 @@ namespace CrimsonReversedCalls {
 			ok = false;
 		}
 		return ok;
+	}
+
+	void CallActorHitStyleCallback(byte8* actorAddr, const DamageData* damageData, float computedDamage, float styleWeight, float styleMultiplier, uint8 doubled) {
+		if (!actorAddr || !damageData) {
+			return;
+		}
+		uintptr_t interfaceAddr = reinterpret_cast<uintptr_t>(actorAddr) + 0x60;
+		auto vtbl = *reinterpret_cast<uintptr_t**>(interfaceAddr);
+		if (!vtbl) {
+			return;
+		}
+		auto fn = reinterpret_cast<HitStyleCallback_t>(vtbl[0xB8 / 8]);
+		if (fn) {
+			fn(reinterpret_cast<byte8*>(interfaceAddr), damageData, computedDamage, styleWeight, styleMultiplier, doubled);
+		}
+	}
+
+	byte8* GetKnownProjectileHitStyleOwner(byte8* actorAddr) {
+		if (!actorAddr) {
+			return nullptr;
+		}
+		uintptr_t interfaceAddr = reinterpret_cast<uintptr_t>(actorAddr) + 0x60;
+		auto vtbl = *reinterpret_cast<uintptr_t**>(interfaceAddr);
+		if (!vtbl) {
+			return nullptr;
+		}
+		uintptr_t ownerOffset = 0;
+		switch (reinterpret_cast<uintptr_t>(vtbl) - reinterpret_cast<uintptr_t>(appBaseAddr)) {
+		case 0x4DCE98: ownerOffset = 0x468; break; // CPl000Shl00
+		case 0x4DD048: ownerOffset = 0x948; break; // CPl000Shl01
+		case 0x4DD2A0: ownerOffset = 0x4E0; break; // CPl000Shl02
+		case 0x4DD480: ownerOffset = 0xDA0; break; // CPl000Shl03
+		case 0x4DD640: ownerOffset = 0x160; break; // CPl000Shl04
+		case 0x4DD7F8: ownerOffset = 0x4B0; break; // CPl000Shl05
+		case 0x4DD9A8: ownerOffset = 0x4C8; break; // CPl000Shl06
+		case 0x4DDB58: ownerOffset = 0x150; break; // CPl000Shl07
+		case 0x4DDD10: ownerOffset = 0x3F0; break; // CPl000Shl08
+		case 0x4DDEC0: ownerOffset = 0x450; break; // CPl000Shl09
+		case 0x4DE070: ownerOffset = 0x470; break; // CPl000Shl0a
+		case 0x4DE240: ownerOffset = 0x458; break; // CPl000Shl0b
+		case 0x4DE5A0: ownerOffset = 0x418; break; // CPl000Shl0cICE
+		case 0x4DE750: ownerOffset = 0x450; break; // CPl000Shl0d
+		case 0x4DE910: ownerOffset = 0x460; break; // CPl000Shl0e
+		case 0x4DEAC8: ownerOffset = 0x160; break; // CPl000Shl0f
+		case 0x4DEC78: ownerOffset = 0x4C8; break; // CPl000Shl10
+		case 0x4DEE28: ownerOffset = 0x540; break; // CPl021Shl00
+		case 0x4DF028: ownerOffset = 0x500; break; // CPl021Shl01
+		case 0x4DF1D8: ownerOffset = 0x4D0; break; // CPl021Shl02
+		case 0x4DF388: ownerOffset = 0x448; break; // CPl021Shl03
+		default:
+			// CPl000Shl0c (0x4DE440) has a trivial/no-op style slot and is intentionally skipped.
+			return nullptr;
+		}
+		return *reinterpret_cast<byte8**>(interfaceAddr + ownerOffset);
+	}
+
+	uint8 CollisionTestShape_sub_14005A980(void* ctx, const CollisionDataMetadata* attack, const CollisionDataMetadata* sphere, vec4* hitPos) {
+		return GAME_CALL_SAFE(0x5A980, uint8, void*, const CollisionDataMetadata*, const CollisionDataMetadata*, vec4*)(ctx, attack, sphere, hitPos);
 	}
 
 	void WorkObject_Destroy(byte8* object) {

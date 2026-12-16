@@ -2926,10 +2926,11 @@ struct Matrix44Ptr {
 // $CollisionDataMetadataStart
 
 struct CollisionDataMetadata {
-    _(12);
+    uint32 state; // 0x0
+    _(8);
     uint32 instanceId; //0xC
     uint32 hitFlags; // 0x10, written by the collision pass: 0x100 = the attack sphere hit an actor, 0x30000 = the stage probe hit the world
-    _(4);
+    uint32 targetMask; // 0x14, bits 0x40..0x800 pick the six target collision lists
     float radiusCopy; // 0x18
     _(4);
     byte8* sourceMatrixAddr; // 0x20
@@ -2945,12 +2946,17 @@ struct CollisionDataMetadata {
     _(12);
     vec4 hitboxPos;             // 0x130
     float hitboxRadius; // 0x140
-    _(460);
+    _(444);
+    byte8* owner; // 0x300
+    _(8);
     byte8* dmgDataAddr; // 0x310
+    CollisionDataMetadata* nextAttack; // 0x318
 };
 
+static_assert(offsetof(CollisionDataMetadata, state) == 0x0);
 static_assert(offsetof(CollisionDataMetadata, instanceId) == 0xC);
 static_assert(offsetof(CollisionDataMetadata, hitFlags) == 0x10);
+static_assert(offsetof(CollisionDataMetadata, targetMask) == 0x14);
 static_assert(offsetof(CollisionDataMetadata, radiusCopy) == 0x18);
 static_assert(offsetof(CollisionDataMetadata, sourceMatrixAddr) == 0x20);
 static_assert(offsetof(CollisionDataMetadata, matrix1) == 0x30);
@@ -2960,7 +2966,9 @@ static_assert(offsetof(CollisionDataMetadata, files) == 0x110);
 static_assert(offsetof(CollisionDataMetadata, mode) == 0x120);
 static_assert(offsetof(CollisionDataMetadata, hitboxPos) == 0x130);
 static_assert(offsetof(CollisionDataMetadata, hitboxRadius) == 0x140);
+static_assert(offsetof(CollisionDataMetadata, owner) == 0x300);
 static_assert(offsetof(CollisionDataMetadata, dmgDataAddr) == 0x310);
+static_assert(offsetof(CollisionDataMetadata, nextAttack) == 0x318);
 
 
 // $CollisionDataMetadataEnd
@@ -3806,15 +3814,89 @@ static_assert(offsetof(SummonedSwordsData, actorBaseAddr) == 0x560);
 
 // $LockOnDataStart
 
+struct LockOnEntry_t {
+    uint8 inSortedList;       // 0x00
+    uint8 onScreen;           // 0x01
+    uint16 requiredRange;     // 0x02 range flags the target needs (bit 0x10 unrestricted)
+    uint16 currentRange;      // 0x04 8 within 3000, 1 within 300, 2 within 600, 4 within 900 from viewer
+    byte8 unk_06[2];          // 0x06
+    byte8* owner;             // 0x08 raw owner actor base (PlayerActorData* for corpse entries)
+    byte8 unk_10[8];          // 0x10
+    byte8* posObject;         // 0x18 object with the position vec4 at +0x30
+    vec4 position;            // 0x20
+    float distance;           // 0x30 from viewer
+    uint32 primary;           // 0x34 selected target
+    uint32 locked;            // 0x38 holds locks
+    uint16 lockCount;         // 0x3C
+    uint16 lockSlots[10];     // 0x3E lock id per table slot, 0xFFFF free
+};
+
+static_assert(offsetof(LockOnEntry_t, inSortedList) == 0x00);
+static_assert(offsetof(LockOnEntry_t, onScreen) == 0x01);
+static_assert(offsetof(LockOnEntry_t, requiredRange) == 0x02);
+static_assert(offsetof(LockOnEntry_t, currentRange) == 0x04);
+static_assert(offsetof(LockOnEntry_t, owner) == 0x08);
+static_assert(offsetof(LockOnEntry_t, unk_10) == 0x10);
+static_assert(offsetof(LockOnEntry_t, posObject) == 0x18);
+static_assert(offsetof(LockOnEntry_t, position) == 0x20);
+static_assert(offsetof(LockOnEntry_t, distance) == 0x30);
+static_assert(offsetof(LockOnEntry_t, primary) == 0x34);
+static_assert(offsetof(LockOnEntry_t, locked) == 0x38);
+static_assert(offsetof(LockOnEntry_t, lockCount) == 0x3C);
+static_assert(offsetof(LockOnEntry_t, lockSlots) == 0x3E);
+static_assert(sizeof(LockOnEntry_t) == 0x52);
+
+struct LockOnEntryNode {
+    LockOnEntry_t* entry;     // 0x00
+    LockOnEntryNode* next;    // 0x08
+};
+
+static_assert(offsetof(LockOnEntryNode, entry) == 0x00);
+static_assert(offsetof(LockOnEntryNode, next) == 0x08);
+static_assert(sizeof(LockOnEntryNode) == 0x10);
+
+struct LockOnAnchor_t {
+    _(0x30);
+    vec4 position;            // 0x30
+};
+
+static_assert(offsetof(LockOnAnchor_t, position) == 0x30);
+static_assert(sizeof(LockOnAnchor_t) == 0x40);
+
 struct LockOnData {
     byte8* var_0; // 0
-    _(4096);
+    _(8);
+    LockOnEntryNode rawNodes[255]; // 0x10
+    _(8);
     byte8* var_1008; // 01008
-    byte8* var_1010; // 0x1010
-    byte8* var_1018; // 0x1018
-    _(4136);
-    uint32 targetCount; // 0x2048
-    _(29);
+    union {
+        LockOnEntryNode* rawListHead; // 0x1010
+        byte8* var_1010; // 0x1010
+    };
+    union {
+        LockOnEntryNode* rawListFree; // 0x1018
+        byte8* var_1018; // 0x1018
+    };
+    LockOnEntryNode* rawListIterator; // 0x1020
+    _(8);
+    LockOnEntryNode sortedNodes[255]; // 0x1030
+    _(16);
+    LockOnEntryNode* sortedListHead; // 0x2030
+    LockOnEntryNode* sortedListFree; // 0x2038
+    LockOnEntryNode* sortedListIterator; // 0x2040
+    union {
+        uint32 targetCount; // 0x2048 raw candidate count
+        uint32 rawListCount; // 0x2048
+    };
+    uint32 sortedListCount; // 0x204C
+    uint32 selectedIndex; // 0x2050
+    float cycleTimer; // 0x2054
+    uint8 cycleActive; // 0x2058
+    uint8 unk_2059; // 0x2059
+    uint8 nextLockId; // 0x205A
+    uint8 lockIds[10]; // 0x205B lock id per slot, 0xFF free
+    _(3);
+    uint8 lockOnUpdated; // 0x2068 set after FetchPlayerLockOnTarget's candidate update
     uint8 targetState; // 0x2069 0 = no lock-on target, 1 = locked on
     _(12);
     uint16 rotationTowardsTarget; // 0x2076
@@ -3826,10 +3908,26 @@ struct LockOnData {
 };
 
 static_assert(offsetof(LockOnData, var_0) == 0);
+static_assert(offsetof(LockOnData, rawNodes) == 0x10);
 static_assert(offsetof(LockOnData, var_1008) == 0x1008);
 static_assert(offsetof(LockOnData, var_1010) == 0x1010);
+static_assert(offsetof(LockOnData, rawListHead) == 0x1010);
 static_assert(offsetof(LockOnData, var_1018) == 0x1018);
+static_assert(offsetof(LockOnData, rawListFree) == 0x1018);
+static_assert(offsetof(LockOnData, rawListIterator) == 0x1020);
+static_assert(offsetof(LockOnData, sortedNodes) == 0x1030);
+static_assert(offsetof(LockOnData, sortedListHead) == 0x2030);
+static_assert(offsetof(LockOnData, sortedListFree) == 0x2038);
+static_assert(offsetof(LockOnData, sortedListIterator) == 0x2040);
 static_assert(offsetof(LockOnData, targetCount) == 0x2048);
+static_assert(offsetof(LockOnData, rawListCount) == 0x2048);
+static_assert(offsetof(LockOnData, sortedListCount) == 0x204C);
+static_assert(offsetof(LockOnData, selectedIndex) == 0x2050);
+static_assert(offsetof(LockOnData, cycleTimer) == 0x2054);
+static_assert(offsetof(LockOnData, cycleActive) == 0x2058);
+static_assert(offsetof(LockOnData, nextLockId) == 0x205A);
+static_assert(offsetof(LockOnData, lockIds) == 0x205B);
+static_assert(offsetof(LockOnData, lockOnUpdated) == 0x2068);
 static_assert(offsetof(LockOnData, targetState) == 0x2069);
 static_assert(offsetof(LockOnData, rotationTowardsTarget) == 0x2076);
 static_assert(offsetof(LockOnData, targetPosition) == 0x2140);
@@ -4162,7 +4260,7 @@ struct PlayerActorDataBase : ActorDataBase {
     _(254);
     float effectMatrices[2][16]; // 0x3D50 // yaw-only matrices Vergil's air raves hand to PlayVFX2_sub_14008BF30
     byte8* actionData[6];        // 0x3DD0 // All Character Settings,
-	//CharSettings1 is 0x3DE8 which is index 2, CharSettings2 is 0x3DF8 which is index 4
+	// CharSettings1 is 0x3DE8 (actionData[3]), CharSettings2 is 0x3DF8 (actionData[5])
     ActorEventData eventData[2]; // 0x3E00
     uint8 recoverState[32];          // 0x3E10
     _(4);
@@ -4216,7 +4314,9 @@ struct PlayerActorDataBase : ActorDataBase {
     bool enableAirRaid;  // 0x3F14
     _(4);
     bool weaponSwitchLocked; // 0x3F19 // set blocks the weapon switch (sub_1401EA8E0 returns early)
-    _(138);
+    _(6);
+    float enemyStepCooldown; // 0x3F20 // native cooldown on a missed enemy step
+    _(128);
     uint8 action;     // 0x3FA4
     uint8 lastAction; // 0x3FA5
     _(2);
@@ -4388,6 +4488,7 @@ static_assert(offsetof(PlayerActorDataBase, kickJumpCount) == 0x3F12);
 static_assert(offsetof(PlayerActorDataBase, wallHikeCount) == 0x3F13);
 static_assert(offsetof(PlayerActorDataBase, enableAirRaid) == 0x3F14);
 static_assert(offsetof(PlayerActorDataBase, weaponSwitchLocked) == 0x3F19);
+static_assert(offsetof(PlayerActorDataBase, enemyStepCooldown) == 0x3F20);
 static_assert(offsetof(PlayerActorDataBase, action) == 0x3FA4);
 static_assert(offsetof(PlayerActorDataBase, lastAction) == 0x3FA5);
 static_assert(offsetof(PlayerActorDataBase, bufferedAction) == 0x3FA8);

@@ -895,6 +895,49 @@ void DanteHUD2::SetHPDamageAmount(float dmg)
 	UpdateHPBarDamage(m_DMGFill);
 }
 
+void DanteHUD2::SetHPReviveFill(float fraction)
+{
+	m_ReviveActive = true;
+	m_ReviveFill = glm::clamp(fraction, 0.0f, 1.0f);
+	ApplyHPReviveFill();
+}
+
+void DanteHUD2::ClearHPReviveFill()
+{
+	if (!m_ReviveActive)
+		return;
+	m_ReviveActive = false;
+
+	for (const size_t idx : m_SpriteIndices.GetHPBarVitalityIdxs())
+	{
+		m_pSpriteBatch->TintTo(idx, glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+		m_pSpriteBatch->SetBrightness(idx, 1.0f);
+		m_pSpriteBatch->SetOpacity(idx, 1.0f);
+	}
+	for (const size_t idx : m_SpriteIndices.GetHPBarDamageIdxs())
+		m_pSpriteBatch->SetOpacity(idx, 1.0f);
+
+	UpdateHPBarVitality(m_HPFill);
+	UpdateHPBarDamage(m_DMGFill);
+}
+
+void DanteHUD2::ApplyHPReviveFill()
+{
+	UpdateHPBarVitality(m_ReviveFill);
+
+	// Vital_HP is green art, zeroing red/green and boosting the blue channel turns it blue.
+	const glm::vec4 reviveTint(0.0f, 0.0f, 1.0f, 1.0f);
+	for (const size_t idx : m_SpriteIndices.GetHPBarVitalityIdxs())
+	{
+		m_pSpriteBatch->TintTo(idx, reviveTint);
+		m_pSpriteBatch->SetBrightness(idx, 2.5f);
+		m_pSpriteBatch->SetOpacity(idx, 1.0f);
+	}
+	for (const size_t idx : m_SpriteIndices.GetHPBarDamageIdxs())
+		m_pSpriteBatch->SetOpacity(idx, 0.0f);
+	m_pSpriteBatch->SetOpacity(m_SpriteIndices.GetHPBarVitalityEndGlowIdx(), 0.0f);
+}
+
 void DanteHUD2::SetRGGuageAmount(float rg)
 {
 	// Make sure the value is clamped
@@ -2196,6 +2239,9 @@ void DanteHUD2::SetSpriteMasks()
 	UpdateHPBarDamage(m_DMGFill);
 	UpdateRGGuage(m_RoyalguardGuageFill);
 	UpdateStyleExpBar(m_ActiveStyleExpFill);
+
+	if (m_ReviveActive)
+		ApplyHPReviveFill();
 }
 
 void DanteHUD2::UpdateHPBarVitality(float fraction)

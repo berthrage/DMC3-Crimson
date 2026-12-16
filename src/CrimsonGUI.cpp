@@ -9,6 +9,7 @@
 #include "CrimsonLicense.hpp"
 #include "Core/Core.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonRevive.hpp"
 #include "Camera.hpp"
 #include <shellapi.h>
 #include "Core/GUI.hpp"
@@ -5204,15 +5205,21 @@ void RenderPlayerTag(int playerIndex, PlayerActorData& actorData) {
 
 		// Revive prompt of a fallen player.
 		if (actorData.dead) {
+			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[18.0f]);
+			if (CrimsonRevive::IsTarget(&actorData)) {
+				ImGui::Text("Teammate attacks revive");
+			}
+			if (CrimsonGameplay::CanBeRevived(static_cast<uint8>(playerIndex))) {
+				ImGui::Text("Hold start to revive");
+			}
 			if (auto missionDataPtr = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30)) {
 				auto& missionData = *reinterpret_cast<MissionData*>(missionDataPtr);
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[18.0f]);
-				if (missionData.itemCounts[ITEM::GOLD_ORB] > 0) {
-					ImGui::Text("Hold start to revive");
+				auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+				if (sessionData.useGoldOrb) {
+					ImGui::Text("Gold orbs left: %u", missionData.itemCounts[ITEM::GOLD_ORB]);
 				}
-				ImGui::Text("Gold orbs left: %u", missionData.itemCounts[ITEM::GOLD_ORB]);
-				ImGui::PopFont();
 			}
+			ImGui::PopFont();
 		}
 		ImGui::PopFont();
 
@@ -7031,6 +7038,7 @@ bool showSplitscreenHudWindow = false;
 bool showDanteHUD2Window = false;
 bool showDanteHUD2SplitWindow = false;
 bool showBossHUD2Window = false;
+bool showReviveTuningWindow = false;
 bool showSinglePlayerHudWindow = false;
 bool showMultiplayerHudWindow = false;
 bool showLockOnHudWindow = false;
@@ -8268,6 +8276,11 @@ void DebugSection() {
 				showBossHUD2Window = true;
 			}
 
+			// ImGui::TableNextColumn();
+			// if (GUI_Button("Revive Tuning")) {
+			//	showReviveTuningWindow = true;
+			// }
+
 			ImGui::EndTable();
 		}
 		ImGui::Text("");
@@ -8277,6 +8290,7 @@ void DebugSection() {
 			showDanteHUD2Window = false;
 			showDanteHUD2SplitWindow = false;
 			showBossHUD2Window = false;
+			showReviveTuningWindow = false;
 			showSinglePlayerHudWindow = false;
 			showMultiplayerHudWindow = false;
 			showLockOnHudWindow = false;
@@ -18238,6 +18252,9 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	}
 	if (showBossHUD2Window) {
 		CrimsonHUD::BossHUD2TuningWindow(&showBossHUD2Window);
+	}
+	if (showReviveTuningWindow) {
+		// CrimsonRevive::DrawTuningWindow(&showReviveTuningWindow);
 	}
 	if (showSinglePlayerHudWindow) {
 		HUD_SinglePlayerWindow(&showSinglePlayerHudWindow);

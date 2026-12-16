@@ -48,6 +48,8 @@
 #include "CrimsonMouse.hpp"
 #include "CrimsonMouseCamera.hpp"
 #include "CrimsonStageInteraction.hpp"
+#include "CrimsonRevive.hpp"
+#include "CrimsonReviveCollision.hpp"
 #include "CrimsonFX.hpp"
 
 namespace CrimsonDetours {
@@ -1495,9 +1497,9 @@ namespace DriveCol {
 				// The result is latched into instanceState so trajectory remains stable afterward.
 				if (actorData.lockOnData.targetBaseAddr60 != 0) {
 					const uintptr_t shooterKey = reinterpret_cast<uintptr_t>(collisionData.playerBaseAddr);
-					auto& enemyActorData = *reinterpret_cast<EnemyActorData*>(actorData.lockOnData.targetBaseAddr60 - 0x60);
-					const float dx = enemyActorData.position.x - instanceState.startX;
-					const float dz = enemyActorData.position.z - instanceState.startZ;
+					auto& targetActorData = *reinterpret_cast<ActorDataBase*>(actorData.lockOnData.targetBaseAddr60 - 0x60);
+					const float dx = targetActorData.position.x - instanceState.startX;
+					const float dz = targetActorData.position.z - instanceState.startZ;
 					const float targetDistXZRaw = std::sqrt(dx * dx + dz * dz);
 					instanceState.targetDistXZ = (std::max)(0.001f, targetDistXZRaw);
 
@@ -1505,7 +1507,7 @@ namespace DriveCol {
 					constexpr float maxVerticalAimAngleDeg = 38.0f;
 					constexpr float degToRad = 0.01745329251994329577f;
 					const float maxVerticalDelta = std::tan(maxVerticalAimAngleDeg * degToRad) * instanceState.targetDistXZ;
-					const float desiredVerticalDelta = (std::max)(0.0f, enemyActorData.position.y - instanceState.startY);
+					const float desiredVerticalDelta = (std::max)(0.0f, targetActorData.position.y - instanceState.startY);
 
 					constexpr float minTrackingDistanceXZ = 120.0f;
 					const bool targetTooClose = targetDistXZRaw < minTrackingDistanceXZ;
@@ -4083,6 +4085,36 @@ void __fastcall CEm035BossVergilNeutralDecideHook(__int64 boss) {
 	pool[3] = previous;
 }
 
+// CPlCanEnemyStepOnStage_sub_1401E98C0, the vanilla stage fallback called from dmc3.exe+1E7A5D (stage radius 120).
+// The caller queues enemy step event 0x21 when AL == 1, so a miss hands off to CrimsonRevive.
+typedef char(__fastcall* CPlCanEnemyStepOnStageFn)(PlayerActorData* actor);
+static std::unique_ptr<Utility::Detour_t> s_canEnemyStepOnStageHook;
+
+static char __fastcall CPlCanEnemyStepOnStageHook(PlayerActorData* actor) {
+	auto original = s_canEnemyStepOnStageHook->GetTrampoline<CPlCanEnemyStepOnStageFn>();
+	const char result = original(actor);
+	if (result == 1) {
+		return result;
+	}
+	return CrimsonRevive::TryEnemyStep(*actor) ? 1 : 0;
+}
+
+// CollisionAttackProcess_sub_14005A800, called for active attack lists 0, 3, 6, 9, 12 and 15.
+// dmc3.exe+5A800 - 48 89 5C 24 18 - mov [rsp+18h],rbx
+// dmc3.exe+5A805 - 57 - push rdi
+// dmc3.exe+5A806 - 48 83 EC 20 - sub rsp,20h
+// dmc3.exe+5A80A - 48 63 DA - movsxd rbx,edx
+// dmc3.exe+5A80D - 48 8B F9 - mov rdi,rcx
+// dmc3.exe+5A810 - 48 8B 1C D9 - mov rbx,[rcx+rbx*8]
+typedef void(__fastcall* CollisionAttackProcessFn)(CollisionDataMetadata** lists, int index);
+static std::unique_ptr<Utility::Detour_t> s_collisionAttackProcessHook;
+
+static void __fastcall CollisionAttackProcessHook(CollisionDataMetadata** lists, int index) {
+	CrimsonReviveCollision::ProcessAttacks(lists, index);
+	auto original = s_collisionAttackProcessHook->GetTrampoline<CollisionAttackProcessFn>();
+	original(lists, index);
+}
+
 void MultiplayerGameOver(bool enable) {
 	using namespace Utility;
 	static bool run = false;
@@ -4136,6 +4168,18 @@ void MultiplayerGameOver(bool enable) {
 		s_cem035BossVergilNeutralDecideHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x17DBC0, &CEm035BossVergilNeutralDecideHook);
 	}
 	s_cem035BossVergilNeutralDecideHook->Toggle(enable);
+
+	// CPlCanEnemyStepOnStage_sub_1401E98C0, vanilla stage enemy step fallback
+	if (!s_canEnemyStepOnStageHook) {
+		s_canEnemyStepOnStageHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E98C0, &CPlCanEnemyStepOnStageHook);
+	}
+	s_canEnemyStepOnStageHook->Toggle(enable);
+
+	// CollisionAttackProcess_sub_14005A800, active attack lists
+	if (!s_collisionAttackProcessHook) {
+		s_collisionAttackProcessHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5A800, &CollisionAttackProcessHook);
+	}
+	s_collisionAttackProcessHook->Toggle(enable);
 
 	run = enable;
 }

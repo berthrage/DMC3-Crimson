@@ -13,6 +13,7 @@
 #include "Core/GUI.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonRevive.hpp"
 #include "CrimsonUtil.hpp"
 #include "ImGuiExtra.hpp"
 #include "UI/Texture2DD3D11.hpp"
@@ -623,12 +624,15 @@ void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, I
 	const BarGeometry geometry = MakeGeometry(screenPos, screenScale * DistanceFactor(distanceClamped));
 	const ImVec4 playerColor = ConvertColorFromUint8ToVec4(activeCrimsonConfig.PlayerProperties.playerColor[playerIndex]);
 
-	ImVec4 hpColor = CrimsonUtil::HexToImVec4(0x43fe65FF);
+	const auto reviveProgress = CrimsonRevive::GetDisplayedProgress(static_cast<uint8>(playerIndex));
+	ImVec4 hpColor = reviveProgress ? ImVec4(0.231f, 0.612f, 1.0f, 1.0f) : CrimsonUtil::HexToImVec4(0x43fe65FF);
 	const bool vergilDt = actorData.character == CHARACTER::VERGIL;
 	ImVec4 dtColor = vergilDt ? ImVec4(0.06f, 0.74f, 0.81f, 1.0f) : CrimsonUtil::HexToImVec4(0xde1c4cFF);
 	if (activeCrimsonConfig.MultiplayerBarsWorldSpace.hpDistanceColorShift) {
 		const float distanceTint = ImLerp(0.27f, 1.0f, CrimsonUtil::smoothstep(0.0f, 1390.0f, cameraPlayerDistance));
-		hpColor.z = distanceTint;
+		if (!reviveProgress) {
+			hpColor.z = distanceTint;
+		}
 		// Vergil's DT blue goes green when shifted.
 		if (!vergilDt) {
 			dtColor.z = distanceTint;
@@ -659,7 +663,9 @@ void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, I
 	AddSprite(drawList, s_Atlas[ATLAS_BG_HP], ImVec2(blockLeft, hpTop), ImVec2(blockLeft + blockWidth, hpTop + hpHeight), IM_COL32_WHITE);
 	AddSprite(drawList, s_Atlas[ATLAS_BG_DT], ImVec2(blockLeft, dtBgTop), ImVec2(blockLeft + blockWidth, dtBgTop + dtBgHeight), IM_COL32_WHITE);
 
-	const float hitFraction = Clamp01(actorData.maxHitPoints > 0.0f ? actorData.hitPoints / actorData.maxHitPoints : 0.0f);
+	const float hitFraction = reviveProgress
+		? Clamp01(*reviveProgress)
+		: Clamp01(actorData.maxHitPoints > 0.0f ? actorData.hitPoints / actorData.maxHitPoints : 0.0f);
 	const float magicFraction = Clamp01(actorData.maxMagicPoints > 0.0f ? actorData.magicPoints / actorData.maxMagicPoints : 0.0f);
 
 	auto fillRight = [&](float fraction) {

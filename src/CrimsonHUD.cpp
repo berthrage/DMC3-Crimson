@@ -60,6 +60,7 @@
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonMultiplayerBars.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonRevive.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonSplitscreen.hpp"
@@ -1701,7 +1702,7 @@ void MissionTimerDisplay() {
 }
 
 
-void DrawRotatedImage(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angle, ImU32 color) {
+void DrawRotatedImage(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angle, ImU32 color, bool mirrorX = false) {
 	ImVec2 center = ImVec2(pos.x + size.x * 0.5f, pos.y + size.y * 0.5f);
 
 	float cos_theta = cosf(angle);
@@ -1727,6 +1728,12 @@ void DrawRotatedImage(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angle, 
 		) + center;
 	}
 
+	if (mirrorX) {
+		for (int i = 0; i < 4; i++) {
+			uvs[i].x = 1.0f - uvs[i].x;
+		}
+	}
+
 	ImGui::GetWindowDrawList()->AddImageQuad(
 		tex_id,
 		points[0], points[1], points[2], points[3],
@@ -1736,7 +1743,12 @@ void DrawRotatedImage(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angle, 
 }
 
 
-void DrawRotatedImagePie(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angle, ImU32 color, float fill) {
+static float PieEndAngle(float angle, float fill, bool reverseFill) {
+	const float startAngle = -IM_PI / 2.0f + angle;
+	return reverseFill ? startAngle + fill * 2.0f * IM_PI : startAngle - fill * 2.0f * IM_PI;
+}
+
+void DrawRotatedImagePie(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angle, ImU32 color, float fill, bool reverseFill = false) {
 	if (fill <= 0.0f) return;
 	if (fill >= 1.0f) {
 		DrawRotatedImage(tex_id, pos, size, angle, color);
@@ -1752,16 +1764,14 @@ void DrawRotatedImagePie(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angl
 	float rx = size.x * 0.5f;
 	float ry = size.y * 0.5f;
 
-	// Clockwise: end_angle < start_angle
-	//float start_angle = -IM_PI / 2.0f + angle; // with angle it rotates
-	float start_angle = -IM_PI / 2.0f + angle;
-	float end_angle = start_angle - fill * 2.0f * IM_PI; // Subtract for clockwise
+	const float start_angle = -IM_PI / 2.0f + angle;
+	const float end_angle = PieEndAngle(angle, fill, reverseFill);
 
 	for (int i = 0; i < arc_segments; ++i) {
 		float t0 = (float)i / arc_segments;
 		float t1 = (float)(i + 1) / arc_segments;
-		float theta0 = start_angle - t0 * (start_angle - end_angle);
-		float theta1 = start_angle - t1 * (start_angle - end_angle);
+		float theta0 = start_angle + t0 * (end_angle - start_angle);
+		float theta1 = start_angle + t1 * (end_angle - start_angle);
 
 		ImVec2 p0 = center;
 		ImVec2 p1 = ImVec2(center.x + cosf(theta0) * rx, center.y + sinf(theta0) * ry);
@@ -1781,12 +1791,12 @@ void DrawRotatedImagePie(ImTextureID tex_id, ImVec2 pos, ImVec2 size, float angl
 }
 
 // Tip marker for the pie rings. The art points down, so turn the full frame until it sits where the fill ends.
-static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, float fill, ImVec4 ringColor, float whiteness) {
+static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, float fill, ImVec4 ringColor, float whiteness, bool reverseFill = false) {
 	if (!LockOnLintTexture || !LockOnLintCoreTexture
 		|| !LockOnLintTexture->IsValid() || !LockOnLintCoreTexture->IsValid()) {
 		return;
 	}
-	if (!(fill > 0.0f)) {
+	if (!(reverseFill ? fill >= 0.0f : fill > 0.0f)) {
 		return;
 	}
 	fill = ImMin(fill, 1.0f);
@@ -1794,7 +1804,7 @@ static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, flo
 		return;
 	}
 
-	const float endAngle = -IM_PI / 2.0f + ringAngle - fill * 2.0f * IM_PI;
+	const float endAngle = PieEndAngle(ringAngle, fill, reverseFill);
 	const float rotation = endAngle - IM_PI / 2.0f;
 
 	// Art head sits at 0.8955 of the half size, pull it in onto the ring's centreline.
@@ -1808,7 +1818,7 @@ static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, flo
 		ringColor.w);
 
 	DrawRotatedImage(LockOnLintTexture->GetTexture(), lintPos, ringSize, rotation,
-		ImColor(tint.x, tint.y, tint.z, ringColor.w));
+		ImColor(tint.x, tint.y, tint.z, ringColor.w), reverseFill);
 	// Pale halo between the streak and the white dot.
 	if (LockOnLintMidTexture && LockOnLintMidTexture->IsValid()) {
 		const ImVec4 midTint(
@@ -1817,10 +1827,10 @@ static void DrawLockOnLint(ImVec2 ringPos, ImVec2 ringSize, float ringAngle, flo
 			tint.z + (1.0f - tint.z) * 0.55f,
 			ringColor.w);
 		DrawRotatedImage(LockOnLintMidTexture->GetTexture(), lintPos, ringSize, rotation,
-			ImColor(midTint.x, midTint.y, midTint.z, midTint.w));
+			ImColor(midTint.x, midTint.y, midTint.z, midTint.w), reverseFill);
 	}
 	DrawRotatedImage(LockOnLintCoreTexture->GetTexture(), lintPos, ringSize, rotation,
-		ImColor(1.0f, 1.0f, 1.0f, ringColor.w));
+		ImColor(1.0f, 1.0f, 1.0f, ringColor.w), reverseFill);
 }
 
 // The Crimson counter shows exactly when the vanilla one is drawn. DrawUILayers_sub_140326870 only draws UI objects whose
@@ -2730,6 +2740,7 @@ void LockOnWindows() {
 		float alpha = 1.0f;
 
 		// Decide the Lock-On Color
+		PlayerActorData* corpse = CrimsonRevive::FindLockOnCorpse(actorData, lockedEnemy);
 		auto& hud = activeCrimsonConfig.CrimsonHudAddons;
 		const bool characterColor = activeConfig.Actor.playerCount == 1
 			? hud.lockOnColorsCharacter
@@ -2745,16 +2756,21 @@ void LockOnWindows() {
 			usedColor = ConvertColorFromUint8ToVec4(activeCrimsonConfig.PlayerProperties.playerColor[playerIndex]);
 		}
 
-		ImColor color(usedColor);
-		float h, s, v;
-		ImGui::ColorConvertRGBtoHSV(color.Value.x, color.Value.y, color.Value.z, h, s, v);
-
-		// Boost saturation and value for more "pop"
-		s = ImClamp(s * 1.4f, 0.0f, 1.0f); // Increase saturation by 40%
-		v = ImClamp(v * 1.8f, 0.0f, 1.0f); // Increase brightness by 80%
-
 		ImVec4 poppedColor;
-		ImGui::ColorConvertHSVtoRGB(h, s, v, poppedColor.x, poppedColor.y, poppedColor.z);
+		if (corpse) {
+			// Revive blue without the HSV boost, so it stays recognizable.
+			poppedColor = CrimsonUtil::HexToImVec4(0x1723DEFF);
+		} else {
+			ImColor color(usedColor);
+			float h, s, v;
+			ImGui::ColorConvertRGBtoHSV(color.Value.x, color.Value.y, color.Value.z, h, s, v);
+
+			// Boost saturation and value for more "pop"
+			s = ImClamp(s * 1.4f, 0.0f, 1.0f); // Increase saturation by 40%
+			v = ImClamp(v * 1.8f, 0.0f, 1.0f); // Increase brightness by 80%
+
+			ImGui::ColorConvertHSVtoRGB(h, s, v, poppedColor.x, poppedColor.y, poppedColor.z);
+		}
 		poppedColor.w = lockOnFade[playerIndex].alpha; // Set alpha
 
 		ImColor colorWithAlpha(poppedColor);
@@ -2763,6 +2779,10 @@ void LockOnWindows() {
 		CrimsonGameplay::GetLockedOnEnemyHitPoints(actorData, lockedEnemy);
 		float maxHealth = crimsonPlayer[playerIndex].lockedOnEnemyMaxHP;
 		float healthFraction = maxHealth > 0.0f ? crimsonPlayer[playerIndex].lockedOnEnemyHP / maxHealth : 0.0f;
+		float ringFill = healthFraction;
+		if (corpse) {
+			ringFill = CrimsonRevive::GetDisplayedProgress(corpse->newPlayerIndex).value_or(0.0f);
+		}
 
 		const float fadeInDuration = 0.25f;
 		const float fadeOutDuration = 0.25f;
@@ -2780,14 +2800,16 @@ void LockOnWindows() {
 
 		if (lockOnFade[playerIndex].alpha > 0.01f) {
 			const bool spriteRing = LockOnTexture->IsValid();
+			const bool reverseFill = corpse != nullptr;
 			bool ringDrawn = false;
-			float lintFill = healthFraction;
+			const bool drawMainRing = !reverseFill || ringFill > 0.0f;
 
-			if (ringEffect && D3D11::deviceContext) {
+			if (drawMainRing && ringEffect && D3D11::deviceContext) {
 				const LockOnHudDebug& d = HUD_LockOnDebug();
-				// Both fills cut the ring by health; doing both would cut it twice, so only one is active.
-				const float effectFill = d.ringEffectCodePie ? 1.0f : healthFraction;
-				const float pieFill = d.ringEffectCodePie ? healthFraction : 1.0f;
+				// A corpse always cuts the effect with the reverse code pie, so the effect itself stays full.
+				const bool codePie = reverseFill || d.ringEffectCodePie;
+				const float effectFill = codePie ? 1.0f : ringFill;
+				const float pieFill = codePie ? ringFill : 1.0f;
 				const glm::vec3 ringColor(poppedColor.x, poppedColor.y, poppedColor.z);
 				ID3D11ShaderResourceView* ringView = ringEffect->Render(D3D11::deviceContext, playerIndex,
 					d.ringEffectCustomDataColor ? &ringColor : nullptr, effectFill, d.ringEffectScale,
@@ -2807,15 +2829,15 @@ void LockOnWindows() {
 						ImVec2(textureWidth * drawScale, textureHeight * drawScale),
 						lockOnAngle[playerIndex],
 						ImColor(tint.x * fade, tint.y * fade, tint.z * fade, fade),
-						pieFill
+						pieFill,
+						reverseFill
 					);
 					drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 					ringDrawn = true;
-					lintFill = d.ringEffectCodePie ? pieFill : effectFill;
 				}
 			}
 
-			if (!ringDrawn) {
+			if (drawMainRing && !ringDrawn) {
 				if (spriteRing) {
 					DrawRotatedImagePie(
 						LockOnTexture->GetTexture(),
@@ -2823,7 +2845,8 @@ void LockOnWindows() {
 						ImVec2(textureWidth, textureHeight),
 						lockOnAngle[playerIndex],
 						colorWithAlpha,
-						healthFraction
+						ringFill,
+						reverseFill
 					);
 				} else {
 					ImGui::GetWindowDrawList()->AddRectFilled(texturePos, ImVec2(texturePos.x + textureWidth, texturePos.y + textureHeight), ImColor(1.0f, 1.0f, 1.0f, alpha));
@@ -2850,7 +2873,7 @@ void LockOnWindows() {
 			}
 
 			DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight), lockOnAngle[playerIndex],
-				lintFill, poppedColor, HUD_LockOnDebug().mainLintWhiteness);
+				ringFill, poppedColor, HUD_LockOnDebug().mainLintWhiteness, reverseFill);
 		}
 
 		PopSplitscreenViewClip(viewClipped);
@@ -3101,9 +3124,6 @@ void StunDisplacementLockOnWindows() {
 			}
 
 			if (actorData.lockOnData.targetBaseAddr60 != 0) {
-				auto& enemyActorData = *reinterpret_cast<EnemyActorData*>(actorData.lockOnData.targetBaseAddr60 - 0x60); // -0x60 very important don't forget
-
-
 				ImVec2 sizeDistance = {
 					(textureBaseSizeX * (1.0f / (safeDistance / 40))),
 					(textureBaseSizeY * (1.0f / (safeDistance / 40)))
@@ -5101,11 +5121,18 @@ static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_po
 	ImVec4 hitColor = CrimsonUtil::HexToImVec4(0x43fe65FF);
 	ImVec4 magicColor = CrimsonUtil::HexToImVec4(0xde1c4cFF);
 	ImVec4 magicColorVergil = { 0.06f, 0.74f, 0.81f, 1.0f };
+	const auto reviveProgress = CrimsonRevive::GetDisplayedProgress(static_cast<uint8>(playerIndex));
 
 	// HP Bar
 	ImGui::SetCursorScreenPos(ImVec2(buttonPos.x, buttonPos.y + (buttonSize.y * 0.75f)));
+	const float hitFraction = reviveProgress
+		? CrimsonUtil::sexy_clamp(*reviveProgress, 0.0f, 1.0f)
+		: actorData.hitPoints / actorData.maxHitPoints;
+	if (reviveProgress) {
+		hitColor = ImVec4(0.231f, 0.612f, 1.0f, 1.0f);
+	}
 	ImGui::PushStyleColor(ImGuiCol_PlotHistogram, *reinterpret_cast<ImVec4*>(&hitColor));
-	ImGui::ProgressBar(actorData.hitPoints / actorData.maxHitPoints, progressBarSize, "");
+	ImGui::ProgressBar(hitFraction, progressBarSize, "");
 	ImGui::PopStyleColor();
 
 	// DT Bar
@@ -5439,7 +5466,7 @@ static size_t MapMaxMagicToDTLevel(float maxMagicPoints) {
 	return (std::max)((size_t)1, (std::min)((size_t)8, (size_t)level + (size_t)1));
 }
 
-static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, byte8* actorAddr);
+static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, int view, byte8* actorAddr);
 static void VergilHUD2UpdateFromActor(VergilHUD2Instance& instance, int view, byte8* actorAddr);
 
 // The HUD 2.0 target holds premultiplied color (sprites and Effekseer blend into a target cleared to 0), so ImGui's
@@ -5546,7 +5573,7 @@ static void DanteHUD2RenderView(int view) {
 
 	// No actor while a room loads: keep showing the last state.
 	if (actor && !s_DanteHUD2FreezeValues) {
-		DanteHUD2UpdateFromActor(instance, actor);
+		DanteHUD2UpdateFromActor(instance, view, actor);
 	}
 	hud.SetCompassSmokeColor(DanteHUD2StyleColor(instance.lastAppliedStyle));
 	hud.OnUpdate((double)CrimsonClock::DeltaTime());
@@ -6771,7 +6798,7 @@ void DanteHUD2SplitTuningWindow(bool* open) {
 
 // HP and DT bars, the same for both characters.
 template <typename HUDType>
-static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerActorData& actorData, byte8* actorAddr) {
+static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerActorData& actorData, byte8* actorAddr, uint8 playerIndex) {
 	const size_t hpLevel = MapMaxHPToHPLevel(actorData.maxHitPoints);
 	if (hpLevel != bars.lastHPLevel) {
 		bars.lastHPLevel = hpLevel;
@@ -6835,9 +6862,15 @@ static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerAct
 			hud.SetHPDamageAmount(bars.lastDamageFill);
 		}
 	}
+
+	if (const auto reviveProgress = CrimsonRevive::GetDisplayedProgress(playerIndex)) {
+		hud.SetHPReviveFill(*reviveProgress);
+	} else {
+		hud.ClearHPReviveFill();
+	}
 }
 
-static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, byte8* actorAddr) {
+static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, int view, byte8* actorAddr) {
 	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
 
 	const int displayStyle = CrimsonDarkslayer::GetDisplayStyle(mainActorData);
@@ -6883,7 +6916,7 @@ static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, byte8* actorAd
 	// Dante always draws straight HP bars, flush stacked; Vergil's HUD keeps the slanted ones.
 	instance.hud->SetStraightHPBars(true);
 
-	CrimsonHUD2UpdateBars(instance, *instance.hud, mainActorData, actorAddr);
+	CrimsonHUD2UpdateBars(instance, *instance.hud, mainActorData, actorAddr, static_cast<uint8>(view < 0 ? 0 : view));
 
 	// Royalguard gauge holds 3000 release damage per Royalguard level.
 	const size_t royalguardLevel = (std::min)(static_cast<size_t>(heldStyleExpDataDante.missionStyleLevels[STYLE::ROYALGUARD]) + 1, static_cast<size_t>(3));
@@ -6918,7 +6951,7 @@ static void VergilHUD2UpdateFromActor(VergilHUD2Instance& instance, int view, by
 		? 1.0f
 		: (std::max)(0.0f, mainActorData.styleExpPoints) / styleExpMax);
 
-	CrimsonHUD2UpdateBars(instance, hud, mainActorData, actorAddr);
+	CrimsonHUD2UpdateBars(instance, hud, mainActorData, actorAddr, static_cast<uint8>(view < 0 ? 0 : view));
 
 	const auto& doppel = crimsonPlayer[view < 0 ? 0 : view].vergilDoppelganger;
 	const bool mirageEnabled = activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger;

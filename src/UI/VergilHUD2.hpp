@@ -49,6 +49,8 @@ public: // Controls
 
 	void SetHPVitalityAmount(float vit); // 0.0f to 1.0f
 	void SetHPDamageAmount(float dmg); // 0.0f to 1.0f
+	void SetHPReviveFill(float fraction); // 0.0f to 1.0f
+	void ClearHPReviveFill();
 	void SetDTFill(float dt); // 0.0f to 1.0f
 	// Full DT orbs pulse their glow while DT can be triggered.
 	void SetDTReady(bool ready);
@@ -152,6 +154,7 @@ private:
 	void SetSpriteMasks();
 	void UpdateHPBarVitality(float fraction);
 	void UpdateHPBarDamage(float fraction);
+	void ApplyHPReviveFill();
 	void UpdateDTBarOrbs(float fraction);
 	void UpdateMirageGauge();
 	void UpdateStyleExpBar(float fraction);
@@ -188,6 +191,8 @@ private: // Members
 
 	size_t m_HPLevel{ 1 }, m_DTLevel{ 1 };
 	float m_HPFill{ 1.0f }, m_DMGFill{ 1.0f }, m_DTFill{ 1.0f };
+	bool m_ReviveActive{ false };
+	float m_ReviveFill{ 0.0f };
 
 	SpriteIndices m_SpriteIndices;
 

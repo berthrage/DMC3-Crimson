@@ -47,6 +47,7 @@
 #include "CrimsonEfkPreload.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonReversedCalls.hpp"
+#include "CrimsonRevive.hpp"
 #include "CrimsonAnimation.hpp"
 #include "CrimsonYamato.hpp"
 #include "CrimsonOnTick.hpp"
@@ -1873,10 +1874,10 @@ void VergilRisingStar(byte8* actorBaseAddr) {
 	closeEnemy = false;
 
 	if (actorData.lockOnData.targetBaseAddr60 != nullptr) {
-		auto& enemyData = *reinterpret_cast<EnemyActorData*>(actorData.lockOnData.targetBaseAddr60 - 0x60);
+		auto& targetActorData = *reinterpret_cast<ActorDataBase*>(actorData.lockOnData.targetBaseAddr60 - 0x60);
 
 		glm::vec3 playerPos(actorData.position.x, actorData.position.y, actorData.position.z);
-		glm::vec3 enemyPos(enemyData.position.x, enemyData.position.y, enemyData.position.z);
+		glm::vec3 enemyPos(targetActorData.position.x, targetActorData.position.y, targetActorData.position.z);
 
 		float distanceToPlayer = glm::distance(playerPos, enemyPos);
 
@@ -5900,19 +5901,6 @@ static void CallShotgunShlFire(PlayerActorData& actorData, vec4& pos, vec4& pos2
 }
 
 
-static constexpr uintptr_t REVIVE_PLAYER_OFFSET() { return 0x1E1510; }
-
-using RevivePlayer_t = void(__fastcall*)(PlayerActorData* actorData, uint8 gorb);
-
-static void CallRevivePlayer(PlayerActorData& actorData, uint8 isGorb) {
-	// Fire Mode 8 is Charged Shot, Fire Mode is 0 is normal shot
-	auto revivePlayer = reinterpret_cast<RevivePlayer_t>(appBaseAddr + REVIVE_PLAYER_OFFSET());
-	if (!revivePlayer) {
-		return;
-	}
-	revivePlayer(&actorData, isGorb);
-}
-
 bool CanBeRevived(uint8 playerIndex) {
 	if (!InGame())
 		return false;
@@ -5931,11 +5919,22 @@ bool CanBeRevived(uint8 playerIndex) {
 	}
 	auto& activeActorData = *reinterpret_cast<PlayerActorData*>(activeNewActorData.baseAddr);
 
+	if (!activeActorData.dead) {
+		return false;
+	}
+	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+	if (!sessionData.useGoldOrb) {
+		return false;
+	}
+
 	//Can't revive cuz no gorb.
 	if (!(missionData.itemCounts[ITEM::GOLD_ORB] > 0))
 		return false;
+	if (CrimsonRevive::IsReviveRequested(playerIndex)) {
+		return false;
+	}
 
-	return activeActorData.dead;
+	return true;
 }
 
 void RevivePlayer(uint8 playerIndex, bool ignoreGorbCost) {
@@ -5963,9 +5962,21 @@ void RevivePlayer(uint8 playerIndex, bool ignoreGorbCost) {
 
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(activeNewActorData.baseAddr);
 
+	if (!actorData.dead) {
+		return;
+	}
+	if (!ignoreGorbCost) {
+		auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+		if (!sessionData.useGoldOrb) {
+			return;
+		}
+	}
 	if (missionData.itemCounts[ITEM::GOLD_ORB] > 0 || ignoreGorbCost) {
+		if (!CrimsonRevive::MarkReviveRequested(playerIndex, actorData)) {
+			return;
+		}
 		Log("Calling revive function!");
-		CrimsonGameplay::CallRevivePlayer(actorData, 1);
+		CrimsonReversedCalls::RevivePlayerActor_sub_1401E1510(actorData, true);
 
 		//subtract gorb if not ignoring
 		if (missionData.itemCounts[ITEM::GOLD_ORB] > 0 && !ignoreGorbCost)
@@ -5980,6 +5991,7 @@ void RevivePlayer(uint8 playerIndex, bool ignoreGorbCost) {
 static bool s_reviveStartHeld[PLAYER_COUNT] = {};
 
 void UpdateRevivePlayer(byte8* actorBaseAddr) {
+	CrimsonRevive::Update();
 	if (!actorBaseAddr || (actorBaseAddr == g_playerActorBaseAddrs[0]) || (actorBaseAddr == g_playerActorBaseAddrs[1])) {
 		return;
 	}
