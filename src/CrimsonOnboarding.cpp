@@ -490,9 +490,8 @@ namespace {
                     PlaySelectSound();
                     activeCrimsonConfig.Camera.thirdPersonCamera =
                         queuedCrimsonConfig.Camera.thirdPersonCamera = cards[i].thirdPerson;
-                    // When enabling third person, also enable panoramic camera
                     activeCrimsonConfig.Camera.panoramicCam =
-                        queuedCrimsonConfig.Camera.panoramicCam = cards[i].thirdPerson;
+                        queuedCrimsonConfig.Camera.panoramicCam = false;
                     AdvanceOnboarding();
                 }
             }

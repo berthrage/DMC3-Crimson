@@ -333,7 +333,7 @@ struct CrimsonConfig {
 		bool disableBossCamera = false;
 		uint8 multiplayerCameraMode = MULTIPLAYERCAMERA::SPLITSCREEN;
 		bool singlePlayerSharedCamera = true;
-		bool panoramicCam = true;
+		bool panoramicCam = false;
 		bool thirdPersonCamera = true;
 		bool wallPullIn = true;
 
