@@ -425,6 +425,9 @@ bool HUD_UpdateWeaponIcon(uint8 index, uint8 weapon) {
     name_360 -= 0x180;
     auto hudTop    = *reinterpret_cast<byte8**>(name_360 + 0x1B070);
     auto hudBottom = *reinterpret_cast<byte8**>(name_360 + 0x1B078);
+    if (!hudBottom) {
+        return false;
+    }
 
 
     if constexpr (debug) {
