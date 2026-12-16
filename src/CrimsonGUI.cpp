@@ -30,6 +30,7 @@
 #include "CrimsonInput.hpp"
 #include "CrimsonMouseCamera.hpp"
 #include "CrimsonMultiplayerBars.hpp"
+#include "CrimsonVersion.hpp"
 #include "DMC3Input.hpp"
 #include "File.hpp"
 #include "ImGuiExtra.hpp"
@@ -352,16 +353,9 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 		// Version text
 		{
-			std::string versionStr{};
+			const char* versionStr = CrimsonVersion::Text();
 			std::string latestUpdateStr{};
 			std::string newVersionText{};
-
-			if (g_UIContext.CurrentVersion.PatchLetter == 0) {
-				versionStr = std::format("v{}.{}", g_UIContext.CurrentVersion.Major, g_UIContext.CurrentVersion.Minor);
-			}
-			else {
-				versionStr = std::format("v{}.{}{}", g_UIContext.CurrentVersion.Major, g_UIContext.CurrentVersion.Minor, g_UIContext.CurrentVersion.PatchLetter);
-			}
 
 			if (g_UIContext.LatestVersion.PatchLetter == 0) {
 				newVersionText = std::format("NEW VERSION AVAILABLE (v{}.{})", g_UIContext.LatestVersion.Major, g_UIContext.LatestVersion.Minor);
@@ -392,7 +386,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 			ImGui::PushFont(g_ImGuiFont_RussoOne[versionButtonFontSize * 0.8f]);
 
-			const float versionButtonWidth = ImGui::CalcTextSize(versionStr.c_str()).x + style.FramePadding.x * 2.0f;
+			const float versionButtonWidth = ImGui::CalcTextSize(versionStr).x + style.FramePadding.x * 2.0f;
 
 			ImGui::PopFont();
 
@@ -414,7 +408,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.5f * scaleFactorY);
 			ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize * 1.0f]);
 
-			if (InfoButton(versionStr.c_str())) {
+			if (InfoButton(versionStr)) {
 				// Todo: Redirect to patch notes
 			}
 
@@ -5018,13 +5012,7 @@ void RenderMissionResultVersionDisplay() {
 	}
 
 	// Build version string
-	std::string versionStr{};
-	if (g_UIContext.CurrentVersion.PatchLetter == 0) {
-		versionStr = std::format("v{}.{}", g_UIContext.CurrentVersion.Major, g_UIContext.CurrentVersion.Minor);
-	} else {
-		versionStr = std::format("v{}.{}{}", g_UIContext.CurrentVersion.Major, g_UIContext.CurrentVersion.Minor, g_UIContext.CurrentVersion.PatchLetter);
-	}
-	std::string versionDisplay = " Crimson " + versionStr;
+	std::string versionDisplay = " Crimson " + std::string(CrimsonVersion::Text());
 
 	ImVec2 displaySize = ImGui::GetIO().DisplaySize;
 	// Offset from the right edge — larger than the RedOrb counter (~38) to keep distance
@@ -14854,12 +14842,10 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	float versionScaledFontSize = versionFont->FontSize * scaleFactorY;
 	ImGui::PushFont(versionFont);
 
-	// Format the version string
-	std::string versionStr = std::format("v{}.{}{}", UI::g_UIContext.CurrentVersion.Major, UI::g_UIContext.CurrentVersion.Minor, UI::g_UIContext.CurrentVersion.PatchLetter);
-	std::string versionText = "" + versionStr;
+	const char* versionText = CrimsonVersion::Text();
 
 	// Calculate text size
-	ImVec2 versionTextSize = ImGui::CalcTextSize(versionText.c_str());
+	ImVec2 versionTextSize = ImGui::CalcTextSize(versionText);
 	ImVec2 versionTextSizeWindowSize = ImVec2((versionTextSize.x + 20.0f) * scaleFactorY, 100.0f * scaleFactorY);
 
 	// Clamp the render width to a maximum of 1920.0f
@@ -14880,7 +14866,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	);
 
 	// Ensure the position stays within bounds
-	versionTextSizeWindowPos.x = (std::max)(0.0f, versionTextSizeWindowPos.x);
+	versionTextSizeWindowPos.x = std::clamp(versionTextSizeWindowPos.x, 0.0f, (std::max)(0.0f, g_uiSize.x - versionTextSizeWindowSize.x));
 	versionTextSizeWindowPos.y = (std::max)(0.0f, versionTextSizeWindowPos.y);
 
 	// Set the window position and size
@@ -14898,14 +14884,14 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		versionScaledFontSize,
 		versionTextScreenPos + versionTextShadowOffset,
 		IM_COL32(0, 0, 0, 255),
-		versionText.c_str()
+		versionText
 	);
 	versionDrawList->AddText(
 		versionFont,
 		versionScaledFontSize,
 		versionTextScreenPos,
 		ImColor(LerpScreenFade(ImVec4(0.46f, 0.46f, 0.46f, 1.0f))),
-		versionText.c_str()
+		versionText
 	);
 
 
@@ -15718,7 +15704,7 @@ void Main(IDXGISwapChain* pSwapChain) {
 					}
                     else if (UI::g_UIContext.LatestVersion.Major == UI::g_UIContext.CurrentVersion.Major &&
                                 UI::g_UIContext.LatestVersion.Minor == UI::g_UIContext.CurrentVersion.Minor &&
-								UI::g_UIContext.LatestVersion.PatchLetter > UI::g_UIContext.CurrentVersion.PatchLetter)
+								(CrimsonVersion::previewNumber != 0 || UI::g_UIContext.LatestVersion.PatchLetter > UI::g_UIContext.CurrentVersion.PatchLetter))
                     {
                         UI::g_UIContext.NewVersionAvailable = true;
                     }
