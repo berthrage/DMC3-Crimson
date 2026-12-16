@@ -1,6 +1,7 @@
 #include <thread>
 #include <chrono>
 #include <algorithm>
+#include <atomic>
 #include "CrimsonEnemyAITarget.hpp"
 #include "../ThirdParty/glm/glm.hpp"
 #include "../ThirdParty/ImGui/imgui.h"
@@ -1788,11 +1789,80 @@ void CallGameplayFuncs() {
 	CrimsonDetours::StormSwordsDownedEnemyFix(activeCrimsonGameplay.Gameplay.Vergil.stormSwordsDownedEnemyFix);
 }
 
+namespace {
+
+enum class VergilUnlockReconcileAction : uint8 {
+	None,
+	ClearReportedGameClear,
+	ClearNoticeSeen,
+};
+
+constexpr VergilUnlockReconcileAction DecideVergilUnlockReconciliation(bool reportedGameClear, bool noticeSeen, bool nativeSystemLoaded, bool nativeVergilUnlocked) {
+	if (reportedGameClear && noticeSeen && nativeSystemLoaded && nativeVergilUnlocked) {
+		return VergilUnlockReconcileAction::ClearReportedGameClear;
+	}
+	if (!reportedGameClear && !nativeVergilUnlocked && noticeSeen) {
+		return VergilUnlockReconcileAction::ClearNoticeSeen;
+	}
+	return VergilUnlockReconcileAction::None;
+}
+
+constexpr bool TestVergilUnlockReconciliation() {
+	if (DecideVergilUnlockReconciliation(true, true, true, false) != VergilUnlockReconcileAction::None) return false;
+	if (DecideVergilUnlockReconciliation(true, true, true, true) != VergilUnlockReconcileAction::ClearReportedGameClear) return false;
+	if (DecideVergilUnlockReconciliation(false, true, true, false) != VergilUnlockReconcileAction::ClearNoticeSeen) return false;
+	if (DecideVergilUnlockReconciliation(false, false, true, false) != VergilUnlockReconcileAction::None) return false;
+	if (DecideVergilUnlockReconciliation(false, false, true, true) != VergilUnlockReconcileAction::None) return false;
+	if (DecideVergilUnlockReconciliation(true, false, true, true) != VergilUnlockReconcileAction::None) return false;
+	if (DecideVergilUnlockReconciliation(true, false, true, false) != VergilUnlockReconcileAction::None) return false;
+	return DecideVergilUnlockReconciliation(true, true, false, true) == VergilUnlockReconcileAction::None;
+}
+static_assert(TestVergilUnlockReconciliation());
+
+std::atomic<bool> s_vergilUnlockTitleReconciled{ false };
+
+} // namespace
+
+// Render thread, from GUI_Render once the title is up
+void ReconcileVergilUnlockAtTitle() {
+	if (s_vergilUnlockTitleReconciled.load(std::memory_order_acquire)) return;
+	if (g_scene != SCENE::MAIN || !g_inMainMenu) return;
+
+	auto& unlockFlags = *reinterpret_cast<uint8*>(appBaseAddr + 0x564595);
+	constexpr uint8 vergilUnlockBit = 0x10;
+	const bool systemLoaded = *reinterpret_cast<uint8*>(appBaseAddr + 0x56458C) != 0;
+	const auto& onboarding = activeCrimsonConfig.Onboarding;
+	const auto decision = DecideVergilUnlockReconciliation(
+		onboarding.reportedGameClear,
+		onboarding.darkslayerUnlockNoticeSeen,
+		systemLoaded,
+		(unlockFlags & vergilUnlockBit) != 0);
+
+	if (decision == VergilUnlockReconcileAction::ClearReportedGameClear) {
+		activeCrimsonConfig.Onboarding.reportedGameClear = false;
+		queuedCrimsonConfig.Onboarding.reportedGameClear = false;
+		SaveConfig();
+	} else if (decision == VergilUnlockReconcileAction::ClearNoticeSeen) {
+		activeCrimsonConfig.Onboarding.darkslayerUnlockNoticeSeen = false;
+		queuedCrimsonConfig.Onboarding.darkslayerUnlockNoticeSeen = false;
+		SaveConfig();
+	}
+
+	s_vergilUnlockTitleReconciled.store(true, std::memory_order_release);
+}
+
 void TriggerOnTickFuncs() {
 	// These functions run OnTick globally (in game and in menus) through Game Thread
 
-	// dmc3.exe+564595 bit 4, the game's Vergil unlock flag. We can use this to determine "game cleared at least once"
-	g_VergilUnlocked = ((*reinterpret_cast<uint8*>(appBaseAddr + 0x564595) & 0x10) != 0);
+	// Reapply the onboarding grant once the title boundary has reconciled it with the native save.
+	auto& unlockFlags = *reinterpret_cast<uint8*>(appBaseAddr + 0x564595);
+	constexpr uint8 vergilUnlockBit = 0x10;
+	if (s_vergilUnlockTitleReconciled.load(std::memory_order_acquire) &&
+		activeCrimsonConfig.Onboarding.reportedGameClear &&
+		!(unlockFlags & vergilUnlockBit)) {
+		unlockFlags |= vergilUnlockBit;
+	}
+	g_VergilUnlocked = (unlockFlags & vergilUnlockBit) != 0;
 
 	CallGameplayFuncs();
 	CrimsonFX::UpdateDoppelgangerFlux();

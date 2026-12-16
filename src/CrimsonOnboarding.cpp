@@ -35,6 +35,41 @@ namespace {
         if (activeCrimsonConfig.GUI.sounds) FMOD_PlaySound(0, 25);
     }
 
+    void PositionPrompt(float width, float height) {
+        ImGui::SetNextWindowSize(ImVec2(width, height));
+        ImGui::SetNextWindowPos(ImVec2(g_uiSize.x * 0.5f, g_uiSize.y * 0.5f),
+            ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    }
+
+    constexpr ImGuiWindowFlags promptFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings;
+
+    void CompleteGameClearQuestion() {
+        activeCrimsonConfig.Onboarding.gameClearQuestionComplete =
+            queuedCrimsonConfig.Onboarding.gameClearQuestionComplete = true;
+        SaveConfig();
+    }
+
+    void ScreenGameClear() {
+        PositionPrompt(350.0f, 115.0f);
+        if (ImGui::Begin("Onboarding_GameClear", nullptr, promptFlags)) {
+            ImGui::Spacing();
+            CenterText("Have you cleared dmc3 before?");
+            ImGui::Spacing();
+            ImGui::SetCursorPosX((ImGui::GetWindowWidth() - 166.0f) * 0.5f);
+            const bool yes = ImGui::Button("Yes", ImVec2(80.0f, 0));
+            ImGui::SameLine(0, 6.0f);
+            const bool no = ImGui::Button("No", ImVec2(80.0f, 0));
+            if (yes || no) {
+                PlaySelectSound();
+                activeCrimsonConfig.Onboarding.reportedGameClear =
+                    queuedCrimsonConfig.Onboarding.reportedGameClear = yes;
+                CompleteGameClearQuestion();
+            }
+        }
+        ImGui::End();
+    }
+
     bool ClickableCard(const char* id,
                        const Texture2DD3D11& texture,
                        ImVec2 textureSize,
@@ -469,12 +504,47 @@ namespace {
 
 } 
 
+bool CrimsonOnboarding::ShowDarkslayerUnlockNotice() {
+    if (!g_VergilUnlocked || activeCrimsonConfig.Onboarding.darkslayerUnlockNoticeSeen) {
+        return false;
+    }
+
+    PositionPrompt(460.0f, 135.0f);
+    if (ImGui::Begin("DarkslayerUnlockNotice", nullptr, promptFlags)) {
+        ImGui::Spacing();
+        CenterText("Dante's Darkslayer style has been unlocked!");
+        CenterText("Check it out in the Customize/Divinity Statue menu");
+        ImGui::Spacing();
+        if (CenterButton("Close")) {
+            PlaySelectSound();
+            activeCrimsonConfig.Onboarding.darkslayerUnlockNoticeSeen =
+                queuedCrimsonConfig.Onboarding.darkslayerUnlockNoticeSeen = true;
+            SaveConfig();
+        }
+    }
+    ImGui::End();
+    return true;
+}
+
 void CrimsonOnboarding::Run(IDXGISwapChain* pSwapChain) {
-    auto& stage = activeCrimsonConfig.Onboarding.welcomeStage;
+    const auto& onboarding = activeCrimsonConfig.Onboarding;
+    const auto stage = onboarding.welcomeStage;
 
     // If onboarding is already complete, skip everything.
-    if (stage == 4) {
+    if (stage == 0 || stage == 4) {
         return;
+    }
+    if (onboarding.reportedGameClear && !onboarding.darkslayerUnlockNoticeSeen) {
+        ShowDarkslayerUnlockNotice();
+        return;
+    }
+    if (stage == 1 && !onboarding.gameClearQuestionComplete) {
+        if (g_VergilUnlocked) {
+            CompleteGameClearQuestion();
+        } else {
+            ScreenGameClear();
+            return;
+        }
     }
 
     ID3D11Device* pDevice = nullptr;
@@ -486,10 +556,6 @@ void CrimsonOnboarding::Run(IDXGISwapChain* pSwapChain) {
     }
 
     switch (stage) {
-    case 0:
-        // Stage 0 is handled by the existing Welcome() in GUIBase.cpp.
-        // Welcome() will advance to stage 1 on close.
-        break;
     case 1:
         ScreenGameMode(pDevice);
         break;
@@ -502,4 +568,5 @@ void CrimsonOnboarding::Run(IDXGISwapChain* pSwapChain) {
     default:
         break;
     }
+    pDevice->Release();
 }

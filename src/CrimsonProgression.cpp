@@ -886,6 +886,13 @@ constexpr ShopStyleEntry kDanteStyles[] = {
         .description = "DT-Infused Royalguard: Normal Blocks will consume DT instead, until you're low on DT. This will also prevent Guard Breaks by converting them into Normal Blocks.",
         .price = 15000,
     },
+    {
+        .character = CHARACTER::DANTE, .category = ShopCategory::DanteStyles,
+        .styleId = STYLE::DARK_SLAYER,
+        .moddedUnlockId = UNLOCK_DANTE::DARKSLAYER_STYLE,
+        .name = "Darkslayer Style",
+        .description = "Double-tap D-pad Right to enter Darkslayer and use Yamato with the Style button.",
+    },
 };
 
 constexpr ShopStyleEntry kVergilStyles[] = {
@@ -1178,6 +1185,7 @@ struct ShopValidationContext {
     const float* styleExpPoints;
     const bool* devilArmUnlocks;
     const bool* gunUnlocks;
+    bool vergilUnlocked;
 };
 
 constexpr ShopResult ValidateUnlockEntryPure(const ShopUnlockEntry& entry, ShopAction action, const ShopValidationContext& context) {
@@ -1212,6 +1220,12 @@ constexpr ShopResult ValidateStyleEntryPure(const ShopStyleEntry& entry, ShopAct
     if (entry.styleId >= STYLE::MAX) return ShopResult::InvalidEntry;
 
     if (entry.moddedUnlockId >= 0) {
+        if (entry.moddedUnlockId == UNLOCK_DANTE::DARKSLAYER_STYLE && action == ShopAction::Purchase) {
+            if (context.unlocks[entry.moddedUnlockId]) return ShopResult::AlreadyOwned;
+            if (!context.vergilUnlocked) return ShopResult::PrerequisiteMissing;
+            if (!context.extraMoves) return ShopResult::ExtraMovesDisabled;
+            return ShopResult::Ok;
+        }
         if (action == ShopAction::Purchase) {
             if (context.unlocks[entry.moddedUnlockId]) return ShopResult::AlreadyOwned;
             if (!context.extraMoves) return ShopResult::ExtraMovesDisabled;
@@ -1356,6 +1370,7 @@ ShopValidationContext BuildShopValidationContext(const ExpData& expData, uint32 
     context.styleExpPoints = expData.styleExpPoints;
     context.devilArmUnlocks = weaponProgression.devilArmUnlocks;
     context.gunUnlocks = weaponProgression.gunUnlocks;
+    context.vergilUnlocked = g_VergilUnlocked;
     return context;
 }
 
@@ -2459,6 +2474,24 @@ struct ShopTestState {
         return context;
     }
 };
+
+constexpr bool TestDarkslayerClaim() {
+    const auto& entry = kDanteStyles[countof(kDanteStyles) - 1];
+    ShopTestState state{};
+    if (ValidateStyleEntryPure(entry, ShopAction::Purchase, state.Context()) != ShopResult::PrerequisiteMissing) return false;
+    auto unlocked = state.Context();
+    unlocked.vergilUnlocked = true;
+    unlocked.extraMoves = false;
+    if (ValidateStyleEntryPure(entry, ShopAction::Purchase, unlocked) != ShopResult::ExtraMovesDisabled) return false;
+    unlocked.extraMoves = true;
+    if (entry.price != 0 || ValidateStyleEntryPure(entry, ShopAction::Purchase, unlocked) != ShopResult::Ok) return false;
+    if (ValidateStyleEntryPure(entry, ShopAction::Refund, unlocked) != ShopResult::NotOwned) return false;
+    state.unlocks[UNLOCK_DANTE::DARKSLAYER_STYLE] = true;
+    unlocked.extraMoves = false;
+    return ValidateStyleEntryPure(entry, ShopAction::Purchase, unlocked) == ShopResult::AlreadyOwned &&
+        ValidateStyleEntryPure(entry, ShopAction::Refund, unlocked) == ShopResult::Ok;
+}
+static_assert(TestDarkslayerClaim());
 
 template <size_t N>
 constexpr bool CheckExtraMoveGating(const ShopUnlockEntry (&entries)[N], int16 baseCount) {

@@ -1000,11 +1000,17 @@ struct CrimsonConfig {
 
 	struct Onboarding {
 		uint8 welcomeStage = 0; // 0=text welcome, 1=game mode, 2=visual style, 3=camera, 4=done
+		bool gameClearQuestionComplete = false;
+		bool reportedGameClear = false;
+		bool darkslayerUnlockNoticeSeen = false;
 
 		template <typename Self = Onboarding>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("welcomeStage", &Self::welcomeStage)
+				std::make_pair("welcomeStage", &Self::welcomeStage),
+				std::make_pair("answeredGameClear", &Self::gameClearQuestionComplete),
+				std::make_pair("reportedGameClear", &Self::reportedGameClear),
+				std::make_pair("darkslayerUnlockNoticeSeen", &Self::darkslayerUnlockNoticeSeen)
 			);
 		}
 	} Onboarding;

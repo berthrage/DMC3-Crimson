@@ -6324,6 +6324,17 @@ void ShopWindow() {
 	auto& queuedMissionActorData = *reinterpret_cast<QueuedMissionActorData*>(missionDataPtr + 0xC0);
 	auto& activeMissionActorData = *reinterpret_cast<ActiveMissionActorData*>(missionDataPtr + 0x16C);
 
+	const auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
+	const auto* game = (pool && pool[5]) ? reinterpret_cast<const CSceneGameMain*>(pool[5]) : nullptr;
+	// The Crimson statue skips the native Customize event, so wait for the overlay pause.
+	const bool staticShop = g_scene == SCENE::MISSION_START ||
+		(g_scene == SCENE::GAME && game && game->event == EVENT::MAIN &&
+			activeCrimsonConfig.GUI.pauseWhenOpened && g_inGUIPause);
+	if (staticShop && !g_inGameCutscene && !g_inCredits && !InCutscene() &&
+		CrimsonOnboarding::ShowDarkslayerUnlockNotice()) {
+		return;
+	}
+
 	bool unlockDevilTrigger = (activeMissionActorData.maxMagicPoints >= 3000);
 
 	if (!run) {
@@ -6666,6 +6677,11 @@ void ShowExperienceStyleTab(const ExpConfig::ShopStyleEntry* entries, new_size_t
 		for (size_t entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
 			auto& entry = entries[entryIndex];
 			if (entry.styleId >= STYLE::MAX) {
+				continue;
+			}
+			const bool darkslayer = entry.character == CHARACTER::DANTE &&
+				entry.moddedUnlockId == UNLOCK_DANTE::DARKSLAYER_STYLE;
+			if (darkslayer && !g_VergilUnlocked) {
 				continue;
 			}
 
@@ -13817,17 +13833,6 @@ void DanteGameplayOptions() {
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Makes Dante's Grapple skip the initial windup, firing faster.");
 
-			ImGui::TableNextRow(0, rowHeight * 0.5f);
-			ImGui::TableNextColumn();
-
-			GUI_Checkbox2("Darkslayer Style",
-				activeCrimsonGameplay.Gameplay.Dante.darkslayerStyle,
-				queuedCrimsonGameplay.Gameplay.Dante.darkslayerStyle,
-				activeCrimsonGameplayMask.Gameplay.Dante.darkslayerStyle);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Darkslayer Style for Dante, allowing him use Yamato as a weapon while pressing the Style button.\n"
-				" Double-tap D-pad Right to enter it.");
-
 			ImGui::EndTable();
 		}
 	}
@@ -18636,14 +18641,20 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
         devilTriggerReadyPlayed = !activeConfig.playDTReadySFXAtMissionStart;
     }
 	g_inMainMenu = TitleScreenShown();
+	CrimsonOnTick::ReconcileVergilUnlockAtTitle();
 
 	UI::ResetID(0);
 
 	PreventEmptyCrimsonGUIHotkey();
     AdjustBackgroundColorAndTransparency();
 
-    Welcome();
-	CrimsonOnboarding::Run(pSwapChain);
+	if (g_scene == SCENE::MAIN && s_titleShown && g_inMainMenu && !g_inGameCutscene && !InCutscene()) {
+		if (activeCrimsonConfig.Onboarding.welcomeStage == 0) {
+			Welcome();
+		} else {
+			CrimsonOnboarding::Run(pSwapChain);
+		}
+	}
 	StoreHDCKeybinds();
 	OverrideHDCKeybinds();
 	UpdateImGuiBack();

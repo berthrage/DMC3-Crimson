@@ -15,6 +15,7 @@
 #include "CrimsonEfkPreload.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonMotionGraft.hpp"
+#include "CrimsonProgression.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonSDL.hpp"
 #include "DMC3Input.hpp"
@@ -727,7 +728,9 @@ void ExecuteUpperSlash(PlayerActorData& actorData, DarkslayerState& state) {
 } // namespace
 
 bool IsEnabled() {
-    return activeCrimsonGameplay.Gameplay.Dante.darkslayerStyle;
+    return activeConfig.Actor.enable && g_VergilUnlocked &&
+        activeCrimsonGameplay.Gameplay.General.extramoves &&
+        ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::DARKSLAYER_STYLE];
 }
 
 DarkslayerState& GetState(PlayerActorData& actorData) {

@@ -29,4 +29,6 @@ namespace CrimsonOnTick {
 	void WeaponProgressionTracking();
 	void FixM7DevilTriggerUnlocking();
 	void ToggleOnTickFuncs(bool enable);
+	// Render thread, from GUI_Render at the first ready title.
+	void ReconcileVergilUnlockAtTitle();
 }

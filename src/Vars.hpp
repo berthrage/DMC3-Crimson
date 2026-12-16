@@ -113,6 +113,7 @@ enum {
     //Requires REBELLION_DRIVE — enables OverDrive (Part 2 & Part 3) for both Regular Drive and QuickDrive
     REBELLION_OVERDRIVE,
 
+    DARKSLAYER_STYLE,
     MOD_COUNT,
 };
 };
