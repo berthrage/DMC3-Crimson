@@ -75,16 +75,82 @@ bool ConfigsMatchVisualStyle(const VisualStyleTracking& a, const VisualStyleTrac
 }
 
 
+// Classic extras that don't live in the tracking struct
+static void ApplyClassicExtras(CrimsonConfig& cfg) {
+	cfg.StyleSwitchFX.Flux.type = STYLESWITCHVFXTYPE::NSWITCH;
+	cfg.StyleSwitchFX.Text.textEnabled = false;
+	cfg.VFX.delayedComboVFX = false;
+	cfg.VFX.royalBlockVFX = false;
+	cfg.VFX.dtExplosionVFX = false;
+	cfg.VFX.dtActivationVibration = false;
+	cfg.SFX.announcerVolume = 0;
+	cfg.SFX.styleChangeNew = 1;
+	cfg.SFX.styleChangeVoiceOverVolume = 0;
+	cfg.SFX.changeGunNew = 0;
+	cfg.SFX.changeDevilArmNew = 0;
+	cfg.SFX.dTInL1Volume = 0;
+	cfg.SFX.dTInL2Volume = 0;
+	cfg.SFX.dTOutVolume = 0;
+	cfg.SFX.dTReadyVolume = 0;
+	cfg.SFX.doppelInVolume = 0;
+	cfg.SFX.doppelOutVolume = 0;
+	cfg.SFX.quickInVolume = 0;
+	cfg.SFX.quickOutVolume = 0;
+	cfg.SFX.dTEStartLoopVolume = 0;
+	cfg.SFX.dTEFinishVolume = 0;
+	cfg.SFX.dTEReleaseVolume = 0;
+	cfg.Visual.moreTauntsAnimations = false;
+	cfg.Visual.danteAmulet = DANTE_AMULET::OFF;
+	cfg.Sound.crimsonModeChangesMusic = false;
+	cfg.CrimsonHudAddons.lockOnStunDisplacement = false;
+	cfg.HudOptions.disableStyleRankHudFadeout = false;
+}
+
+static bool HasClassicExtras(const CrimsonConfig& cfg) {
+	return cfg.StyleSwitchFX.Flux.type == STYLESWITCHVFXTYPE::NSWITCH
+		&& cfg.StyleSwitchFX.Text.textEnabled == false
+		&& cfg.VFX.delayedComboVFX == false
+		&& cfg.VFX.royalBlockVFX == false
+		&& cfg.VFX.dtExplosionVFX == false
+		&& cfg.VFX.dtActivationVibration == false
+		&& cfg.SFX.announcerVolume == 0
+		&& cfg.SFX.styleChangeNew == 1
+		&& cfg.SFX.styleChangeVoiceOverVolume == 0
+		&& cfg.SFX.changeGunNew == 0
+		&& cfg.SFX.changeDevilArmNew == 0
+		&& cfg.SFX.dTInL1Volume == 0
+		&& cfg.SFX.dTInL2Volume == 0
+		&& cfg.SFX.dTOutVolume == 0
+		&& cfg.SFX.dTReadyVolume == 0
+		&& cfg.SFX.doppelInVolume == 0
+		&& cfg.SFX.doppelOutVolume == 0
+		&& cfg.SFX.quickInVolume == 0
+		&& cfg.SFX.quickOutVolume == 0
+		&& cfg.SFX.dTEStartLoopVolume == 0
+		&& cfg.SFX.dTEFinishVolume == 0
+		&& cfg.SFX.dTEReleaseVolume == 0
+		&& cfg.Visual.moreTauntsAnimations == false
+		&& cfg.Visual.danteAmulet == DANTE_AMULET::OFF
+		&& cfg.Sound.crimsonModeChangesMusic == false
+		&& cfg.CrimsonHudAddons.lockOnStunDisplacement == false
+		&& cfg.HudOptions.disableStyleRankHudFadeout == false;
+}
+
 // TrackVisualStyle – detect which preset matches the current active config
 
 void TrackVisualStyle() {
+	const auto& cfg = activeCrimsonConfig;
+
 	// Populate tracking from active config
 	VisualStyleTracking current;
-	PopulateTracking(current, activeCrimsonConfig);
+	PopulateTracking(current, cfg);
 
 	// Compare against all three presets
-	bool matchesClassic = ConfigsMatchVisualStyle(current, CLASSIC_TRACKING);
-	bool matchesHybrid  = ConfigsMatchVisualStyle(current, HYBRID_TRACKING);
+	bool matchesClassic = ConfigsMatchVisualStyle(current, CLASSIC_TRACKING)
+		&& HasClassicExtras(cfg)
+		&& !cfg.CrimsonHudAddons.bossHPBar;
+	bool matchesHybrid  = ConfigsMatchVisualStyle(current, HYBRID_TRACKING)
+		&& !cfg.CrimsonHudAddons.bossHPBar;
 	bool matchesModern  = ConfigsMatchVisualStyle(current, MODERN_TRACKING);
 
 	uint8 matchedPreset = VISUALSTYLEPRESETS::CUSTOM;
@@ -139,6 +205,12 @@ void SetVisualStylePreset(uint8 mode) {
 		cfg.HudOptions.selectedHUD              = chosen->selectedHUD;
 		if (titleApplied) {
 			cfg.GUI.titleScreen                 = chosen->titleScreen;
+		}
+		if (mode == VISUALSTYLEPRESETS::CLASSIC || mode == VISUALSTYLEPRESETS::HYBRID) {
+			cfg.CrimsonHudAddons.bossHPBar = false;
+		}
+		if (mode == VISUALSTYLEPRESETS::CLASSIC) {
+			ApplyClassicExtras(cfg);
 		}
 		// Only Crimson HUD 1.0 wants the repositioned elements.
 		cfg.CrimsonHudAddons.positionings       = CrimsonFiles::HudUsesPositionings(cfg.HudOptions.selectedHUD);

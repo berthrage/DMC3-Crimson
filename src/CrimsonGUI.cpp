@@ -15984,6 +15984,11 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 						else if (i == VISUALSTYLEPRESETS::HYBRID) previewTex = &vsHybridPreview;
 						else if (i == VISUALSTYLEPRESETS::MODERN) previewTex = &vsModernPreview;
 						ImGui::Text("Preview");
+						if (i == VISUALSTYLEPRESETS::CLASSIC) {
+							ImGui::PushTextWrapPos(400.0f * scaleFactorY);
+							ImGui::Text("Turns off most Crimson-only VFX/SFX extras for a closer to Vanilla feel.");
+							ImGui::PopTextWrapPos();
+						}
 						if (previewTex && previewTex->IsValid()) {
 							ImVec2 tipSize = ImVec2(400.0f * scaleFactorY, 225.0f * scaleFactorY);
 							ImGui::Image(*previewTex, tipSize);
