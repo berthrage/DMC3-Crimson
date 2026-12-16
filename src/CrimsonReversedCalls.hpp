@@ -26,6 +26,9 @@ namespace CrimsonReversedCalls {
 	extern void CPlAddDTGauge_sub_1401EC2E0(uintptr_t playerActorAddr, float value);
 	extern int16 InputsUpdate_sub_14032CFE0(uintptr_t inputAddr, int playerIndex, unsigned int a3);
 	extern uintptr_t SpawnCollision_sub_14005C320(uintptr_t collisionDataStruct, uint8 a2);
+	// Returns the slot's metadata, 0 when there's no free slot. lifetime -1 holds it until we expire it ourselves.
+	extern uintptr_t CollisionSpawnSlotJoints_sub_14005C630(uintptr_t collisionDataStruct, int record, int lifetime, uintptr_t joints);
+	extern void CollisionSlotExpire_sub_14005C3F0(uintptr_t collisionDataStruct, int slot);
 	extern uintptr_t SetJDCPosition_sub_1401DC1A0(uintptr_t posPtr, uintptr_t matrixPtr, uintptr_t playerActorAddr, uint8 a4);
 	extern uintptr_t SpawnJDCShl_sub_1401DC320(uintptr_t shlAddr);
 	extern uintptr_t PlayVFX_sub_1402E7CA0(int group, uint16 index, uintptr_t matrixPtr, int a4);

@@ -41,6 +41,7 @@ extern byte8* newJudgementCutAirJF_pl021_00_3;
 extern byte8* newDrivePart1_pl000_00_3;
 extern byte8* newDrivePart2_pl000_00_3;
 extern byte8* newDrivePart3_pl000_00_3;
+extern byte8* newDarkslayerAerialCleave_pl000_00_3;
 extern byte8* newBackslide_pl000_00_19;
 extern byte8* newCrimsonHUD1_0_id_100;
 extern byte8* newCrimsonHUD1_0_id_100V;

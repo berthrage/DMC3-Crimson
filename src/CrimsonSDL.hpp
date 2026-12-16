@@ -50,8 +50,8 @@ enum class DARKSLAYER_MOVE_SFX {
     UPPER_SLASH_RAVE_2,
     STINGER,
 };
-// 3D, spawned from Dante's right hand bone.
-void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx);
+// 3D, spawned from Dante's right hand bone unless worldPos is given.
+void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos = nullptr);
 void SetAllSFXDistance(int playerIndex, int angle, int distance);
 void StyleRankAnnouncerController(int playerIndex, int rank);
 void PlaySprint(int playerIndex);

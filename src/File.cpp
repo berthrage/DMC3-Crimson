@@ -355,6 +355,7 @@ byte8* newJudgementCutAirJF_pl021_00_3 = 0;
 byte8* newDrivePart1_pl000_00_3 = 0;
 byte8* newDrivePart2_pl000_00_3 = 0;
 byte8* newDrivePart3_pl000_00_3 = 0;
+byte8* newDarkslayerAerialCleave_pl000_00_3 = 0;
 byte8* newBackslide_pl000_00_19 = 0;
 byte8* newCrimsonHUD1_0_id_100 = 0;
 byte8* newCrimsonHUD1_0_id_100V = 0;
@@ -611,6 +612,7 @@ bool File_Init() {
 		const char* newDrivePart1Filename = "newDrivePart1_pl000_00_3.pac";
 		const char* newDrivePart2Filename = "newDrivePart2_pl000_00_3.pac";
 		const char* newDrivePart3Filename = "newDrivePart3_pl000_00_3.pac";
+		const char* newDarkslayerAerialCleaveFilename = "newDarkslayerAerialCleave_pl000_00_3.pac";
 		const char* newBackslideFilename = "newBackslide_pl000_00_19.pac";
         const char* newTauntDanteAnims1Filename = "newTauntDanteAnims1_pl000_00_2.pac";
         const char* newTauntDanteAnims2Filename = "newTauntDanteAnims2_pl000_00_2.pac";
@@ -631,6 +633,7 @@ bool File_Init() {
 		auto& file12 = newDrivePart1_pl000_00_3 = File_staticFiles.Push(newDrivePart1Filename);
 		auto& file13 = newDrivePart2_pl000_00_3 = File_staticFiles.Push(newDrivePart2Filename);
 		auto& file14 = newDrivePart3_pl000_00_3 = File_staticFiles.Push(newDrivePart3Filename);
+		auto& file21 = newDarkslayerAerialCleave_pl000_00_3 = File_staticFiles.Push(newDarkslayerAerialCleaveFilename);
 		auto& file15 = newBackslide_pl000_00_19 = File_staticFiles.Push(newBackslideFilename);
         auto& file16 = newTauntDanteAnims1_pl000_00_2 = File_staticFiles.Push(newTauntDanteAnims1Filename);
         auto& file17 = newTauntDanteAnims2_pl000_00_2 = File_staticFiles.Push(newTauntDanteAnims2Filename);
@@ -653,6 +656,7 @@ bool File_Init() {
         Log("File load: %s — %s", newDrivePart1Filename,           file12 ? "OK" : "FAILED");
         Log("File load: %s — %s", newDrivePart2Filename,           file13 ? "OK" : "FAILED");
         Log("File load: %s — %s", newDrivePart3Filename,           file14 ? "OK" : "FAILED");
+        Log("File load: %s — %s", newDarkslayerAerialCleaveFilename, file21 ? "OK" : "FAILED");
         Log("File load: %s — %s", newBackslideFilename,            file15 ? "OK" : "FAILED");
         Log("File load: %s — %s", newTauntDanteAnims1Filename,     file16 ? "OK" : "FAILED");
         Log("File load: %s — %s", newTauntDanteAnims2Filename,     file17 ? "OK" : "FAILED");
@@ -675,6 +679,7 @@ bool File_Init() {
 		AdjustPointers(file12);
 		AdjustPointers(file13);
 		AdjustPointers(file14);
+		AdjustPointers(file21);
 		AdjustPointers(file15);
         AdjustPointers(file16);
         AdjustPointers(file17);

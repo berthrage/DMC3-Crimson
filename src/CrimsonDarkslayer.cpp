@@ -1,9 +1,12 @@
 #include "CrimsonDarkslayer.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <map>
 #include <vector>
 
+#include "../ThirdParty/ImGui/imgui.h"
 #include "Actor.hpp"
 #include "Config.hpp"
 #include "CrimsonAnimation.hpp"
@@ -14,10 +17,12 @@
 #include "CrimsonEfk.hpp"
 #include "CrimsonEfkPreload.hpp"
 #include "CrimsonFX.hpp"
+#include "CrimsonGUI.hpp"
 #include "CrimsonMotionGraft.hpp"
 #include "CrimsonProgression.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonSDL.hpp"
+#include "CrimsonUtil.hpp"
 #include "CrimsonYamato.hpp"
 #include "DMC3Input.hpp"
 #include "File.hpp"
@@ -25,7 +30,11 @@
 
 namespace CrimsonDarkslayer {
 
+DarkslayerAerialCleaveDebug g_darkslayerAerialCleaveDebug;
+
 namespace {
+
+constexpr uintptr_t kWeaponMotionPart = 0x1D80; // weapon's BodyPartData, plays the blade pose clips
 
 constexpr float kFadeInSeconds     = 0.10f;
 constexpr float kRaveYInertia      = 2.5f;
@@ -74,6 +83,348 @@ constexpr uint32 kFirstFreeRecord = 236;
 
 // Dante's group 27 is a one-clip stub, so Vergil's Yamato group goes in its place
 CrimsonMotionGraft::Graft s_graft = { pl000, pl021, kVergilYamatoGroup, MOTION_GROUP_DANTE::DARKSLAYER, kFirstFreeRecord, "Darkslayer" };
+
+// The Helm Breaker clip spawns records 24/25/26 on the dive and 38 on the landing. Our copies of the tables
+// point them at four shapes of our own, so the dive can hit from above and the landing reached further.
+constexpr int kAerialCleaveDiveRecords[] = { 24, 25, 26 };
+constexpr int kAerialCleaveDiveCount     = 3;
+constexpr int kAerialCleaveImpactRecord  = 38;
+constexpr int kAerialCleaveDiveShape     = 24;
+constexpr int kAerialCleaveImpactShape   = 38;
+// Helm Breaker's damage entries, 9 on the dive and 10 on the landing
+constexpr int kAerialCleaveDiveDamage    = 9;
+constexpr int kAerialCleaveImpactDamage  = 10;
+
+int AerialCleaveDiveIndex(int record) {
+    for (int i = 0; i < kAerialCleaveDiveCount; i++) {
+        if (kAerialCleaveDiveRecords[i] == record) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+std::vector<CollisionRecord> s_aerialCleaveRecords;
+std::vector<byte8> s_aerialCleaveShapes;
+uint32 s_aerialCleaveShapeBase    = 0;
+bool s_aerialCleaveCollisionBuilt = false;
+
+void BuildAerialCleaveCollision() {
+    if (s_aerialCleaveCollisionBuilt) {
+        return;
+    }
+    s_aerialCleaveCollisionBuilt = true;
+    if (!s_graft.collisionReady) {
+        Log("Darkslayer: no grafted collisions, the Aerial Cleave keeps the Helm Breaker hitboxes.");
+        return;
+    }
+    s_aerialCleaveRecords = s_graft.collisionRecords;
+    s_aerialCleaveShapes  = s_graft.collisionShapes;
+    constexpr size_t shapeSize = sizeof(CollisionShape);
+    size_t base = s_aerialCleaveShapes.size();
+    if ((int)s_aerialCleaveRecords.size() <= kAerialCleaveImpactRecord ||
+        base < (size_t)(kAerialCleaveImpactShape + 1) * shapeSize) {
+        Log("Darkslayer: the grafted collisions have no Helm Breaker dive/landing, keeping its hitboxes.");
+        s_aerialCleaveRecords.clear();
+        s_aerialCleaveShapes.clear();
+        return;
+    }
+    size_t diveOffset   = (size_t)kAerialCleaveDiveShape * shapeSize;
+    size_t impactOffset = (size_t)kAerialCleaveImpactShape * shapeSize;
+    s_aerialCleaveShapes.resize(base + (kAerialCleaveDiveCount + 1) * shapeSize);
+    auto* shapes = s_aerialCleaveShapes.data();
+    for (int i = 0; i < kAerialCleaveDiveCount; i++) {
+        std::memcpy(shapes + base + i * shapeSize, shapes + diveOffset, shapeSize);
+    }
+    std::memcpy(shapes + base + kAerialCleaveDiveCount * shapeSize, shapes + impactOffset, shapeSize);
+
+    s_aerialCleaveShapeBase = (uint32)(base / shapeSize);
+    for (int i = 0; i < kAerialCleaveDiveCount; i++) {
+        s_aerialCleaveRecords[kAerialCleaveDiveRecords[i]].shape = (uint16)(s_aerialCleaveShapeBase + i);
+    }
+    s_aerialCleaveRecords[kAerialCleaveImpactRecord].shape = (uint16)(s_aerialCleaveShapeBase + kAerialCleaveDiveCount);
+}
+
+float* GetYamatoSlashMatrix(DarkslayerState& state);
+
+// Chunk streams are walked once into a copy, the map is never freed so a part pointing into an older copy stays valid
+std::map<std::pair<byte8*, int>, std::vector<byte8>> s_aerialCleaveRetimedChunks;
+
+const std::vector<byte8>* GetRetimedChunks(byte8* source, int shift) {
+    if (!source) {
+        return nullptr;
+    }
+    auto key    = std::pair<byte8*, int>(source, shift);
+    auto cached = s_aerialCleaveRetimedChunks.find(key);
+    if (cached != s_aerialCleaveRetimedChunks.end()) {
+        return &cached->second;
+    }
+    std::vector<byte8> chunks;
+    auto* cursor = reinterpret_cast<uint8*>(source);
+    bool complete = false;
+    while (chunks.size() <= (size_t)4096) {
+        uint8 op = *cursor;
+        int size;
+        if (op == 0) {
+            size = 6;
+        } else if (op == 1) {
+            size = 8;
+        } else if (op == 3 || op == 4) {
+            size = 6;
+        } else if (op >= 5 && op <= 8) {
+            size = 2;
+        } else if (op >= 0x10 && op <= 0x1F) {
+            size = 4 + 2 * (op - 0xF);
+        } else if (op == 0x20) {
+            size = 4;
+        } else if (op == 0x21) {
+            size = 2;
+        } else if (op == 0x22) {
+            size = 6;
+        } else if (op == 0x23) {
+            size = 2;
+        } else if (op == 0x24) {
+            size = 4;
+        } else {
+            // 2 is a loop jump and everything else is unknown, leave the stream alone
+            return nullptr;
+        }
+        chunks.insert(chunks.end(), cursor, cursor + size);
+        if (op == 0) {
+            uint16 frame;
+            std::memcpy(&frame, cursor + 2, sizeof(frame));
+            if (frame == 0x7FFF) {
+                complete = true;
+                break;
+            }
+            frame = (uint16)(frame + shift);
+            std::memcpy(&chunks[chunks.size() - (size_t)size + 2], &frame, sizeof(frame));
+        }
+        cursor += size;
+    }
+    if (!complete) {
+        return nullptr;
+    }
+    auto& stored = s_aerialCleaveRetimedChunks[key];
+    stored       = chunks;
+    return &stored;
+}
+
+// The swapped clip's chunks still come from pl000's table and stay on Helm Breaker's frames, so the parts get a copy retimed past our windup
+void RetimeAerialCleaveChunks(byte8* actorBaseAddr, int shift) {
+    if (shift <= 0) {
+        return;
+    }
+    for (uint8 part = 0; part < 2; part++) {
+        auto* bp = CrimsonAnimation::GetBodyPart(actorBaseAddr, part);
+        if (!bp || !bp->chunkArchive || !bp->chunkStream) {
+            continue;
+        }
+        if (bp->group != MOTION_GROUP_DANTE::REBELLION || bp->index != 0xA) {
+            continue;
+        }
+        uint16 blockOffset;
+        std::memcpy(&blockOffset, bp->chunkArchive + 2 * MOTION_GROUP_DANTE::REBELLION, sizeof(blockOffset));
+        byte8* block = bp->chunkArchive + blockOffset;
+        uint16 streamOffset;
+        std::memcpy(&streamOffset, block + 2 * 0xA, sizeof(streamOffset));
+        byte8* source = block + streamOffset;
+        auto* copy    = GetRetimedChunks(source, shift);
+        if (!copy) {
+            continue;
+        }
+        // A part already in one of our copies falls outside the range, so this stays idempotent
+        if (bp->chunkStream >= source && bp->chunkStream <= source + copy->size()) {
+            bp->chunkStream = const_cast<byte8*>(copy->data()) + (bp->chunkStream - source);
+            if (bp->chunkEndFrame != 0x7FFF) {
+                bp->chunkEndFrame = (int16)(bp->chunkEndFrame + shift);
+            }
+        }
+    }
+}
+
+// The spawn keeps the shape pointer but reads its geometry every frame, so the offsets and radii go in here.
+void UpdateAerialCleaveCollision(PlayerActorData& actorData, DarkslayerState& state) {
+    if (s_aerialCleaveRecords.empty()) {
+        return;
+    }
+    auto& cfg       = g_darkslayerAerialCleaveDebug;
+    auto& collision = actorData.collisionData;
+    collision.recordTable = s_aerialCleaveRecords.data();
+    collision.shapeTable  = s_aerialCleaveShapes.data();
+    auto* shapes = reinterpret_cast<CollisionShape*>(
+        s_aerialCleaveShapes.data() + s_aerialCleaveShapeBase * sizeof(CollisionShape));
+    // Root joint 0 is the model matrix (feet, facing), so blade points go in as offsets from it
+    int axis     = cfg.bladeAxis < 0 ? 0 : (cfg.bladeAxis > 2 ? 2 : cfg.bladeAxis);
+    float* blade = GetYamatoSlashMatrix(state);
+    float* model = CrimsonFX::GetModelPhysicsMatrix(actorData);
+    bool onBlade = blade && model;
+    float reach  = cfg.bladeLength * cfg.bladeReach;
+    float direction[3] = {};
+    if (onBlade) {
+        direction[0] = blade[axis * 4 + 0];
+        direction[1] = blade[axis * 4 + 1];
+        direction[2] = blade[axis * 4 + 2];
+        float length = std::sqrt(direction[0] * direction[0] + direction[1] * direction[1] +
+                                 direction[2] * direction[2]);
+        if (length < 0.0001f) {
+            onBlade = false;
+        } else {
+            float sign = cfg.bladeAxisFlip ? -1.0f : 1.0f;
+            for (int j = 0; j < 3; j++) {
+                direction[j] = direction[j] / length * sign;
+            }
+        }
+    }
+    for (int i = 0; i < kAerialCleaveDiveCount; i++) {
+        auto& sphere = cfg.diveSpheres[i];
+        int mode     = sphere.mode < 0 ? 0 : (sphere.mode > 3 ? 3 : sphere.mode);
+        // Modes 1 and 2 keep the sphere in front/behind Dante wherever the swing takes the blade
+        if (mode == 3) {
+            std::memcpy(shapes[i].offset, sphere.offset, sizeof(sphere.offset));
+        } else if (!onBlade) {
+            for (int j = 0; j < 3; j++) {
+                shapes[i].offset[j] = cfg.diveOffsets[i][j] + sphere.offset[j];
+            }
+        } else {
+            float delta[3];
+            for (int j = 0; j < 3; j++) {
+                float point = blade[12 + j] + direction[j] * reach * sphere.fraction;
+                delta[j]    = point - model[12 + j];
+            }
+            float local[3];
+            for (int j = 0; j < 3; j++) {
+                float row[3] = { model[j * 4 + 0], model[j * 4 + 1], model[j * 4 + 2] };
+                float square = row[0] * row[0] + row[1] * row[1] + row[2] * row[2];
+                float along  = delta[0] * row[0] + delta[1] * row[1] + delta[2] * row[2];
+                local[j] = square > 0.000001f ? along / square : 0.0f;
+            }
+            if (mode == 1) {
+                local[2] = std::fabs(local[2]);
+            } else if (mode == 2) {
+                local[2] = -std::fabs(local[2]);
+            }
+            for (int j = 0; j < 3; j++) {
+                shapes[i].offset[j] = local[j] + sphere.offset[j];
+            }
+        }
+        shapes[i].radius = sphere.radius;
+        s_aerialCleaveRecords[kAerialCleaveDiveRecords[i]].joint = 0;
+    }
+    auto& impact = shapes[kAerialCleaveDiveCount];
+    std::memcpy(impact.offset, cfg.impactOffset, sizeof(cfg.impactOffset));
+    impact.radius = cfg.impactRadius;
+}
+
+// Our dive windows, so the spheres live between diveStartFrame and diveEndFrame instead of the clip's chunks
+void UpdateAerialCleaveDiveSlots(PlayerActorData& actorData, float frame) {
+    auto& cfg       = g_darkslayerAerialCleaveDebug;
+    auto& collision = actorData.collisionData;
+    // The lifetimes keep counting down while the actor is frozen, so ours get topped back up
+    if (cfg.pauseState == 3) {
+        for (int slot = 0; slot < 16; slot++) {
+            if (collision.slotMetadata[slot] &&
+                (AerialCleaveDiveIndex(collision.slotRecord[slot]) >= 0 ||
+                    collision.slotRecord[slot] == kAerialCleaveImpactRecord) &&
+                !collision.slotManual[slot] && collision.slotTimer[slot] < 2.0f) {
+                collision.slotTimer[slot] = 2.0f;
+            }
+        }
+    }
+    if (!cfg.diveTiming) {
+        return;
+    }
+    bool inWindow  = frame >= cfg.diveStartFrame && frame < cfg.diveEndFrame;
+    bool seen[kAerialCleaveDiveCount] = {};
+    for (int slot = 0; slot < 16; slot++) {
+        int index = collision.slotMetadata[slot] ? AerialCleaveDiveIndex(collision.slotRecord[slot]) : -1;
+        if (index < 0) {
+            continue;
+        }
+        if (!inWindow || seen[index]) {
+            CrimsonReversedCalls::CollisionSlotExpire_sub_14005C3F0((uintptr_t)&collision, slot);
+            continue;
+        }
+        seen[index]                = true;
+        collision.slotManual[slot] = 1; // we own its lifetime now
+    }
+    if (!inWindow) {
+        return;
+    }
+    auto* part   = CrimsonAnimation::GetBodyPart(reinterpret_cast<byte8*>(&actorData), 0);
+    auto* joints = part ? part->joints : nullptr;
+    if (!joints) {
+        return;
+    }
+    bool missing = false;
+    for (int i = 0; i < kAerialCleaveDiveCount; i++) {
+        missing = missing || !seen[i];
+    }
+    if (!missing) {
+        return;
+    }
+    // Only touched when we're actually spawning, a window over the landing mustn't steal the impact entry
+    if (collision.damageTable) {
+        collision.currentDamage = collision.damageTable + kAerialCleaveDiveDamage * sizeof(DamageData);
+    }
+    for (int i = 0; i < kAerialCleaveDiveCount; i++) {
+        if (!seen[i]) {
+            CrimsonReversedCalls::CollisionSpawnSlotJoints_sub_14005C630(
+                (uintptr_t)&collision, kAerialCleaveDiveRecords[i], -1, (uintptr_t)joints);
+        }
+    }
+}
+
+void StartAerialCleaveCollision(PlayerActorData& actorData) {
+    // The graft only gets built on the first Darkslayer clip, the cleave can come before any of them
+    CrimsonMotionGraft::Apply(s_graft, actorData);
+    BuildAerialCleaveCollision();
+    if (s_aerialCleaveRecords.empty()) {
+        return;
+    }
+    actorData.collisionData.recordTable = s_aerialCleaveRecords.data();
+    actorData.collisionData.shapeTable  = s_aerialCleaveShapes.data();
+}
+
+// Hands the actor back its grafted tables, the Helm Breaker's own hitboxes come from those.
+void RestoreAerialCleaveCollision(PlayerActorData& actorData) {
+    if (s_aerialCleaveRecords.empty()) {
+        return;
+    }
+    auto& collision = actorData.collisionData;
+    if (collision.recordTable == s_aerialCleaveRecords.data()) {
+        // Ours are held open, so nothing else would clear them
+        if (g_darkslayerAerialCleaveDebug.diveTiming) {
+            for (int slot = 0; slot < 16; slot++) {
+                if (collision.slotMetadata[slot] && AerialCleaveDiveIndex(collision.slotRecord[slot]) >= 0) {
+                    CrimsonReversedCalls::CollisionSlotExpire_sub_14005C3F0((uintptr_t)&collision, slot);
+                }
+            }
+        }
+        collision.recordTable = s_graft.collisionRecords.data();
+    }
+    if (collision.shapeTable == s_aerialCleaveShapes.data()) {
+        collision.shapeTable = s_graft.collisionShapes.data();
+    }
+}
+
+void PauseYamatoMotion(DarkslayerState& state, bool paused) {
+    if (!state.yamato) {
+        return;
+    }
+    reinterpret_cast<BodyPartData*>(state.yamato + kWeaponMotionPart)->paused = paused ? 1 : 0;
+}
+
+// Leaves the freeze if one is running, an armed pause stays armed
+void EndAerialCleavePause(byte8* actorBaseAddr, DarkslayerState& state) {
+    auto& cfg = g_darkslayerAerialCleaveDebug;
+    if (cfg.pauseState < 3) {
+        return;
+    }
+    cfg.pauseState = 0;
+    CrimsonAnimation::SetMotionPaused(actorBaseAddr, false);
+    PauseYamatoMotion(state, false);
+}
 
 // The weapon keeps this table at +0x128 and indexes it with the pose byte, so every pose needs its own entry
 YamatoAttachDef s_defs[YAMATO_POSE::TABLE_SIZE];
@@ -172,6 +523,13 @@ void BuildMoveTable() {
     auto combo3          = CrimsonMotionGraft::StyleRecord(ACTION_DANTE::DARKSLAYER_COMBO_PART_3, 9, chain);
     combo3.conditions[0] = MOVE_RECORD::CONDITION_POLICY;
     s_moveTable.push_back(combo3);
+
+    auto aerialCleave          = CrimsonMotionGraft::StyleRecord(ACTION_DANTE::DARKSLAYER_AERIAL_CLEAVE, 9, neutralChain);
+    aerialCleave.inputSource   = MOVE_RECORD::INPUT_COMMAND;
+    aerialCleave.command       = 3;
+    aerialCleave.airState      = MOVE_RECORD::AIR_AIR;
+    aerialCleave.conditions[0] = MOVE_RECORD::CONDITION_POLICY | 4;
+    s_moveTable.push_back(aerialCleave);
 
     auto rave1             = CrimsonMotionGraft::StyleRecord(ACTION_DANTE::DARKSLAYER_AERIAL_RAVE_PART_1, 0, neutralCond);
     rave1.triggerCondition = 7;
@@ -385,6 +743,18 @@ void PlayMoveEfkEffect(DarkslayerState& state, int slot, PlayerActorData& actorD
         CrimsonEfkPreload::darkslayer_MoveFx_Handle[slot], (float*)matrix, &actorData);
 }
 
+void SetAerialCleaveImpactMatrix(PlayerActorData& actorData, DarkslayerState& state) {
+    auto& cfg = g_darkslayerAerialCleaveDebug;
+    float offset[16];
+    CrimsonUtil::BuildRootMatrix(offset, cfg.fxPosition, cfg.fxRotationDegrees);
+    float landing[16];
+    std::memcpy(landing, CrimsonFX::IdentityMatrix(), sizeof(landing));
+    CrimsonReversedCalls::MatrixRotateY_sub_140030FC0(
+        landing, landing, (float)(int16)actorData.rotation * (1.0f / 65536.0f) * 6.283185f);
+    std::memcpy(&landing[12], &actorData.position, sizeof(float) * 3);
+    CrimsonFX::MultiplyMatrix(state.aerialCleaveFxMatrix, offset, landing);
+}
+
 void QueueMoveSfx(PlayerActorData& actorData, DarkslayerState& state, CrimsonSDL::DARKSLAYER_MOVE_SFX sfx, float delay) {
     state.pendingMoveSfx      = (int8)sfx;
     state.pendingMoveSfxMove  = actorData.action;
@@ -448,6 +818,24 @@ void HideYamato(DarkslayerState& state) {
     if (state.yamato) {
         CrimsonCDraw::ClearOverlay(GetBladeEffectBlock(*reinterpret_cast<WeaponData*>(state.yamato)));
     }
+}
+
+void EndAerialCleave(PlayerActorData& actorData, DarkslayerState& state) {
+    if (!state.aerialCleave) {
+        return;
+    }
+    auto* actorBaseAddr = reinterpret_cast<byte8*>(&actorData);
+    state.aerialCleave = false;
+    state.aerialCleavePub = 0;
+    state.aerialCleaveFxAdvancePending = false;
+    state.engineMove = false;
+    state.currentMove = 0;
+    state.bladePose = YAMATO_POSE::SHEATHED;
+    SetBladeTip(state, true);
+    EndAerialCleavePause(actorBaseAddr, state);
+    CrimsonAnimation::RestoreArchive(actorBaseAddr, MOTION_GROUP_DANTE::REBELLION);
+    RestoreAerialCleaveCollision(actorData);
+    CrimsonFX::StopEfkEffect(state.moveEfk);
 }
 
 bool IsYamatoVisible(PlayerActorData& actorData) {
@@ -598,6 +986,7 @@ void ExecuteCombo3(PlayerActorData& actorData, DarkslayerState& state) {
         if (CrimsonReversedCalls::CPlUpdateMotion_sub_1401EF8E0((uintptr_t)&actorData) == 4) {
             CrimsonReversedCalls::CPlReturnToNeutral_sub_1401E0030((uintptr_t)&actorData, 5);
         } else {
+            // Same place Vergil's Combo 3 awards, lines up with the tail clip's sheath click
             if (actorData.weaponMotionState[6] == 2 && !state.styleFlashAwarded) {
                 state.styleFlashAwarded = true;
                 AwardStyleFlash(actorData);
@@ -724,7 +1113,6 @@ void ExecuteUpperSlash(PlayerActorData& actorData, DarkslayerState& state) {
         if (CrimsonReversedCalls::CPlUpdateMotion_sub_1401EF8E0((uintptr_t)&actorData) == 4) {
             CrimsonReversedCalls::CPlReturnToNeutral_sub_1401E0030((uintptr_t)&actorData, 5);
         } else {
-            // Same place Vergil's Combo 3 awards, lines up with the tail clip's sheath click
             if (actorData.weaponMotionState[6] == 2 && !state.styleFlashAwarded) {
                 state.styleFlashAwarded = true;
                 AwardStyleFlash(actorData);
@@ -766,7 +1154,7 @@ bool IsActive(PlayerActorData& actorData) {
 }
 
 bool IsDarkslayerAction(uint8 action) {
-    return action >= ACTION_DANTE::DARKSLAYER_COMBO_PART_1 && action <= ACTION_DANTE::DARKSLAYER_HELM_BREAKER;
+    return action >= ACTION_DANTE::DARKSLAYER_COMBO_PART_1 && action <= ACTION_DANTE::DARKSLAYER_AERIAL_CLEAVE;
 }
 
 int GetDisplayStyle(PlayerActorData& actorData) {
@@ -794,6 +1182,8 @@ void Enter(byte8* actorBaseAddr) {
     state.active     = true;
     state.engineMove = false;
     state.styleFlashActive = false;
+    state.aerialCleave     = false;
+    state.aerialCleavePub  = 0;
 
     if (!wasIdle || !IsStyleSwitchAnimationPlaying(actorData)) {
         return;
@@ -836,6 +1226,8 @@ void Restore(byte8* actorBaseAddr) {
     state.active     = true;
     state.engineMove = false;
     state.styleFlashActive = false;
+    state.aerialCleave     = false;
+    state.aerialCleavePub  = 0;
 }
 
 void Update(byte8* actorBaseAddr) {
@@ -870,17 +1262,30 @@ void Update(byte8* actorBaseAddr) {
                 HideYamato(state);
             }
             CrimsonFX::StopEfkEffect(state.moveEfk);
-            state.engineMove = false;
+            state.engineMove     = false;
             state.pendingMoveSfx = -1;
+            EndAerialCleave(actorData, state);
             return;
         }
     }
 
+    if (state.aerialCleave && (actorData.action != ACTION_DANTE::REBELLION_HELM_BREAKER ||
+        actorData.eventData[0].event != ACTOR_EVENT::ATTACK)) {
+        EndAerialCleave(actorData, state);
+        if (!state.styleFlashActive && !(IsDarkslayerAction(actorData.action) &&
+            actorData.eventData[0].event == ACTOR_EVENT::ATTACK)) {
+            HideYamato(state);
+        }
+    }
+
     if (state.engineMove) {
-        bool stingerRunning = actorData.action == ACTION_DANTE::REBELLION_STINGER_LEVEL_1 ||
+        bool running = actorData.action == ACTION_DANTE::REBELLION_STINGER_LEVEL_1 ||
             actorData.action == ACTION_DANTE::REBELLION_STINGER_LEVEL_2 ||
             actorData.action == ACTION_DANTE::REBELLION_STINGER_LEAP;
-        if (stingerRunning) {
+        if (state.aerialCleave) {
+            running = actorData.action == ACTION_DANTE::REBELLION_HELM_BREAKER;
+        }
+        if (running) {
             state.currentMove = actorData.action;
         } else {
             state.engineMove  = false;
@@ -923,7 +1328,7 @@ void UpdateMoveTable(byte8* actorBaseAddr) {
     CrimsonMotionGraft::SetMoveTable(
         actorData, s_moveTable.data(), CrimsonReversedCalls::DanteMoveTable_1405905B0(), active);
     if (active) {
-        for (uint8 action = ACTION_DANTE::DARKSLAYER_COMBO_PART_1; action <= ACTION_DANTE::DARKSLAYER_HELM_BREAKER; action++) {
+        for (uint8 action = ACTION_DANTE::DARKSLAYER_COMBO_PART_1; action <= ACTION_DANTE::DARKSLAYER_AERIAL_CLEAVE; action++) {
             actorData.activeExpertise[action >> 5] |= 1u << (action & 0x1F);
         }
     }
@@ -938,6 +1343,36 @@ bool Dispatch(byte8* actorBaseAddr, int64 movePart) {
         return false;
     }
     auto& state = GetState(actorData);
+    // Chaining into another attack can reach the moves controller before Update sees Cleave end.
+    EndAerialCleave(actorData, state);
+    if (actorData.action == ACTION_DANTE::DARKSLAYER_AERIAL_CLEAVE) {
+        // The engine's Helm Breaker keeps its dive, inertia and landing; only the action and its clip change.
+        actorData.action = ACTION_DANTE::REBELLION_HELM_BREAKER;
+        CrimsonAnimation::SwapArchive(actorBaseAddr, MOTION_GROUP_DANTE::REBELLION, newDarkslayerAerialCleave_pl000_00_3,
+            { ACTION_DANTE::REBELLION_HELM_BREAKER });
+        state.engineMove                    = true;
+        state.aerialCleave                  = true;
+        state.aerialCleaveClipChecked       = false;
+        state.aerialCleaveFxPlayed          = false;
+        state.aerialCleaveFxAdvancePending  = false;
+        state.aerialCleaveSheathFxPlayed    = false;
+        state.aerialCleaveSheathSoundPlayed = false;
+        state.aerialCleaveWindupStarted     = false;
+        state.aerialCleaveWindupDone        = false;
+        state.aerialCleaveSeekedStage       = -1;
+        state.aerialCleaveStage             = -1;
+        state.aerialCleavePub               = 0;
+        state.bladePose                     = YAMATO_POSE::SHEATHED;
+        state.currentMove                   = actorData.action;
+        if (ValidateYamato(actorData, state)) {
+            ShowYamato(actorData, state, state.yamatoState == DARKSLAYER_YAMATO_STATE::HIDDEN);
+        }
+        // A freeze left running from the last cleave would hold the actor in place
+        EndAerialCleavePause(actorBaseAddr, state);
+        g_darkslayerAerialCleaveDebug.liveFrame = -1.0f;
+        StartAerialCleaveCollision(actorData);
+        return false;
+    }
     if (actorData.action == ACTION_DANTE::DARKSLAYER_STINGER) {
         // The engine's Stinger keeps its dash, hitbox and cancels; only the action it runs changes.
         actorData.action  = ACTION_DANTE::REBELLION_STINGER_LEVEL_1;
@@ -983,6 +1418,204 @@ bool Dispatch(byte8* actorBaseAddr, int64 movePart) {
     return true;
 }
 
+// From the moves controller detour, right after the original call.
+void AfterMovesController(byte8* actorBaseAddr, int64 movePart) {
+    if (!actorBaseAddr) {
+        return;
+    }
+    auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+    if (actorData.character != CHARACTER::DANTE || actorData.newPlayerIndex >= PLAYER_COUNT) {
+        return;
+    }
+    auto& state = GetState(actorData);
+    if (!state.aerialCleave || actorData.action != ACTION_DANTE::REBELLION_HELM_BREAKER) {
+        return;
+    }
+    auto& recoverState = actorData.recoverState[0];
+    if (movePart == 1 && recoverState >= 1 && !state.aerialCleaveClipChecked) {
+        state.aerialCleaveClipChecked = true;
+        // Only clip 0xA is ours, the high-up variants would play vanilla Helm Breaker
+        uint16 variant;
+        std::memcpy(&variant, &actorData.recoverState[0xC], sizeof(variant));
+        if (variant != 0) {
+            CrimsonReversedCalls::PlayAnimation_sub_1401EFB90(
+                (uintptr_t)&actorData, MOTION_GROUP_DANTE::REBELLION, 0xA, -1.0f, 0xFF, 0, 0);
+            variant = 0;
+            std::memcpy(&actorData.recoverState[0xC], &variant, sizeof(variant));
+        }
+    }
+
+    auto& motion = actorData.motionData[0];
+    if (motion.group != MOTION_GROUP_DANTE::REBELLION || motion.index != 0xA) {
+        return;
+    }
+    auto& cfg   = g_darkslayerAerialCleaveDebug;
+    float frame = CrimsonAnimation::GetMotionFrame(actorBaseAddr);
+    RetimeAerialCleaveChunks(actorBaseAddr, cfg.windupFrames);
+    int stage   = -1;
+    if (frame >= cfg.sheathedFrame) {
+        stage = 2;
+    } else if (frame >= cfg.sheathPoseFrame) {
+        stage = 1;
+    } else if (frame >= cfg.drawFrame) {
+        stage = 0;
+    }
+    float prevFrame         = cfg.liveFrame;
+    cfg.liveFrame           = frame;
+    cfg.liveStage           = stage;
+    state.aerialCleaveStage = (int8)stage;
+
+    // The GUI arms pauseState 1, the clip stops when it crosses pauseFrame. Armed past it waits for the next cleave
+    if (cfg.pauseState == 1 && prevFrame < cfg.pauseFrame && frame >= cfg.pauseFrame) {
+        state.aerialCleavePausePosition = actorData.position;
+        cfg.pauseState = 3;
+    } else if (cfg.pauseState == 2) {
+        state.aerialCleavePausePosition = actorData.position;
+        cfg.pauseState = 3;
+    } else if (cfg.pauseState == 4) {
+        CrimsonAnimation::SetMotionPaused(actorBaseAddr, false);
+        PauseYamatoMotion(state, false);
+        cfg.pauseState = 0;
+    }
+    if (cfg.pauseState == 3) {
+        // The dive's pull keeps running while paused, so the actor stays where the freeze landed
+        actorData.position       = state.aerialCleavePausePosition;
+        actorData.horizontalPull = 0.0f;
+        actorData.verticalPull   = 0.0f;
+        CrimsonAnimation::SetMotionPaused(actorBaseAddr, true);
+        PauseYamatoMotion(state, true);
+    }
+
+    // Helm Breaker's state 1 runs the gravity and waits for the chunk that kicks off the dive
+    if (cfg.windupFrames > 0 && cfg.pauseState != 3 && recoverState == 1) {
+        if (frame < (float)cfg.windupFrames) {
+            if (!state.aerialCleaveWindupStarted) {
+                state.aerialCleaveWindupStarted = true;
+                actorData.verticalPull          = cfg.windupPull;
+            }
+            actorData.verticalPullMultiplier = cfg.windupPullMultiplier;
+            if (actorData.verticalPull < 0.0f) {
+                actorData.verticalPull = 0.0f;
+            }
+            // The game resets this multiplier on every clip change
+            actorData.motionSpeedMultiplier = cfg.windupSpeed;
+            actorData.motionSpeed           = actorData.speed * cfg.windupSpeed;
+        } else if (!state.aerialCleaveWindupDone) {
+            state.aerialCleaveWindupDone    = true;
+            actorData.motionSpeedMultiplier = 1.0f;
+            actorData.motionSpeed           = actorData.speed;
+            // Back to what Helm Breaker's state 0 seeds (charSettings +0x60 / +0x64), so the descent plays like vanilla
+            if (auto settings = actorData.actionData[5]) {
+                CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110((uintptr_t)&actorData, 1,
+                    *reinterpret_cast<float*>(settings + 0x60), *reinterpret_cast<float*>(settings + 0x64));
+            }
+        }
+    }
+
+    UpdateAerialCleaveCollision(actorData, state);
+    if (!s_aerialCleaveRecords.empty() && actorData.collisionData.recordTable == s_aerialCleaveRecords.data()) {
+        UpdateAerialCleaveDiveSlots(actorData, frame);
+    }
+
+    if (stage < 0) {
+        state.bladePose = YAMATO_POSE::SHEATHED;
+        SetBladeTip(state, true);
+    } else {
+        auto& stageCfg  = cfg.stages[stage];
+        state.bladePose = (uint8)stageCfg.pose;
+        SetBladeTip(state, stageCfg.hideTip);
+        if (stageCfg.seekFrame >= 0 && state.aerialCleaveSeekedStage != (int8)stage && state.yamato) {
+            CrimsonReversedCalls::SetMotion_sub_14005A290((uintptr_t)state.yamato + kWeaponMotionPart, 0,
+                (uint32)stageCfg.pose, (int16)stageCfg.seekFrame, 0xFF, 0, 0);
+            state.aerialCleaveSeekedStage = (int8)stage;
+        }
+    }
+
+    // Fast-forward after the first update, the slash effect has a slow lead-in.
+    if (state.aerialCleaveFxAdvancePending && state.aerialCleavePub) {
+        if (CrimsonFX::AdvanceVanillaEffectPub(state.aerialCleavePub, cfg.fxAdvanceFrames)) {
+            state.aerialCleaveFxAdvancePending = false;
+        }
+    }
+
+    // Helm Breaker enters state 3 after landing, not when the dive clip reaches its hold frame.
+    if (movePart == 1 && recoverState == 3 && !state.aerialCleaveFxPlayed) {
+        state.aerialCleaveFxPlayed = true;
+        SetAerialCleaveImpactMatrix(actorData, state);
+        CrimsonSDL::PlayDarkslayerMoveSfx(actorBaseAddr, CrimsonSDL::DARKSLAYER_MOVE_SFX::STINGER,
+            &state.aerialCleaveFxMatrix[12]);
+        if (cfg.playVanillaFx) {
+            state.aerialCleavePub = CrimsonFX::PlayVanillaEffectPub(
+                EffectId::UPPER_SLASH, state.aerialCleaveFxMatrix, actorData);
+            state.aerialCleaveFxAdvancePending = state.aerialCleavePub != 0 && cfg.fxAdvanceFrames > 0.0f;
+        }
+        auto efkHandle = CrimsonEfkPreload::darkslayer_MoveFx_Handle[CrimsonEfkPreload::DARKSLAYER_MOVE_FX::AERIAL_CLEAVE];
+        if (cfg.playEfkFx && efkHandle) {
+            CrimsonFX::StopEfkEffect(state.moveEfk);
+            state.moveEfk = CrimsonEfk::PlayEffectAtMatrix(efkHandle, state.aerialCleaveFxMatrix, &actorData);
+        }
+    }
+
+    if (cfg.sheathFxFrame >= 0.0f && frame >= cfg.sheathFxFrame && !state.aerialCleaveSheathFxPlayed) {
+        state.aerialCleaveSheathFxPlayed = true;
+        CrimsonFX::PlayVanillaEffect(EffectId::SLASH, GetYamatoSlashMatrix(state), actorData);
+    }
+    if (cfg.sheathSoundFrame >= 0.0f && frame >= cfg.sheathSoundFrame && !state.aerialCleaveSheathSoundPlayed) {
+        state.aerialCleaveSheathSoundPlayed = true;
+        // Combo 3's sheath click, Yamato sound type 11 index 2
+        CrimsonReversedCalls::PlaySFXWithPos_ByType_sub_140339930(
+            CrimsonReversedCalls::GetSFXContext(), 2, (uintptr_t)&actorData.position, 11);
+        AwardStyleFlash(actorData);
+    }
+}
+
+bool GetEffectAlive(PlayerActorData& actorData, uintptr_t pub, bool& alive) {
+    if (actorData.character != CHARACTER::DANTE || actorData.newPlayerIndex >= PLAYER_COUNT ||
+        actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
+        return false;
+    }
+    auto& state = GetState(actorData);
+    if (!state.aerialCleave || !pub || pub != state.aerialCleavePub) {
+        return false;
+    }
+    alive = true;
+    return true;
+}
+
+// From the damage calculation detour, the Helm Breaker's dive and landing rows are the only ones it touches.
+bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& out) {
+    if (!original || actorData.character != CHARACTER::DANTE || actorData.newPlayerIndex >= PLAYER_COUNT) {
+        return false;
+    }
+    auto& state = GetState(actorData);
+    if (!state.aerialCleave) {
+        return false;
+    }
+    auto dive   = reinterpret_cast<DamageData*>(appBaseAddr + damageDataOffsets.rebellionHelmBreakerDive);
+    auto impact = reinterpret_cast<DamageData*>(appBaseAddr + damageDataOffsets.rebellionHelmBreakerImpact);
+    bool isImpact;
+    if (original == dive) {
+        isImpact = false;
+    } else if (original == impact) {
+        isImpact = true;
+    } else {
+        auto table = reinterpret_cast<DamageData*>(actorData.collisionData.damageTable);
+        if (!table || (original != table + kAerialCleaveDiveDamage && original != table + kAerialCleaveImpactDamage)) {
+            return false;
+        }
+        isImpact = original == table + kAerialCleaveImpactDamage;
+    }
+    auto& cfg = g_darkslayerAerialCleaveDebug;
+    out.dmgValue *= cfg.damageScale;
+    if (isImpact) {
+        out.knockbackAnimation = (uint32)cfg.impactKnockbackAnimation;
+        out.angle              = cfg.impactAngle;
+        out.knockbackUnk3      = cfg.impactKnockbackUnk3;
+        out.knockbackImpact    = cfg.impactKnockbackImpact;
+    }
+    return true;
+}
+
 bool GetVergilEffectAction(PlayerActorData& actorData, uint8& vergilAction) {
     if (actorData.character != CHARACTER::DANTE || !IsDarkslayerAction(actorData.action) ||
         actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
@@ -1013,6 +1646,8 @@ void OnActorsCleared() {
             state->quicksilverMatrix = false;
             state->fadeInEfk   = 0;
             state->moveEfk     = 0;
+            state->aerialCleave    = false;
+            state->aerialCleavePub = 0;
         }
     }
 }
@@ -1045,6 +1680,7 @@ bool ShouldDrawYamato(uintptr_t weaponAddr) {
     state->currentMove = 0;
     state->engineMove  = false;
     state->styleFlashActive = false;
+    EndAerialCleave(actorData, *state);
     HideYamato(*state);
     return false;
 }
@@ -1144,7 +1780,7 @@ void PrepareYamatoUpdate(byte8* weaponAddr) {
 
     // Like Vergil, the blade stays sheathed until the clip's own key draws it, the style switch never draws it
     uint8 pose = YAMATO_POSE::SHEATHED;
-    if (state->currentMove != 0 && IsDarkslayerAction(actorData.action)) {
+    if (state->currentMove != 0 && (IsDarkslayerAction(actorData.action) || state->aerialCleave)) {
         pose = state->bladePose;
     } else {
         actorData.weaponMotionState[6] = 0; // blade tip joint shown
@@ -1187,6 +1823,49 @@ void FinishYamatoUpdate(byte8* weaponAddr) {
     weapon.attachTable = s_attachTable;
 
     SeedAnchorMatrices(weapon);
+    // The game owns parentMatrix and re-seeds it every frame, so a live one gets written in place and only
+    // a null or the shared identity matrix gets swapped for our buffer
+    if (auto* anchor = weapon.anchors[0]) {
+        auto& cfg = g_darkslayerAerialCleaveDebug;
+        int stage = state->aerialCleaveStage;
+        bool keys = state->aerialCleave && stage == 1 && cfg.sheathKeys &&
+            state->bladePose == (uint8)cfg.stages[1].pose;
+        bool override = state->aerialCleave && stage >= 0 && stage < 3 && cfg.stages[stage].overrideRoot &&
+            state->bladePose == (uint8)cfg.stages[stage].pose;
+        if (override || keys) {
+            float* target = anchor->parentMatrix;
+            if (!target || target == CrimsonFX::IdentityMatrix() || target == state->aerialCleaveRootMatrix) {
+                target = state->aerialCleaveRootMatrix;
+            }
+            if (keys) {
+                float start[16];
+                float end[16];
+                CrimsonUtil::BuildRootMatrix(start, cfg.keyPosition[0], cfg.keyRotationDegrees[0]);
+                CrimsonUtil::BuildRootMatrix(end, cfg.keyPosition[1], cfg.keyRotationDegrees[1]);
+                float t = 0.0f;
+                if (cfg.pauseState == 3 && cfg.editKey >= 0) {
+                    t = cfg.editKey == 1 ? 1.0f : 0.0f;
+                } else {
+                    float span  = cfg.sheathKeyEndFrame - cfg.sheathPoseFrame;
+                    float frame = cfg.liveFrame;
+                    t = span > 0.0f ? std::clamp((frame - cfg.sheathPoseFrame) / span, 0.0f, 1.0f) : 1.0f;
+                    if (cfg.sheathKeysSmooth) {
+                        t = t * t * (3.0f - 2.0f * t);
+                    }
+                }
+                CrimsonUtil::QuatToMat(
+                    CrimsonUtil::QuatSlerp(CrimsonUtil::MatToQuat(start), CrimsonUtil::MatToQuat(end), t), target);
+                target[12] = start[12] + (end[12] - start[12]) * t;
+                target[13] = start[13] + (end[13] - start[13]) * t;
+                target[14] = start[14] + (end[14] - start[14]) * t;
+            } else {
+                CrimsonUtil::BuildRootMatrix(target, cfg.stages[stage].position, cfg.stages[stage].rotationDegrees);
+            }
+            anchor->parentMatrix = target;
+        } else if (anchor->parentMatrix == state->aerialCleaveRootMatrix) {
+            anchor->parentMatrix = CrimsonFX::IdentityMatrix();
+        }
+    }
 
     float blend = 0.0f;
     if (state->yamatoState == DARKSLAYER_YAMATO_STATE::FADING_IN) {
@@ -1210,6 +1889,280 @@ void FinishYamatoUpdate(byte8* weaponAddr) {
     if (state->fadeInEfk) {
         CrimsonEfk::SetMatrix(state->fadeInEfk, weapon.bladeWorldMatrix);
     }
+}
+
+void AerialCleaveDebugWindow(bool& open) {
+	if (!open) {
+		return;
+	}
+	auto& cleaveDebug = g_darkslayerAerialCleaveDebug;
+	ImGui::SetNextWindowSize(ImVec2(520, 640), ImGuiCond_FirstUseEver);
+	if (ImGui::Begin("Darkslayer Aerial Cleave", &open)) {
+		ImGui::SetWindowFontScale(CrimsonGUI::scaleFactorY);
+
+		ImGui::Text("Live: frame %.1f   stage %d", cleaveDebug.liveFrame, cleaveDebug.liveStage);
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Windup");
+		ImGui::PushItemWidth(200);
+		ImGui::InputInt("Windup frames (shifts the game's chunks)", &cleaveDebug.windupFrames);
+		if (cleaveDebug.windupFrames < 0) {
+			cleaveDebug.windupFrames = 0;
+		} else if (cleaveDebug.windupFrames > 60) {
+			cleaveDebug.windupFrames = 60;
+		}
+		ImGui::DragFloat("Windup animation speed", &cleaveDebug.windupSpeed, 0.01f, 0.05f, 3.0f, "%.2f");
+		ImGui::DragFloat("Windup vertical pull", &cleaveDebug.windupPull, 0.05f, -10.0f, 10.0f, "%.2f");
+		ImGui::DragFloat("Windup vertical pull multiplier", &cleaveDebug.windupPullMultiplier, 0.01f, -2.0f, 2.0f, "%.3f");
+		ImGui::PopItemWidth();
+		ImGui::TextDisabled("Windup frames apply from the next cleave.");
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Phase transitions (clip frames)");
+		ImGui::PushItemWidth(200);
+		ImGui::DragFloat("Draw -> stage 0", &cleaveDebug.drawFrame, 0.5f, 0.0f, 200.0f, "%.1f");
+		ImGui::DragFloat("Sheath pose -> stage 1", &cleaveDebug.sheathPoseFrame, 0.5f, 0.0f, 200.0f, "%.1f");
+		ImGui::DragFloat("Sheathed -> stage 2", &cleaveDebug.sheathedFrame, 0.5f, 0.0f, 200.0f, "%.1f");
+		ImGui::PopItemWidth();
+		ImGui::Separator();
+
+		auto stageEditor = [](DarkslayerAerialCleaveStage& stageCfg) {
+			ImGui::PushItemWidth(260);
+			ImGui::InputInt("Pose", &stageCfg.pose, 1, 1, ImGuiInputTextFlags_CharsHexadecimal);
+			ImGui::SameLine();
+			ImGui::Text("(0x%02X)", stageCfg.pose);
+			ImGui::InputInt("Seek frame (-1 = game)", &stageCfg.seekFrame);
+			ImGui::Checkbox("Hide tip", &stageCfg.hideTip);
+			ImGui::Checkbox("Override root (position/rotation)", &stageCfg.overrideRoot);
+			ImGui::DragFloat3("Position XYZ", stageCfg.position, 0.05f, -100.0f, 100.0f, "%.3f");
+			ImGui::DragFloat3("Rotation XYZ (deg)", stageCfg.rotationDegrees, 0.5f, -360.0f, 360.0f, "%.1f");
+			ImGui::PopItemWidth();
+			if (ImGui::Button("Rot 0")) {
+				stageCfg.rotationDegrees[0] = stageCfg.rotationDegrees[1] = stageCfg.rotationDegrees[2] = 0.0f;
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Pos 0")) {
+				stageCfg.position[0] = stageCfg.position[1] = stageCfg.position[2] = 0.0f;
+			}
+		};
+		const char* stageNames[3] = { "Stage 0: Draw", "Stage 1: Sheath", "Stage 2: Sheathed" };
+		for (int s = 0; s < 3; s++) {
+			ImGui::PushID(s);
+			if (ImGui::CollapsingHeader(stageNames[s], ImGuiTreeNodeFlags_DefaultOpen)) {
+				stageEditor(cleaveDebug.stages[s]);
+			}
+			ImGui::PopID();
+		}
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Stage 1 keyframes");
+		ImGui::Checkbox("Use keys", &cleaveDebug.sheathKeys);
+		ImGui::SameLine();
+		ImGui::Checkbox("Smooth", &cleaveDebug.sheathKeysSmooth);
+		ImGui::PushItemWidth(200);
+		ImGui::DragFloat("End key frame", &cleaveDebug.sheathKeyEndFrame, 0.5f, 0.0f, 200.0f, "%.1f");
+		ImGui::SameLine();
+		ImGui::SetNextItemWidth(90);
+		ImGui::InputFloat("##sheathKeyEndFrameInput", &cleaveDebug.sheathKeyEndFrame, 0.0f, 0.0f, "%.2f");
+		ImGui::PopItemWidth();
+		const char* pauseStates[5] = { "playing", "armed, waits for the frame", "freezing", "paused", "resuming" };
+		ImGui::Text("Animation: %s",
+			pauseStates[cleaveDebug.pauseState >= 0 && cleaveDebug.pauseState < 5 ? cleaveDebug.pauseState : 0]);
+		const char* keyNames[2] = { "Start key", "End key" };
+		for (int k = 0; k < 2; k++) {
+			ImGui::PushID(100 + k);
+			float keyFrame = k == 0 ? cleaveDebug.sheathPoseFrame : cleaveDebug.sheathKeyEndFrame;
+			ImGui::Text("%s (frame %.1f)", keyNames[k], keyFrame);
+			ImGui::SameLine();
+			if (ImGui::Button("Freeze here")) {
+				cleaveDebug.pauseFrame = keyFrame;
+				cleaveDebug.editKey = k;
+				cleaveDebug.pauseState = 1;
+			}
+			ImGui::PushItemWidth(260);
+			ImGui::DragFloat3("Position XYZ", cleaveDebug.keyPosition[k], 0.05f, -100.0f, 100.0f, "%.3f");
+			ImGui::InputFloat3("Position (type)", cleaveDebug.keyPosition[k], "%.4f");
+			ImGui::DragFloat3("Rotation XYZ (deg)", cleaveDebug.keyRotationDegrees[k], 0.5f, -360.0f, 360.0f, "%.1f");
+			ImGui::InputFloat3("Rotation (type)", cleaveDebug.keyRotationDegrees[k], "%.3f");
+			ImGui::PopItemWidth();
+			if (ImGui::Button(k == 0 ? "Copy to end key" : "Copy to start key")) {
+				memcpy(cleaveDebug.keyPosition[1 - k], cleaveDebug.keyPosition[k], sizeof(cleaveDebug.keyPosition[k]));
+				memcpy(cleaveDebug.keyRotationDegrees[1 - k], cleaveDebug.keyRotationDegrees[k],
+					sizeof(cleaveDebug.keyRotationDegrees[k]));
+			}
+			ImGui::PopID();
+		}
+		if (ImGui::Button("Resume")) {
+			if (cleaveDebug.pauseState != 0) {
+				cleaveDebug.pauseState = 4;
+			}
+		}
+		ImGui::SameLine();
+		ImGui::TextDisabled("Freeze works mid-move or arms for the next Aerial Cleave.");
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Impact and sheath effects");
+		ImGui::PushItemWidth(200);
+		ImGui::Checkbox("Vanilla 0x87", &cleaveDebug.playVanillaFx);
+		ImGui::SameLine();
+		ImGui::Checkbox("Crimson Efk", &cleaveDebug.playEfkFx);
+		ImGui::DragFloat3("Impact sound / FX offset XYZ", cleaveDebug.fxPosition, 0.05f, -100.0f, 100.0f, "%.3f");
+		ImGui::DragFloat3("Impact FX rotation (deg)", cleaveDebug.fxRotationDegrees, 0.5f, -360.0f, 360.0f, "%.1f");
+		ImGui::DragFloat("Impact FX skip frames", &cleaveDebug.fxAdvanceFrames, 0.5f, 0.0f, 120.0f, "%.1f");
+		ImGui::DragFloat("Sheath FX", &cleaveDebug.sheathFxFrame, 0.5f, -1.0f, 200.0f, "%.1f");
+		ImGui::DragFloat("Sheath sound", &cleaveDebug.sheathSoundFrame, 0.5f, -1.0f, 200.0f, "%.1f");
+		ImGui::PopItemWidth();
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Collision");
+		ImGui::PushItemWidth(200);
+		ImGui::Combo("Blade axis", &cleaveDebug.bladeAxis, "X\0Y\0Z\0");
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Debug > Show Hitboxes draws these boxes.");
+		}
+		ImGui::Checkbox("Flip axis", &cleaveDebug.bladeAxisFlip);
+		ImGui::DragFloat("Blade length", &cleaveDebug.bladeLength, 1.0f, 0.0f, 500.0f, "%.1f");
+		ImGui::DragFloat("Blade reach", &cleaveDebug.bladeReach, 0.01f, 0.0f, 3.0f, "%.2f");
+		for (int i = 0; i < 3; i++) {
+			ImGui::PushID(300 + i);
+			auto& sphere = cleaveDebug.diveSpheres[i];
+			ImGui::Text("Dive sphere %d", i);
+			ImGui::Combo("Mode", &sphere.mode, "Blade\0Blade, front\0Blade, behind\0Root offset\0");
+			ImGui::DragFloat("Blade fraction", &sphere.fraction, 0.01f, 0.0f, 2.0f, "%.2f");
+			ImGui::DragFloat3("Offset XYZ", sphere.offset, 1.0f, -500.0f, 500.0f, "%.1f");
+			ImGui::DragFloat("Radius", &sphere.radius, 1.0f, 0.0f, 500.0f, "%.1f");
+			ImGui::PopID();
+		}
+		for (int i = 0; i < 3; i++) {
+			ImGui::PushID(200 + i);
+			ImGui::DragFloat3("Fallback dive offset XYZ", cleaveDebug.diveOffsets[i], 1.0f, -500.0f, 500.0f, "%.1f");
+			ImGui::PopID();
+		}
+		ImGui::DragFloat3("Impact offset XYZ", cleaveDebug.impactOffset, 1.0f, -500.0f, 500.0f, "%.1f");
+		ImGui::DragFloat("Impact radius", &cleaveDebug.impactRadius, 1.0f, 0.0f, 500.0f, "%.1f");
+		ImGui::PopItemWidth();
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Dive timing");
+		ImGui::Checkbox("Own the dive timing", &cleaveDebug.diveTiming);
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Off = the clip's chunks spawn the dive (frames 13 to landing)");
+		}
+		ImGui::PushItemWidth(200);
+		ImGui::DragFloat("Dive start frame", &cleaveDebug.diveStartFrame, 0.5f, 0.0f, 200.0f, "%.1f");
+		ImGui::DragFloat("Dive end frame", &cleaveDebug.diveEndFrame, 0.5f, 0.0f, 200.0f, "%.1f");
+		ImGui::PopItemWidth();
+		ImGui::Separator();
+
+		ImGui::Text("Frame %.1f", cleaveDebug.liveFrame);
+		ImGui::PushItemWidth(120);
+		ImGui::InputFloat("Freeze frame", &cleaveDebug.pauseFrame, 0.0f, 0.0f, "%.1f");
+		ImGui::PopItemWidth();
+		if (ImGui::Button("Freeze at frame")) {
+			cleaveDebug.editKey    = -1;
+			cleaveDebug.pauseState = 1;
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Freeze now")) {
+			cleaveDebug.editKey    = -1;
+			cleaveDebug.pauseState = 2;
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Resume##collision")) {
+			if (cleaveDebug.pauseState != 0) {
+				cleaveDebug.pauseState = 4;
+			}
+		}
+		ImGui::TextDisabled("Debug > Show Hitboxes draws them, edits apply while frozen.");
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Damage");
+		ImGui::PushItemWidth(200);
+		ImGui::DragFloat("Damage scale", &cleaveDebug.damageScale, 0.01f, 0.0f, 4.0f, "%.2f");
+		ImGui::InputInt("Impact knockback animation", &cleaveDebug.impactKnockbackAnimation);
+		ImGui::DragFloat("Impact angle", &cleaveDebug.impactAngle, 0.5f, -360.0f, 360.0f, "%.1f");
+		ImGui::DragFloat("Impact knockback unk3", &cleaveDebug.impactKnockbackUnk3, 1.0f, -1000.0f, 1000.0f, "%.1f");
+		ImGui::DragFloat("Impact knockback impact", &cleaveDebug.impactKnockbackImpact, 1.0f, -1000.0f, 1000.0f, "%.1f");
+		ImGui::PopItemWidth();
+		ImGui::Separator();
+
+		if (ImGui::Button("Copy settings as code")) {
+			char text[8192];
+			int len = snprintf(text, sizeof(text),
+				"int windupFrames = %d;\nfloat windupSpeed = %.2ff;\nfloat windupPull = %.2ff;\nfloat windupPullMultiplier = %.3ff;\n"
+				"float drawFrame = %.1ff;\nfloat sheathPoseFrame = %.1ff;\nfloat sheathedFrame = %.1ff;\n"
+				"bool playVanillaFx = %s;\nbool playEfkFx = %s;\n"
+				"float fxPosition[3] = { %.3ff, %.3ff, %.3ff };\nfloat fxRotationDegrees[3] = { %.3ff, %.3ff, %.3ff };\n"
+				"float sheathFxFrame = %.1ff;\nfloat sheathSoundFrame = %.1ff;\n"
+				"bool sheathKeys = %s;\nbool sheathKeysSmooth = %s;\nfloat sheathKeyEndFrame = %.1ff;\n"
+				"float keyPosition[2][3] = { { %.3ff, %.3ff, %.3ff }, { %.3ff, %.3ff, %.3ff } };\n"
+				"float keyRotationDegrees[2][3] = { { %.1ff, %.1ff, %.1ff }, { %.1ff, %.1ff, %.1ff } };\n"
+				"int bladeAxis = %d;\nbool bladeAxisFlip = %s;\nfloat bladeLength = %.1ff;\nfloat bladeReach = %.2ff;\n"
+				"float diveOffsets[3][3] = { { %.1ff, %.1ff, %.1ff }, { %.1ff, %.1ff, %.1ff }, { %.1ff, %.1ff, %.1ff } };\n"
+				"DarkslayerAerialCleaveSphere diveSpheres[3] = {\n"
+				"\t{ %d, %.2ff, { %.1ff, %.1ff, %.1ff }, %.1ff },\n"
+				"\t{ %d, %.2ff, { %.1ff, %.1ff, %.1ff }, %.1ff },\n"
+				"\t{ %d, %.2ff, { %.1ff, %.1ff, %.1ff }, %.1ff },\n"
+				"};\n"
+				"bool diveTiming = %s;\nfloat diveStartFrame = %.1ff;\nfloat diveEndFrame = %.1ff;\n"
+				"float impactOffset[3] = { %.1ff, %.1ff, %.1ff };\n"
+				"float impactRadius = %.1ff;\nfloat damageScale = %.2ff;\nint impactKnockbackAnimation = %d;\n"
+				"float impactAngle = %.1ff;\nfloat impactKnockbackUnk3 = %.1ff;\nfloat impactKnockbackImpact = %.1ff;\n",
+				cleaveDebug.windupFrames, cleaveDebug.windupSpeed, cleaveDebug.windupPull, cleaveDebug.windupPullMultiplier,
+				cleaveDebug.drawFrame, cleaveDebug.sheathPoseFrame, cleaveDebug.sheathedFrame,
+				cleaveDebug.playVanillaFx ? "true" : "false",
+				cleaveDebug.playEfkFx ? "true" : "false",
+				cleaveDebug.fxPosition[0], cleaveDebug.fxPosition[1], cleaveDebug.fxPosition[2],
+				cleaveDebug.fxRotationDegrees[0], cleaveDebug.fxRotationDegrees[1], cleaveDebug.fxRotationDegrees[2],
+				cleaveDebug.sheathFxFrame, cleaveDebug.sheathSoundFrame,
+				cleaveDebug.sheathKeys ? "true" : "false", cleaveDebug.sheathKeysSmooth ? "true" : "false",
+				cleaveDebug.sheathKeyEndFrame,
+				cleaveDebug.keyPosition[0][0], cleaveDebug.keyPosition[0][1], cleaveDebug.keyPosition[0][2],
+				cleaveDebug.keyPosition[1][0], cleaveDebug.keyPosition[1][1], cleaveDebug.keyPosition[1][2],
+				cleaveDebug.keyRotationDegrees[0][0], cleaveDebug.keyRotationDegrees[0][1],
+				cleaveDebug.keyRotationDegrees[0][2], cleaveDebug.keyRotationDegrees[1][0],
+				cleaveDebug.keyRotationDegrees[1][1], cleaveDebug.keyRotationDegrees[1][2],
+				cleaveDebug.bladeAxis, cleaveDebug.bladeAxisFlip ? "true" : "false",
+				cleaveDebug.bladeLength, cleaveDebug.bladeReach,
+				cleaveDebug.diveOffsets[0][0], cleaveDebug.diveOffsets[0][1], cleaveDebug.diveOffsets[0][2],
+				cleaveDebug.diveOffsets[1][0], cleaveDebug.diveOffsets[1][1], cleaveDebug.diveOffsets[1][2],
+				cleaveDebug.diveOffsets[2][0], cleaveDebug.diveOffsets[2][1], cleaveDebug.diveOffsets[2][2],
+				cleaveDebug.diveSpheres[0].mode, cleaveDebug.diveSpheres[0].fraction,
+				cleaveDebug.diveSpheres[0].offset[0], cleaveDebug.diveSpheres[0].offset[1],
+				cleaveDebug.diveSpheres[0].offset[2], cleaveDebug.diveSpheres[0].radius,
+				cleaveDebug.diveSpheres[1].mode, cleaveDebug.diveSpheres[1].fraction,
+				cleaveDebug.diveSpheres[1].offset[0], cleaveDebug.diveSpheres[1].offset[1],
+				cleaveDebug.diveSpheres[1].offset[2], cleaveDebug.diveSpheres[1].radius,
+				cleaveDebug.diveSpheres[2].mode, cleaveDebug.diveSpheres[2].fraction,
+				cleaveDebug.diveSpheres[2].offset[0], cleaveDebug.diveSpheres[2].offset[1],
+				cleaveDebug.diveSpheres[2].offset[2], cleaveDebug.diveSpheres[2].radius,
+				cleaveDebug.diveTiming ? "true" : "false",
+				cleaveDebug.diveStartFrame, cleaveDebug.diveEndFrame,
+				cleaveDebug.impactOffset[0], cleaveDebug.impactOffset[1], cleaveDebug.impactOffset[2],
+				cleaveDebug.impactRadius, cleaveDebug.damageScale, cleaveDebug.impactKnockbackAnimation,
+				cleaveDebug.impactAngle, cleaveDebug.impactKnockbackUnk3, cleaveDebug.impactKnockbackImpact);
+			if (len > 0 && len < (int)sizeof(text)) {
+				len += snprintf(text + len, sizeof(text) - len, "DarkslayerAerialCleaveStage stages[3] = {\n");
+			}
+			for (int s = 0; s < 3 && len > 0 && len < (int)sizeof(text); s++) {
+				auto& c = cleaveDebug.stages[s];
+				len += snprintf(text + len, sizeof(text) - len,
+					"\t{ 0x%02X, %d, %s, %s, { %.3ff, %.3ff, %.3ff }, { %.1ff, %.1ff, %.1ff } }, // %s\n",
+					c.pose, c.seekFrame, c.hideTip ? "true" : "false", c.overrideRoot ? "true" : "false",
+					c.position[0], c.position[1], c.position[2],
+					c.rotationDegrees[0], c.rotationDegrees[1], c.rotationDegrees[2], stageNames[s]);
+			}
+			if (len > 0 && len < (int)sizeof(text)) {
+				snprintf(text + len, sizeof(text) - len, "};\n");
+			}
+			ImGui::SetClipboardText(text);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Reset to defaults")) {
+			cleaveDebug = DarkslayerAerialCleaveDebug{};
+		}
+	}
+	ImGui::End();
 }
 
 } // namespace CrimsonDarkslayer

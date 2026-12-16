@@ -41,6 +41,8 @@ void UpdateStyleSwitchOverlay(PlayerActorData& actorData);
 #pragma endregion
 
 float* IdentityMatrix();
+// Row-vector 4x4 matrices, out must not overlap either input.
+void MultiplyMatrix(float* out, const float* a, const float* b);
 
 #pragma region Vanilla effects
 

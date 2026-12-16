@@ -3,6 +3,8 @@
 
 #include "Core/DataTypes.hpp"
 
+struct BodyPartData;
+
 // Custom animations on player actors.
 // - Play: one clip, optionally out of a swapped motion archive that is kept until the clip ends,
 //   because the game re-reads motion chunks from the archive mid-clip.
@@ -48,10 +50,14 @@ void RestoreArchive(byte8* actorBaseAddr, uint32 group);
 void Reset();
 
 // Game motion helpers.
+// Respects the Actor system's newBodyPartData
+BodyPartData* GetBodyPart(byte8* actorBaseAddr, uint8 part);
 uint32 GetMotionStatus(byte8* actorBaseAddr, uint32 part = 0); // 4 = finished
 bool IsMotionFinished(byte8* actorBaseAddr);
 float GetMotionFrame(byte8* actorBaseAddr, uint8 part = 0); // 0 = lower body, -1 when unavailable
 float GetMotionDuration(byte8* actorBaseAddr, uint8 part = 0); // 0 = lower body, -1 when unavailable
+// Stops the lower and upper body clips where they are.
+void SetMotionPaused(byte8* actorBaseAddr, bool paused);
 void ReturnToNeutral(byte8* actorBaseAddr, uint8 blendFrames = 10);
 
 // Called from the PlayAnimation_sub_1401EFB90 detour before the game function runs.

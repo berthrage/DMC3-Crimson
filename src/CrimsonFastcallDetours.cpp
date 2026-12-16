@@ -176,6 +176,9 @@ namespace CrimsonFastcallDetours{
 		 crimsonPlayer[playerIndex].skyLaunchClone;
 	 bool modified = false;
 	 DamageData newDmgData = *dmgData; // copy of the original DmgData pointer so we can modify it without affecting the original struct's parameters
+	 if (CrimsonDarkslayer::AdjustDamage(actorData, dmgData, newDmgData)) {
+		 modified = true;
+	 }
 
 	 if (activeCrimsonGameplay.Gameplay.Dante.chargedShotgunLaunches) {
 		 // CHARGED SHOTGUN SHL
@@ -654,6 +657,7 @@ namespace CrimsonFastcallDetours{
          return;
      }
      trampoline(actorBaseAddr, movePart, a3);
+     CrimsonDarkslayer::AfterMovesController(actorBaseAddr, movePart);
  }
 
  // dmc3.exe+22DDD0 - 40 55 - push rbp
@@ -693,6 +697,9 @@ namespace CrimsonFastcallDetours{
 
      bool alive = false;
      if (actorBaseAddr && CrimsonYamato::GetYamatoHighTimeEffectAlive(*reinterpret_cast<PlayerActorData*>(actorBaseAddr), (uintptr_t)pub, expectedAction, alive)) {
+         return alive;
+     }
+     if (actorBaseAddr && CrimsonDarkslayer::GetEffectAlive(*reinterpret_cast<PlayerActorData*>(actorBaseAddr), (uintptr_t)pub, alive)) {
          return alive;
      }
 

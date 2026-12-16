@@ -1226,6 +1226,15 @@ float* IdentityMatrix() {
     return s_identityMatrix;
 }
 
+void MultiplyMatrix(float* out, const float* a, const float* b) {
+    for (int row = 0; row < 4; row++) {
+        for (int col = 0; col < 4; col++) {
+            out[row * 4 + col] = a[row * 4 + 0] * b[0 * 4 + col] + a[row * 4 + 1] * b[1 * 4 + col] +
+                a[row * 4 + 2] * b[2 * 4 + col] + a[row * 4 + 3] * b[3 * 4 + col];
+        }
+    }
+}
+
 void StopEfkEffect(EffekseerHandle& handle) {
     if (handle) {
         CrimsonEfk::StopEffect(handle);

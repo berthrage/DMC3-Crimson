@@ -135,6 +135,7 @@ const wchar_t* const darkslayer_MoveFx_Path[DARKSLAYER_MOVE_FX::COUNT] = {
     L"Crimson\\vfx\\darkslayer\\upperslash.efkefc",
     L"Crimson\\vfx\\darkslayer\\stinger.efkefc",
     L"Crimson\\vfx\\darkslayer\\dimensionslash.efkefc",
+    L"Crimson\\vfx\\darkslayer\\aerialcleave.efkefc",
 };
 EffekseerRefHandle darkslayer_MoveFx_Handle[DARKSLAYER_MOVE_FX::COUNT];
 

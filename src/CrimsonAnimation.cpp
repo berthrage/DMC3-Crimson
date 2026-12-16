@@ -167,7 +167,7 @@ static bool StartSwap(byte8* actorBaseAddr, uint32 group, byte8* archive, std::i
 	return true;
 }
 
-static BodyPartData* GetBodyPart(byte8* actorBaseAddr, uint8 part) {
+BodyPartData* GetBodyPart(byte8* actorBaseAddr, uint8 part) {
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
 	auto model = actorData.activeModelIndex;
 	if (activeConfig.Actor.enable) {
@@ -205,6 +205,18 @@ float GetMotionDuration(byte8* actorBaseAddr, uint8 part) {
 	}
 	auto* bodyPart = GetBodyPart(actorBaseAddr, part);
 	return bodyPart ? bodyPart->duration : -1.0f;
+}
+
+void SetMotionPaused(byte8* actorBaseAddr, bool paused) {
+	if (!actorBaseAddr) {
+		return;
+	}
+	for (uint8 part = 0; part < 2; part++) {
+		auto* bodyPart = GetBodyPart(actorBaseAddr, part);
+		if (bodyPart) {
+			bodyPart->paused = paused ? 1 : 0;
+		}
+	}
 }
 
 void ReturnToNeutral(byte8* actorBaseAddr, uint8 blendFrames) {

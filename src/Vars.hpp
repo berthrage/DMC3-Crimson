@@ -895,7 +895,7 @@ enum {
     DARKSLAYER_STINGER,
     DARKSLAYER_DIMENSION_SLASH,
     DARKSLAYER_AIR_DIMENSION_SLASH,
-    DARKSLAYER_HELM_BREAKER,
+    DARKSLAYER_AERIAL_CLEAVE,
 };
 };
 
@@ -2988,6 +2988,21 @@ static_assert(sizeof(CollisionRecord) == 4);
 static_assert(offsetof(CollisionRecord, joint) == 1);
 static_assert(offsetof(CollisionRecord, shape) == 2);
 
+// One 0x50-byte entry of subfile 7. The record's shape index picks one, the runtime re-reads it every frame.
+struct CollisionShape {
+    uint32 type;     // 0  2 = sphere, 6 = point + scalar, etc
+    _(12);           // 0x4
+    float offset[3]; // 0x10 local offset, transformed by the joint the record names
+    _(4);            // 0x1C
+    float radius;    // 0x20
+    _(44);           // 0x24
+};
+
+static_assert(sizeof(CollisionShape) == 0x50);
+static_assert(offsetof(CollisionShape, type) == 0x0);
+static_assert(offsetof(CollisionShape, offset) == 0x10);
+static_assert(offsetof(CollisionShape, radius) == 0x20);
+
 struct CollisionData {
     _(4);
     uint32 group; // 4
@@ -3022,9 +3037,16 @@ static_assert(offsetof(CollisionData, playerBaseAddr) == 0x3A0);
 struct CollisionDataActor {
 	_(4);
 	uint32 group; // 4
-	_(128);
-	CollisionDataMetadata* metadataAddr; // 0x88
-	_(120);
+	_(6);
+	uint16 activeSlots;          // 0xE
+	uint16 slotRecord[16];       // 0x10 record index per slot, 0xFFFF = free
+	uint8 slotManual[16];        // 0x30 1 = no lifetime countdown
+	float slotTimer[16];         // 0x40 lifetime in frames
+	_(8);
+	union {
+		CollisionDataMetadata* metadataAddr; // 0x88
+		CollisionDataMetadata* slotMetadata[16];
+	};
 	CollisionRecord* recordTable; // 0x108
 	byte8* shapeTable;            // 0x110
 	byte8* damageTable;           // 0x118
@@ -3037,6 +3059,12 @@ struct CollisionDataActor {
 	vec4 data[8]; // 0x210
 };
 
+static_assert(offsetof(CollisionDataActor, activeSlots) == 0xE);
+static_assert(offsetof(CollisionDataActor, slotRecord) == 0x10);
+static_assert(offsetof(CollisionDataActor, slotManual) == 0x30);
+static_assert(offsetof(CollisionDataActor, slotTimer) == 0x40);
+static_assert(offsetof(CollisionDataActor, metadataAddr) == 0x88);
+static_assert(offsetof(CollisionDataActor, slotMetadata) == 0x88);
 static_assert(offsetof(CollisionDataActor, recordTable) == 0x108);
 static_assert(offsetof(CollisionDataActor, shapeTable) == 0x110);
 static_assert(offsetof(CollisionDataActor, damageTable) == 0x118);
@@ -3490,7 +3518,9 @@ struct BodyPartData {
     uint8 blendFlag;          // 0x82 0xFF = chunk default; consumed (reset to 0xFF) by the first skeleton chunk
     uint8 loopMode;           // 0x83 same
     uint8 blendFrames;        // 0x84 same
-    _(45);
+    _(27);
+    byte8** joints;           // 0xA0 joint pointers, a joint's world matrix is at +0x110
+    _(10);
     int16 chunkEndFrame;      // 0xB2 0x7FFF = none
     uint8 motionFlags;        // 0xB4 from the chunk terminator: 1 = stop at the clip end, 2 = chunk end frame applies
     _(4);
@@ -3513,6 +3543,7 @@ static_assert(offsetof(BodyPartData, motionArchives) == 0x68);
 static_assert(offsetof(BodyPartData, modelDataAddr) == 0x70);
 static_assert(offsetof(BodyPartData, startFrame) == 0x80);
 static_assert(offsetof(BodyPartData, blendFrames) == 0x84);
+static_assert(offsetof(BodyPartData, joints) == 0xA0);
 static_assert(offsetof(BodyPartData, chunkEndFrame) == 0xB2);
 static_assert(offsetof(BodyPartData, motionFlags) == 0xB4);
 static_assert(offsetof(BodyPartData, paused) == 0xB9);
@@ -4176,6 +4207,8 @@ static_assert(sizeof(DamageData) == 0x50);
 struct DamageDataAddrOffsets {
     // All these offsets are added to AppBaseAddr
     // --- Dante ---
+    uintptr_t rebellionHelmBreakerDive = 0x5C6B90;   // entry 9, the dive
+    uintptr_t rebellionHelmBreakerImpact = 0x5C6BE0; // entry 10, the landing
     uintptr_t rebellionStingerHit = 0x5C6C80;
     uintptr_t rebellionHighTime = 0x5C6C30;
     uintptr_t rebellionRave1 = 0x5C95C0;
@@ -6936,6 +6969,21 @@ struct DarkslayerState {
     int8 pendingMoveSfx = -1;     // CrimsonSDL::DARKSLAYER_MOVE_SFX waiting on its delay, -1 when none
     uint8 pendingMoveSfxMove = 0; // action that queued it, a different move drops it
     float pendingMoveSfxTimer = 0; // seconds left
+    // Aerial Cleave, the Helm Breaker engine move running our clip in Rebellion's group
+    bool aerialCleave = false;
+    bool aerialCleaveClipChecked = false; // high-up variant word swapped back to clip 0xA
+    bool aerialCleaveFxPlayed = false;
+    bool aerialCleaveFxAdvancePending = false;
+    bool aerialCleaveSheathFxPlayed = false;
+    bool aerialCleaveSheathSoundPlayed = false;
+    bool aerialCleaveWindupStarted = false;
+    bool aerialCleaveWindupDone = false; // vanilla Helm Breaker inertia re-seeded at the windup end
+    int8 aerialCleaveSeekedStage = -1; // stage whose blade clip was already seeked
+    int8 aerialCleaveStage = -1;       // stage the blade is on, -1 before the draw
+    uintptr_t aerialCleavePub = 0;     // 0x87 pub, kept alive by pointer while the action runs
+    float aerialCleaveFxMatrix[16] = {};   // fixed at the landing, the pub keeps this pointer
+    float aerialCleaveRootMatrix[16] = {}; // blade root override, the anchor points here
+    vec4 aerialCleavePausePosition = {};   // where the freeze landed, held while it runs
     // Actor bytes the weapon update detour overrides around the original call, weaponMotionState[6..8] and
     // lastWeaponMotionState7/8, which the update compares the pose against.
     uint8 savedWeaponMotionState[5] = {};

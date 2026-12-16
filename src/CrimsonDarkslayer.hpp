@@ -9,6 +9,87 @@
 // (considering effects, animations, collisions).
 namespace CrimsonDarkslayer {
 
+// Aerial Cleave tuning, opened from the debug menu. Frames are our clip's, windup included.
+struct DarkslayerAerialCleaveStage {
+    int pose;               // weaponMotionState[7]
+    int seekFrame;          // weapon clip frame to start the pose at, -1 lets the game start it
+    bool hideTip;
+    bool overrideRoot;      // write position/rotation into the blade root
+    float position[3];
+    float rotationDegrees[3];
+};
+
+struct DarkslayerAerialCleaveSphere {
+    int mode;        // 0 on the blade, 1 blade point forced in front, 2 forced behind, 3 fixed root offset
+    float fraction;  // along the blade reach
+    float offset[3]; // root offset for mode 3, added on top for the blade modes
+    float radius;
+};
+
+struct DarkslayerAerialCleaveDebug {
+    // Our clip has a windup in front of Helm Breaker's, the game's own chunks get pushed back by windupFrames
+    int windupFrames = 10;
+    float windupSpeed = 0.7f;           // clip speed during the windup
+    float windupPull = 1.5f;            // verticalPull when the windup starts, up is positive
+    float windupPullMultiplier = -0.1f; // verticalPullMultiplier during the windup, pull is clamped at 0 so he hovers instead of dropping
+    float drawFrame = 14.0f;       // before this the Yamato stays SHEATHED with tip hidden
+    float sheathPoseFrame = 50.0f;
+    float sheathedFrame = 126.5f;
+    DarkslayerAerialCleaveStage stages[3] = {
+        { YAMATO_POSE::UPPER_SLASH, -1, false, false, {0,0,0}, {0,0,0} },
+        { 0x0A,                      155, false, true, {0,0,0}, {18.5f, 180.0f, 173.0f} },
+        { YAMATO_POSE::SHEATHED,    -1, true,  false, {0,0,0}, {0,0,0} },
+    };
+    // Stage 1 blends the blade root between two keys, start at sheathPoseFrame, end at sheathKeyEndFrame
+    bool sheathKeys = true;
+    bool sheathKeysSmooth = true;
+    float sheathKeyEndFrame = 126.0f;
+    float keyPosition[2][3] = {};
+    float keyRotationDegrees[2][3] = { {18.5f, 180.0f, 173.0f}, {18.5f, 180.0f, 173.0f} };
+    bool playVanillaFx = true;
+    bool playEfkFx = true;
+    float fxPosition[3] = {0,0,0}; // sound and slash offset from Dante's landing position
+    float fxRotationDegrees[3] = {0,0,0};
+    float fxAdvanceFrames = 21.0f; // skips the slash effect's lead-in once it spawns
+    float sheathFxFrame = 113.5f;    // 0x89 on GetYamatoSlashMatrix, <0 off
+    float sheathSoundFrame = 112.5f; // Yamato type 11 index 2 click, <0 off
+    // The dive spheres sit along the Yamato blade (its slash matrix), out to bladeLength * bladeReach,
+    // and get written as root offsets every frame. diveOffsets is the fallback for the blade modes
+    // while there's no blade.
+    int bladeAxis = 2;          // 0/1/2 = X/Y/Z row of the slash matrix
+    bool bladeAxisFlip = true;
+    float bladeLength = 43.0f;
+    float bladeReach = 1.17f;
+    float diveOffsets[3][3] = { {0, 40, 85}, {0, -10, 75}, {0, -60, 65} };
+    DarkslayerAerialCleaveSphere diveSpheres[3] = {
+        { 1, 1.0f, {0,0,0}, 60.0f },
+        { 2, 1.0f, {0,0,0}, 60.0f },
+        { 3, 0.0f, {0,80,0}, 70.0f },
+    };
+    // When on, we spawn/expire the dive ourselves between these clip frames instead of the clip's own chunks
+    bool diveTiming = false;
+    float diveStartFrame = 23.0f;
+    float diveEndFrame = 28.0f;
+    float impactOffset[3] = {0, 0, 100};
+    float impactRadius = 125.0f;
+    // Damage, Helm Breaker table entries 9 (dive) and 10 (landing)
+    float damageScale = 0.8f;
+    int impactKnockbackAnimation = 3;
+    float impactAngle = 90.0f;
+    float impactKnockbackUnk3 = 200.0f;
+    float impactKnockbackImpact = 20.0f;
+    // live readouts
+    float liveFrame = -1.0f;
+    int liveStage = -1;
+    // Freeze, pauseState 1 armed, 2 freeze right now, 3 holds, 4 resumes. editKey -1 = not editing a sheath key
+    float pauseFrame = -1.0f;
+    int editKey = 0;
+    int pauseState = 0;
+};
+
+extern DarkslayerAerialCleaveDebug g_darkslayerAerialCleaveDebug;
+void AerialCleaveDebugWindow(bool& open);
+
 // Checks if the Darkslayer mode is unlocked/enabled
 bool IsEnabled();
 // One of the ways we can check if Darkslayer == true.
@@ -35,8 +116,15 @@ void Update(byte8* actorBaseAddr);
 void UpdateMoveTable(byte8* actorBaseAddr);
 // From the Dante moves controller detour. Returns true when the call is ours to answer.
 bool Dispatch(byte8* actorBaseAddr, int64 movePart);
+// From the same detour, right after the original call. Drives the Aerial Cleave blade and effects off the
+// Helm Breaker clip frames.
+void AfterMovesController(byte8* actorBaseAddr, int64 movePart);
 // The action id Vergil's effects want to see on the owner, for the Darkslayer moves that borrow them.
 bool GetVergilEffectAction(PlayerActorData& actorData, uint8& vergilAction);
+// Keeps the Aerial Cleave Upper Slash pub alive while the engine move runs under its own action.
+bool GetEffectAlive(PlayerActorData& actorData, uintptr_t pub, bool& alive);
+// From the damage calculation detour, scales and launches the Aerial Cleave's own two hitboxes.
+bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& out);
 
 
 void OnActorsCleared();

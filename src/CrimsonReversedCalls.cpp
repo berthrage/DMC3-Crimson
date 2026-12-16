@@ -39,6 +39,14 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x5C320, uintptr_t, uintptr_t, uint8)(collisionDataStruct, a2);
 	}
 
+	uintptr_t CollisionSpawnSlotJoints_sub_14005C630(uintptr_t collisionDataStruct, int record, int lifetime, uintptr_t joints) {
+		return GAME_CALL_SAFE(0x5C630, uintptr_t, uintptr_t, int, int, uintptr_t)(collisionDataStruct, record, lifetime, joints);
+	}
+
+	void CollisionSlotExpire_sub_14005C3F0(uintptr_t collisionDataStruct, int slot) {
+		GAME_CALL_SAFE(0x5C3F0, void, uintptr_t, int)(collisionDataStruct, slot);
+	}
+
 	void ApplyDamageCalc_sub_140088190(
 		uintptr_t CDamageCalcAddr,
 		DamageData* dmgData,

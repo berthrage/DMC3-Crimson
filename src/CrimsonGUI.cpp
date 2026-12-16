@@ -21,6 +21,7 @@
 #include "CrimsonUltrawide.hpp"
 #include "CrimsonButtonPrompts.hpp"
 #include "CrimsonTitleScreen.hpp"
+#include "CrimsonDarkslayer.hpp"
 #include "CrimsonUtil.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonMusicSwitcher.hpp"
@@ -7123,6 +7124,7 @@ bool showActorWindow = false;
 bool showEventDataWindow = false;
 bool showRegionDataWindow = false;
 bool showSoundWindow = false;
+bool showDarkslayerAerialCleaveWindow = false;
 
 
 void ExpWindow() {
@@ -8355,6 +8357,10 @@ void DebugSection() {
 			//	showReviveTuningWindow = true;
 			// }
 
+			// ImGui::TableNextColumn();
+			// if (GUI_Button("Darkslayer Aerial Cleave")) {
+			//	showDarkslayerAerialCleaveWindow = true;
+			// }
 			ImGui::EndTable();
 		}
 		ImGui::Text("");
@@ -8376,6 +8382,7 @@ void DebugSection() {
 			showMissionDataWindow = false;
 			showRegionDataWindow = false;
 			showSoundWindow = false;
+			showDarkslayerAerialCleaveWindow = false;
 			CrimsonMouseMenu::g_showMenuRectsWindow = false;
 		}
 		ImGui::Text("");
@@ -18696,6 +18703,9 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	MissionDataWindow();
 	RegionDataWindow();
 	SoundWindow();
+	if (showDarkslayerAerialCleaveWindow && activeCrimsonGameplay.Debug.debugTools) {
+		// CrimsonDarkslayer::AerialCleaveDebugWindow(showDarkslayerAerialCleaveWindow);
+	}
 	if (showSplitscreenHudWindow) {
 		CrimsonSplitscreen::HudTuningWindow(&showSplitscreenHudWindow);
 	}

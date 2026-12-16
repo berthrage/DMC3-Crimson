@@ -86,6 +86,7 @@ enum {
     UPPER_SLASH,
     STINGER,
     DIMENSION_SLASH,
+    AERIAL_CLEAVE,
     COUNT,
 };
 };

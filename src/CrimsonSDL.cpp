@@ -2082,7 +2082,7 @@ void PlayEcstasyHit(uintptr_t shlActorAddr, bool hitAnActor) {
 	poolEcstasyHit.PlayFree(playerIndex, ecstasyHit, volume, panAngle, distance);
 }
 
-void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx) {
+void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos) {
 	if (!SDL3Init || fn_MIX_SetTrack3DPosition == NULL) return;
 	if (!actorBaseAddr) return;
 
@@ -2098,12 +2098,14 @@ void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx) {
 	}
 	if (!audio) return;
 
-	// Spawned from Dante's right hand (bone 9), the actor's root if the skeleton isn't up.
-	const float* worldPos = (const float*)&actorData.position;
-	if (actorData.activeModelIndexMirror < countof(actorData.newModelData)) {
-		auto* bones = actorData.newModelData[actorData.activeModelIndexMirror].bonesMatrixesPtr;
-		if (bones) {
-			worldPos = &bones[0].matrix10[12];
+	if (!worldPos) {
+		// Dante's right hand (bone 9), or the root if the skeleton isn't up.
+		worldPos = (const float*)&actorData.position;
+		if (actorData.activeModelIndexMirror < countof(actorData.newModelData)) {
+			auto* bones = actorData.newModelData[actorData.activeModelIndexMirror].bonesMatrixesPtr;
+			if (bones) {
+				worldPos = &bones[0].matrix10[12];
+			}
 		}
 	}
 
