@@ -181,8 +181,10 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 5.0f * scaleFactorY);
 	ImGui::PushStyleColor(ImGuiCol_Button, SwapColorEndianness(0xDA1B53FF));
+	const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
+	ImGui::SetNextWindowSize(ImVec2(displaySize.x * (1774.0f / 1920.0f), displaySize.y * (962.0f / 1080.0f)), ImGuiCond_FirstUseEver);
 	ImGui::Begin(title, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar);
-	float scaleFactorY = ImGui::GetIO().DisplaySize.y / 1080;
+	float scaleFactorY = displaySize.y / 1080;
 	ImGui::SetWindowFontScale(scaleFactorY);
 	float scaledFontSize = g_UIContext.DefaultFontSize * scaleFactorY;
 	ImGui::PopStyleVar(4);
