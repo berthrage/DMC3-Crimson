@@ -1,19 +1,30 @@
 #include "Core/RapidJSON.h"
 #include <algorithm>
+#include <cerrno>
+#include <cstdio>
 #include <tuple>
 #include <type_traits>
 #include "CrimsonConfigHandling.h"
+#include <filereadstream.h>
 #include <filewritestream.h>
+#include <stringbuffer.h>
 #include <../CrimsonConfigGameplay.hpp>
 #include <../CrimsonInput.hpp>
 #include <../CrimsonMouseCamera.hpp>
 #pragma optimize("", off) // Disable all optimizations
+static bool s_mainConfigSaveBlocked = false;
+
 #ifdef NO_SAVE
 void SaveConfigFunction()
 #else
 void SaveConfig()
 #endif
 {
+	if (s_mainConfigSaveBlocked) {
+		Log("SaveConfig skipped, main config save blocked for this session.");
+		return;
+	}
+
 #ifndef NO_SAVE
 	LogFunction();
 #endif
@@ -24,21 +35,41 @@ void SaveConfig()
 	ToJSON(queuedConfig);
 	SerializeConfig(crimsonConfigRoot, queuedCrimsonConfig, crimsonConfigRoot.GetAllocator());
 
-	// Use FILE pointer and FileWriteStream for better large file handling
-	FILE* fp = fopen(locationConfig, "w");
-	if (!fp) {
-		Log("Failed to open file for writing.");
+	StringBuffer stringBuffer;
+	PrettyWriter<StringBuffer> prettyWriter(stringBuffer);
+	if (!crimsonConfigRoot.Accept(prettyWriter)) {
+		Log("SaveConfig: Accept failed.");
 		return;
 	}
 
-	char writeBuffer[65536]; // Use a larger buffer for efficiency
-	FileWriteStream os(fp, writeBuffer, sizeof(writeBuffer));
+	char tempLocation[sizeof(locationConfig) + sizeof(".tmp")] = {};
+	snprintf(tempLocation, sizeof(tempLocation), "%s.tmp", locationConfig);
 
-	// Use PrettyWriter for formatted output
-	PrettyWriter<FileWriteStream> prettyWriter(os);
-	crimsonConfigRoot.Accept(prettyWriter);
+	if (!SaveFile(tempLocation, stringBuffer.GetString(), stringBuffer.GetSize())) {
+		byte32 error = GetLastError();
+		Log("SaveConfig: SaveFile failed. %s %X", tempLocation, error);
 
-	fclose(fp);  // Close file to ensure data is fully written
+		if (!DeleteFileA(tempLocation)) {
+			byte32 cleanupError = GetLastError();
+			Log("SaveConfig: DeleteFileA failed. %s %X", tempLocation, cleanupError);
+		}
+
+		SetLastError(error);
+		return;
+	}
+
+	if (!MoveFileExA(tempLocation, locationConfig, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+		byte32 error = GetLastError();
+		Log("SaveConfig: MoveFileExA failed. %s %X", locationConfig, error);
+
+		if (!DeleteFileA(tempLocation)) {
+			byte32 cleanupError = GetLastError();
+			Log("SaveConfig: DeleteFileA failed. %s %X", tempLocation, cleanupError);
+		}
+
+		SetLastError(error);
+		return;
+	}
 }
 
 void SaveConfigGameplay() {
@@ -597,6 +628,18 @@ static void SeedProfilesFromLegacyPlayerData() {
 	}
 }
 
+// Rebuilds the main DOM from defaults so later saves and parses always see every member.
+static void SeedDefaultMainConfig() {
+	using namespace rapidjson;
+	using namespace JSON;
+
+	crimsonConfigRoot.SetObject();
+	CreateMembers(defaultConfig);
+	SerializeConfig(crimsonConfigRoot, defaultCrimsonConfig, crimsonConfigRoot.GetAllocator());
+	queuedCrimsonConfig = defaultCrimsonConfig;
+	activeCrimsonConfig = queuedCrimsonConfig;
+}
+
 #ifdef NO_LOAD
 void LoadConfigFunction()
 #else
@@ -610,21 +653,40 @@ void LoadConfig()
 	using namespace rapidjson;
 	using namespace JSON;
 
-	auto file = LoadFile(locationConfig);
+	FILE* file = fopen(locationConfig, "rb");
 	if (!file) {
-		Log("LoadFile failed.");
+		int openError = errno;
 
-		CreateMembers(defaultConfig);
-		SerializeConfig(crimsonConfigRoot, defaultCrimsonConfig, crimsonConfigRoot.GetAllocator());
+		if (openError == ENOENT) {
+			Log("LoadConfig: main config missing, creating defaults. %s", locationConfig);
+			SeedDefaultMainConfig();
+			SaveConfig();
+			return;
+		}
 
-		SaveConfig();
+		Log("LoadConfig: failed to open main config. %s errno %d", locationConfig, openError);
+		s_mainConfigSaveBlocked = true;
+		SeedDefaultMainConfig();
 		return;
 	}
 
-	auto name = const_cast<const char*>(reinterpret_cast<char*>(file));
-	auto& result = crimsonConfigRoot.Parse(name);
+	char readBuffer[65536];
+	errno = 0;
+	FileReadStream readStream(file, readBuffer, sizeof(readBuffer));
+	auto& result = crimsonConfigRoot.ParseStream(readStream);
+	const bool readFailed = ferror(file) != 0;
+	const int readError = errno;
+	fclose(file);
 
-	if (result.HasParseError()) {
+	if (readFailed) {
+		Log("LoadConfig: failed to read main config. %s errno %d", locationConfig, readError);
+		s_mainConfigSaveBlocked = true;
+		SeedDefaultMainConfig();
+		return;
+	}
+
+	const bool parseFailed = result.HasParseError();
+	if (parseFailed) {
 		auto code = result.GetParseError();
 		auto off = result.GetErrorOffset();
 
@@ -635,6 +697,24 @@ void LoadConfig()
 			"%u %u",
 #endif
 			code, off);
+	} else if (!crimsonConfigRoot.IsObject()) {
+		Log("LoadConfig: main config root is not an object. %s", locationConfig);
+	}
+
+	if (parseFailed || !crimsonConfigRoot.IsObject()) {
+		char invalidLocation[sizeof(locationConfig) + sizeof(".invalid")] = {};
+		snprintf(invalidLocation, sizeof(invalidLocation), "%s.invalid", locationConfig);
+
+		if (MoveFileA(locationConfig, invalidLocation)) {
+			Log("LoadConfig: invalid main config moved to %s", invalidLocation);
+			SeedDefaultMainConfig();
+			SaveConfig();
+		} else {
+			byte32 error = GetLastError();
+			Log("LoadConfig: failed to move invalid main config. %s %X", locationConfig, error);
+			s_mainConfigSaveBlocked = true;
+			SeedDefaultMainConfig();
+		}
 
 		return;
 	}
@@ -987,6 +1067,8 @@ void InitConfig()
 	snprintf(locationConfig, sizeof(locationConfig), "%s/%s", directoryName, fileName);
 	snprintf(locationConfigGameplay, sizeof(locationConfigGameplay), "%s/%s", directoryName, fileNameGameplay);
 	snprintf(locationConfigInput, sizeof(locationConfigInput), "%s/%s", directoryName, fileNameInput);
+
+	s_mainConfigSaveBlocked = false;
 
 	crimsonConfigRoot.SetObject();
 	crimsonConfigGameplayRoot.SetObject();
