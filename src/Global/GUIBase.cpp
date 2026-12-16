@@ -15,6 +15,7 @@
 #include "../Core/Macros.h"
 
 #include "../Core/DebugSwitch.hpp"
+#include "../CrimsonGameModes.hpp"
 #include "../DMC3Input.hpp"
 #include "../Sound.hpp"
 
@@ -398,6 +399,7 @@ void HandleSaveTimer(float frameRate) {
 		SaveConfigGameplay();
 		Log("Saving input config...");
 		SaveConfigInput();
+		CrimsonGameModes::RefreshMemory();
 		Log("All saves complete.");
         save = false;
     }

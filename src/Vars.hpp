@@ -6422,6 +6422,7 @@ enum {
 
 struct GameModeData {
     uint8 missionResultGameMode = 2;
+    int32 missionResultCustomSlot = -1;
     uint8 ldkNissionResult = LDKMODE::OFF;
     uint32 mustStyleMissionResult = STYLE_RANK::NONE;
     uint8 enemyDTMissionResult = ENEMYDTMODE::DEFAULT;

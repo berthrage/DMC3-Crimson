@@ -4,6 +4,7 @@
 #include <thread>
 #include <chrono>
 #include <bit>
+#include <algorithm>
 #include <math.h>
 #include <cstring>
 #include "../ThirdParty/glm/glm.hpp"
@@ -3120,23 +3121,8 @@ void FreeformSoftLockController(byte8* actorBaseAddr) {
 	// Royal Release which the default Point Blank move does not. (disables the game's own rotation set when executing the move) - Mia
 	CrimsonDetours::ToggleFreeformSoftLockHelper(activeCrimsonGameplay.Gameplay.General.freeformSoftLock || backslide.performing);
 
-	const float minReversalWindowMs = 100.0f;
-	const float maxReversalWindowMs = 300.0f;
-
-	if (activeCrimsonGameplay.Gameplay.General.reversalWindow < minReversalWindowMs) {
-		activeCrimsonGameplay.Gameplay.General.reversalWindow = minReversalWindowMs;
-	} else if (activeCrimsonGameplay.Gameplay.General.reversalWindow > maxReversalWindowMs) {
-		activeCrimsonGameplay.Gameplay.General.reversalWindow = maxReversalWindowMs;
-	}
-
-	if (queuedCrimsonGameplay.Gameplay.General.reversalWindow < minReversalWindowMs) {
-		queuedCrimsonGameplay.Gameplay.General.reversalWindow = minReversalWindowMs;
-	} else if (queuedCrimsonGameplay.Gameplay.General.reversalWindow > maxReversalWindowMs) {
-		queuedCrimsonGameplay.Gameplay.General.reversalWindow = maxReversalWindowMs;
-	}
-
-	float reversalWindow = (activeCrimsonGameplay.Gameplay.General.bufferlessReversals) ? 
-		activeCrimsonGameplay.Gameplay.General.reversalWindow / 1000.0f
+	float reversalWindow = (activeCrimsonGameplay.Gameplay.General.bufferlessReversals) ?
+		std::clamp(activeCrimsonGameplay.Gameplay.General.reversalWindow, 100.0f, 300.0f) / 1000.0f
 		: 0.02f;
 
 	if (!activeCrimsonGameplay.Gameplay.General.freeformSoftLock && !backslide.performing) {

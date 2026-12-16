@@ -1,6 +1,11 @@
 #include <thread>
 #include <chrono>
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <sstream>
 #include "../ThirdParty/glm/glm.hpp"
 
 #include "Core/Core.hpp"
@@ -30,10 +35,475 @@
 #include "HUD.hpp"
 #include "CrimsonGameModes.hpp"
 #include "CrimsonConfigGameplayMask.hpp"
+#include "CrimsonFileHandling.hpp"
+#include "CrimsonGameModeCodes.hpp"
+#include "Core/RapidJSON.h"
 
 CrimsonConfigGameplayMask activeCrimsonGameplayMask;
 
 namespace CrimsonGameModes {
+
+using CrimsonGameModeCodes::DecodeResult;
+
+namespace {
+
+constexpr uint8 MAIN_MODE_COUNT = 3;
+
+std::string s_memory[MAIN_MODE_COUNT];
+std::vector<SavedCustomMode> s_customModes;
+std::string s_currentCode;
+int s_activeCustomSlot = -1;
+bool s_skipMaskedPresetSync = false;
+
+std::string TrimCustomName(const std::string& value) {
+	size_t start = 0;
+	size_t end = value.size();
+
+	while (start < end && std::isspace(static_cast<unsigned char>(value[start]))) {
+		++start;
+	}
+	while (end > start && std::isspace(static_cast<unsigned char>(value[end - 1]))) {
+		--end;
+	}
+
+	std::string trimmed = value.substr(start, end - start);
+	if (trimmed.size() > MAX_CUSTOM_NAME_LENGTH) {
+		trimmed.resize(MAX_CUSTOM_NAME_LENGTH);
+	}
+	return trimmed;
+}
+
+std::string NormalizeCustomName(const std::string& value) {
+	std::string normalized = value;
+	for (char& c : normalized) {
+		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+	}
+	return normalized;
+}
+
+bool ValidateCustomName(const std::string& requested, int ignoreSlot, std::string& outName, std::string* error) {
+	outName = TrimCustomName(requested);
+
+	if (outName.empty()) {
+		if (error) *error = "Name cannot be empty.";
+		return false;
+	}
+
+	const std::string normalized = NormalizeCustomName(outName);
+	for (size_t i = 0; i < s_customModes.size(); ++i) {
+		if (static_cast<int>(i) == ignoreSlot) {
+			continue;
+		}
+		if (NormalizeCustomName(s_customModes[i].name) == normalized) {
+			if (error) *error = "Name already exists.";
+			return false;
+		}
+	}
+
+	return true;
+}
+
+int FindCustomSlotByCode(const std::string& code) {
+	if (code.empty()) {
+		return -1;
+	}
+
+	for (size_t i = 0; i < s_customModes.size(); ++i) {
+		if (s_customModes[i].code == code) {
+			return static_cast<int>(i);
+		}
+	}
+
+	return -1;
+}
+
+void AdjustDerivedMobilityForConfig(CrimsonConfigGameplay& config) {
+	auto& mobility = config.Cheats.Mobility;
+	const uint8 derived = config.Gameplay.Dante.dmc4Mobility ? 2 : 1;
+	mobility.airHikeCount[1] = derived;
+	mobility.wallHikeCount[1] = derived;
+	mobility.skyStarCount[1] = derived;
+	mobility.danteAirTrickCount[1] = derived;
+}
+
+std::string GetGameModesPath() {
+	char path[128] = {};
+	std::snprintf(path, sizeof(path), "%s/%s", Paths::config, "CrimsonGameModes.json");
+	return path;
+}
+
+void SetSaveGameModesError(std::string* error) {
+	if (error) {
+		*error = "Failed to save CrimsonGameModes.json.";
+	}
+}
+
+bool SaveGameModesFile() {
+	rapidjson::Document doc(rapidjson::kObjectType);
+	auto& allocator = doc.GetAllocator();
+
+	doc.AddMember(rapidjson::StringRef("version"), 1, allocator);
+
+	rapidjson::Value memory(rapidjson::kObjectType);
+	static const char* modeKeys[MAIN_MODE_COUNT] = { "VANILLA", "STYLE_SWITCHER", "CRIMSON" };
+
+	for (uint8 mode = 0; mode < MAIN_MODE_COUNT; ++mode) {
+		if (s_memory[mode].empty()) {
+			continue;
+		}
+
+		memory.AddMember(
+			rapidjson::StringRef(modeKeys[mode]),
+			rapidjson::Value().SetString(s_memory[mode].c_str(), static_cast<rapidjson::SizeType>(s_memory[mode].size()), allocator),
+			allocator
+		);
+	}
+
+	doc.AddMember(rapidjson::StringRef("memory"), memory, allocator);
+
+	rapidjson::Value customModes(rapidjson::kArrayType);
+	for (const SavedCustomMode& saved : s_customModes) {
+		rapidjson::Value entry(rapidjson::kObjectType);
+		entry.AddMember(
+			rapidjson::StringRef("name"),
+			rapidjson::Value().SetString(saved.name.c_str(), static_cast<rapidjson::SizeType>(saved.name.size()), allocator),
+			allocator
+		);
+		entry.AddMember(
+			rapidjson::StringRef("code"),
+			rapidjson::Value().SetString(saved.code.c_str(), static_cast<rapidjson::SizeType>(saved.code.size()), allocator),
+			allocator
+		);
+		customModes.PushBack(entry, allocator);
+	}
+	doc.AddMember(rapidjson::StringRef("customModes"), customModes, allocator);
+
+	rapidjson::StringBuffer buffer;
+	rapidjson::PrettyWriter<rapidjson::StringBuffer> writer(buffer);
+	doc.Accept(writer);
+
+	const std::string path = GetGameModesPath();
+	std::ofstream file(path, std::ios::binary | std::ios::trunc);
+	if (!file) {
+		Log("CrimsonGameModes: failed to save %s", path.c_str());
+		return false;
+	}
+
+	file.write(buffer.GetString(), static_cast<std::streamsize>(buffer.GetSize()));
+	if (!file.good()) {
+		Log("CrimsonGameModes: failed to write %s", path.c_str());
+		return false;
+	}
+	return true;
+}
+
+}
+
+bool IsMainMode(uint8 mode) {
+	return mode == GAMEMODEPRESETS::VANILLA
+		|| mode == GAMEMODEPRESETS::STYLE_SWITCHER
+		|| mode == GAMEMODEPRESETS::CRIMSON;
+}
+
+void RefreshCurrentCode() {
+	s_currentCode = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
+}
+
+void RefreshMemory() {
+	s_currentCode = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
+
+	const uint8 mode = activeCrimsonGameplay.GameMode.preset;
+	if (!IsMainMode(mode)) {
+		return;
+	}
+
+	const std::string code = CrimsonGameModeCodes::EncodeForBaseMode(activeCrimsonGameplay, mode, queuedConfig.Actor.enable);
+	if (s_memory[mode] != code) {
+		s_memory[mode] = code;
+		SaveGameModesFile();
+	}
+}
+
+bool CaptureCurrentMainModeMemory() {
+	const uint8 oldMode = activeCrimsonGameplay.GameMode.preset;
+	if (!IsMainMode(oldMode)) {
+		return false;
+	}
+
+	const std::string code = CrimsonGameModeCodes::EncodeForBaseMode(activeCrimsonGameplay, oldMode, queuedConfig.Actor.enable);
+	if (!code.empty() && s_memory[oldMode] != code) {
+		s_memory[oldMode] = code;
+		return true;
+	}
+
+	return false;
+}
+
+const std::vector<SavedCustomMode>& GetSavedCustomModes() {
+	return s_customModes;
+}
+
+int GetActiveCustomSlot() {
+	if (s_activeCustomSlot < 0 || s_activeCustomSlot >= static_cast<int>(s_customModes.size())) {
+		return -1;
+	}
+	return s_activeCustomSlot;
+}
+
+std::string GetCustomModeDisplayName(int slot) {
+	if (slot >= 0 && slot < static_cast<int>(s_customModes.size())) {
+		return s_customModes[slot].name + " MODE";
+	}
+	return "CUSTOM MODE";
+}
+
+std::string GetActiveCustomDisplayName() {
+	return GetCustomModeDisplayName(GetActiveCustomSlot());
+}
+
+void LoadGameModes() {
+	for (std::string& entry : s_memory) {
+		entry.clear();
+	}
+	s_customModes.clear();
+	s_activeCustomSlot = -1;
+
+	std::ifstream file(GetGameModesPath(), std::ios::binary);
+	if (!file) {
+		s_currentCode = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
+		return;
+	}
+
+	std::ostringstream stream;
+	stream << file.rdbuf();
+	const std::string content = stream.str();
+
+	rapidjson::Document doc;
+	doc.Parse(content.c_str());
+
+	if (doc.HasParseError() || !doc.IsObject()) {
+		Log("CrimsonGameModes: failed to parse CrimsonGameModes.json");
+		s_currentCode = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
+		return;
+	}
+
+	if (doc.HasMember("version") && (!doc["version"].IsInt() || doc["version"].GetInt() != 1)) {
+		Log("CrimsonGameModes: unsupported file version");
+		s_currentCode = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
+		return;
+	}
+
+	if (doc.HasMember("memory") && doc["memory"].IsObject()) {
+		auto& memory = doc["memory"];
+		static const char* modeKeys[MAIN_MODE_COUNT] = { "VANILLA", "STYLE_SWITCHER", "CRIMSON" };
+
+		for (uint8 mode = 0; mode < MAIN_MODE_COUNT; ++mode) {
+			const char* key = modeKeys[mode];
+			if (!memory.HasMember(key) || !memory[key].IsString()) {
+				continue;
+			}
+
+			const std::string raw(memory[key].GetString(), memory[key].GetStringLength());
+			DecodeResult result = CrimsonGameModeCodes::Decode(raw);
+			if (!result.ok) {
+				Log("CrimsonGameModes: invalid memory code for %s", key);
+				continue;
+			}
+
+			CrimsonConfigGameplay canonicalConfig = result.config;
+			AdjustDerivedMobilityForConfig(canonicalConfig);
+			s_memory[mode] = CrimsonGameModeCodes::EncodeForBaseMode(canonicalConfig, mode, result.actorEnable);
+		}
+	}
+
+	if (doc.HasMember("customModes") && doc["customModes"].IsArray()) {
+		for (auto& item : doc["customModes"].GetArray()) {
+			if (s_customModes.size() >= MAX_CUSTOM_MODES) {
+				break;
+			}
+			if (!item.IsObject() || !item.HasMember("name") || !item["name"].IsString()
+				|| !item.HasMember("code") || !item["code"].IsString()) {
+				continue;
+			}
+
+			std::string name = TrimCustomName(std::string(item["name"].GetString(), item["name"].GetStringLength()));
+			if (name.empty()) {
+				continue;
+			}
+
+			const std::string normalized = NormalizeCustomName(name);
+			bool duplicate = false;
+			for (const SavedCustomMode& existing : s_customModes) {
+				if (NormalizeCustomName(existing.name) == normalized) {
+					duplicate = true;
+					break;
+				}
+			}
+			if (duplicate) {
+				continue;
+			}
+
+			const std::string raw(item["code"].GetString(), item["code"].GetStringLength());
+			DecodeResult result = CrimsonGameModeCodes::Decode(raw);
+			if (!result.ok) {
+				Log("CrimsonGameModes: invalid custom mode code for %s", name.c_str());
+				continue;
+			}
+
+			CrimsonConfigGameplay canonicalConfig = result.config;
+			AdjustDerivedMobilityForConfig(canonicalConfig);
+			const std::string code = CrimsonGameModeCodes::Encode(canonicalConfig, result.actorEnable);
+			s_customModes.push_back({ name, code });
+		}
+	}
+
+	s_currentCode = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
+}
+
+bool SaveCustomModeFromResult(const std::string& name, const CrimsonGameModeCodes::DecodeResult& result, std::string* error) {
+	if (!result.ok) {
+		if (error) *error = "Invalid mode code.";
+		return false;
+	}
+	if (s_customModes.size() >= MAX_CUSTOM_MODES) {
+		if (error) *error = "All 10 custom mode slots are full.";
+		return false;
+	}
+
+	std::string cleanName;
+	if (!ValidateCustomName(name, -1, cleanName, error)) {
+		return false;
+	}
+
+	CrimsonConfigGameplay canonicalConfig = result.config;
+	AdjustDerivedMobilityForConfig(canonicalConfig);
+	std::string code = CrimsonGameModeCodes::Encode(canonicalConfig, result.actorEnable);
+	if (code.empty()) {
+		if (error) *error = "Invalid mode code.";
+		return false;
+	}
+
+	s_customModes.push_back({ cleanName, code });
+	if (!SaveGameModesFile()) {
+		s_customModes.pop_back();
+		SetSaveGameModesError(error);
+		return false;
+	}
+	return true;
+}
+
+bool SaveCurrentAsCustomMode(const std::string& name, std::string* error) {
+	if (s_customModes.size() >= MAX_CUSTOM_MODES) {
+		if (error) *error = "All 10 custom mode slots are full.";
+		return false;
+	}
+
+	std::string cleanName;
+	if (!ValidateCustomName(name, -1, cleanName, error)) {
+		return false;
+	}
+
+	CrimsonConfigGameplay canonicalConfig = activeCrimsonGameplay;
+	AdjustDerivedMobilityForConfig(canonicalConfig);
+	const std::string code = CrimsonGameModeCodes::Encode(canonicalConfig);
+	if (code.empty()) {
+		if (error) *error = "Invalid mode code.";
+		return false;
+	}
+
+	const std::string previousCurrentCode = s_currentCode;
+	const int previousActiveCustomSlot = s_activeCustomSlot;
+	s_customModes.push_back({ cleanName, code });
+	s_currentCode = code;
+	if (activeCrimsonGameplay.GameMode.preset == GAMEMODEPRESETS::CUSTOM) {
+		s_activeCustomSlot = static_cast<int>(s_customModes.size() - 1);
+	}
+	if (!SaveGameModesFile()) {
+		s_customModes.pop_back();
+		s_currentCode = previousCurrentCode;
+		s_activeCustomSlot = previousActiveCustomSlot;
+		SetSaveGameModesError(error);
+		return false;
+	}
+	return true;
+}
+
+bool RenameCustomMode(int slot, const std::string& name, std::string* error) {
+	if (slot < 0 || slot >= static_cast<int>(s_customModes.size())) {
+		if (error) *error = "Invalid custom mode.";
+		return false;
+	}
+
+	std::string cleanName;
+	if (!ValidateCustomName(name, slot, cleanName, error)) {
+		return false;
+	}
+
+	const std::string previousName = s_customModes[slot].name;
+	s_customModes[slot].name = cleanName;
+	if (!SaveGameModesFile()) {
+		s_customModes[slot].name = previousName;
+		SetSaveGameModesError(error);
+		return false;
+	}
+	return true;
+}
+
+bool OverwriteCustomMode(int slot, std::string* error) {
+	if (slot < 0 || slot >= static_cast<int>(s_customModes.size())) {
+		if (error) *error = "Invalid custom mode.";
+		return false;
+	}
+
+	CrimsonConfigGameplay canonicalConfig = activeCrimsonGameplay;
+	AdjustDerivedMobilityForConfig(canonicalConfig);
+	const std::string code = CrimsonGameModeCodes::Encode(canonicalConfig);
+	if (code.empty()) {
+		if (error) *error = "Invalid mode code.";
+		return false;
+	}
+
+	const std::string previousCode = s_customModes[slot].code;
+	const std::string previousCurrentCode = s_currentCode;
+	const int previousActiveCustomSlot = s_activeCustomSlot;
+	s_customModes[slot].code = code;
+	s_currentCode = code;
+	if (activeCrimsonGameplay.GameMode.preset == GAMEMODEPRESETS::CUSTOM) {
+		s_activeCustomSlot = slot;
+	}
+	if (!SaveGameModesFile()) {
+		s_customModes[slot].code = previousCode;
+		s_currentCode = previousCurrentCode;
+		s_activeCustomSlot = previousActiveCustomSlot;
+		SetSaveGameModesError(error);
+		return false;
+	}
+	return true;
+}
+
+bool DeleteCustomMode(int slot, std::string* error) {
+	if (slot < 0 || slot >= static_cast<int>(s_customModes.size())) {
+		if (error) *error = "Invalid custom mode.";
+		return false;
+	}
+
+	const SavedCustomMode previousEntry = s_customModes[slot];
+	const int previousActiveCustomSlot = s_activeCustomSlot;
+	s_customModes.erase(s_customModes.begin() + slot);
+	if (s_activeCustomSlot == slot) {
+		s_activeCustomSlot = -1;
+	} else if (s_activeCustomSlot > slot) {
+		--s_activeCustomSlot;
+	}
+
+	if (!SaveGameModesFile()) {
+		s_customModes.insert(s_customModes.begin() + slot, previousEntry);
+		s_activeCustomSlot = previousActiveCustomSlot;
+		SetSaveGameModesError(error);
+		return false;
+	}
+	return true;
+}
 
 bool ConfigsMatch(const CrimsonConfigGameplay& config1, const CrimsonConfigGameplay& config2) {
 	// Compare both Gameplay and Cheats structures fully
@@ -540,6 +1010,44 @@ const CrimsonConfigGameplay& GetCurrentPreset(uint8 mode) {
 	}
 }
 
+static const CrimsonConfigGameplayMask& GetMaskForMode(uint8 mode) {
+	switch (mode) {
+	case GAMEMODEPRESETS::VANILLA:
+		return VANILLA_MASK;
+	case GAMEMODEPRESETS::STYLE_SWITCHER:
+		return STYLE_SWITCHER_MASK;
+	case GAMEMODEPRESETS::CRIMSON:
+		return CRIMSON_MASK;
+	default:
+		return VANILLA_MASK;
+	}
+}
+
+static void ApplyMainPresetFully(uint8 mode) {
+	switch (mode) {
+	case GAMEMODEPRESETS::VANILLA:
+		AssignMembersPreset(activeCrimsonGameplay, VANILLA_PRESET, VANILLA_MASK);
+		AssignMembersPreset(queuedCrimsonGameplay, VANILLA_PRESET, VANILLA_MASK);
+		activeCrimsonGameplayMask = VANILLA_MASK;
+		queuedConfig.Actor.enable = false;
+		break;
+	case GAMEMODEPRESETS::STYLE_SWITCHER:
+		AssignMembersPreset(activeCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK);
+		AssignMembersPreset(queuedCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK);
+		activeCrimsonGameplayMask = STYLE_SWITCHER_MASK;
+		queuedConfig.Actor.enable = true;
+		break;
+	case GAMEMODEPRESETS::CRIMSON:
+		AssignMembersPreset(activeCrimsonGameplay, CRIMSON_PRESET, CRIMSON_MASK);
+		AssignMembersPreset(queuedCrimsonGameplay, CRIMSON_PRESET, CRIMSON_MASK);
+		activeCrimsonGameplayMask = CRIMSON_MASK;
+		queuedConfig.Actor.enable = true;
+		break;
+	default:
+		break;
+	}
+}
+
 void UpdateCheatsPostPreset() {
 
 	Actor::Toggle(activeConfig.Actor.enable);
@@ -566,7 +1074,9 @@ void UpdateCheatsPostPreset() {
 	CrimsonDetours::ToggleArtemisFixCloseRange(activeCrimsonGameplay.Gameplay.Dante.artemisFixCloseRange);
 	ToggleChronoSwords(activeCrimsonGameplay.Cheats.Vergil.chronoSwords);
 	UI::g_UIContext.SelectedGameMode = (UI::UIContext::GameModes)activeCrimsonGameplay.GameMode.preset;
-	CrimsonGameModes::SetGameModeMasked(activeCrimsonGameplay.GameMode.preset);
+	if (!s_skipMaskedPresetSync) {
+		CrimsonGameModes::SetGameModeMasked(activeCrimsonGameplay.GameMode.preset);
+	}
 	CrimsonGameplay::AdjustDMC4MobilitySettings();
 	//Arcade::Toggle(activeConfig.Arcade.enable);
 
@@ -631,36 +1141,124 @@ void UpdateCheatsPostPreset() {
 	//CrimsonPatches::SetEnemyDTMode(activeCrimsonGameplay.Gameplay.ExtraDifficulty.enemyDTMode);
 }
 
-void CrimsonGameModes::SetGameModePreset(uint8 mode) {
-	// This function sets the game mode using full assignment,
-	// meaning it updates all fields in the Gameplay and Cheats structures,
-	// regardless of whether they are obligatory for the mode or not.
-	switch (mode) {
-	case GAMEMODEPRESETS::VANILLA:
- 		AssignMembersPreset(activeCrimsonGameplay, VANILLA_PRESET, VANILLA_MASK);
-		AssignMembersPreset(queuedCrimsonGameplay, VANILLA_PRESET, VANILLA_MASK);
-		activeCrimsonGameplayMask = VANILLA_MASK;
-		queuedConfig.Actor.enable = false;
-		break;
-	case GAMEMODEPRESETS::STYLE_SWITCHER:
-		AssignMembersPreset(activeCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK);
-		AssignMembersPreset(queuedCrimsonGameplay, STYLE_SWITCHER_PRESET, STYLE_SWITCHER_MASK);
-		activeCrimsonGameplayMask = STYLE_SWITCHER_MASK;
-		queuedConfig.Actor.enable = true;
-		break;
-	case GAMEMODEPRESETS::CRIMSON:
-		AssignMembersPreset(activeCrimsonGameplay, CRIMSON_PRESET, CRIMSON_MASK);
-		AssignMembersPreset(queuedCrimsonGameplay, CRIMSON_PRESET, CRIMSON_MASK);
-		activeCrimsonGameplayMask = CRIMSON_MASK;
-		queuedConfig.Actor.enable = true;
-		break;
-	default:
-		break;
+void ResetGameModeOptions(uint8 mode) {
+	if (!IsMainMode(mode)) {
+		return;
 	}
-	// Set the preset field explicitly
+
+	s_memory[mode].clear();
+
+	if (activeCrimsonGameplay.GameMode.preset == mode) {
+		ApplyMainPresetFully(mode);
+		activeCrimsonGameplay.GameMode.preset = mode;
+		queuedCrimsonGameplay.GameMode.preset = mode;
+		UpdateCheatsPostPreset();
+		RefreshCurrentCode();
+		s_activeCustomSlot = -1;
+	}
+
+	SaveGameModesFile();
+}
+
+bool ApplyDecodedGameMode(const CrimsonGameModeCodes::DecodeResult& result) {
+	if (!result.ok) {
+		return false;
+	}
+
+	if (CaptureCurrentMainModeMemory()) {
+		SaveGameModesFile();
+	}
+
+	std::memcpy(&activeCrimsonGameplay, &result.config, sizeof(activeCrimsonGameplay));
+	std::memcpy(&queuedCrimsonGameplay, &result.config, sizeof(queuedCrimsonGameplay));
+	activeCrimsonGameplay.GameMode.preset = result.baseMode;
+	queuedCrimsonGameplay.GameMode.preset = result.baseMode;
+	activeCrimsonGameplayMask = GetMaskForMode(result.baseMode);
+	queuedConfig.Actor.enable = result.actorEnable;
+
+	const bool previousSkipMaskedPresetSync = s_skipMaskedPresetSync;
+	s_skipMaskedPresetSync = true;
+	UpdateCheatsPostPreset();
+	s_skipMaskedPresetSync = previousSkipMaskedPresetSync;
+	CrimsonGameplay::AdjustDMC4MobilitySettings();
+	activeCrimsonGameplay.GameMode.preset = result.baseMode;
+	queuedCrimsonGameplay.GameMode.preset = result.baseMode;
+	RefreshCurrentCode();
+	TrackGameMode();
+	RefreshCurrentCode();
+	UI::g_UIContext.SelectedGameMode = (UI::UIContext::GameModes)activeCrimsonGameplay.GameMode.preset;
+
+	return true;
+}
+
+bool ApplyCustomMode(int slot) {
+	if (slot < 0 || slot >= static_cast<int>(s_customModes.size())) {
+		return false;
+	}
+
+	DecodeResult result = CrimsonGameModeCodes::Decode(s_customModes[slot].code);
+	if (!result.ok) {
+		Log("CrimsonGameModes: failed to decode custom mode %d", slot);
+		return false;
+	}
+
+	if (CaptureCurrentMainModeMemory()) {
+		SaveGameModesFile();
+	}
+
+	std::memcpy(&activeCrimsonGameplay, &result.config, sizeof(activeCrimsonGameplay));
+	std::memcpy(&queuedCrimsonGameplay, &result.config, sizeof(queuedCrimsonGameplay));
+	activeCrimsonGameplay.GameMode.preset = GAMEMODEPRESETS::CUSTOM;
+	queuedCrimsonGameplay.GameMode.preset = GAMEMODEPRESETS::CUSTOM;
+	queuedConfig.Actor.enable = result.actorEnable;
+
+	UpdateCheatsPostPreset();
+	CrimsonGameplay::AdjustDMC4MobilitySettings();
+	RefreshCurrentCode();
+	s_activeCustomSlot = slot;
+	UI::g_UIContext.SelectedGameMode = (UI::UIContext::GameModes)GAMEMODEPRESETS::CUSTOM;
+
+	return true;
+}
+
+void CrimsonGameModes::SetGameModePreset(uint8 mode) {
+	if (!IsMainMode(mode)) {
+		activeCrimsonGameplay.GameMode.preset = mode;
+		queuedCrimsonGameplay.GameMode.preset = mode;
+		UpdateCheatsPostPreset();
+		RefreshCurrentCode();
+		s_activeCustomSlot = -1;
+		return;
+	}
+
+	bool memoryChanged = CaptureCurrentMainModeMemory();
+
+	ApplyMainPresetFully(mode);
 	activeCrimsonGameplay.GameMode.preset = mode;
 	queuedCrimsonGameplay.GameMode.preset = mode;
+
+	const CrimsonConfigGameplayMask& mask = GetMaskForMode(mode);
+	if (!s_memory[mode].empty()) {
+		DecodeResult result = CrimsonGameModeCodes::Decode(s_memory[mode]);
+		if (result.ok) {
+			AssignMembersMaskedInverse(activeCrimsonGameplay, result.config, mask);
+			AssignMembersMaskedInverse(queuedCrimsonGameplay, result.config, mask);
+			activeCrimsonGameplay.GameMode.preset = mode;
+			queuedCrimsonGameplay.GameMode.preset = mode;
+		} else {
+			Log("CrimsonGameModes: failed to decode stored memory for mode %u", static_cast<unsigned int>(mode));
+			s_memory[mode].clear();
+			memoryChanged = true;
+		}
+	}
+
 	UpdateCheatsPostPreset();
+	s_activeCustomSlot = -1;
+	RefreshCurrentCode();
+
+	if (memoryChanged) {
+		SaveGameModesFile();
+	}
 }
 
 void CrimsonGameModes::SetGameModeMasked(uint8 mode) {
@@ -737,10 +1335,26 @@ void CrimsonGameModes::TrackGameMode() {
 	if (matchedPreset != currentActivePreset) {
 		if (matchedPreset != GAMEMODEPRESETS::CUSTOM) {
 			SetGameModeMasked(matchedPreset);
+			RefreshCurrentCode();
 		} else {
 			activeCrimsonGameplay.GameMode.preset = GAMEMODEPRESETS::CUSTOM;
 			queuedCrimsonGameplay.GameMode.preset = GAMEMODEPRESETS::CUSTOM;
+			RefreshCurrentCode();
 		}
+	}
+
+	if (matchedPreset == GAMEMODEPRESETS::CUSTOM) {
+		const int matchedSlot = FindCustomSlotByCode(s_currentCode);
+		if (matchedSlot >= 0) {
+			s_activeCustomSlot = matchedSlot;
+		} else if (currentActivePreset == GAMEMODEPRESETS::CUSTOM) {
+			// Edited settings no longer match the stored code, keep the saved slot being edited
+			s_activeCustomSlot = GetActiveCustomSlot();
+		} else {
+			s_activeCustomSlot = -1;
+		}
+	} else {
+		s_activeCustomSlot = -1;
 	}
 }
 
@@ -935,6 +1549,7 @@ void CrimsonGameModes::TrackMissionResultGameMode() {
 	auto name_10723 = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
 	if (!name_10723) {
 		gameModeData.missionResultGameMode = presetChanged ? GAMEMODEPRESETS::UNRATED : activeCrimsonGameplay.GameMode.preset;
+		gameModeData.missionResultCustomSlot = (gameModeData.missionResultGameMode == GAMEMODEPRESETS::CUSTOM) ? s_activeCustomSlot : -1;
 		gameModeData.ldkNissionResult = ldkChanged ? LDKMODE::OFF : activeCrimsonGameplay.Gameplay.ExtraDifficulty.ldkMode;
 		gameModeData.mustStyleMissionResult = mustStyleChanged ? STYLE_RANK::NONE : activeCrimsonGameplay.Gameplay.ExtraDifficulty.mustStyleMode;
 		gameModeData.enemyDTMissionResult = enemyDTChanged ? ENEMYDTMODE::DEFAULT : activeCrimsonGameplay.Gameplay.ExtraDifficulty.enemyDTMode;
@@ -970,6 +1585,7 @@ void CrimsonGameModes::TrackMissionResultGameMode() {
 		} else if (activeCrimsonGameplay.GameMode.preset != initialPreset) {
 			presetChanged = true;
 			gameModeData.missionResultGameMode = presetChanged ? GAMEMODEPRESETS::UNRATED : activeCrimsonGameplay.GameMode.preset;
+			gameModeData.missionResultCustomSlot = -1;
 		}
 
 		if (activeCrimsonGameplay.Gameplay.ExtraDifficulty.ldkMode != initialLDKPreset) {
@@ -1010,6 +1626,7 @@ void CrimsonGameModes::TrackMissionResultGameMode() {
 		}
 	} else if (g_scene == SCENE::MISSION_RESULT) { // Mission Result Screen
 		gameModeData.missionResultGameMode = presetChanged ? GAMEMODEPRESETS::UNRATED : gameModeData.missionResultGameMode;
+		gameModeData.missionResultCustomSlot = (gameModeData.missionResultGameMode == GAMEMODEPRESETS::CUSTOM) ? s_activeCustomSlot : -1;
 		gameModeData.ldkNissionResult = ldkChanged ? LDKMODE::OFF : activeCrimsonGameplay.Gameplay.ExtraDifficulty.ldkMode;
 		gameModeData.mustStyleMissionResult = mustStyleChanged ? STYLE_RANK::NONE : activeCrimsonGameplay.Gameplay.ExtraDifficulty.mustStyleMode;
 		gameModeData.enemyDTMissionResult = enemyDTLockedNoDT ? ENEMYDTMODE::NO_ENEMY_DT :

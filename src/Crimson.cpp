@@ -45,6 +45,7 @@
 
 #include "Core/DebugSwitch.hpp"
 #include "CrimsonFileHandling.hpp"
+#include "CrimsonGameModeCodes.hpp"
 #include "CrimsonGameModes.hpp"
 #include "UI/WeaponWheel.hpp"
 #include "CrimsonHighFPSFixes.hpp"
@@ -118,6 +119,8 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         InitConfig();
         LoadConfig();
         LoadConfigGameplay();
+        CrimsonGameModes::LoadGameModes();
+        CrimsonGameModeCodes::SelfTest();
         LoadConfigInput();
 
         ExpConfig::InitExp();
@@ -265,6 +268,7 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         UI::g_UIContext.SelectedGameMode = (UI::UIContext::GameModes)activeCrimsonGameplay.GameMode.preset;
         CrimsonGameModes::SetGameModeMasked(activeCrimsonGameplay.GameMode.preset);
         CrimsonGameplay::AdjustDMC4MobilitySettings();
+        CrimsonGameModes::RefreshCurrentCode();
 
         Arcade::Toggle(false);
         Arcade::Toggle(activeConfig.Arcade.enable);

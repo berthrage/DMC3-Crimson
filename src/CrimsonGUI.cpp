@@ -81,6 +81,7 @@
 #include "../ThirdParty/SDL3/SDL_joystick.h"
 #include "CrimsonTimers.hpp"
 #include "CrimsonOnTick.hpp"
+#include "CrimsonGameModeCodes.hpp"
 #include "CrimsonGameModes.hpp"
 #include "CrimsonVisualStyle.hpp"
 #include "CrimsonSDL.hpp"
@@ -115,6 +116,39 @@ float itemWidth;
 }
 
 using namespace CrimsonGUI;
+
+namespace {
+
+enum class GameModeNameAction {
+	None,
+	SaveCurrent,
+	SavePreview,
+	Rename,
+};
+
+struct GameModeCodeUiState {
+	CrimsonGameModeCodes::DecodeResult pasteResult;
+	CrimsonGameModeCodes::DecodeResult savedPreview;
+	std::string pasteCode;
+	bool openPastePopup = false;
+	bool openNamePopup = false;
+	char nameBuffer[16] = {};
+	std::string nameError;
+	std::string actionError;
+	std::string actionFeedback;
+	double actionFeedbackUntil = 0.0;
+	GameModeNameAction nameAction = GameModeNameAction::None;
+	int renameSlot = -1;
+};
+
+GameModeCodeUiState s_gameModeCodeUi;
+
+void ClearGameModeActionFeedback() {
+	s_gameModeCodeUi.actionFeedback.clear();
+	s_gameModeCodeUi.actionFeedbackUntil = 0.0;
+}
+
+}
 
 void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context);
 
@@ -271,6 +305,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 			const char* gameModeString = nullptr;
 			ImU32 gameModeStringColor = 0;
+			std::string customModeDisplay;
 
 			switch (g_UIContext.SelectedGameMode) {
 			case UIContext::GameModes::Vanilla:
@@ -289,7 +324,8 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 				break;
 
 			case UIContext::GameModes::Custom:
-				gameModeString = "CUSTOM MODE";
+				customModeDisplay = CrimsonGameModes::GetActiveCustomDisplayName();
+				gameModeString = customModeDisplay.c_str();
 				gameModeStringColor = SwapColorEndianness(0x4050FFFF);
 				break;
 
@@ -4603,6 +4639,7 @@ void RenderMissionResultGameModeStats() {
 	using namespace UI;
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
 	const char* missionResultGameModeString = nullptr;
+	std::string customModeDisplay;
 	ImU32 gameModeStringColor = 0;
 	auto defaultFontSize = g_UIContext.DefaultFontSize;
 	ImVec2 windowSize = ImVec2(1800.0f * scaleFactorY, 200.0f * scaleFactorY);
@@ -4704,7 +4741,8 @@ void RenderMissionResultGameModeStats() {
 		break;
 
 	case GAMEMODEPRESETS::CUSTOM:
-		missionResultGameModeString = gameModeData.names[GAMEMODEPRESETS::CUSTOM].c_str();
+		customModeDisplay = CrimsonGameModes::GetCustomModeDisplayName(gameModeData.missionResultCustomSlot);
+		missionResultGameModeString = customModeDisplay.c_str();
 		gameModeStringColor = applyAlpha(SwapColorEndianness(0x4050FFFF));
 		break;
 
@@ -4744,6 +4782,20 @@ void RenderMissionResultGameModeStats() {
 		ImVec2 textPos = ImGui::GetWindowPos() + ImVec2(10.0f * scaleFactorY, 0.0f);
 
 		UI::DropShadowText(g_ImGuiFont_Benguiat256, scaledFontSize * 3.8f, textPos, UI::ColorToImVec4(UI::SwapColorEndianness(gameModeStringColor)), missionResultGameModeString,NULL,0.0f,NULL, ImVec2(5.0f,5.0f));
+
+		if (gameModeData.missionResultGameMode == GAMEMODEPRESETS::CUSTOM && gameModeData.missionResultCustomSlot >= 0) {
+			const char* customTag = " (CUSTOM)";
+			const float titleFontSize = scaledFontSize * 3.8f;
+			const float customTagFontSize = scaledFontSize * 1.25f;
+			const ImVec2 titleSize = g_ImGuiFont_Benguiat256->CalcTextSizeA(titleFontSize, FLT_MAX, 0.0f, missionResultGameModeString);
+			// Match the title baseline; ImGui places text from the top of the line box.
+			const float customTagBaselineOffset = (titleFontSize - customTagFontSize) * (g_ImGuiFont_Benguiat256->Ascent / g_ImGuiFont_Benguiat256->FontSize);
+			const ImVec2 customTagPos = ImVec2(
+				textPos.x + titleSize.x + (4.0f * scaleFactorY),
+				textPos.y + customTagBaselineOffset);
+			const float customTagShadowOffset = 5.0f * (customTagFontSize / titleFontSize);
+			UI::DropShadowText(g_ImGuiFont_Benguiat256, customTagFontSize, customTagPos, UI::ColorToImVec4(UI::SwapColorEndianness(gameModeStringColor)), customTag, NULL, 0.0f, NULL, ImVec2(customTagShadowOffset, customTagShadowOffset));
+		}
 
 		ImGui::End();
 	}
@@ -5008,6 +5060,7 @@ void RenderMissionResultVersionDisplay() {
 void RenderMissionResultCheatsUsed() {
 	using namespace UI;
 	const char* missionResultGameModeString = nullptr;
+	std::string customModeDisplay;
 	ImU32 gameModeStringColor = 0;
 	auto defaultFontSize = g_UIContext.DefaultFontSize;
 	ImVec2 windowSize = ImVec2(1300.0f * scaleFactorY, 200.0f * scaleFactorY);
@@ -5091,7 +5144,8 @@ void RenderMissionResultCheatsUsed() {
 		break;
 
 	case GAMEMODEPRESETS::CUSTOM:
-		missionResultGameModeString = gameModeData.names[GAMEMODEPRESETS::CUSTOM].c_str();
+		customModeDisplay = CrimsonGameModes::GetCustomModeDisplayName(gameModeData.missionResultCustomSlot);
+		missionResultGameModeString = customModeDisplay.c_str();
 		gameModeStringColor = applyAlpha(SwapColorEndianness(0x4050FFFF));
 		break;
 
@@ -15756,8 +15810,42 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 		float comboBoxWidth = width * 0.8f;
 
-		std::array<const char*, 3> modes{ "VANILLA MODE", "STYLE SWITCHER MODE", "CRIMSON MODE" };
-		std::array<const char*, 4> modesWCustom{ "VANILLA MODE", "STYLE SWITCHER MODE", "CRIMSON MODE", "CUSTOM MODE" };
+		struct GameModeEntry {
+			std::string label;
+			uint8 kind;
+			uint8 mainMode;
+			int savedIndex;
+		};
+
+		const auto& savedModes = CrimsonGameModes::GetSavedCustomModes();
+		std::vector<GameModeEntry> gameModeEntries;
+		gameModeEntries.reserve(3 + savedModes.size() + 1);
+
+		for (uint8 i = 0; i < 3; ++i) {
+			gameModeEntries.push_back({ gameModeData.names[i], 0, i, -1 });
+		}
+		for (int i = 0; i < static_cast<int>(savedModes.size()); ++i) {
+			gameModeEntries.push_back({ CrimsonGameModes::GetCustomModeDisplayName(i), 1, 0, i });
+		}
+
+		const uint8 activeGameMode = activeCrimsonGameplay.GameMode.preset;
+		const int activeCustomSlot = CrimsonGameModes::GetActiveCustomSlot();
+		const bool savedCustomActive = activeGameMode == GAMEMODEPRESETS::CUSTOM
+			&& activeCustomSlot >= 0
+			&& activeCustomSlot < static_cast<int>(savedModes.size());
+
+		if (activeGameMode == GAMEMODEPRESETS::CUSTOM && !savedCustomActive) {
+			gameModeEntries.push_back({ gameModeData.names[GAMEMODEPRESETS::CUSTOM], 2, 0, -1 });
+		}
+
+		int selectedGameModeEntry = -1;
+		if (activeGameMode < GAMEMODEPRESETS::CUSTOM) {
+			selectedGameModeEntry = activeGameMode;
+		} else if (savedCustomActive) {
+			selectedGameModeEntry = 3 + activeCustomSlot;
+		} else if (activeGameMode == GAMEMODEPRESETS::CUSTOM) {
+			selectedGameModeEntry = static_cast<int>(gameModeEntries.size()) - 1;
+		}
 
 		ImGui::SetNextItemWidth(comboBoxWidth);
 
@@ -15814,54 +15902,63 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 		ImGui::PushStyleColor(ImGuiCol_Text, textColor);;
 
 		context.SelectedGameMode = (UI::UIContext::GameModes)activeCrimsonGameplay.GameMode.preset;
-		auto previewValue = context.SelectedGameMode == UI::UIContext::GameModes::Custom ? modesWCustom[size_t(context.SelectedGameMode)] :
-			modes[size_t(context.SelectedGameMode)];
+		const std::string previewString = (selectedGameModeEntry >= 0 && selectedGameModeEntry < static_cast<int>(gameModeEntries.size()))
+			? gameModeEntries[selectedGameModeEntry].label
+			: std::string("CUSTOM MODE");
+		const char* previewValue = previewString.c_str();
 
 		if (UI::BeginCombo("##Game Mode", previewValue, { 0.5f, 0.5f }, 0.9f)) {
 			ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, { 0.5f, 0.5f });
 
-			for (size_t i = 0; i < modes.size(); i++) {
+			for (size_t i = 0; i < gameModeEntries.size(); i++) {
 				ImU32 headerColor = 0;
 				ImU32 headerHoveredColor = 0;
 				ImU32 headerActiveColor = 0;
 				ImU32 headerTextColor = 0;
 
-				switch (UI::UIContext::GameModes(i)) {
-				case UI::UIContext::GameModes::Vanilla:
-				{
-					headerColor = UI::SwapColorEndianness(0x979797FF);
-					headerHoveredColor = UI::SwapColorEndianness(0x979797CC);
-					headerActiveColor = UI::SwapColorEndianness(0x979797FF);
-					headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
-				}
-				break;
+				if (gameModeEntries[i].kind == 0) {
+					switch (UI::UIContext::GameModes(gameModeEntries[i].mainMode)) {
+					case UI::UIContext::GameModes::Vanilla:
+					{
+						headerColor = UI::SwapColorEndianness(0x979797FF);
+						headerHoveredColor = UI::SwapColorEndianness(0x979797CC);
+						headerActiveColor = UI::SwapColorEndianness(0x979797FF);
+						headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
+					}
+					break;
 
-				case UI::UIContext::GameModes::StyleSwitcher:
-				{
-					headerColor = UI::SwapColorEndianness(0x856E1CFF);
-					headerHoveredColor = UI::SwapColorEndianness(0x856E1CCC);
-					headerActiveColor = UI::SwapColorEndianness(0x856E1CFF);
-					headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
-				}
-				break;
+					case UI::UIContext::GameModes::StyleSwitcher:
+					{
+						headerColor = UI::SwapColorEndianness(0x856E1CFF);
+						headerHoveredColor = UI::SwapColorEndianness(0x856E1CCC);
+						headerActiveColor = UI::SwapColorEndianness(0x856E1CFF);
+						headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
+					}
+					break;
 
-				case UI::UIContext::GameModes::Crimson:
-				{
-					headerColor = UI::SwapColorEndianness(0x821031FF);
-					headerHoveredColor = UI::SwapColorEndianness(0x821031CC);
-					headerActiveColor = UI::SwapColorEndianness(0x821031FF);
-					headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
-				}
-				break;
+					case UI::UIContext::GameModes::Crimson:
+					{
+						headerColor = UI::SwapColorEndianness(0x821031FF);
+						headerHoveredColor = UI::SwapColorEndianness(0x821031CC);
+						headerActiveColor = UI::SwapColorEndianness(0x821031FF);
+						headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
+					}
+					break;
 
-				default:
-				{
-					headerColor = UI::SwapColorEndianness(0xB7B7B7FF);
-					headerHoveredColor = UI::SwapColorEndianness(0xB7B7B7CC);
-					headerActiveColor = UI::SwapColorEndianness(0xB7B7B7FF);
+					default:
+					{
+						headerColor = UI::SwapColorEndianness(0xB7B7B7FF);
+						headerHoveredColor = UI::SwapColorEndianness(0xB7B7B7CC);
+						headerActiveColor = UI::SwapColorEndianness(0xB7B7B7FF);
+						headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
+					}
+					break;
+					}
+				} else {
+					headerColor = UI::SwapColorEndianness(0x4050FFFF);
+					headerHoveredColor = UI::SwapColorEndianness(0x4050FFCC);
+					headerActiveColor = UI::SwapColorEndianness(0x4050FFFF);
 					headerTextColor = UI::SwapColorEndianness(0xFFFFFFFF);
-				}
-				break;
 				}
 
 				ImGui::PushStyleColor(ImGuiCol_Header, headerColor);
@@ -15869,15 +15966,23 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::PushStyleColor(ImGuiCol_HeaderActive, headerActiveColor);
 				ImGui::PushStyleColor(ImGuiCol_Text, headerTextColor);
 
-				bool isSelected = size_t(context.SelectedGameMode) == i;
+				bool isSelected = selectedGameModeEntry == static_cast<int>(i);
 
-				if (ImGui::Selectable(modes[i], isSelected)) {
-					CrimsonGameModes::SetGameModePreset((uint8)i);
-					CrimsonGameplay::AdjustDMC4MobilitySettings();
-					if (activeCrimsonConfig.VisualStyle.tieVisualStyleToGameMode) {
-						CrimsonVisualStyle::SetVisualStylePreset((uint8)i); // maps Vanilla->Classic, SS->Hybrid, Crimso->Modern
+				if (ImGui::Selectable(gameModeEntries[i].label.c_str(), isSelected)) {
+					s_gameModeCodeUi.actionError.clear();
+					ClearGameModeActionFeedback();
+					if (gameModeEntries[i].kind == 0) {
+						const uint8 mainMode = gameModeEntries[i].mainMode;
+						CrimsonGameModes::SetGameModePreset(mainMode);
+						CrimsonGameplay::AdjustDMC4MobilitySettings();
+						if (activeCrimsonConfig.VisualStyle.tieVisualStyleToGameMode) {
+							CrimsonVisualStyle::SetVisualStylePreset(mainMode); // maps Vanilla->Classic, SS->Hybrid, Crimso->Modern
+						}
+						::GUI::save = true;
+					} else if (gameModeEntries[i].kind == 1) {
+						CrimsonGameModes::ApplyCustomMode(gameModeEntries[i].savedIndex);
+						::GUI::save = true;
 					}
-					::GUI::save = true;
 				}
 
 				if (isSelected) {
@@ -15894,6 +15999,145 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 		ImGui::PopStyleColor(3);
 		ImGui::PopFont(); // Pop Benguiat[baseFontSize * 1.7f] from the Game Mode section above
+
+		if (s_gameModeCodeUi.openNamePopup) {
+			ImGui::OpenPopup("##GameModeNamePopup");
+			s_gameModeCodeUi.openNamePopup = false;
+		}
+
+		if (ImGui::IsPopupOpen("##GameModeNamePopup")) {
+			ImGui::SetNextWindowPos(ImVec2(g_uiSize.x * 0.5f, g_uiSize.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		}
+
+		if (ImGui::BeginPopupModal("##GameModeNamePopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+			ImGui::SetWindowFontScale(scaleFactorY);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[baseFontSize * 1.1f]);
+			ImGui::TextUnformatted(s_gameModeCodeUi.nameAction == GameModeNameAction::Rename ? "RENAME CUSTOM MODE" : "SAVE CUSTOM MODE");
+			ImGui::PopFont();
+			ImGui::Separator();
+			ImGui::PushFont(UI::g_ImGuiFont_Roboto[baseFontSize * 0.9f]);
+			ImGui::TextUnformatted("Name (without MODE):");
+			ImGui::PushItemWidth(280.0f * scaleFactorY);
+			if (ImGui::InputText("##CustomModeName", s_gameModeCodeUi.nameBuffer, sizeof(s_gameModeCodeUi.nameBuffer))) {
+				s_gameModeCodeUi.nameError.clear();
+			}
+			ImGui::PopItemWidth();
+			if (!s_gameModeCodeUi.nameError.empty()) {
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+				ImGui::TextUnformatted(s_gameModeCodeUi.nameError.c_str());
+				ImGui::PopStyleColor();
+			}
+			ImGui::Spacing();
+			ImGui::PopFont();
+
+			if (GUI_Button("SAVE")) {
+				std::string error;
+				bool saved = false;
+				switch (s_gameModeCodeUi.nameAction) {
+				case GameModeNameAction::SaveCurrent:
+					saved = CrimsonGameModes::SaveCurrentAsCustomMode(s_gameModeCodeUi.nameBuffer, &error);
+					break;
+				case GameModeNameAction::SavePreview:
+					saved = CrimsonGameModes::SaveCustomModeFromResult(s_gameModeCodeUi.nameBuffer, s_gameModeCodeUi.savedPreview, &error);
+					break;
+				case GameModeNameAction::Rename:
+					saved = CrimsonGameModes::RenameCustomMode(s_gameModeCodeUi.renameSlot, s_gameModeCodeUi.nameBuffer, &error);
+					break;
+				default:
+					break;
+				}
+				if (saved) {
+					ImGui::CloseCurrentPopup();
+				} else {
+					s_gameModeCodeUi.nameError = error.empty() ? "Could not save custom mode." : error;
+				}
+			}
+			ImGui::SameLine();
+			if (GUI_Button("CANCEL")) {
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+		}
+
+		if (s_gameModeCodeUi.openPastePopup) {
+			ImGui::OpenPopup("##GameModePastePopup");
+			s_gameModeCodeUi.openPastePopup = false;
+		}
+
+		if (ImGui::IsPopupOpen("##GameModePastePopup")) {
+			ImGui::SetNextWindowPos(ImVec2(g_uiSize.x * 0.5f, g_uiSize.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+		}
+
+		if (ImGui::BeginPopupModal("##GameModePastePopup", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+			ImGui::SetWindowFontScale(scaleFactorY);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[baseFontSize * 1.1f]);
+			ImGui::TextUnformatted("PASTE MODE CODE");
+			ImGui::PopFont();
+			ImGui::Separator();
+			ImGui::PushFont(UI::g_ImGuiFont_Roboto[baseFontSize * 0.9f]);
+
+			const bool hasHeader = s_gameModeCodeUi.pasteResult.ok
+				|| s_gameModeCodeUi.pasteResult.checksumFailed
+				|| s_gameModeCodeUi.pasteResult.unknownVersion;
+
+			if (s_gameModeCodeUi.pasteResult.checksumFailed) {
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+				ImGui::TextUnformatted("Checksum failed");
+				ImGui::PopStyleColor();
+			}
+			if (s_gameModeCodeUi.pasteResult.unknownVersion) {
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+				ImGui::Text("Unknown version (%u)", static_cast<unsigned int>(s_gameModeCodeUi.pasteResult.version));
+				ImGui::PopStyleColor();
+			}
+			if (s_gameModeCodeUi.pasteResult.invalidFormat) {
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+				ImGui::TextUnformatted("Invalid mode code");
+				ImGui::PopStyleColor();
+			}
+			if (hasHeader) {
+				ImGui::Text("Base mode: %s", CrimsonGameModeCodes::GetBaseModeName(s_gameModeCodeUi.pasteResult.baseMode));
+			}
+			if (s_gameModeCodeUi.pasteResult.ok) {
+				ImGui::Text("Changed settings: %u", static_cast<unsigned int>(s_gameModeCodeUi.pasteResult.changedCount));
+				if (s_gameModeCodeUi.pasteResult.unknownCount > 0) {
+					ImGui::Text("%u settings not recognized", static_cast<unsigned int>(s_gameModeCodeUi.pasteResult.unknownCount));
+				}
+				if (s_gameModeCodeUi.pasteResult.outOfRangeCount > 0) {
+					ImGui::Text("%u values out of range", static_cast<unsigned int>(s_gameModeCodeUi.pasteResult.outOfRangeCount));
+				}
+			}
+
+			ImGui::Spacing();
+			ImGui::PopFont();
+
+			GUI_PushDisable(!s_gameModeCodeUi.pasteResult.ok);
+			if (GUI_Button("APPLY")) {
+				CrimsonGameModes::ApplyDecodedGameMode(s_gameModeCodeUi.pasteResult);
+				if (activeCrimsonConfig.VisualStyle.tieVisualStyleToGameMode
+					&& activeCrimsonGameplay.GameMode.preset < GAMEMODEPRESETS::CUSTOM) {
+					CrimsonVisualStyle::SetVisualStylePreset(activeCrimsonGameplay.GameMode.preset);
+				}
+				::GUI::save = true;
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::SameLine();
+			if (GUI_Button("SAVE AS CUSTOM MODE")) {
+				s_gameModeCodeUi.savedPreview = s_gameModeCodeUi.pasteResult;
+				s_gameModeCodeUi.nameAction = GameModeNameAction::SavePreview;
+				s_gameModeCodeUi.renameSlot = -1;
+				s_gameModeCodeUi.nameBuffer[0] = '\0';
+				s_gameModeCodeUi.nameError.clear();
+				s_gameModeCodeUi.openNamePopup = true;
+				ImGui::CloseCurrentPopup();
+			}
+			GUI_PopDisable(!s_gameModeCodeUi.pasteResult.ok);
+			ImGui::SameLine();
+			if (GUI_Button("CANCEL")) {
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+		}
 
 		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[baseFontSize * 0.9f]);
 		float visualStyleComboBoxWidth = width * 0.4f;
@@ -16039,6 +16283,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 			ImGui::PopFont();
 		}
 
+		float logoBottomY = 0.0f;
 		const Texture2DD3D11* pMainLogo = nullptr;
 		{
 			static const Texture2DD3D11 vanillaLogo(g_Image_VanillaLogo.GetRGBAData(), g_Image_VanillaLogo.GetWidth(), g_Image_VanillaLogo.GetHeight(), pDevice);
@@ -16071,6 +16316,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 			ImGui::SetCursorPos(ImGui::GetCursorPos() + ImVec2{ (cntRegion.GetWidth() - pMainLogo->GetWidth()) * align, heightOffset });
 
 			ImGui::Image(*pMainLogo, pMainLogo->GetSize());
+			logoBottomY = ImGui::GetItemRectMax().y - cntWindow->Pos.y + ImGui::GetScrollY();
 		}
 
 		// Bottom text
@@ -16082,7 +16328,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 			auto descriptionVanilla =
 				u8"• No Style Switching\n"
-				u8"• Weapons Slots Restricted (2-Slots).\n"
+				u8"• Weapons Slots Restricted (2-Slots).\n";
 			
 			auto descriptionStyleSwitcher =
 				u8"• Style Switching\n"
@@ -16144,6 +16390,141 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				break;
 			}
 
+			ImGui::PopFont();
+		}
+
+		{
+			if (ImGui::GetCursorPosY() < logoBottomY) {
+				ImGui::SetCursorPosY(logoBottomY);
+			}
+
+			// GUI_Button forces its own 1.1x font, so keep the smaller font and match its ID/save behavior here
+			auto GameModeActionButton = [](const char* label) {
+				UI::PushID();
+				const bool clicked = ImGui::Button(label);
+				UI::PopID();
+				if (clicked) {
+					::GUI::save = true;
+				}
+				return clicked;
+			};
+
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[baseFontSize * 0.85f]);
+			const ImVec2 actionPadding(style.FramePadding.x * 0.75f, style.FramePadding.y);
+			const ImVec2 actionSpacing(spacing.x * 0.75f, spacing.y * 0.5f);
+			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, actionPadding);
+			ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, actionSpacing);
+
+			auto actionButtonWidth = [&](const char* label) {
+				return ImGui::CalcTextSize(label).x + actionPadding.x * 2.0f;
+			};
+
+			{
+				const char* copyLabel = "COPY CODE";
+				const char* pasteLabel = "PASTE CODE";
+				const float rowWidth = actionButtonWidth(copyLabel) + actionButtonWidth(pasteLabel) + actionSpacing.x;
+				ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (cntRegion.GetWidth() - rowWidth) * align);
+
+				if (GameModeActionButton(copyLabel)) {
+					ClearGameModeActionFeedback();
+					const std::string code = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
+					ImGui::SetClipboardText(code.c_str());
+				}
+				ImGui::SameLine();
+				if (GameModeActionButton(pasteLabel)) {
+					ClearGameModeActionFeedback();
+					const char* clipboard = ImGui::GetClipboardText();
+					s_gameModeCodeUi.pasteCode = clipboard ? clipboard : "";
+					s_gameModeCodeUi.pasteResult = CrimsonGameModeCodes::Decode(s_gameModeCodeUi.pasteCode);
+					s_gameModeCodeUi.openPastePopup = true;
+				}
+			}
+			{
+				const uint8 activeMode = activeCrimsonGameplay.GameMode.preset;
+				const int activeSlot = CrimsonGameModes::GetActiveCustomSlot();
+				std::vector<const char*> labels;
+
+				if (activeMode < GAMEMODEPRESETS::CUSTOM) {
+					labels.push_back("RESET OPTIONS");
+				} else if (activeSlot >= 0) {
+					labels.push_back("RENAME");
+					labels.push_back("OVERWRITE");
+					labels.push_back("DELETE");
+				} else {
+					labels.push_back("SAVE CUSTOM MODE");
+				}
+
+				if (!labels.empty()) {
+					float rowWidth = 0.0f;
+					for (size_t i = 0; i < labels.size(); ++i) {
+						if (i > 0) {
+							rowWidth += actionSpacing.x;
+						}
+						rowWidth += actionButtonWidth(labels[i]);
+					}
+					ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (cntRegion.GetWidth() - rowWidth) * align);
+
+					for (size_t i = 0; i < labels.size(); ++i) {
+						if (i > 0) {
+							ImGui::SameLine();
+						}
+						if (GameModeActionButton(labels[i])) {
+							s_gameModeCodeUi.actionError.clear();
+							ClearGameModeActionFeedback();
+							if (activeMode < GAMEMODEPRESETS::CUSTOM) {
+								CrimsonGameModes::ResetGameModeOptions(activeMode);
+								::GUI::save = true;
+							} else if (activeSlot >= 0) {
+								if (i == 0) {
+									s_gameModeCodeUi.nameAction = GameModeNameAction::Rename;
+									s_gameModeCodeUi.renameSlot = activeSlot;
+									const auto& saved = CrimsonGameModes::GetSavedCustomModes();
+									std::snprintf(s_gameModeCodeUi.nameBuffer, sizeof(s_gameModeCodeUi.nameBuffer), "%s", saved[activeSlot].name.c_str());
+									s_gameModeCodeUi.nameError.clear();
+									s_gameModeCodeUi.openNamePopup = true;
+								} else if (i == 1) {
+									std::string error;
+									const std::string previousCode = CrimsonGameModes::GetSavedCustomModes()[activeSlot].code;
+									if (!CrimsonGameModes::OverwriteCustomMode(activeSlot, &error)) {
+										s_gameModeCodeUi.actionError = error.empty() ? "Could not overwrite custom mode." : error;
+									} else if (CrimsonGameModes::GetSavedCustomModes()[activeSlot].code != previousCode) {
+										s_gameModeCodeUi.actionFeedback = "New settings for " + CrimsonGameModes::GetCustomModeDisplayName(activeSlot) + " saved successfully.";
+										s_gameModeCodeUi.actionFeedbackUntil = ImGui::GetTime() + 4.0;
+									}
+								} else {
+									std::string error;
+									if (!CrimsonGameModes::DeleteCustomMode(activeSlot, &error)) {
+										s_gameModeCodeUi.actionError = error.empty() ? "Could not delete custom mode." : error;
+									}
+								}
+							} else {
+								s_gameModeCodeUi.nameAction = GameModeNameAction::SaveCurrent;
+								s_gameModeCodeUi.renameSlot = -1;
+								s_gameModeCodeUi.nameBuffer[0] = '\0';
+								s_gameModeCodeUi.nameError.clear();
+								s_gameModeCodeUi.openNamePopup = true;
+							}
+						}
+					}
+				}
+			}
+			if (!s_gameModeCodeUi.actionError.empty()) {
+				ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.35f, 0.35f, 1.0f));
+				ImGui::TextUnformatted(s_gameModeCodeUi.actionError.c_str());
+				ImGui::PopStyleColor();
+			}
+			if (!s_gameModeCodeUi.actionFeedback.empty()) {
+				if (ImGui::GetTime() < s_gameModeCodeUi.actionFeedbackUntil) {
+					const float feedbackWidth = ImGui::CalcTextSize(s_gameModeCodeUi.actionFeedback.c_str()).x;
+					ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (cntRegion.GetWidth() - feedbackWidth) * align);
+					ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.35f, 1.0f, 0.35f, 1.0f));
+					ImGui::TextUnformatted(s_gameModeCodeUi.actionFeedback.c_str());
+					ImGui::PopStyleColor();
+				} else {
+					ClearGameModeActionFeedback();
+				}
+			}
+			ImGui::PopStyleVar(2);
 			ImGui::PopFont();
 		}
 

@@ -259,6 +259,8 @@ file(GLOB MAIN_SRC
     CrimsonFileHandling.hpp	
     CrimsonFX.cpp
     CrimsonFX.hpp
+    CrimsonGameModeCodes.cpp
+    CrimsonGameModeCodes.hpp
     CrimsonGameModes.cpp
     CrimsonGameModes.hpp
     CrimsonGameplay.cpp
