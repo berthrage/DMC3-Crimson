@@ -86,6 +86,13 @@ namespace CrimsonDetours {
 		decltype(&CrimsonFX::ScaleDoppelgangerFluxAlpha) g_ScaleDoppelgangerFluxAlpha_Call;
 		void ScaleDoppelgangerFluxAlphaDetour();
 
+		// MistPass
+		uintptr_t g_MistPass_ReturnAddr;
+		uintptr_t g_MistPass_SkipAddr;
+		uintptr_t g_MistPass_MaskAddr;
+		bool g_MistPass_Disable = false;
+		void MistPassDetour();
+
 		std::uint64_t g_ActorHitOverlay_ReturnAddrs[4];
 		decltype(&ApplyHitModelEffect) g_ActorHitOverlay_Call;
 		void ActorHitResetOverlayDetour();
@@ -2190,6 +2197,16 @@ void InitDetours() {
 	if (!scaleDoppelgangerFluxAlphaHook->Toggle(true)) {
 		Log("Doppelganger flux: couldn't hook model draw alpha");
 	}
+
+	// ProcFogPass_sub_14003FC60, skips only the mist draw so the builder and teleports stay vanilla
+	// dmc3.exe+3FCAE - F6 05 EB 0E 52 00 20 - test byte ptr [EfxPostEffectMask_140560BA0], 20h
+	// dmc3.exe+3FCB5 - 0F 84 84 04 00 00 - jz dmc3.exe+4013F
+	static std::unique_ptr<Utility::Detour_t> MistPassHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x3FCAE, &MistPassDetour, 13);
+	g_MistPass_ReturnAddr = MistPassHook->GetReturnAddress();
+	g_MistPass_SkipAddr = (uintptr_t)appBaseAddr + 0x4013F;
+	g_MistPass_MaskAddr = (uintptr_t)appBaseAddr + 0x560BA0;
+	MistPassHook->Toggle(true);
 
 	// CameraHittingWallDetection
 	// dmc3.exe+60301 - 45 8B F7              - mov r14d,r15d

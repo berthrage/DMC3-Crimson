@@ -860,6 +860,7 @@ void DisableBloomEffect(bool enable) {
 }
 
 
+// Don't use, kills the mist instance build and stalls the mission 7 teleport. Mist is toggled at draw time now.
 void DisableFogMistEffect(bool enable) {
 	static bool run = false;
 
@@ -875,6 +876,8 @@ void DisableFogMistEffect(bool enable) {
 	else {
 		_patch((char*)(appBaseAddr + 0x3155D1), (char*)"\xE8\xCA\x40\x00\x00", 5);
 	}
+
+	run = enable;
 }
 
 void DisableWarpingEffect(bool enable) {
@@ -900,7 +903,7 @@ void DisableAllBlendingEffects(bool enable) {
 
 	// If the function has already run in the current state, return early
 
-	// From RenderBlendingEffects_sub_140315820:
+	// From SubmitBlendingEffectDraw_sub_140315B00:
 	// dmc3.exe+315BA4 - 75 07                 - jne dmc3.exe+315BAD
 	
 	if (run == enable) {

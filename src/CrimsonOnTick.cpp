@@ -38,6 +38,7 @@
 #include "CrimsonGameplay.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonBlendingEffects.hpp"
 
 
 namespace CrimsonOnTick {
@@ -636,14 +637,12 @@ void DisableBlendingEffectsController() {
 	if (eventData.event == EVENT::INIT || eventData.event == EVENT::MAIN || eventData.event == EVENT::PAUSE ||
 		eventData.event == EVENT::ITEM || eventData.event == EVENT::DEATH || eventData.event == EVENT::MESSAGE ||
 		eventData.event == EVENT::STATUS) {
-		CrimsonPatches::DisableGhostingEffect(!activeCrimsonConfig.System.BlendingEffects.ghosting);
+		CrimsonPatches::DisableGhostingEffect(!CrimsonBlendingEffects::GhostingOn());
 		CrimsonPatches::DisableColorFilterEffect(!activeCrimsonConfig.System.BlendingEffects.colorFilter);
 		CrimsonPatches::DisableBloomEffect(!activeCrimsonConfig.System.BlendingEffects.bloom);
-		//CrimsonPatches::DisableFogMistEffect(!activeCrimsonConfig.System.BlendingEffects.fogMist);
-		// Fog/Mist disabling is currently buggy and can stop teleports at mission 7 start,
-		// needs more testing before we can safely enable it for users.
 		CrimsonPatches::DisableWarpingEffect(!activeCrimsonConfig.System.BlendingEffects.warp);
 		CrimsonPatches::DisableAllBlendingEffects(activeCrimsonConfig.System.BlendingEffects.disableAll);
+		CrimsonBlendingEffects::Apply(true);
 	}
 	else {
 		CrimsonPatches::DisableGhostingEffect(false);
@@ -651,6 +650,7 @@ void DisableBlendingEffectsController() {
 		CrimsonPatches::DisableBloomEffect(false);
 		CrimsonPatches::DisableWarpingEffect(false);
 		CrimsonPatches::DisableAllBlendingEffects(false);
+		CrimsonBlendingEffects::Apply(false);
 	}
 }
 

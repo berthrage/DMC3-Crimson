@@ -834,21 +834,26 @@ struct CrimsonConfig {
 		// Button prompt files live under Crimson\assets\buttons
 		std::string buttonPrompts = "Xbox";
 
-		struct BlendingEffects {			bool ghosting = false;
+		struct BlendingEffects {
+			bool ghosting = false;
+			bool ghostingTint = true;
 			bool colorFilter = true;
 			bool bloom = true;
 			bool fogMist = true;
 			bool warp = true;
+			bool depthOfField = true;
 			bool disableAll = false;
 
 			template <typename Self = BlendingEffects>
 			static constexpr auto Metadata() {
 				return std::make_tuple(
 					std::make_pair("ghosting", &Self::ghosting),
+					std::make_pair("ghostingTint", &Self::ghostingTint),
 					std::make_pair("colorFilter", &Self::colorFilter),
 					std::make_pair("bloom", &Self::bloom),
 					std::make_pair("fogMist", &Self::fogMist),
 					std::make_pair("warp", &Self::warp),
+					std::make_pair("depthOfField", &Self::depthOfField),
 					std::make_pair("disableAll", &Self::disableAll)
 				);
 			}

@@ -32,6 +32,7 @@
 #include "CrimsonPatches.hpp"
 #include "CrimsonInput.hpp"
 #include "CrimsonConfig.hpp"
+#include "CrimsonBlendingEffects.hpp"
 
 // Splitscreen works by multiplexing in time: each frame is a normal single-camera
 // frame, built for one player, and stored. The most recent frame of every player is
@@ -608,7 +609,7 @@ bool CreateCells(Render* render, const D3D11_TEXTURE2D_DESC& frameDesc, bool qua
 }
 
 bool GhostingEnabled() {
-	return activeCrimsonConfig.System.BlendingEffects.ghosting && !activeCrimsonConfig.System.BlendingEffects.disableAll;
+	return CrimsonBlendingEffects::GhostingOn() && activeCrimsonConfig.System.BlendingEffects.ghosting && !activeCrimsonConfig.System.BlendingEffects.disableAll;
 }
 
 bool CreateGhostViews(ID3D11Device* device, const D3D11_TEXTURE2D_DESC& frameDesc) {

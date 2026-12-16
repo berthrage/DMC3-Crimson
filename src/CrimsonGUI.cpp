@@ -12216,11 +12216,13 @@ void SystemSection(size_t defaultFontSize) {
 
 				GUI_PushDisable(activeCrimsonConfig.System.BlendingEffects.disableAll);
 
-				GUI_Checkbox2("Ghosting", activeCrimsonConfig.System.BlendingEffects.ghosting,
+				GUI_Checkbox2("Ghosting Trail", activeCrimsonConfig.System.BlendingEffects.ghosting,
 					queuedCrimsonConfig.System.BlendingEffects.ghosting);
 				if (ImGui::IsItemHovered()) {
 					ImGui::SetTooltip("PS2-like Ghosting Blur present in some scenes, making the game feel kind of ethereal in movement.\n"
-						"This toggle won't apply to screen transitions or cutscenes. Needs room reload to apply.\n"
+						"The motion trail part of Ghosting, previous frames blended over the current one.\n"
+						"This toggle won't apply to screen transitions or cutscenes.\n"
+						"Turning it off keeps only the room's color tint.\n"
 						"WARNING: Keeping this disabled is recommended for a smoother, lag-free gameplay feel. -Berthrage.");
 				}
 
@@ -12230,7 +12232,7 @@ void SystemSection(size_t defaultFontSize) {
 					queuedCrimsonConfig.System.BlendingEffects.colorFilter);
 				if (ImGui::IsItemHovered()) {
 					ImGui::SetTooltip("Color filter applied in some scenes.\n" 
-						"This toggle won't apply to screen transitions or cutscenes. Needs room reload to apply.");
+						"This toggle won't apply to screen transitions or cutscenes.");
 				}
 
 				ImGui::TableNextColumn();
@@ -12238,24 +12240,41 @@ void SystemSection(size_t defaultFontSize) {
 				GUI_Checkbox2("Bloom", activeCrimsonConfig.System.BlendingEffects.bloom,
 					queuedCrimsonConfig.System.BlendingEffects.bloom);
 				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("This toggle won't apply to screen transitions or cutscenes. Needs room reload to apply.");
+					ImGui::SetTooltip("This toggle won't apply to screen transitions or cutscenes.");
 				}
 
 				ImGui::TableNextColumn();
 
-				// Buggy, it's stopping teleports at mission 7, needs testing before it gets enabled again for users
-// 				GUI_Checkbox2("Fog / Mist", activeCrimsonConfig.System.BlendingEffects.fogMist,
-// 					queuedCrimsonConfig.System.BlendingEffects.fogMist);
-// 				if (ImGui::IsItemHovered()) {
-// 					ImGui::SetTooltip("This toggle won't apply to screen transitions or cutscenes. Needs room reload to apply.");
-// 				}
-// 
-// 				ImGui::TableNextColumn();
+				GUI_Checkbox2("Fog / Mist", activeCrimsonConfig.System.BlendingEffects.fogMist,
+					queuedCrimsonConfig.System.BlendingEffects.fogMist);
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Fog and mist present in some scenes.\nThis toggle won't apply to screen transitions or cutscenes.");
+				}
+
+				ImGui::TableNextColumn();
 
 				GUI_Checkbox2("Warping", activeCrimsonConfig.System.BlendingEffects.warp,
 					queuedCrimsonConfig.System.BlendingEffects.warp);
 				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("This toggle won't apply to screen transitions or cutscenes. Needs room reload to apply.");
+					ImGui::SetTooltip("This toggle won't apply to screen transitions or cutscenes.");
+				}
+
+				ImGui::TableNextColumn();
+
+				GUI_Checkbox2("Tint", activeCrimsonConfig.System.BlendingEffects.ghostingTint,
+					queuedCrimsonConfig.System.BlendingEffects.ghostingTint);
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Color tint some rooms add through Ghosting.\n"
+						"Turning it off keeps the trail neutral.");
+				}
+
+				ImGui::TableNextColumn();
+
+				GUI_Checkbox2("Depth of Field", activeCrimsonConfig.System.BlendingEffects.depthOfField,
+					queuedCrimsonConfig.System.BlendingEffects.depthOfField);
+				if (ImGui::IsItemHovered()) {
+					ImGui::SetTooltip("Blurs the far background in scenes that use it.\n"
+						"This toggle won't apply to screen transitions or cutscenes.");
 				}
 
 				ImGui::TableNextColumn();

@@ -1,6 +1,7 @@
 // UNSTUPIFY(Disclaimer: by 5%)... POOOF
 #include "CrimsonEnemyAITarget.hpp"
 #include "CrimsonStageInteraction.hpp"
+#include "CrimsonBlendingEffects.hpp"
 #include "CrimsonCostume.hpp"
 #include "CrimsonMenuInput.hpp"
 #include "CrimsonMouseMenu.hpp"
@@ -349,6 +350,7 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
         CrimsonDetours::ToggleStyleLevellingCCSFix(true);
 		CrimsonEnemyAITarget::EnemyAIMultiplayerTargettingDetours(true);
 		CrimsonStageInteraction::InitHooks();
+		CrimsonBlendingEffects::InitHooks();
 		CrimsonCostume::InitHooks();
 		CrimsonMenuInput::InitHooks();
 		CrimsonMouseMenu::InitHooks();

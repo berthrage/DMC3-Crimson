@@ -5813,6 +5813,33 @@ static_assert(offsetof(CFadeControl, layer) == 0x20);
 // 	Data Vergil;
 // };
 
+// Blending effects system, 16 instances at dmc3.exe+CD9B80.
+struct BlendEffectInstance {
+    uint8 type;             // 0x00 0 free, 1 ghosting, 2 dof, 5 color filter, 8/9 bloom, 0xB warp, 0xD mist
+    uint8 group;            // 0x01
+    uint8 priority;         // 0x02
+    uint8 active;           // 0x03
+    uint16 flags;           // 0x04 bit0 skip, bit2 destroy
+    uint16 paramSize;       // 0x06
+    int32 lastParam;        // 0x08 param hash of the last tick
+    uint16 bufferDirtyMask; // 0x0C one bit per double-buffer slot, a set bit drops that slot's cached commands
+    _(2);
+    void* drawResource;     // 0x10
+    uint32 ghostColor;      // 0x18 R, G, B, A bytes
+    int32 ghostTop;         // 0x1C
+    int32 ghostBottom;      // 0x20
+    int32 ghostLeft;        // 0x24
+    int32 ghostRight;       // 0x28 0..4000
+    _(0x254);
+};
+
+static_assert(offsetof(BlendEffectInstance, flags) == 0x04);
+static_assert(offsetof(BlendEffectInstance, bufferDirtyMask) == 0x0C);
+static_assert(offsetof(BlendEffectInstance, drawResource) == 0x10);
+static_assert(offsetof(BlendEffectInstance, ghostColor) == 0x18);
+static_assert(offsetof(BlendEffectInstance, ghostRight) == 0x28);
+static_assert(sizeof(BlendEffectInstance) == 0x280);
+
 #pragma pack(pop)
 
 #undef _

@@ -4,6 +4,7 @@ set(MASM_SRC
     masm/ButtonPromptTexture.asm
     masm/GuardGravity.asm
     masm/AddToMirageGauge.asm
+    masm/MistPass.asm
     masm/ActorHitOverlay.asm
     masm/AirRisingDragonDetours.asm
     masm/CameraHittingWall.asm
@@ -364,6 +365,8 @@ file(GLOB MAIN_SRC
     CrimsonMenuAnimation.hpp
     CrimsonStageInteraction.cpp
     CrimsonStageInteraction.hpp
+    CrimsonBlendingEffects.cpp
+    CrimsonBlendingEffects.hpp
     CrimsonCostume.cpp
     CrimsonCostume.hpp
     DMC3VideoAudio.cpp
