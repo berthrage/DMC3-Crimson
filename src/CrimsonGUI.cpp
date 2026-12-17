@@ -11242,6 +11242,14 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 		}
 	}
 
+	if (CrimsonFiles::IsCrimsonHUD2(activeCrimsonConfig.HudOptions.selectedHUD)) {
+		GUI_Checkbox2("Compass Smoke matches Style Color", activeCrimsonConfig.CrimsonHudAddons.compassSmokeMatchesStyleColor,
+			queuedCrimsonConfig.CrimsonHudAddons.compassSmokeMatchesStyleColor);
+		if (ImGui::IsItemHovered()) {
+			ImGui::SetTooltip("Dante HUD 2.0. Compass smoke uses the Style Switch Flux colors when on, fixed crimson when off.");
+		}
+	}
+
 	ImGui::Text("");
 
 	GUI_PushDisable(!activeConfig.Actor.enable);

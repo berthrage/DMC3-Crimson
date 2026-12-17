@@ -5576,7 +5576,9 @@ static void DanteHUD2RenderView(int view) {
 	if (actor && !s_DanteHUD2FreezeValues) {
 		DanteHUD2UpdateFromActor(instance, view, actor);
 	}
-	hud.SetCompassSmokeColor(DanteHUD2StyleColor(instance.lastAppliedStyle));
+	hud.SetCompassSmokeColor(activeCrimsonConfig.CrimsonHudAddons.compassSmokeMatchesStyleColor
+		? DanteHUD2StyleColor(instance.lastAppliedStyle)
+		: glm::vec4(252.0f / 255.0f, 43.0f / 255.0f, 51.0f / 255.0f, 1.0f));
 	hud.OnUpdate((double)CrimsonClock::DeltaTime());
 
 	CrimsonHUD2Present(view, hud);
@@ -6687,7 +6689,7 @@ void DanteHUD2TuningWindow(bool* open) {
 	if (ImGui::CollapsingHeader("Compass smoke")) {
 		if (s_DanteHUD2[0].hud) {
 			ImGui::TextWrapped("Path is relative to the game folder. Effect units are centered on the compass, y up, front view. "
-				"Author it white, it is tinted with the style color.");
+				"Author it white, it is tinted with the Style Switch Flux colors when Compass Smoke matches Style Color is on, otherwise crimson.");
 			s_DanteHUD2[0].hud->DrawCompassSmokeControls();
 		} else {
 			ImGui::TextWrapped("The HUD has not been created yet, it is created the first time it shows in game.");

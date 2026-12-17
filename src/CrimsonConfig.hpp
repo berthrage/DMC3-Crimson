@@ -246,6 +246,7 @@ struct CrimsonConfig {
 		bool lockOnMultiplayerCharacterColor[PLAYER_COUNT] = {};
 		std::string selectedStyleRanks = "Crimson";
 		std::string selectedStyleRanksAccolades = "1 - DMC3Default";
+		bool compassSmokeMatchesStyleColor = true;
 
 		template <typename Self = CrimsonHudAddons>
 		static constexpr auto Metadata() {
@@ -268,7 +269,8 @@ struct CrimsonConfig {
 				std::make_pair("lockOnVergilColor", &Self::lockOnVergilColor),
 				std::make_pair("lockOnMultiplayerCharacterColor", &Self::lockOnMultiplayerCharacterColor),
 				std::make_pair("selectedStyleRanks", &Self::selectedStyleRanks),
-				std::make_pair("selectedStyleRanksAccolades", &Self::selectedStyleRanksAccolades)
+				std::make_pair("selectedStyleRanksAccolades", &Self::selectedStyleRanksAccolades),
+				std::make_pair("compassSmokeMatchesStyleColor", &Self::compassSmokeMatchesStyleColor)
 			);
 		}
 	} CrimsonHudAddons;
