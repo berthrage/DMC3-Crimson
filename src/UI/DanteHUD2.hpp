@@ -88,6 +88,8 @@ public: // Controls
 	void SetStyleLevelVisible(bool visible);
 	// Hides a style's initials on the compass while it isn't the active style (locked or unavailable styles).
 	void SetStyleInitialsVisible(Style_t style, bool visible);
+	static constexpr float kDefaultInactiveStyleLetterBrightness = 0.77f;
+	void SetInactiveStyleLetterBrightness(float brightness);
 
 	// Todo: Give these animations
 	void SetHPVitalityAmount(float vit); // 0.0f to 1.0f
@@ -254,6 +256,7 @@ private: // Members
 	bool m_StraightHPBarOffset{ false };
 	bool m_StyleLevelVisible{ true };
 	std::array<bool, (size_t)Style_t::SIZE> m_StyleInitialsVisible{ true, true, true, true, true, true, true };
+	float m_InactiveStyleLetterBrightness{ kDefaultInactiveStyleLetterBrightness };
 
 	SpriteIndices m_SpriteIndices;
 

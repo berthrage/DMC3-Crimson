@@ -128,6 +128,11 @@ bool IsSecondaryStyle(Style_t style)
 	return style == Style_t::Darkslayer || style == Style_t::Quicksilver || style == Style_t::Doppleganger;
 }
 
+float GetStyleLetterFlashDuration(Style_t style)
+{
+	return IsSecondaryStyle(style) ? 2.0f * kSwitchDuration : kSwitchDuration;
+}
+
 CompassSlot_t GetStyleSlot(Style_t style)
 {
 	switch (style)
@@ -231,7 +236,7 @@ void DanteHUD2::OnUpdate(double ts)
 	if (m_StyleSwitchActive)
 	{
 		m_StyleSwitchTime += dt;
-		if (m_StyleSwitchTime >= kSwitchDuration)
+		if (m_StyleSwitchTime >= GetStyleLetterFlashDuration(m_ActiveStyle))
 			m_StyleSwitchActive = false;
 	}
 
@@ -388,6 +393,24 @@ bool DanteHUD2::OnDraw()
 	// Animation and group transforms only live for this draw, the HP updates keep re-translating sprites from the base layout.
 	std::vector<SavedSprite> saved;
 
+	if (m_InactiveStyleLetterBrightness != 1.0f)
+	{
+		const CompassSlot_t activeSlot = GetStyleSlot(m_ActiveStyle);
+		for (size_t slot = 0; slot < (size_t)CompassSlot_t::SIZE; slot++)
+		{
+			if ((CompassSlot_t)slot == activeSlot)
+				continue;
+
+			const size_t idx = m_SpriteIndices.GetCompassNameSlotIdx((CompassSlot_t)slot);
+			if (m_pSpriteBatch->GetOpacity(idx) <= 0.0f)
+				continue;
+
+			saved.push_back({ idx, m_pSpriteBatch->GetTranslation(idx), m_pSpriteBatch->GetScale(idx),
+				m_pSpriteBatch->GetOpacity(idx), m_pSpriteBatch->GetBrightness(idx), m_pSpriteBatch->GetTint(idx) });
+			m_pSpriteBatch->SetBrightness(idx, m_pSpriteBatch->GetBrightness(idx) * m_InactiveStyleLetterBrightness);
+		}
+	}
+
 	ApplyStyleSwitchAnimation(saved);
 
 	for (size_t g = 0; g < (size_t)Group_t::SIZE; g++)
@@ -484,6 +507,19 @@ void DanteHUD2::ApplyStyleSwitchAnimation(std::vector<SavedSprite>& saved)
 		return;
 
 	const float t = m_StyleSwitchTime;
+	const size_t activeLetterIdx = m_SpriteIndices.GetCompassNameSlotIdx(activeSlot);
+
+	save(activeLetterIdx);
+	if (m_ActiveStyle < Style_t::SIZE)
+	{
+		const float k = glm::clamp(t / GetStyleLetterFlashDuration(m_ActiveStyle), 0.0f, 1.0f);
+		const glm::vec3 tint = glm::mix(kCenterFlashTints[(size_t)m_ActiveStyle], glm::vec3(1.0f), k);
+
+		m_pSpriteBatch->TintTo(activeLetterIdx, m_pSpriteBatch->GetTint(activeLetterIdx) * glm::vec4(tint, 1.0f));
+	}
+
+	if (t >= kSwitchDuration)
+		return;
 
 	if (m_ActiveStyle < Style_t::SIZE)
 	{
@@ -497,11 +533,8 @@ void DanteHUD2::ApplyStyleSwitchAnimation(std::vector<SavedSprite>& saved)
 
 	if (IsSecondaryStyle(m_ActiveStyle))
 	{
-		const size_t idx = m_SpriteIndices.GetCompassNameSlotIdx(activeSlot);
-
-		save(idx);
-		m_pSpriteBatch->SetOpacity(idx, m_pSpriteBatch->GetOpacity(idx) * SampleKeys(kSecondaryFadeKeys, t));
-		m_pSpriteBatch->ScaleTo(idx, m_pSpriteBatch->GetScale(idx) * SampleKeys(kSecondaryScaleKeys, t));
+		m_pSpriteBatch->SetOpacity(activeLetterIdx, m_pSpriteBatch->GetOpacity(activeLetterIdx) * SampleKeys(kSecondaryFadeKeys, t));
+		m_pSpriteBatch->ScaleTo(activeLetterIdx, m_pSpriteBatch->GetScale(activeLetterIdx) * SampleKeys(kSecondaryScaleKeys, t));
 	}
 	else
 	{
@@ -512,9 +545,10 @@ void DanteHUD2::ApplyStyleSwitchAnimation(std::vector<SavedSprite>& saved)
 		const float amount = SampleKeys(kPopKeys, t) * kPopAmplitude;
 		const glm::vec3 offset = { dir.x * amount * aspectFix, dir.y * amount, 0.0f };
 
-		for (const size_t idx : { m_SpriteIndices.GetCompassNameSlotIdx(activeSlot), m_SpriteIndices.GetCompassStyleShatteredBGIdx() })
+		const size_t shatteredBGIdx = m_SpriteIndices.GetCompassStyleShatteredBGIdx();
+		save(shatteredBGIdx);
+		for (const size_t idx : { activeLetterIdx, shatteredBGIdx })
 		{
-			save(idx);
 			m_pSpriteBatch->TranslateTo(idx, m_pSpriteBatch->GetTranslation(idx) + offset);
 		}
 	}
@@ -852,6 +886,11 @@ void DanteHUD2::SetStyleLevelVisible(bool visible)
 
 	m_StyleLevelVisible = visible;
 	m_pSpriteBatch->SetOpacity(m_SpriteIndices.GetStyleExpBarLevelIdx(), visible ? 1.0f : 0.0f);
+}
+
+void DanteHUD2::SetInactiveStyleLetterBrightness(float brightness)
+{
+	m_InactiveStyleLetterBrightness = brightness;
 }
 
 void DanteHUD2::SetStyleInitialsVisible(Style_t style, bool visible)

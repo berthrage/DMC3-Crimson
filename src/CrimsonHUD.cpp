@@ -5415,6 +5415,7 @@ static ImVec2 DanteHUD2Origin(int view, const DanteHUD2Layout& layout) {
 }
 
 static bool s_DanteHUD2FreezeValues = false;
+static float s_DanteHUD2InactiveStyleLetterBrightness = HUD::Dante::DanteHUD2::kDefaultInactiveStyleLetterBrightness;
 static bool s_DanteHUD2ForceVisible = false;
 static bool s_DanteHUD2ShowBounds = false;
 
@@ -5576,6 +5577,7 @@ static void DanteHUD2RenderView(int view) {
 	if (actor && !s_DanteHUD2FreezeValues) {
 		DanteHUD2UpdateFromActor(instance, view, actor);
 	}
+	hud.SetInactiveStyleLetterBrightness(s_DanteHUD2InactiveStyleLetterBrightness);
 	hud.SetCompassSmokeColor(activeCrimsonConfig.CrimsonHudAddons.compassSmokeMatchesStyleColor
 		? DanteHUD2StyleColor(instance.lastAppliedStyle)
 		: glm::vec4(252.0f / 255.0f, 43.0f / 255.0f, 51.0f / 255.0f, 1.0f));
@@ -6631,6 +6633,11 @@ void DanteHUD2TuningWindow(bool* open) {
 		ImGui::SetClipboardText(code.c_str());
 	}
 
+	ImGui::Separator();
+	ImGui::SliderFloat("Unselected style letter brightness (Dante)", &s_DanteHUD2InactiveStyleLetterBrightness, 0.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("%.2f = default, 1.00 = no adjustment. The selected style letter is unaffected.", HUD::Dante::DanteHUD2::kDefaultInactiveStyleLetterBrightness);
+	}
 	ImGui::Separator();
 	if (ImGui::CollapsingHeader("Hybrid Weapon Wheel view")) {
 		ImGui::TextWrapped("Hybrid Weapon Wheel view size, horizontal pair spacing, shared-camera MP spacing, strip Y offset, radial hold delay, fade delay and fade-out duration, plus per-weapon icon rotation offsets in degrees for both the linear and radial wheels. Shared by every wheel for this session.");
