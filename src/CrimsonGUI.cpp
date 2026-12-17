@@ -12362,8 +12362,8 @@ void TrainingSection() {
 #pragma region Training
 
 void SoundSection(size_t defaultFontSize) {
-	const char* changeGunNewNames[] = { "DMC3 Default", "Crimson" };
-	const char* changeDevilArmNewNames[] = { "DMC3 Default", "Crimson" };
+	const char* changeGunNewNames[] = { "DMC3 Default", "DMC3/4" };
+	const char* changeDevilArmNewNames[] = { "DMC3 Default", "DMC3/4" };
 
 	const char* styleSwitchNewNames[] = { "DMC3 Switch", "Crimson" };
 

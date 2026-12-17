@@ -614,8 +614,8 @@ struct CrimsonConfig {
 	} Memlimit;
 
 	struct SFX {
-		uint8 changeGunNew = 1;
-		uint8 changeDevilArmNew = 1;
+		uint8 changeGunNew = 0;
+		uint8 changeDevilArmNew = 0;
 		uint8 changeWeaponEffectVolume = 100;
 		uint8 styleChangeNew = 1;
 		uint8 styleChangeVolume = 100;
