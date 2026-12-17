@@ -1,4 +1,5 @@
 set(MASM_SRC
+    masm/ResetAirStingerOnLanding.asm
     masm/CommonMacros.inc
     masm/SampleMod.asm
     masm/ButtonPromptTexture.asm

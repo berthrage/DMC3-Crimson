@@ -8625,6 +8625,7 @@ void ResetSkyStar(PlayerActorData& actorData) {
 
     bool inAir     = (actorData.state & STATE::IN_AIR);
     bool lastInAir = (actorData.lastState & STATE::IN_AIR);
+    auto event     = actorData.eventData[0].event;
 
     DebugLog("action     %u", actorData.action);
     DebugLog("lastAction %u", actorData.lastAction);
@@ -8635,8 +8636,11 @@ void ResetSkyStar(PlayerActorData& actorData) {
     auto& actionTimer = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
 	auto& airCounts = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].airCounts : crimsonPlayer[playerIndex].airCountsClone;
 
-    if (actorData.eventData[0].event == ACTOR_EVENT::JUMP_CANCEL) {
+    if ((event == ACTOR_EVENT::JUMP) || (event == ACTOR_EVENT::JUMP_CANCEL)) {
         actorData.newAirStingerCount = 0;
+    }
+
+    if (event == ACTOR_EVENT::JUMP_CANCEL) {
 		airCounts.airTornado = 0;
 		airCounts.airRisingSunLaunch = 0;
 		airCounts.airAgniRudraWhirlwind = 0;
@@ -8669,7 +8673,6 @@ void ResetSkyStar(PlayerActorData& actorData) {
     actorData.newAirTrickCount   = 0;
     actorData.newTrickUpCount    = 0;
     actorData.newTrickDownCount  = 0;
-    actorData.newAirStingerCount = 0;
     airCounts.airTornado = 0;
     airCounts.airRisingSunLaunch = 0;
 	airCounts.airAgniRudraWhirlwind = 0;
@@ -8684,7 +8687,7 @@ void ResetSkyStar(PlayerActorData& actorData) {
     if (actorData.state & STATE::ON_FLOOR) {
         switch (actorData.character) {
         case CHARACTER::DANTE: {
-            switch (actorData.eventData[0].event) {
+            switch (event) {
             case ACTOR_EVENT::TRICKSTER_AIR_TRICK: {
                 actorData.newAirTrickCount = 1;
 
@@ -8695,7 +8698,7 @@ void ResetSkyStar(PlayerActorData& actorData) {
             break;
         }
         case CHARACTER::VERGIL: {
-            switch (actorData.eventData[0].event) {
+            switch (event) {
             case ACTOR_EVENT::DARK_SLAYER_AIR_TRICK: {
                 actorData.newAirTrickCount = 1;
 
@@ -11015,6 +11018,7 @@ void SetAction(byte8* actorBaseAddr) {
         if (ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::REBELLION_STINGER_AIR] &&
             activeCrimsonGameplay.Gameplay.General.extramoves &&
             (actorData.action == REBELLION_HELM_BREAKER) &&
+            (actorData.state & STATE::IN_AIR) &&
             (actorData.newAirStingerCount < activeConfig.Rebellion.airStingerCount[index]) && lockOn &&
             (tiltDirection == TILT_DIRECTION::UP)) {
             actorData.action = REBELLION_STINGER_LEVEL_2;
@@ -11223,6 +11227,7 @@ void SetAction(byte8* actorBaseAddr) {
         // FORCE EDGE AIR STINGER
 		if (activeCrimsonGameplay.Gameplay.General.extramoves && 
             ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_AIR] &&
+                   (actorData.state & STATE::IN_AIR) &&
                    (actorData.newAirStingerCount < activeConfig.YamatoForceEdge.airStingerCount[index]) && lockOn &&
                    (tiltDirection == TILT_DIRECTION::UP) &&
 			       (actorData.action == YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_1 ||

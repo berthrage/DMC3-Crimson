@@ -722,7 +722,6 @@ void StoreAirCounts(byte8* actorBaseAddr) {
 	storedAirCounts.trickUp = actorData.newTrickUpCount;
 	storedAirCounts.skyStar = actorData.newSkyStarCount;
 	storedAirCounts.airHike = actorData.newAirHikeCount;
-	storedAirCounts.airStinger = actorData.newAirStingerCount;
 	storedAirCounts.airTornado = airCounts.airTornado;
 	storedAirCounts.airSwordAttack = actorData.airSwordAttackCount;
 	storedAirCounts.airGunAttack = actorData.airGunAttackCount;
@@ -744,7 +743,6 @@ void AirCancelCountsTracker(byte8* actorBaseAddr) {
     actorData.newTrickUpCount = storedAirCounts.trickUp;
     actorData.newSkyStarCount = storedAirCounts.skyStar;
     actorData.newAirHikeCount = storedAirCounts.airHike;
-    actorData.newAirStingerCount = storedAirCounts.airStinger;
 	airCounts.airTornado = storedAirCounts.airTornado;
 	actorData.airSwordAttackCount = storedAirCounts.airSwordAttack;
 	actorData.airGunAttackCount = storedAirCounts.airGunAttack;
@@ -811,7 +809,6 @@ void FixAirStingerCancelTime(byte8* actorBaseAddr) {
 			storedAirCounts.trickUp = actorData.newTrickUpCount;
 			storedAirCounts.skyStar = actorData.newSkyStarCount;
 			storedAirCounts.airHike = actorData.newAirHikeCount;
-			storedAirCounts.airStinger = actorData.newAirStingerCount;
             storedAirCounts.airTornado = airCounts.airTornado;
 
 			actorData.action = ROYAL_AIR_BLOCK;
@@ -830,7 +827,6 @@ void FixAirStingerCancelTime(byte8* actorBaseAddr) {
 			storedAirCounts.trickUp = actorData.newTrickUpCount;
 			storedAirCounts.skyStar = actorData.newSkyStarCount;
 			storedAirCounts.airHike = actorData.newAirHikeCount;
-			storedAirCounts.airStinger = actorData.newAirStingerCount;
             storedAirCounts.airTornado = airCounts.airTornado;
 
 			actorData.action = ROYAL_AIR_BLOCK;
@@ -1044,7 +1040,6 @@ void ImprovedCancelsRoyalguardController(byte8* actorBaseAddr) {
 		storedAirCounts.trickUp = actorData.newTrickUpCount;
 		storedAirCounts.skyStar = actorData.newSkyStarCount;
 		storedAirCounts.airHike = actorData.newAirHikeCount;
-		storedAirCounts.airStinger = actorData.newAirStingerCount;
 		storedAirCounts.airTornado = airCounts.airTornado;
 
 		actorData.permissions = 3080; // This is a softer version of Reset Permissions.
@@ -1722,6 +1717,16 @@ void AirStingerJumpCancel(byte8* actorBaseAddr) {
             }
         }
     }
+}
+
+// From the LandCPlayer_sub_1401E04A0 detour
+void ResetAirStingerOnLanding(PlayerActorData* actor) {
+	if (!actor) {
+		return;
+	}
+	if ((actor->character == CHARACTER::DANTE) || (actor->character == CHARACTER::VERGIL)) {
+		actor->newAirStingerCount = 0;
+	}
 }
 
 uint16 GetRotationTowardsEnemy(byte8* actorBaseAddr) {

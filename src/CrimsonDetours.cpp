@@ -88,6 +88,11 @@ namespace CrimsonDetours {
 		decltype(&CrimsonFX::ScaleDoppelgangerFluxAlpha) g_ScaleDoppelgangerFluxAlpha_Call;
 		void ScaleDoppelgangerFluxAlphaDetour();
 
+		// ResetAirStingerOnLanding
+		std::uint64_t g_ResetAirStingerOnLanding_ReturnAddr;
+		decltype(&CrimsonGameplay::ResetAirStingerOnLanding) g_ResetAirStingerOnLanding_Call;
+		void ResetAirStingerOnLandingDetour();
+
 		// CharacterSwitchEffects
 		std::uint64_t g_CharacterSwitchEffects_NevanGlow_ReturnAddr;
 		std::uint64_t g_CharacterSwitchEffects_NevanMotion_ReturnAddr;
@@ -2224,6 +2229,17 @@ void InitDetours() {
 	g_ScaleDoppelgangerFluxAlpha_Call = &CrimsonFX::ScaleDoppelgangerFluxAlpha;
 	if (!scaleDoppelgangerFluxAlphaHook->Toggle(true)) {
 		Log("Doppelganger flux: couldn't hook model draw alpha");
+	}
+
+	// LandCPlayer_sub_1401E04A0, clears the Air Stinger count on landing
+	// dmc3.exe+1E04A0 - 40 53 - push rbx
+	// dmc3.exe+1E04A2 - 48 83 EC 40 - sub rsp,40h
+	static std::unique_ptr<Utility::Detour_t> resetAirStingerOnLandingHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E04A0, &ResetAirStingerOnLandingDetour, 6);
+	g_ResetAirStingerOnLanding_ReturnAddr = resetAirStingerOnLandingHook->GetReturnAddress();
+	g_ResetAirStingerOnLanding_Call = &CrimsonGameplay::ResetAirStingerOnLanding;
+	if (!resetAirStingerOnLandingHook->Toggle(true)) {
+		Log("Air Stinger: couldn't hook landing reset");
 	}
 
 	// ProcFogPass_sub_14003FC60, skips only the mist draw so the builder and teleports stay vanilla

@@ -67,6 +67,7 @@ void ArtemisAirLoopGuard(byte8* actorBaseAddr);
 bool IsArtemisAirShotLocked(byte8* actorBaseAddr);
 void DarkslayerCancelsVergilController(byte8* actorBaseAddr);
 void AirStingerJumpCancel(byte8* actorBaseAddr);
+void ResetAirStingerOnLanding(PlayerActorData* actor);
 void VergilTrackSwordFormationBuffer(byte8* actorBaseAddr);
 void VergilRisingStar(byte8* actorBaseAddr);
 void VergilYamatoHighTime(byte8* actorBaseAddr);
