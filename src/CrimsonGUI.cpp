@@ -2235,9 +2235,9 @@ struct WeaponWheelState {
 };
 
 bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChain, std::unique_ptr<WW::WeaponWheel>& pWeaponWheel, 
-	const char* windowName, bool cornerPositioning, ImVec2 windowPos, ImVec2 wheelSize, 
+	const char* windowName, bool cornerPositioning, ImVec2 windowPos, ImVec2 wheelSize, float basePairSeparationX,
 	bool alwaysShow, bool isMelee, WeaponWheelState& state,
-	float deltaTimeGameSpeed, float deltaTime) {
+	float deltaTimeGameSpeed, float deltaTime, bool worldSpace = false) {
 
 	if (!InGame()) {
 		return false;
@@ -2258,7 +2258,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 	if (!HUD_WeaponWheelEnabled()) {
 		if (pWeaponWheel) {
 			if (pWeaponWheel->GetAnalogSwitchingMode()) {
-				pWeaponWheel->ToggleAnalogSwitchingUI(false);
+				pWeaponWheel->ToggleAnalogSwitchingUI(false, true);
 			}
 			if (pWeaponWheel->GetAlwaysVisible()) {
 				pWeaponWheel->ToggleAlwaysVisible(false);
@@ -2375,6 +2375,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	// The wheel is built up front; follow the UI size if the window or resolution changed since.
 	pWeaponWheel->MatchTargetSize((UINT)(g_uiSize.y * 0.45f), (UINT)(g_uiSize.y * 0.45f));
+	pWeaponWheel->SetLinearMode(activeCrimsonConfig.WeaponWheel.linear, state.charTheme == WW::WheelThemes::Vergil);
 
 	// Switching Characters
 	if (state.oldWeaponIndex != (int)weaponIndex || state.oldCharIndex != (int)charIndex) {// If changed set it
@@ -2416,12 +2417,28 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	const ImVec2 windowSize(g_uiSize.x, g_uiSize.y);
 	ImVec2 cornerPos = isMelee ? windowSize - wheelSize : ImVec2(0, windowSize.y - wheelSize.y);
-	if (cornerPositioning) {
-		const float inset = HUD_EdgeInset(g_uiSize.x, g_uiSize.y);
-		cornerPos.x += isMelee ? -inset : inset;
+	const float cornerInset = cornerPositioning ? HUD_EdgeInset(g_uiSize.x, g_uiSize.y) : 0.0f;
+	if (cornerPositioning)
+		cornerPos.x += isMelee ? -cornerInset : cornerInset;
+	const float pairSeparationX = cornerPositioning
+		? windowSize.x - wheelSize.x - 2.0f * cornerInset
+		: basePairSeparationX;
+	float stripOffsetX = 0.0f;
+	if (activeCrimsonConfig.WeaponWheel.linear && wheelSize.x > 0.0f) {
+		const bool sharedCamMpScreen = activeConfig.Actor.playerCount > 1 && !CrimsonSplitscreen::Enabled() && !worldSpace;
+		const auto& tuning = WW::GetLinearWheelTuning();
+		const float spacing = (sharedCamMpScreen ? tuning.sharedCamSpacingPercent : tuning.spacingPercent) / 100.0f;
+		const float shiftPx = pairSeparationX * (spacing - 1.0f) * 0.5f * (isMelee ? 1.0f : -1.0f);
+		stripOffsetX = shiftPx / wheelSize.x;
 	}
-	ImGui::SetNextWindowSize(wheelSize);
-	ImGui::SetNextWindowPos(cornerPositioning ? cornerPos : windowPos);
+	const auto layout = pWeaponWheel->GetDisplayLayout(stripOffsetX);
+	const ImVec2 displaySize(wheelSize.x * layout.scale, wheelSize.y * layout.scale);
+	const ImVec2 basePos = cornerPositioning ? cornerPos : windowPos;
+	const ImVec2 displayPos(
+		basePos.x + wheelSize.x * (layout.centerOffset.x + (1.0f - layout.scale) * 0.5f),
+		basePos.y + wheelSize.y * (layout.centerOffset.y + (1.0f - layout.scale) * 0.5f));
+	ImGui::SetNextWindowSize(displaySize);
+	ImGui::SetNextWindowPos(displayPos);
 
 	pWeaponWheel->OnUpdate(deltaTimeGameSpeed);
 
@@ -2466,17 +2483,23 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 		}
 		isSwitchingButtonDown = false;
 	}
-	bool leftStick = (playerIndex < PLAYER_COUNT) && (activeCrimsonInput.weaponWheelStick[playerIndex] == LEFT_STICK);
-	auto radius = (leftStick) ? gamepad.leftStickRadius : gamepad.rightStickRadius;
-	bool stickUsed = radius > RIGHT_STICK_DEADZONE ? true : false;
 
-	if (analogSwitchingAllowed) {
+	const double holdDelayMs = activeCrimsonConfig.WeaponWheel.linear
+		? WW::GetLinearWheelTuning().holdDelayMs
+		: 500.0;
+	pWeaponWheel->UpdateSwitchButtonHeldEnough(isSwitchingButtonDown, holdDelayMs);
+
+	if (!analogSwitchingAllowed) {
+		if (pWeaponWheel->GetAnalogSwitchingMode()) {
+			pWeaponWheel->ToggleAnalogSwitchingUI(false);
+		}
+	} else {
 		bool leftStick = (playerIndex < PLAYER_COUNT) && (activeCrimsonInput.weaponWheelStick[playerIndex] == LEFT_STICK);
 		auto radius = (leftStick) ? gamepad.leftStickRadius : gamepad.rightStickRadius;
 		bool stickUsed = radius > RIGHT_STICK_DEADZONE;
 
 		if (!pWeaponWheel->GetAnalogSwitchingMode()) {
-			if (pWeaponWheel->GetSwitchButtonHeldEnough()) {
+			if (isSwitchingButtonDown && pWeaponWheel->GetSwitchButtonHeldEnough()) {
 				pWeaponWheel->ToggleAnalogSwitchingUI(true);
 			}
 
@@ -2498,8 +2521,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	state.startTime = ImGui::GetTime();
 
-	pWeaponWheel->UpdateSwitchButtonHeldEnough(isSwitchingButtonDown, 500);
-	pWeaponWheel->OnDraw();
+	pWeaponWheel->OnDraw(stripOffsetX);
 
 	if (suppressWheel) {
 		return false;
@@ -2507,7 +2529,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	if (ImGui::Begin(windowName, &isOpen, ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration |
 		ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground)) {
-		ImGui::Image(pWeaponWheel->GetSRV(), wheelSize);
+		ImGui::Image(pWeaponWheel->GetSRV(), displaySize);
 
 		ImGui::End();
 		return true;
@@ -2637,6 +2659,7 @@ void WeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	ImVec2 multiplayerPosMelee = ImVec2(meleeX, meleeY);
 	ImVec2 multiplayerPosRanged = ImVec2(rangedX, rangedY);
 	ImVec2 multiplayerSize = initialized ? ImVec2(wheelSizePx, wheelSizePx) : normalSize;
+	const float pairSeparationX = inMultiplayer ? meleeX - rangedX : 0.0f;
 	// We need to initialize with the bigger size first to avoid the wheel from displaying on a lower quality if the user changes the setting at runtime. -- Berth
 
 	// Adjusts size dynamically based on the distance between Camera and Player
@@ -2646,6 +2669,7 @@ void WeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	if (WeaponWheelController(actorData, pSwapChain, meleeWeaponWheel[0], "MeleeWheel1P",
 		!inMultiplayer,
 		inMultiplayer ? multiplayerPosMelee : normalPos, inMultiplayer ? multiplayerSize : normalSize,
+		pairSeparationX,
 		alwaysShow, true, stateMelee, deltaTimeMs, deltaTimeMs)) {
 
 		initialized = true;
@@ -2654,6 +2678,7 @@ void WeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	WeaponWheelController(actorData, pSwapChain, rangedWeaponWheel[0], "RangedWheel1P",
 		!inMultiplayer,
 		inMultiplayer ? multiplayerPosRanged : normalPos, inMultiplayer ? multiplayerSize : normalSize,
+		pairSeparationX,
 		alwaysShow, false, stateRanged, deltaTimeMs, deltaTimeMs);
 }
 
@@ -2698,6 +2723,7 @@ void WeaponWheelsMultiplayerController(IDXGISwapChain* pSwapChain) {
 
 		ImVec2 multiplayerPosMelee = ImVec2(meleeX, meleeY);
 		ImVec2 multiplayerPosRanged = ImVec2(rangedX, rangedY);
+		const float pairSeparationX = meleeX - rangedX;
 
 		std::string meleeWheelName = "MeleeWheel " + std::to_string(playerIndex + 1);
 		std::string rangedWheelName = "RangedWheel " + std::to_string(playerIndex + 1);
@@ -2707,6 +2733,7 @@ void WeaponWheelsMultiplayerController(IDXGISwapChain* pSwapChain) {
 		if (WeaponWheelController(actorData, pSwapChain, meleeWheel, meleeWheelName.c_str(),
 			false,
 			multiplayerPosMelee, multiplayerSize,
+			pairSeparationX,
 			alwaysShow, true, stateMelee[playerIndex], deltaTimeMs, deltaTimeMs)) {
 
 			initializedMelee[playerIndex] = true;
@@ -2715,6 +2742,7 @@ void WeaponWheelsMultiplayerController(IDXGISwapChain* pSwapChain) {
 		WeaponWheelController(actorData, pSwapChain, rangedWheel, rangedWheelName.c_str(),
 			false,
 			multiplayerPosRanged, multiplayerSize,
+			pairSeparationX,
 			alwaysShow, false, stateRanged[playerIndex], deltaTimeMs, deltaTimeMs);
 	}
 
@@ -2761,6 +2789,7 @@ void WorldSpaceWeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 
 	ImVec2 meleeWheelPos = ImVec2(worldSpaceMultiplayerPos.x + adjustedSpacing, worldSpaceMultiplayerPos.y);
 	ImVec2 rangedWheelPos = ImVec2(worldSpaceMultiplayerPos.x - adjustedSpacing, worldSpaceMultiplayerPos.y);
+	const float pairSeparationX = meleeWheelPos.x - rangedWheelPos.x;
 
 	std::string meleeWheelName = "MeleeWheelWorldSpace " + std::to_string(0);
 	std::string rangedWheelName = "RangedWheelWorldSpace " + std::to_string(0);
@@ -2771,16 +2800,18 @@ void WorldSpaceWeaponWheels1PController(IDXGISwapChain* pSwapChain) {
 	if (WeaponWheelController(actorData, pSwapChain, meleeWheel, meleeWheelName.c_str(),
 		false,
 		meleeWheelPos, multiplayerSize,
+		pairSeparationX,
 		alwaysShow, true,
-		stateMelee, deltaTimeMs, deltaTimeMs)) {
+		stateMelee, deltaTimeMs, deltaTimeMs, true)) {
 		initialized = true;
 	}
 
 	WeaponWheelController(actorData, pSwapChain, rangedWheel, rangedWheelName.c_str(),
 		false,
 		rangedWheelPos, multiplayerSize,
+		pairSeparationX,
 		alwaysShow, false,
-		stateRanged, deltaTimeMs, deltaTimeMs);
+		stateRanged, deltaTimeMs, deltaTimeMs, true);
 
 }
 
@@ -2829,6 +2860,7 @@ void WorldSpaceWeaponWheelsController(IDXGISwapChain* pSwapChain) {
 
 		ImVec2 meleeWheelPos = ImVec2(worldSpaceMultiplayerPos.x + adjustedSpacing, worldSpaceMultiplayerPos.y);
 		ImVec2 rangedWheelPos = ImVec2(worldSpaceMultiplayerPos.x - adjustedSpacing, worldSpaceMultiplayerPos.y);
+		const float pairSeparationX = meleeWheelPos.x - rangedWheelPos.x;
 
 		std::string meleeWheelName = "MeleeWheelWorldSpace " + std::to_string(playerIndex + 1);
 		std::string rangedWheelName = "RangedWheelWorldSpace " + std::to_string(playerIndex + 1);
@@ -2839,16 +2871,18 @@ void WorldSpaceWeaponWheelsController(IDXGISwapChain* pSwapChain) {
 		if (WeaponWheelController(actorData, pSwapChain, meleeWheel, meleeWheelName.c_str(),
 			false,
 			meleeWheelPos, multiplayerSize,
+			pairSeparationX,
 			alwaysShow, true,
-			stateMelee[playerIndex], deltaTimeMs, deltaTimeMs)) {
+			stateMelee[playerIndex], deltaTimeMs, deltaTimeMs, true)) {
 			initializedMelee[playerIndex] = true;
 		}
 	
 		WeaponWheelController(actorData, pSwapChain, rangedWheel, rangedWheelName.c_str(),
 			false,
 			rangedWheelPos, multiplayerSize,
+			pairSeparationX,
 			alwaysShow, false,
-			stateRanged[playerIndex], deltaTimeMs, deltaTimeMs);
+			stateRanged[playerIndex], deltaTimeMs, deltaTimeMs, true);
 	}
 }
 
@@ -11231,6 +11265,14 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 				activeCrimsonConfig.WeaponWheel.theme,
 				queuedCrimsonConfig.WeaponWheel.theme);
 			ImGui::PopItemWidth();
+
+			ImGui::TableNextColumn();
+			GUI_Checkbox2("Hybrid Weapon Wheel view",
+				activeCrimsonConfig.WeaponWheel.linear,
+				queuedCrimsonConfig.WeaponWheel.linear);
+			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+				ImGui::SetTooltip("Gives you both a linear view while tapping to switch and a riadial wheel and analog switching, Compatible with any Wheel theme.");
+			}
 
 			// Second Row - Melee/Ranged Always Show
 			ImGui::TableNextRow(0, rowWidth * 0.5f);

@@ -759,6 +759,26 @@ namespace Graphics {
 
     bool BatchedSprites::Draw(ID3D11DeviceContext* pD3D11DeviceContext, bool clear)
     {
+        return DrawRange(pD3D11DeviceContext, clear, 0, m_SpriteInstanceData.size());
+    }
+
+    bool BatchedSprites::DrawRange(ID3D11DeviceContext* pD3D11DeviceContext, bool clear, size_t first, size_t count,
+        float scale, float angleRadians, float opacity, glm::vec2 translation)
+    {
+        if (!pD3D11DeviceContext)
+        {
+            Log("BatchedSprites: ERROR - Null device context!");
+            return false;
+        }
+
+        const size_t spriteCount = m_SpriteInstanceData.size();
+        constexpr size_t kMaxInstances = (size_t)(UINT)-1;
+        if (first > spriteCount || count > spriteCount - first || first > kMaxInstances || count > kMaxInstances)
+        {
+            Log("BatchedSprites: ERROR - Invalid sprite range [%zu, %zu) for %zu sprites", first, count, spriteCount);
+            return false;
+        }
+
         if (!m_pTextureArray || !m_pTextureArray->IsValid())
         {
             Log("BatchedSprites: ERROR - Texture array invalid!");
@@ -780,12 +800,16 @@ namespace Graphics {
         // Update vertex shader constant buffer
         {
             // An orthographic view projection for sprite rendering
-            const auto orthoMVP = glm::scale(glm::mat4(1.0f), glm::vec3(m_ContentScale, m_ContentScale, 1.0f));
+            const float finalScale = m_ContentScale * scale;
+            auto orthoMVP = glm::translate(glm::mat4(1.0f), glm::vec3(translation.x, translation.y, 0.0f));
+            orthoMVP = glm::scale(orthoMVP, glm::vec3(finalScale, finalScale, 1.0f));
+            if (angleRadians != 0.0f)
+                orthoMVP = glm::rotate(orthoMVP, angleRadians, glm::vec3(0.0f, 0.0f, 1.0f));
 
             VERTEX_CONSTANT_BUFFER cBuffer =
             {
                 .MVP            = orthoMVP,
-                .Opacity        = m_Opacity,
+                .Opacity        = m_Opacity * opacity,
                 .Brightness     = m_Brightness,
                 .VPDims         = m_RTDims,
                 .RatioFlags     = m_RatioFlags
@@ -869,11 +893,11 @@ namespace Graphics {
     
     	// **INSTANCED DRAW CALL**
     	pD3D11DeviceContext->DrawIndexedInstanced(
-    		s_SpriteIndices.size(),      // Indices per instance (6 for a quad: 2 triangles)
-    		m_SpriteInstanceData.size(), // Number of instances (sprites to draw)
-    		0,                           // Start index location
-    		0,                           // Base vertex location
-    		0                            // Start instance location
+                (UINT)s_SpriteIndices.size(), // Indices per instance (6 for a quad: 2 triangles)
+                (UINT)count,                  // Number of instances (sprites to draw)
+                0,                            // Start index location
+                0,                            // Base vertex location
+                (UINT)first                   // Start instance location
     	);
     
     	RestoreD3D11State(pD3D11DeviceContext);

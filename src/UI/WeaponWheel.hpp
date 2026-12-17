@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <vector>
 #include <d3d11.h>
@@ -47,6 +48,47 @@ namespace WW
         Size
     };
 
+    inline constexpr size_t WeaponAngleOffsetCount = static_cast<size_t>(WeaponIDs::Size);
+    inline constexpr float WeaponAngleOffsetMin = -180.0f;
+    inline constexpr float WeaponAngleOffsetMax = 180.0f;
+
+    std::array<float, WeaponAngleOffsetCount>& GetWeaponAngleOffsets();
+    const std::array<float, WeaponAngleOffsetCount>& GetWeaponAngleOffsetDefaults();
+    inline float GetWeaponAngleOffset(WeaponIDs id) { return GetWeaponAngleOffsets()[static_cast<size_t>(id)]; }
+
+    inline constexpr int LinearWheelSizeMinPercent = 50;
+    inline constexpr int LinearWheelSizeMaxPercent = 150;
+    inline constexpr int LinearWheelSizeDefaultPercent = 126;
+    inline constexpr int LinearWheelHoldDelayMinMs = 0;
+    inline constexpr int LinearWheelHoldDelayMaxMs = 5000;
+    inline constexpr int LinearWheelHoldDelayDefaultMs = 175;
+    inline constexpr float LinearWheelSpacingMinPercent = 0.0f;
+    inline constexpr float LinearWheelSpacingMaxPercent = 200.0f;
+    inline constexpr float LinearWheelSpacingDefaultPercent = 93.0f;
+    inline constexpr float LinearWheelSharedCamSpacingDefaultPercent = 173.0f;
+    inline constexpr float LinearWheelOffsetMinPercent = -100.0f;
+    inline constexpr float LinearWheelOffsetMaxPercent = 100.0f;
+    inline constexpr float LinearWheelOffsetDefaultPercent = 10.8f;
+    inline constexpr float LinearWheelFadeDelayMinMs = 0.0f;
+    inline constexpr float LinearWheelFadeDelayMaxMs = 5000.0f;
+    inline constexpr float LinearWheelFadeDelayDefaultMs = 796.2f;
+    inline constexpr float LinearWheelFadeDurationMinMs = 0.0f;
+    inline constexpr float LinearWheelFadeDurationMaxMs = 5000.0f;
+    inline constexpr float LinearWheelFadeDurationDefaultMs = 286.6f;
+
+    struct LinearWheelTuning
+    {
+        int sizePercent{ LinearWheelSizeDefaultPercent };
+        int holdDelayMs{ LinearWheelHoldDelayDefaultMs };
+        float spacingPercent{ LinearWheelSpacingDefaultPercent };
+        float sharedCamSpacingPercent{ LinearWheelSharedCamSpacingDefaultPercent };
+        float offsetYPercent{ LinearWheelOffsetDefaultPercent };
+        float fadeDelayMs{ LinearWheelFadeDelayDefaultMs };
+        float fadeDurationMs{ LinearWheelFadeDurationDefaultMs };
+    };
+
+    LinearWheelTuning& GetLinearWheelTuning();
+
     class WeaponWheel
     {
     public:
@@ -76,6 +118,9 @@ namespace WW
         /// </summary>
         /// <param name="themeID">Id of the theme to change the wheel into</param>
         void SetWheelTheme(WheelThemes themeID);
+
+        // Enables the animated linear strip and picks the Dante/Vergil large lens.
+        void SetLinearMode(bool enabled, bool vergilLens);
 
         /// <summary>
         /// Change the active weapon slot
@@ -123,7 +168,7 @@ namespace WW
         /// Draws the wheel
         /// </summary>
         /// <returns>Whteher the drawing was successful</returns>
-        bool OnDraw();
+        bool OnDraw(float stripOffsetX = 0.0f);
 
         /// <summary>
         /// Get the d3d11 shader resource view for the texture the wheel is drawn on
@@ -161,6 +206,15 @@ namespace WW
 		/// <param name="isButtonDown">Returns true if the Switching Button has been held long enough, false if not.</param>
         const auto& GetSwitchButtonHeldEnough() { return m_heldLongEnough; }
 
+        struct DisplayLayout
+        {
+            float scale{ 1.0f };
+            glm::vec2 centerOffset{ 0.0f, 0.0f };
+        };
+
+        // Shared square image mapping; center offset is right/down in base wheel sizes, stripOffsetX shifts only the linear strip in base wheel widths.
+        DisplayLayout GetDisplayLayout(float stripOffsetX = 0.0f) const;
+
     private: // Types
 
         // This object manages the IDs for the sprites used in the wheel
@@ -169,9 +223,18 @@ namespace WW
             SpriteIndices() = default;
             ~SpriteIndices() = default;
 
-            void UpdateSprites(WheelThemes themeId, const std::vector<WeaponIDs>& weaponIds);
+            void UpdateSprites(WheelThemes themeId, const std::vector<WeaponIDs>& weaponIds,
+                bool linearEnabled = false, bool vergilLens = false);
+
+            struct LinearSlotIndices {
+                size_t Lens[2]{};
+                size_t Icon[2]{};
+            };
 
             inline const auto& GetSpriteIds() { return m_SpriteIds; }
+            inline const auto& GetLinearSlots() { return m_LinearSlots; }
+            inline size_t GetRadialCount() { return m_RadialCount; }
+            inline size_t GetSpriteCount() { return m_SpriteIds.size(); }
             inline const auto& GetCenterPieceIdx() { return m_CenterPieceIdx; }
             inline const auto& GetArrowIdx(size_t slot) { return m_ArrowsIdx[slot]; }
             inline const auto& GetInactivePanelIdx(size_t slot) { return m_InactivePanelsIdx[slot]; }
@@ -182,6 +245,8 @@ namespace WW
 
         private:
             std::vector<size_t> m_SpriteIds;
+            std::vector<LinearSlotIndices> m_LinearSlots;
+            size_t m_RadialCount{ 0 };
 
             size_t m_CenterPieceIdx;
             std::vector<size_t> m_ArrowsIdx;
@@ -214,6 +279,11 @@ namespace WW
     private: // Private methods
         void InitializeAnimations();
         void SetWeaponsTranslations();
+        void ResetLinearScroll(bool snapNextSlot);
+        void UpdateLinearSprites();
+        void UpdateRadialIconRotations();
+        float GetLinearBaseOpacity();
+        double GetFadeDelayMs() const;
 
         void SetInactiveOpacity(float opacity);
         void SetActiveWeaponOpacity(float opacity);
@@ -238,6 +308,15 @@ namespace WW
 
         bool m_AnalogSwitching{ false };
         bool m_AlwaysVisible{ false };
+
+        bool m_LinearEnabled{ false };
+        bool m_LinearVergil{ false };
+        bool m_LinearSnapScroll{ false };
+        bool m_LinearInitialSnapPending{ true };
+        float m_LinearOpenMs{ 0.0f };
+        float m_LinearScrollFrom{ 0.0f };
+        float m_LinearScrollResidual{ 0.0f };
+        float m_LinearScrollEaseMs{ 0.0f };
 
 		std::chrono::steady_clock::time_point m_buttonPressStartTime{};
         bool m_isSwitchingButtonDown = false;
@@ -313,9 +392,9 @@ namespace WW
     private: // Statics
         static std::shared_ptr<Graphics::Texture2DArrayD3D11> s_pTextureArray;
 
-        static constexpr double s_FadeDelay{ 583.3 };
+        static constexpr double s_FadeDelay{ LinearWheelFadeDelayDefaultMs };
 
-        static constexpr double s_WheelFadeoutDur{ 133.3 },
+        static constexpr double s_WheelFadeoutDur{ LinearWheelFadeDurationDefaultMs },
             s_ActiveWeaponFadeoutDur{ 433.3 },
             s_SwitchBrightnessAnimDur{ 215.8 },
             s_SwitchScaleAnimDur{ 166.6 },
@@ -323,5 +402,12 @@ namespace WW
             s_AnalogArrowFadInAnimDur{ 700.0 };
 
         static constexpr float s_AnalogArrowsOpacity{ 0.55f };
+
+        static constexpr float s_LinearOpenDurMs{ 190.0f };
+        static constexpr float s_LinearScrollEaseMs{ 160.0f };
+        static constexpr float s_LinearStripMinScale{ 0.75f };
+        static constexpr float s_LinearRadialMinScale{ 0.25f };
+        static constexpr float s_LinearRadialSpinRad{ 4.1887902f };
+        static constexpr float s_LinearWeaponScaleFactor{ 1.06f };
     };
 }

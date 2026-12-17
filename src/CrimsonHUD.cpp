@@ -54,6 +54,7 @@
 #include "UI\DanteHUD2.hpp"
 #include "UI\VergilHUD2.hpp"
 #include "UI\LockOnRingEffect.hpp"
+#include "UI\WeaponWheel.hpp"
 #include "CrimsonGUI.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonHUD.hpp"
@@ -6628,6 +6629,60 @@ void DanteHUD2TuningWindow(bool* open) {
 		ImGui::SetClipboardText(code.c_str());
 	}
 
+	ImGui::Separator();
+	if (ImGui::CollapsingHeader("Hybrid Weapon Wheel view")) {
+		ImGui::TextWrapped("Hybrid Weapon Wheel view size, horizontal pair spacing, shared-camera MP spacing, strip Y offset, radial hold delay, fade delay and fade-out duration, plus per-weapon icon rotation offsets in degrees for both the linear and radial wheels. Shared by every wheel for this session.");
+		auto& tuning = WW::GetLinearWheelTuning();
+		ImGui::SliderInt("Linear wheel size", &tuning.sizePercent, WW::LinearWheelSizeMinPercent, WW::LinearWheelSizeMaxPercent, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Scales the complete linear strip, lens and icons. The radial wheel keeps its normal size.");
+		ImGui::SliderFloat("Wheel pair spacing", &tuning.spacingPercent, WW::LinearWheelSpacingMinPercent, WW::LinearWheelSpacingMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", "Horizontal spacing between the melee and ranged linear strips everywhere except shared-camera multiplayer. 100% is unadjusted spacing, 0% puts them at the same X, and above 100% widens them. The midpoint and radial wheels stay in place.");
+		ImGui::SliderFloat("Shared Cam MP spacing", &tuning.sharedCamSpacingPercent, WW::LinearWheelSpacingMinPercent, WW::LinearWheelSpacingMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("%s", "Horizontal spacing between the on-screen melee and ranged linear strips in shared-camera multiplayer. Does not affect world-space wheels. 100% is unadjusted spacing, 0% puts them at the same X, and above 100% widens them.");
+		ImGui::SliderFloat("Linear strip Y offset", &tuning.offsetYPercent, WW::LinearWheelOffsetMinPercent, WW::LinearWheelOffsetMaxPercent, "%.1f%%", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Shifts the linear strip only, as a percentage of the base wheel footprint. Positive Y moves down; the radial wheel stays in place.");
+		ImGui::SliderInt("Radial hold delay", &tuning.holdDelayMs, WW::LinearWheelHoldDelayMinMs, WW::LinearWheelHoldDelayMaxMs, "%d ms", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("How long the switch button is held before the radial wheel opens in Hybrid Weapon Wheel view. 0 opens on press. Stick activation stays immediate.");
+		ImGui::SliderFloat("Linear wheel fade delay", &tuning.fadeDelayMs, WW::LinearWheelFadeDelayMinMs, WW::LinearWheelFadeDelayMaxMs, "%.1f ms", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Idle delay after releasing the switch before the linear wheel starts fading out. Always Show and holding the switch suppress fading.");
+		ImGui::SliderFloat("Fade-out duration", &tuning.fadeDurationMs, WW::LinearWheelFadeDurationMinMs, WW::LinearWheelFadeDurationMaxMs, "%.1f ms", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("How long the linear wheel takes to fade out once the idle delay elapses. 0 = instant.");
+		if (ImGui::Button("Reset wheel settings")) {
+			tuning.sizePercent = WW::LinearWheelSizeDefaultPercent;
+			tuning.holdDelayMs = WW::LinearWheelHoldDelayDefaultMs;
+			tuning.spacingPercent = WW::LinearWheelSpacingDefaultPercent;
+			tuning.sharedCamSpacingPercent = WW::LinearWheelSharedCamSpacingDefaultPercent;
+			tuning.offsetYPercent = WW::LinearWheelOffsetDefaultPercent;
+			tuning.fadeDelayMs = WW::LinearWheelFadeDelayDefaultMs;
+			tuning.fadeDurationMs = WW::LinearWheelFadeDurationDefaultMs;
+		}
+		ImGui::Separator();
+		auto& offsets = WW::GetWeaponAngleOffsets();
+		const auto& defaultOffsets = WW::GetWeaponAngleOffsetDefaults();
+		static constexpr const char* kWeaponAngleNames[WW::WeaponAngleOffsetCount] = {
+			"Rebellion (Dormant)", "Rebellion (Awakened)", "Force Edge", "Cerberus",
+			"Agni & Rudra", "Nevan", "Beowulf", "Yamato", "Force Edge + Yamato",
+			"Ebony & Ivory", "Shotgun", "Artemis", "Spiral", "Kalina Ann"
+		};
+		for (size_t i = 0; i < WW::WeaponAngleOffsetCount; i++) {
+			ImGui::PushID((int)i);
+			ImGui::SliderFloat(kWeaponAngleNames[i], &offsets[i], WW::WeaponAngleOffsetMin, WW::WeaponAngleOffsetMax, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::SameLine();
+			if (ImGui::Button("Reset"))
+				offsets[i] = defaultOffsets[i];
+			ImGui::PopID();
+		}
+		if (ImGui::Button("Reset all")) {
+			offsets = defaultOffsets;
+		}
+	}
 	ImGui::Separator();
 	if (ImGui::CollapsingHeader("Compass smoke")) {
 		if (s_DanteHUD2[0].hud) {

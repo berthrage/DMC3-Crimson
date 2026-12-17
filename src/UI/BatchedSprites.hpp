@@ -186,6 +186,10 @@ namespace Graphics {
     	bool Initialize(ID3D11Device* pD3D11Device, UINT width, UINT height);
     	// clear = false keeps whatever was drawn into the target since Clear() and draws the sprites on top.
     	bool Draw(ID3D11DeviceContext* pD3D11DeviceContext, bool clear = true);
+        // Draws a contiguous subset of the sprite instances with an extra projection scale/rotation, clip-space translation and opacity multiplier.
+        bool DrawRange(ID3D11DeviceContext* pD3D11DeviceContext, bool clear, size_t first, size_t count,
+            float scale = 1.0f, float angleRadians = 0.0f, float opacity = 1.0f,
+            glm::vec2 translation = glm::vec2(0.0f));
         void Clear(ID3D11DeviceContext* pD3D11DeviceContext);
         // Recreates the render target, depth buffer and viewport at a new size.
         bool Resize(ID3D11Device* pD3D11Device, UINT width, UINT height);

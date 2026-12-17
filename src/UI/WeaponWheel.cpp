@@ -3,7 +3,9 @@
 #include "WeaponWheelAtlasData.hpp"
 #include "Sprite.hpp"
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 
 #include "../Core/Core.hpp"
@@ -367,6 +369,50 @@ namespace WW
 {
     using TextureID = Atlas::SpriteId;
 
+    static constexpr std::array<float, WeaponAngleOffsetCount> s_WeaponAngleOffsetDefaults{
+        117.0f, 117.0f, 116.0f
+    };
+
+    std::array<float, WeaponAngleOffsetCount>& GetWeaponAngleOffsets()
+    {
+        static std::array<float, WeaponAngleOffsetCount> s_Offsets = s_WeaponAngleOffsetDefaults;
+        return s_Offsets;
+    }
+
+    const std::array<float, WeaponAngleOffsetCount>& GetWeaponAngleOffsetDefaults()
+    {
+        return s_WeaponAngleOffsetDefaults;
+    }
+
+    LinearWheelTuning& GetLinearWheelTuning()
+    {
+        static LinearWheelTuning s_Tuning{};
+        return s_Tuning;
+    }
+
+    // The rotation tables were tuned on the old sprite shader, which rotated by the inverse angle.
+    static glm::vec3 GetWeaponIconRotation(WeaponIDs id)
+    {
+        return -s_WeaponNormalRotations[(size_t)id]
+            + glm::vec3(0.0f, 0.0f, glm::radians(GetWeaponAngleOffset(id)));
+    }
+
+    static int ShortestSlotDelta(int oldSlot, int newSlot, int slotCount)
+    {
+        if (slotCount <= 1)
+            return 0;
+        if (slotCount == 2)
+            return oldSlot == newSlot ? 0 : 1;
+
+        int delta = newSlot - oldSlot;
+        const int half = slotCount / 2;
+        while (delta > half)
+            delta -= slotCount;
+        while (delta < -half)
+            delta += slotCount;
+        return delta;
+    }
+
     void LoadSpriteDescs()
     {
         if (!g_SpriteDescs.empty())
@@ -394,6 +440,10 @@ namespace WW
                 (region.sourceLeft + (region.right - region.left)) / sourceWidth,
                 (region.sourceTop + (region.bottom - region.top)) / sourceHeight
             };
+
+            // The large lens has an alpha crop offset; use its full centered canvas.
+            if (i == (size_t)TextureID::Hud2DanteLargeLens || i == (size_t)TextureID::Hud2VergilLargeLens)
+                canvasRect = { 0.0f, 0.0f, 1.0f, 1.0f };
 
             g_SpriteDescs.emplace_back(Atlas::PagePaths[region.page], (size_t)region.page, regionRect);
             g_SpriteDescs.back().SetCanvasRect(canvasRect);
@@ -1021,6 +1071,9 @@ namespace WW
         if (weapons.empty())
             return;
 
+        if (m_LinearEnabled && weapons == m_Weapons)
+            return;
+
         m_PreviousWeapons = m_Weapons;
         m_Weapons = weapons;
 
@@ -1030,7 +1083,8 @@ namespace WW
         if (m_PreviousActiveSlot >= m_Weapons.size())
             m_PreviousActiveSlot = 0;
 
-        m_SpriteIndices.UpdateSprites(m_ThemeID, m_Weapons);
+        ResetLinearScroll(true);
+        m_SpriteIndices.UpdateSprites(m_ThemeID, m_Weapons, m_LinearEnabled, m_LinearVergil);
 
         m_pSpriteBatch->ChangeSprites(m_pD3D11Device, g_SpriteDescs, m_SpriteIndices.GetSpriteIds(), s_pTextureArray);
 
@@ -1048,11 +1102,14 @@ namespace WW
 
     void WeaponWheel::SetWheelTheme(WheelThemes themeID)
     {
+        if (m_LinearEnabled && themeID == m_ThemeID)
+            return;
+
         m_ThemeID = themeID;
 
         //Log("[WeaponWheel] Theme changed to %d", (int)themeID);
 
-        m_SpriteIndices.UpdateSprites(m_ThemeID, m_Weapons);
+        m_SpriteIndices.UpdateSprites(m_ThemeID, m_Weapons, m_LinearEnabled, m_LinearVergil);
 
         m_pSpriteBatch->ChangeSprites(m_pD3D11Device, g_SpriteDescs, m_SpriteIndices.GetSpriteIds(), s_pTextureArray);
 
@@ -1070,8 +1127,45 @@ namespace WW
 
     void WeaponWheel::SetActiveSlot(size_t slot)
     {
+        const size_t newSlot = (slot < m_Weapons.size()) ? slot : 0;
+        m_LinearInitialSnapPending = false;
+
+        if (m_LinearEnabled) {
+            if (m_LinearSnapScroll) {
+                m_LinearSnapScroll = false;
+                m_PreviousActiveSlot = m_CurrentActiveSlot;
+                m_CurrentActiveSlot = newSlot;
+                m_LinearScrollResidual = 0.0f;
+                m_LinearScrollFrom = 0.0f;
+                m_LinearScrollEaseMs = s_LinearScrollEaseMs;
+            } else {
+                if (newSlot == m_CurrentActiveSlot)
+                    return;
+
+                const size_t oldSlot = m_CurrentActiveSlot;
+                m_PreviousActiveSlot = oldSlot;
+                m_CurrentActiveSlot = newSlot;
+
+                const int n = (int)m_Weapons.size();
+                if (n > 1) {
+                    const int slotDelta = ShortestSlotDelta((int)oldSlot, (int)newSlot, n);
+                    m_LinearScrollFrom = m_LinearScrollResidual = m_LinearScrollResidual - (float)slotDelta;
+                    m_LinearScrollEaseMs = 0.0f;
+                } else {
+                    m_LinearScrollFrom = m_LinearScrollResidual = 0.0f;
+                    m_LinearScrollEaseMs = s_LinearScrollEaseMs;
+                }
+            }
+
+            m_AnimData.ResetHidingAnimations();
+            m_AnimData.ResetSwitchingAnimations();
+            UpdateCurrentWheelVisibility(SpriteUpdateModes::FullyVisible);
+            return;
+        }
+
+        m_LinearSnapScroll = false;
         m_PreviousActiveSlot = m_CurrentActiveSlot;
-        m_CurrentActiveSlot = (slot < m_Weapons.size()) ? slot : 0;
+        m_CurrentActiveSlot = newSlot;
 
         //bool shouldUnhide = unhideWheel && !IsVisible();
         //
@@ -1118,6 +1212,8 @@ namespace WW
 	void WeaponWheel::ToggleAnalogSwitchingUI(std::optional<bool> state, bool instant) {
 		// If given a state, will set it, if not toggles the mode
 		m_AnalogSwitching = state.value_or(!m_AnalogSwitching);
+		if (instant && !m_AnalogSwitching)
+			m_LinearOpenMs = s_LinearOpenDurMs;
 
 		// Make sure the wheel is not invisible when toggling on
 		if (m_AnalogSwitching) {
@@ -1151,7 +1247,7 @@ namespace WW
     bool WeaponWheel::IsVisible()
     {
         // If the timer for the hiding is already hit
-        bool hidingTimeoutHit = m_AnimData.HideTimerMs > s_FadeDelay;
+        bool hidingTimeoutHit = m_AnimData.HideTimerMs > GetFadeDelayMs();
 
         return !hidingTimeoutHit || m_AlwaysVisible || m_AnalogSwitching;
     }
@@ -1162,7 +1258,7 @@ namespace WW
 				// Button just pressed, start timer
 				m_buttonPressStartTime = std::chrono::steady_clock::now();
 				m_wasButtonDown = true;
-				m_heldLongEnough = false;
+				m_heldLongEnough = ms <= 0.0;
 			} else {
 				// Check if button has been held long enough
 				if (!m_heldLongEnough) {
@@ -1184,21 +1280,22 @@ namespace WW
     {
         // Hiding animations
 
-        bool shouldKeepVisible = m_AnalogSwitching || m_AlwaysVisible;
+        const bool shouldKeepVisible = m_AnalogSwitching || m_AlwaysVisible;
+        const bool canFade = !shouldKeepVisible && m_AnimData.HideTimerMs >= GetFadeDelayMs();
 
-        if (!shouldKeepVisible && !m_AnimData.WheelFadeOut.AlreadyTriggeredFlag && m_AnimData.HideTimerMs >= s_FadeDelay)
+        if (canFade && !m_AnimData.WheelFadeOut.AlreadyTriggeredFlag)
         {
             m_AnimData.WheelFadeOut.RunFlag = true;
             m_AnimData.WheelFadeOut.AlreadyTriggeredFlag = true;
         }
 
-        if (!shouldKeepVisible && !m_AnimData.ArrowFadeOut.AlreadyTriggeredFlag && m_AnimData.HideTimerMs >= s_FadeDelay)
+        if (canFade && !m_AnimData.ArrowFadeOut.AlreadyTriggeredFlag)
         {
             m_AnimData.ArrowFadeOut.RunFlag = true;
             m_AnimData.ArrowFadeOut.AlreadyTriggeredFlag = true;
         }
 
-        if (!shouldKeepVisible && !m_AnimData.ActiveWeaponFadeOut.AlreadyTriggeredFlag && m_AnimData.HideTimerMs >= s_FadeDelay)
+        if (canFade && !m_AnimData.ActiveWeaponFadeOut.AlreadyTriggeredFlag)
         {
             m_AnimData.ActiveWeaponFadeOut.RunFlag = true;
             m_AnimData.ActiveWeaponFadeOut.AlreadyTriggeredFlag = true;
@@ -1248,17 +1345,26 @@ namespace WW
 
         // -----------------
 
-        if (m_AnimData.WheelFadeOut.RunFlag)
-            m_AnimData.WheelFadeOut.pAnimation->OnUpdate(ts);
+        const double fadeDurationMs = m_LinearEnabled ? GetLinearWheelTuning().fadeDurationMs : 0.0;
+        const bool instantFade = m_LinearEnabled && fadeDurationMs <= 0.0;
+        const double linearFadeStep = m_LinearEnabled && fadeDurationMs > 0.0
+            ? ts * (s_WheelFadeoutDur / fadeDurationMs)
+            : ts;
+        auto updateFade = [&](AnimState& state)
+        {
+            if (!state.RunFlag)
+                return;
 
-        if (m_AnimData.ArrowFadeOut.RunFlag)
-            m_AnimData.ArrowFadeOut.pAnimation->OnUpdate(ts);
+            state.pAnimation->OnUpdate(instantFade ? state.pAnimation->GetDurationMs() : linearFadeStep);
+        };
+
+        updateFade(m_AnimData.WheelFadeOut);
+        updateFade(m_AnimData.ArrowFadeOut);
 
         if (m_AnimData.ArrowBrightness.RunFlag)
             m_AnimData.ArrowBrightness.pAnimation->OnUpdate(ts);
 
-        if (m_AnimData.ActiveWeaponFadeOut.RunFlag)
-            m_AnimData.ActiveWeaponFadeOut.pAnimation->OnUpdate(ts);
+        updateFade(m_AnimData.ActiveWeaponFadeOut);
 
         if (m_AnimData.WeaponSwitchScaleUp.RunFlag)
             m_AnimData.WeaponSwitchScaleUp.pAnimation->OnUpdate(ts);
@@ -1272,13 +1378,274 @@ namespace WW
         if (m_AnimData.AnalogArrowsFadeOut.RunFlag)
             m_AnimData.AnalogArrowsFadeOut.pAnimation->OnUpdate(ts);
 
+        const float linearStep = (float)ts;
+        const float linearTarget = m_AnalogSwitching ? 0.0f : s_LinearOpenDurMs;
+        if (m_LinearOpenMs < linearTarget)
+            m_LinearOpenMs = (std::min)(linearTarget, m_LinearOpenMs + linearStep);
+        else if (m_LinearOpenMs > linearTarget)
+            m_LinearOpenMs = (std::max)(linearTarget, m_LinearOpenMs - linearStep);
+
+        if (m_LinearSnapScroll) {
+            m_LinearSnapScroll = false;
+        } else if (m_LinearScrollEaseMs < s_LinearScrollEaseMs) {
+            m_LinearScrollEaseMs = (std::min)(s_LinearScrollEaseMs, m_LinearScrollEaseMs + linearStep);
+            const float t = m_LinearScrollEaseMs / s_LinearScrollEaseMs;
+            const float eased = t * t * (3.0f - 2.0f * t);
+            m_LinearScrollResidual = m_LinearScrollFrom * (1.0f - eased);
+        }
+
         // Update timers
         m_AnimData.AdvanceTimers(ts);
+        if (m_LinearEnabled && shouldKeepVisible)
+            m_AnimData.HideTimerMs = 0.0;
     }
 
-    bool WeaponWheel::OnDraw()
+    float WeaponWheel::GetLinearBaseOpacity()
     {
-        return m_pSpriteBatch->Draw(m_pD3D11DeviceContext);
+        if (m_Weapons.empty())
+            return 0.0f;
+
+        float opacity = m_pSpriteBatch->GetOpacity(m_SpriteIndices.GetCenterPieceIdx());
+        if (m_CurrentActiveSlot < m_Weapons.size() && m_CurrentActiveSlot <= 4)
+            opacity = (std::min)(opacity, m_pSpriteBatch->GetOpacity(m_SpriteIndices.GetActiveWeaponIdx(m_CurrentActiveSlot)));
+        return std::clamp(opacity, 0.0f, 1.0f);
+    }
+
+    WeaponWheel::DisplayLayout WeaponWheel::GetDisplayLayout(float stripOffsetX) const
+    {
+        if (!m_LinearEnabled)
+            return {};
+
+        const auto& tuning = GetLinearWheelTuning();
+        const float size = tuning.sizePercent / 100.0f;
+        const float offsetY = tuning.offsetYPercent / 100.0f;
+
+        const float minX = (std::min)(-0.5f, stripOffsetX - size * 0.5f);
+        const float maxX = (std::max)(0.5f, stripOffsetX + size * 0.5f);
+        const float minY = (std::min)(-0.5f, offsetY - size * 0.5f);
+        const float maxY = (std::max)(0.5f, offsetY + size * 0.5f);
+
+        DisplayLayout layout{};
+        layout.scale = (std::max)(maxX - minX, maxY - minY);
+        layout.centerOffset = { (minX + maxX) * 0.5f, (minY + maxY) * 0.5f };
+        return layout;
+    }
+
+    double WeaponWheel::GetFadeDelayMs() const
+    {
+        if (!m_LinearEnabled)
+            return s_FadeDelay;
+
+        return GetLinearWheelTuning().fadeDelayMs;
+    }
+
+    bool WeaponWheel::OnDraw(float stripOffsetX)
+    {
+        if (!m_LinearEnabled) {
+            UpdateRadialIconRotations();
+            return m_pSpriteBatch->Draw(m_pD3D11DeviceContext);
+        }
+
+        const size_t radialCount = m_SpriteIndices.GetRadialCount();
+        const size_t spriteCount = m_SpriteIndices.GetSpriteCount();
+        const size_t stripCount = spriteCount > radialCount ? spriteCount - radialCount : 0;
+
+        const float progress = std::clamp(m_LinearOpenMs / s_LinearOpenDurMs, 0.0f, 1.0f);
+        const float linearT = progress * progress * (3.0f - 2.0f * progress);
+        const float radialT = 1.0f - linearT;
+
+        const float stripOpacity = linearT * GetLinearBaseOpacity();
+        const float radialOpacity = radialT;
+        const auto& tuning = GetLinearWheelTuning();
+        const DisplayLayout layout = GetDisplayLayout(stripOffsetX);
+        const float layoutScale = layout.scale;
+        const float sizeMultiplier = tuning.sizePercent / 100.0f;
+        const float offsetY = tuning.offsetYPercent / 100.0f;
+        // Strip layout is in base wheel footprints; radial cancels the shared layout so it stays in place.
+        const float radialScale = (s_LinearRadialMinScale + (1.0f - s_LinearRadialMinScale) * radialT) / layoutScale;
+        const float radialAngle = s_LinearRadialSpinRad * linearT;
+        const float stripScale = (s_LinearStripMinScale + (1.0f - s_LinearStripMinScale) * linearT) * sizeMultiplier / layoutScale;
+        const glm::vec2 radialTranslation(
+            2.0f * (0.0f - layout.centerOffset.x) / layoutScale,
+            -2.0f * (0.0f - layout.centerOffset.y) / layoutScale);
+        const glm::vec2 stripTranslation(
+            2.0f * (stripOffsetX - layout.centerOffset.x) / layoutScale,
+            -2.0f * (offsetY - layout.centerOffset.y) / layoutScale);
+
+        bool stripDrawn = false;
+        bool drewAny = false;
+        bool result = true;
+
+        if (stripCount > 0 && stripOpacity > 0.0001f) {
+            UpdateLinearSprites();
+            result = m_pSpriteBatch->DrawRange(m_pD3D11DeviceContext, true, radialCount, stripCount,
+                stripScale, 0.0f, stripOpacity, stripTranslation);
+            stripDrawn = true;
+            drewAny = true;
+            if (!result)
+                return false;
+        }
+
+        if (radialCount > 0 && radialOpacity > 0.0001f) {
+            UpdateRadialIconRotations();
+            result = m_pSpriteBatch->DrawRange(m_pD3D11DeviceContext, !stripDrawn, 0, radialCount,
+                radialScale, radialAngle, radialOpacity, radialTranslation);
+            drewAny = true;
+        }
+
+        if (!drewAny) {
+            m_pSpriteBatch->Clear(m_pD3D11DeviceContext);
+            return true;
+        }
+
+        return result;
+    }
+
+    void WeaponWheel::SetLinearMode(bool enabled, bool vergilLens)
+    {
+        if (!m_LinearEnabled && !enabled) {
+            m_LinearVergil = vergilLens;
+            m_LinearSnapScroll = false;
+            return;
+        }
+
+        if (m_LinearEnabled == enabled && m_LinearVergil == vergilLens)
+            return;
+
+        const bool firstActivation = enabled && !m_LinearEnabled;
+        m_LinearEnabled = enabled;
+        m_LinearVergil = vergilLens;
+
+        if (firstActivation) {
+            const bool snapPending = m_LinearInitialSnapPending || m_LinearSnapScroll;
+            m_LinearInitialSnapPending = false;
+            m_LinearOpenMs = m_AnalogSwitching ? 0.0f : s_LinearOpenDurMs;
+            if (snapPending)
+                ResetLinearScroll(true);
+            else
+                m_LinearSnapScroll = false;
+        }
+
+        if (!m_pSpriteBatch)
+            return;
+
+        const bool wasVisible = !m_Weapons.empty()
+            && m_pSpriteBatch->GetOpacity(m_SpriteIndices.GetCenterPieceIdx()) > 0.001f;
+
+        m_SpriteIndices.UpdateSprites(m_ThemeID, m_Weapons, m_LinearEnabled, m_LinearVergil);
+        m_pSpriteBatch->ChangeSprites(m_pD3D11Device, g_SpriteDescs, m_SpriteIndices.GetSpriteIds(), s_pTextureArray);
+        SetWeaponsTranslations();
+
+        if (wasVisible) {
+            m_AnimData.ResetHidingAnimations();
+            UpdateCurrentWheelVisibility(SpriteUpdateModes::FullyVisible);
+        } else {
+            UpdateCurrentWheelVisibility(SpriteUpdateModes::FullyHide);
+        }
+    }
+
+    void WeaponWheel::ResetLinearScroll(bool snapNextSlot)
+    {
+        m_LinearScrollFrom = 0.0f;
+        m_LinearScrollResidual = 0.0f;
+        m_LinearScrollEaseMs = s_LinearScrollEaseMs;
+        m_LinearSnapScroll = snapNextSlot;
+    }
+
+    void WeaponWheel::UpdateLinearSprites()
+    {
+        const auto& slots = m_SpriteIndices.GetLinearSlots();
+        const size_t n = slots.size();
+        if (n == 0)
+            return;
+
+        static constexpr float kAnchorX[] = { -1.30f, -0.75f, -0.20f, 0.36f, 0.77f, 1.18f };
+        static constexpr float kAnchorY[] = { 0.03f, 0.0f, -0.03f, 0.02f, 0.07f, 0.12f };
+        static constexpr float kAnchorRadius[] = { 0.08f, 0.175f, 0.32f, 0.175f, 0.125f, 0.09f };
+        static constexpr float kAnchorBrightness[] = { 0.30f, 0.65f, 1.0f, 0.65f, 0.45f, 0.30f };
+
+        const float scroll = (float)m_CurrentActiveSlot + m_LinearScrollResidual;
+        const float maxRest = n > 1 ? (float)(std::min)((size_t)2, n - 2) : 0.0f;
+
+        for (size_t i = 0; i < n; i++) {
+            const WeaponIDs weapon = m_Weapons[i];
+            const glm::vec3 rotation = GetWeaponIconRotation(weapon);
+
+            float baseRel = 0.0f;
+            if (n > 1) {
+                const float period = (float)n;
+                baseRel = (float)i - scroll;
+                while (baseRel < -2.0f)
+                    baseRel += period;
+                while (baseRel >= period - 2.0f)
+                    baseRel -= period;
+            }
+
+            for (size_t copy = 0; copy < 2; copy++) {
+                const size_t lensIdx = slots[i].Lens[copy];
+                const size_t iconIdx = slots[i].Icon[copy];
+
+                float rel = baseRel + (float)copy * (float)n;
+                float fade = 0.0f;
+
+                if (n == 1) {
+                    rel = 0.0f;
+                    fade = copy == 0 ? 1.0f : 0.0f;
+                } else if (rel > -2.0f && rel < maxRest + 1.0f) {
+                    if (rel < -1.0f)
+                        fade = rel + 2.0f;
+                    else if (rel > maxRest)
+                        fade = (maxRest + 1.0f) - rel;
+                    else
+                        fade = 1.0f;
+                }
+
+                if (fade <= 0.0f) {
+                    m_pSpriteBatch->SetTransform(lensIdx, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f));
+                    m_pSpriteBatch->SetOpacity(lensIdx, 0.0f);
+                    m_pSpriteBatch->SetTransform(iconIdx, glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f));
+                    m_pSpriteBatch->SetOpacity(iconIdx, 0.0f);
+                    continue;
+                }
+
+                const float clampedRel = std::clamp(rel, -2.0f, 3.0f);
+                const int anchor = std::clamp((int)std::floor(clampedRel) + 2, 0, 4);
+                const float frac = std::clamp(clampedRel - (float)(anchor - 2), 0.0f, 1.0f);
+                auto sample = [&](const float* values) {
+                    return values[anchor] + (values[anchor + 1] - values[anchor]) * frac;
+                };
+
+                const float x = sample(kAnchorX);
+                const float y = sample(kAnchorY);
+                const float radius = sample(kAnchorRadius);
+                const float brightness = sample(kAnchorBrightness);
+                const glm::vec3 pos(x, y, 0.0f);
+
+                m_pSpriteBatch->SetTransform(lensIdx, pos, glm::vec3(0.0f), glm::vec3(radius));
+                m_pSpriteBatch->SetOpacity(lensIdx, fade);
+                m_pSpriteBatch->SetBrightness(lensIdx, brightness);
+
+                m_pSpriteBatch->SetTransform(iconIdx, pos, rotation, glm::vec3(radius * s_LinearWeaponScaleFactor));
+                m_pSpriteBatch->SetOpacity(iconIdx, fade);
+                m_pSpriteBatch->SetBrightness(iconIdx, brightness);
+            }
+        }
+    }
+
+    void WeaponWheel::UpdateRadialIconRotations()
+    {
+        for (size_t i = 0; i < m_Weapons.size(); i++) {
+            const glm::vec3 rotation = GetWeaponIconRotation(m_Weapons[i]);
+            const size_t indices[] = {
+                m_SpriteIndices.GetInactiveWeaponIdx(i),
+                m_SpriteIndices.GetActiveWeaponIdx(i),
+                m_SpriteIndices.GetActiveWeaponAnimationDupeIdx(i),
+            };
+            for (size_t idx : indices) {
+                if (m_pSpriteBatch->GetRotation(idx) != rotation)
+                    m_pSpriteBatch->RotateTo(idx, rotation);
+            }
+        }
     }
 
     ID3D11ShaderResourceView* WeaponWheel::GetSRV()
@@ -1705,8 +2072,7 @@ namespace WW
     {
         for (size_t i = 0; i < m_Weapons.size(); i++)
         {
-            // The rotation tables were tuned on the old sprite shader, which rotated by the inverse angle.
-            const glm::vec3 rotation = -s_WeaponNormalRotations[(size_t)m_Weapons[i]];
+            const glm::vec3 rotation = GetWeaponIconRotation(m_Weapons[i]);
 
             // Set the transformation for the inactive weapon sprites
             m_pSpriteBatch->SetTransform(
@@ -1892,10 +2258,12 @@ namespace WW
         m_PreviousWeapons = m_Weapons;
     }
 
-    void WeaponWheel::SpriteIndices::UpdateSprites(WheelThemes themeId, const std::vector<WeaponIDs>& weaponIds)
+    void WeaponWheel::SpriteIndices::UpdateSprites(WheelThemes themeId, const std::vector<WeaponIDs>& weaponIds,
+        bool linearEnabled, bool vergilLens)
     {
         m_SpriteIds.clear();
-        m_SpriteIds.reserve(weaponIds.size() * 6);
+        m_LinearSlots.clear();
+        m_SpriteIds.reserve(weaponIds.size() * 6 + (linearEnabled ? weaponIds.size() * 4 : 0));
 
         // Add the needed sprite ids to the list and store the index of the id for each one
         {
@@ -1989,6 +2357,28 @@ namespace WW
                     m_ActiveWeaponAnimationDupesIdx.push_back(m_SpriteIds.size());
                     m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i]));
                 }
+            }
+        }
+
+        m_RadialCount = m_SpriteIds.size();
+
+        if (linearEnabled) {
+            const size_t lensId = (size_t)(vergilLens ? TextureID::Hud2VergilLargeLens : TextureID::Hud2DanteLargeLens);
+            m_LinearSlots.reserve(weaponIds.size());
+            for (size_t i = 0; i < weaponIds.size(); i++) {
+                if (i > 4)
+                    break;
+
+                LinearSlotIndices slot{};
+                slot.Lens[0] = m_SpriteIds.size();
+                m_SpriteIds.push_back(lensId);
+                slot.Icon[0] = m_SpriteIds.size();
+                m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i]));
+                slot.Lens[1] = m_SpriteIds.size();
+                m_SpriteIds.push_back(lensId);
+                slot.Icon[1] = m_SpriteIds.size();
+                m_SpriteIds.push_back((size_t)GetWeaponTextureID(weaponIds[i]));
+                m_LinearSlots.push_back(slot);
             }
         }
     }
