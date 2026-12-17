@@ -5643,8 +5643,8 @@ enum BossHUD2SpriteId {
 };
 
 constexpr BossHUD2Rect kBossHUD2Rects[BOSS_HUD2_SPRITE_COUNT] = {
-	{ 2410, 1120, 2463, 1177 }, // left tip
-	{ 2480, 1120, 2533, 1177 }, // right tip
+	{ 2410, 1181, 2580, 1256 }, // left tip
+	{ 2410, 1273, 2580, 1348 }, // right tip
 	{ 24, 1120, 2379, 1172 },   // frame
 	{ 24, 1189, 2373, 1231 },   // HP
 	{ 24, 1248, 2367, 1289 },   // damage
@@ -5963,16 +5963,16 @@ void BossHUD2DrawBar(ImDrawList* drawList, const BossHUD2Sample& sample, int lan
 	const float left = slotCenterX - visibleW * 0.5f;
 	const float right = slotCenterX + visibleW * 0.5f;
 
+	const BossHUD2Sprite& leftTipSprite = s_BossHUD2Sprites[BOSS_HUD2_SPRITE_LEFT_TIP];
+	const BossHUD2Sprite& rightTipSprite = s_BossHUD2Sprites[BOSS_HUD2_SPRITE_RIGHT_TIP];
 	const float frameScaleY = frameH / kBossHUD2FrameDisplayHeight;
-	float tipW = 105.0f * frameScaleY;
-	float tipH = 113.0f * frameScaleY;
-	const float maxTipW = visibleW * 0.5f;
-	if (tipW > maxTipW) {
-		tipW = maxTipW;
-		tipH = tipW * (113.0f / 105.0f);
-	}
-	const float frameLeft = left + tipW;
-	const float frameRight = right - tipW;
+	const float tipScale = (std::min)(frameScaleY, visibleW / (leftTipSprite.width + rightTipSprite.width));
+	const float leftTipW = leftTipSprite.width * tipScale;
+	const float leftTipH = leftTipSprite.height * tipScale;
+	const float rightTipW = rightTipSprite.width * tipScale;
+	const float rightTipH = rightTipSprite.height * tipScale;
+	const float frameLeft = left + leftTipW;
+	const float frameRight = right - rightTipW;
 	const float frameWidth = frameRight - frameLeft;
 	const float frameScaleX = frameWidth / kBossHUD2FrameDisplayWidth;
 
@@ -6044,17 +6044,17 @@ void BossHUD2DrawBar(ImDrawList* drawList, const BossHUD2Sample& sample, int lan
 		}
 	}
 
-	if (tipW > 0.0f) {
+	if (leftTipW > 0.0f) {
 		const float* tipTint = white;
 		if (sample.layout == 1) tipTint = layout.tipRed;
 		else if (sample.layout == 2) tipTint = layout.tipBlue;
 		const ImU32 tipColor = BossHUD2Color(tipTint, alpha);
-		const float ty0 = centerY - tipH * 0.5f;
-		const float ty1 = centerY + tipH * 0.5f;
-		drawList->AddImage(textureId, ImVec2(left, ty0), ImVec2(left + tipW, ty1),
-			s_BossHUD2Sprites[BOSS_HUD2_SPRITE_LEFT_TIP].uv0, s_BossHUD2Sprites[BOSS_HUD2_SPRITE_LEFT_TIP].uv1, tipColor);
-		drawList->AddImage(textureId, ImVec2(right - tipW, ty0), ImVec2(right, ty1),
-			s_BossHUD2Sprites[BOSS_HUD2_SPRITE_RIGHT_TIP].uv0, s_BossHUD2Sprites[BOSS_HUD2_SPRITE_RIGHT_TIP].uv1, tipColor);
+		auto drawTip = [&](const BossHUD2Sprite& sprite, float x, float w, float h) {
+			drawList->AddImage(textureId, ImVec2(x, centerY - h * 0.5f), ImVec2(x + w, centerY + h * 0.5f),
+				sprite.uv0, sprite.uv1, tipColor);
+		};
+		drawTip(leftTipSprite, left, leftTipW, leftTipH);
+		drawTip(rightTipSprite, right - rightTipW, rightTipW, rightTipH);
 	}
 }
 
