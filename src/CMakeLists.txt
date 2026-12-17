@@ -458,7 +458,8 @@ source_group("ASM" FILES ${MASM_SRC})
 source_group("Fonts" FILES ${FONTS_HDR})
 source_group("UI" FILES ${UI_SRC})
 
-add_library(${PROJECT_NAME} SHARED
+# Crimson is loaded at runtime and doesn't produce an import lib.
+add_library(${PROJECT_NAME} MODULE
             ${MAIN_SRC}
             ${UTILITY_SRC}
             ${MASM_SRC}
@@ -476,14 +477,17 @@ target_compile_options(${PROJECT_NAME} PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:${CXX_FLAGS}>
     $<$<COMPILE_LANGUAGE:ASM>:${ASM_FLAGS}>
 )
+target_link_options(${PROJECT_NAME} PRIVATE "$<$<CONFIG:Debug>:/DEBUG:FASTLINK;/INCREMENTAL>")
 
 # Precompiled header — the single biggest compile-time win.
 # Collects Windows SDK, D3D, ImGui, SDL, RapidJSON, and other heavy
 # system/third-party headers so they are parsed once instead of ~75 times.
 target_precompile_headers(${PROJECT_NAME} PRIVATE pch.hpp)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES 
-OUTPUT_NAME Crimson)
+set_target_properties(${PROJECT_NAME} PROPERTIES
+    OUTPUT_NAME Crimson
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+)
 
 project(dinput8_injector)
 
