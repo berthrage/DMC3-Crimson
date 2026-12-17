@@ -283,6 +283,7 @@ struct CrimsonConfig {
 		bool forceVisibleHUD = false;
 		bool disableStyleRankHudFadeout = true;
 		std::string selectedHUD = "Crimson HUD 2.0";
+		bool crimsonHud2MigrationComplete = true;
 		uint8 hudScale = HUDSCALE::SMALLER; // single player only
 		uint8 hudAnchoring = HUDANCHORING::CENTERED_16_9; // ultrawide only
 
@@ -296,6 +297,7 @@ struct CrimsonConfig {
 				std::make_pair("forceVisibleHUD", &Self::forceVisibleHUD),
 				std::make_pair("disableStyleRankHudFadeout", &Self::disableStyleRankHudFadeout),
 				std::make_pair("selectedHUD", &Self::selectedHUD),
+				std::make_pair("crimsonHud2MigrationComplete", &Self::crimsonHud2MigrationComplete),
 				std::make_pair("hudScale", &Self::hudScale),
 				std::make_pair("hudAnchoring", &Self::hudAnchoring)
 			);

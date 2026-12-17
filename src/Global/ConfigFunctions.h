@@ -749,6 +749,10 @@ void LoadConfig()
 		}
 	}
 
+	const bool hadHud2MigrationMarker = crimsonConfigRoot.HasMember("HudOptions")
+		&& crimsonConfigRoot["HudOptions"].IsObject()
+		&& crimsonConfigRoot["HudOptions"].HasMember("crimsonHud2MigrationComplete");
+
 	CreateMembers(defaultConfig);
 	//SerializeConfig(root, defaultCrimsonConfig, root.GetAllocator());
 	//CreateMembersCrimson(root, defaultCrimsonConfig);
@@ -771,6 +775,14 @@ void LoadConfig()
 
 	ToConfig(queuedConfig);
 	ParseConfig(crimsonConfigRoot, queuedCrimsonConfig);
+
+	if (!hadHud2MigrationMarker) {
+		if (queuedCrimsonConfig.HudOptions.selectedHUD == "Crimson HUD") {
+			queuedCrimsonConfig.HudOptions.selectedHUD = "Crimson HUD 2.0";
+		}
+		queuedCrimsonConfig.WeaponWheel.theme = "Crimson HUD 2.0";
+	}
+	queuedCrimsonConfig.HudOptions.crimsonHud2MigrationComplete = true;
 
 	if (classicVisualStyleMissingFlux) {
 		queuedCrimsonConfig.VisualStyle.doppelgangerFlux = false;
