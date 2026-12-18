@@ -2614,7 +2614,7 @@ void LockOnWindows() {
 		for (int i = 0; i < PLAYER_COUNT; ++i) ForceFadeOut(lockOnFade[i]);
 		return;
 	}
-	if (!(InGame() && !g_inGameCutscene)) {
+	if (!InGame() || g_inGameCutscene || g_inCredits) {
 		for (int i = 0; i < PLAYER_COUNT; ++i) ForceFadeOut(lockOnFade[i]);
 		return;
 	}
@@ -2893,7 +2893,7 @@ void StunDisplacementLockOnWindows() {
 		for (int i = 0; i < PLAYER_COUNT; ++i) ForceFadeOut(lockOnFade[i]);
 		return;
 	}
-	if (!(InGame() && !g_inGameCutscene)) {
+	if (!InGame() || g_inGameCutscene || g_inCredits) {
 		for (int i = 0; i < PLAYER_COUNT; ++i) ForceFadeOut(lockOnFade[i]);
 		return;
 	}
@@ -3336,7 +3336,7 @@ void ShieldLockOnWindows() {
 		for (int i = 0; i < PLAYER_COUNT; ++i) ForceFadeOut(lockOnFade[i]);
 		return;
 	}
-	if (!(InGame() && !g_inGameCutscene)) {
+	if (!InGame() || g_inGameCutscene || g_inCredits) {
 		for (int i = 0; i < PLAYER_COUNT; ++i) ForceFadeOut(lockOnFade[i]);
 		return;
 	}
