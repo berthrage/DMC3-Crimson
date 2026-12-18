@@ -1,4 +1,5 @@
 #include "Texture2DArrayD3D11.hpp"
+#include "Texture2DD3D11.hpp"
 
 #include "../Core/Core.hpp"
 
@@ -13,7 +14,8 @@
 
 namespace Graphics
 {
-    Texture2DArrayD3D11::Texture2DArrayD3D11(const std::vector<std::string>& filePaths, ID3D11Device* pD3D11Device)
+    Texture2DArrayD3D11::Texture2DArrayD3D11(const std::vector<std::string>& filePaths, ID3D11Device* pD3D11Device, unsigned int mipLevels)
+        : m_MipLevels(mipLevels)
     {
         m_ImageDataPtrs.assign(filePaths.size(), nullptr);
 
@@ -151,6 +153,13 @@ namespace Graphics
         desc.Width = m_Width;
         desc.Height = m_Height;
         desc.MipLevels = 1;
+        for (int width = m_Width, height = m_Height;
+            desc.MipLevels < m_MipLevels && (width > 1 || height > 1); ++desc.MipLevels)
+        {
+            width = (std::max)(1, width / 2);
+            height = (std::max)(1, height / 2);
+        }
+        m_MipLevels = desc.MipLevels;
         desc.ArraySize = m_Count = (UINT)m_ImageDataPtrs.size();
         desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         desc.SampleDesc.Count = 1;
@@ -159,14 +168,31 @@ namespace Graphics
         desc.CPUAccessFlags = 0;
 
         ComPtr<ID3D11Texture2D> pTextureArray;
-        std::vector<D3D11_SUBRESOURCE_DATA> subResources(m_ImageDataPtrs.size());
+        std::vector<std::vector<std::vector<unsigned char>>> mipData(m_ImageDataPtrs.size());
+        std::vector<D3D11_SUBRESOURCE_DATA> subResources(m_ImageDataPtrs.size() * desc.MipLevels);
 
-        for (size_t i = 0; i < subResources.size(); i++)
+        for (size_t i = 0; i < m_ImageDataPtrs.size(); i++)
         {
-            ZeroMemory(&subResources[i], sizeof(subResources[i]));
-            subResources[i].pSysMem = m_ImageDataPtrs[i];
-            subResources[i].SysMemPitch = desc.Width * 4;
-            subResources[i].SysMemSlicePitch = 0;
+            const unsigned char* source = m_ImageDataPtrs[i];
+            int width = m_Width;
+            int height = m_Height;
+            auto& levels = mipData[i];
+            levels.reserve(desc.MipLevels - 1);
+            for (UINT level = 0; level < desc.MipLevels; ++level)
+            {
+                auto& subResource = subResources[i * desc.MipLevels + level];
+                subResource = { source, static_cast<UINT>(width) * 4, 0 };
+                if (level + 1 < desc.MipLevels)
+                {
+                    const int nextWidth = (std::max)(1, width / 2);
+                    const int nextHeight = (std::max)(1, height / 2);
+                    auto& pixels = levels.emplace_back(static_cast<size_t>(nextWidth) * nextHeight * 4);
+                    Texture2DD3D11::DownsampleRGBA(source, width, height, pixels.data(), nextWidth, nextHeight);
+                    source = pixels.data();
+                    width = nextWidth;
+                    height = nextHeight;
+                }
+            }
         }
 
         hr = pD3D11Device->CreateTexture2D(&desc, subResources.data(), &pTextureArray);

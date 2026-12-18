@@ -10,7 +10,7 @@ namespace Graphics
 		Texture2DArrayD3D11() = default;
 
 		// Multiple textures
-		Texture2DArrayD3D11(const std::vector<std::string>& filePaths, ID3D11Device* pD3D11Device);
+		Texture2DArrayD3D11(const std::vector<std::string>& filePaths, ID3D11Device* pD3D11Device, unsigned int mipLevels = 1);
 
 		// Single texture
 		Texture2DArrayD3D11(const std::string& filePath, ID3D11Device* pD3D11Device);
@@ -20,6 +20,7 @@ namespace Graphics
 		int GetHeight() const { return m_Height; }
 
 		const auto& GetCount() const { return m_Count; }
+		unsigned int GetMipLevels() const { return m_MipLevels; }
 
 		glm::u64vec2 GetSize() const { return glm::u64vec2(m_Width, m_Height); }
 
@@ -48,6 +49,7 @@ namespace Graphics
 		int m_Width{ 0 };
 		int m_Height{ 0 };
 		size_t m_Count{ 0 };
+		unsigned int m_MipLevels{ 1 };
 
 		bool m_IsLoaded{ false };
 	};

@@ -11,7 +11,7 @@
 #include "../ThirdParty/stb/stb_image_resize2.h"
 
 // 2x2 box downsample with alpha-weighted color so transparent texels don't bleed dark fringes.
-static void DownsampleRGBA(const unsigned char* src, int srcW, int srcH, unsigned char* dst, int dstW, int dstH)
+void Texture2DD3D11::DownsampleRGBA(const unsigned char* src, int srcW, int srcH, unsigned char* dst, int dstW, int dstH)
 {
 	for (int y = 0; y < dstH; ++y) {
 		const int y0 = (std::min)(y * 2, srcH - 1);

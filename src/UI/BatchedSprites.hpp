@@ -301,6 +301,7 @@ namespace Graphics {
     	ComPtr<ID3D11Texture2D>			 m_pDepthStincilBuffer{};
     	ComPtr<ID3D11DepthStencilView>	 m_pDepthStincilView{};
     	ComPtr<ID3D11SamplerState>		 m_pTextureSampler{};
+        ComPtr<ID3D11SamplerState>       m_pMipTextureSampler{};
     
     	std::shared_ptr<Texture2DArrayD3D11> m_pTextureArray{};
     	std::vector<SpriteInfo>				 m_SpriteInstanceData{};

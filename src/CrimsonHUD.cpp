@@ -6701,6 +6701,12 @@ void DanteHUD2TuningWindow(bool* open) {
 		ImGui::SliderFloat("Shared Cam MP spacing", &tuning.sharedCamSpacingPercent, WW::LinearWheelSpacingMinPercent, WW::LinearWheelSpacingMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", "Horizontal spacing between the on-screen melee and ranged linear strips in shared-camera multiplayer. Does not affect world-space wheels. 100% is unadjusted spacing, 0% puts them at the same X, and above 100% widens them.");
+		ImGui::SliderFloat("Carousel item spacing", &tuning.itemSpacingPercent, WW::LinearWheelItemSpacingMinPercent, WW::LinearWheelItemSpacingMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Adjusts horizontal spacing between weapons in each linear strip. %.0f%% is the default.", WW::LinearWheelItemSpacingDefaultPercent);
+		ImGui::SliderFloat("Big lens size", &tuning.lensSizePercent, WW::LinearWheelLensSizeMinPercent, WW::LinearWheelLensSizeMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Scales the selected lens background without changing the weapon icon.");
 		ImGui::SliderFloat("Linear strip Y offset", &tuning.offsetYPercent, WW::LinearWheelOffsetMinPercent, WW::LinearWheelOffsetMaxPercent, "%.1f%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Shifts the linear strip only, as a percentage of the base wheel footprint. Positive Y moves down; the radial wheel stays in place.");
@@ -6718,6 +6724,8 @@ void DanteHUD2TuningWindow(bool* open) {
 			tuning.holdDelayMs = WW::LinearWheelHoldDelayDefaultMs;
 			tuning.spacingPercent = WW::LinearWheelSpacingDefaultPercent;
 			tuning.sharedCamSpacingPercent = WW::LinearWheelSharedCamSpacingDefaultPercent;
+			tuning.itemSpacingPercent = WW::LinearWheelItemSpacingDefaultPercent;
+			tuning.lensSizePercent = WW::LinearWheelLensSizeDefaultPercent;
 			tuning.offsetYPercent = WW::LinearWheelOffsetDefaultPercent;
 			tuning.fadeDelayMs = WW::LinearWheelFadeDelayDefaultMs;
 			tuning.fadeDurationMs = WW::LinearWheelFadeDurationDefaultMs;

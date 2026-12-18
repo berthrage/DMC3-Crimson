@@ -995,7 +995,7 @@ namespace WW
             for (const char* pagePath : Atlas::PagePaths)
                 paths.emplace_back(pagePath);
 
-            auto pTextureArray = std::make_shared<Graphics::Texture2DArrayD3D11>(paths, pD3D11Device);
+            auto pTextureArray = std::make_shared<Graphics::Texture2DArrayD3D11>(paths, pD3D11Device, 4);
             if (!pTextureArray->IsValid()) {
                 const std::string& errorMsg = pTextureArray->GetLastErrorMsg();
                 if (errorMsg.empty())
@@ -1501,8 +1501,9 @@ namespace WW
         return result;
     }
 
-    void WeaponWheel::SetLinearMode(bool enabled, bool vergilLens)
+    void WeaponWheel::SetLinearMode(bool enabled, bool vergilLens, bool ranged)
     {
+        m_LinearRanged = ranged;
         if (!m_LinearEnabled && !enabled) {
             m_LinearVergil = vergilLens;
             m_LinearSnapScroll = false;
@@ -1615,13 +1616,16 @@ namespace WW
                     return values[anchor] + (values[anchor + 1] - values[anchor]) * frac;
                 };
 
-                const float x = sample(kAnchorX);
+                const float itemSpacing = GetLinearWheelTuning().itemSpacingPercent / 100.0f;
+                const float x = (kAnchorX[2] + (sample(kAnchorX) - kAnchorX[2]) * itemSpacing) * (m_LinearRanged ? -1.0f : 1.0f);
                 const float y = sample(kAnchorY);
                 const float radius = sample(kAnchorRadius);
                 const float brightness = sample(kAnchorBrightness);
                 const glm::vec3 pos(x, y, 0.0f);
+                const float selectedWeight = std::clamp(1.0f - std::abs(rel), 0.0f, 1.0f);
+                const float lensSize = 1.0f + (GetLinearWheelTuning().lensSizePercent / 100.0f - 1.0f) * selectedWeight;
 
-                m_pSpriteBatch->SetTransform(lensIdx, pos, glm::vec3(0.0f), glm::vec3(radius));
+                m_pSpriteBatch->SetTransform(lensIdx, pos, glm::vec3(0.0f), glm::vec3(radius * lensSize));
                 m_pSpriteBatch->SetOpacity(lensIdx, fade);
                 m_pSpriteBatch->SetBrightness(lensIdx, brightness);
 

@@ -2375,7 +2375,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	// The wheel is built up front; follow the UI size if the window or resolution changed since.
 	pWeaponWheel->MatchTargetSize((UINT)(g_uiSize.y * 0.45f), (UINT)(g_uiSize.y * 0.45f));
-	pWeaponWheel->SetLinearMode(activeCrimsonConfig.WeaponWheel.linear, state.charTheme == WW::WheelThemes::Vergil);
+	pWeaponWheel->SetLinearMode(activeCrimsonConfig.WeaponWheel.linear, state.charTheme == WW::WheelThemes::Vergil, !isMelee);
 
 	// Switching Characters
 	if (state.oldWeaponIndex != (int)weaponIndex || state.oldCharIndex != (int)charIndex) {// If changed set it
@@ -2443,6 +2443,9 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 	pWeaponWheel->OnUpdate(deltaTimeGameSpeed);
 
 	bool isSwitchingButtonDown = actorData.buttons[1] & GetBinding(isMelee ? BINDING::CHANGE_DEVIL_ARMS : BINDING::CHANGE_GUN);
+	if (isMelee && characterData.character == CHARACTER::VERGIL) {
+		isSwitchingButtonDown = isSwitchingButtonDown || (actorData.buttons[1] & GetBinding(BINDING::CHANGE_GUN));
+	}
 	bool isSwitchButtonDown = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
 		static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
 

@@ -59,6 +59,7 @@ public:
 	Texture2DD3D11(const char* filename, ID3D11Device* pd3dDevice);
 	Texture2DD3D11(const unsigned char* imageData, size_t imageDataSize, ID3D11Device* pd3dDevice);
 	Texture2DD3D11(unsigned char* imageData, int width, int height, ID3D11Device* pd3dDevice);
+	static void DownsampleRGBA(const unsigned char* src, int srcW, int srcH, unsigned char* dst, int dstW, int dstH);
 
 	unsigned char* GetImageData() const { return m_ImageData; }
 	ID3D11ShaderResourceView* GetTexture() const { return m_SRV.Get(); }

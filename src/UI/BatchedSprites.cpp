@@ -244,6 +244,7 @@ namespace Graphics {
     		ComPtr<ID3D11DepthStencilState> pDepthStencilStateOpaque{};
     		ComPtr<ID3D11DepthStencilState> pDepthStencilStateTransparent{};
     		ComPtr<ID3D11SamplerState>      pTextureSampler{};
+            ComPtr<ID3D11SamplerState>      pMipTextureSampler{};
     	};
     	static SharedPipelineState s_Shared;
 
@@ -732,6 +733,22 @@ namespace Graphics {
     			return false;
     	}
     	m_pTextureSampler = s_Shared.pTextureSampler;
+        if (!s_Shared.pMipTextureSampler)
+        {
+            D3D11_SAMPLER_DESC desc{};
+            desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+            desc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;
+            desc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+            desc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+            desc.MipLODBias = -0.5f;
+            desc.MaxAnisotropy = 1;
+            desc.ComparisonFunc = D3D11_COMPARISON_ALWAYS;
+            desc.MaxLOD = D3D11_FLOAT32_MAX;
+            hr = pD3D11Device->CreateSamplerState(&desc, &s_Shared.pMipTextureSampler);
+            if (!ErrorCheck(hr, __FILE__, __FUNCTION__, __LINE__))
+                return false;
+        }
+        m_pMipTextureSampler = s_Shared.pMipTextureSampler;
     
     	// Create viewport
     	{
@@ -873,7 +890,8 @@ namespace Graphics {
             pD3D11DeviceContext->PSSetShaderResources(0, srvs.size(), srvs.data());
         }
 
-    	pD3D11DeviceContext->PSSetSamplers(0, 1, m_pTextureSampler.GetAddressOf());
+        ID3D11SamplerState* sampler = m_pTextureArray->GetMipLevels() > 1 ? m_pMipTextureSampler.Get() : m_pTextureSampler.Get();
+    	pD3D11DeviceContext->PSSetSamplers(0, 1, &sampler);
     
     	// Disable Unused Shader Stages
     	pD3D11DeviceContext->GSSetShader(nullptr, nullptr, 0);

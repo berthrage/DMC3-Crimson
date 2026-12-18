@@ -66,6 +66,12 @@ namespace WW
     inline constexpr float LinearWheelSpacingMaxPercent = 200.0f;
     inline constexpr float LinearWheelSpacingDefaultPercent = 93.0f;
     inline constexpr float LinearWheelSharedCamSpacingDefaultPercent = 173.0f;
+    inline constexpr float LinearWheelItemSpacingMinPercent = 50.0f;
+    inline constexpr float LinearWheelItemSpacingMaxPercent = 125.0f;
+    inline constexpr float LinearWheelItemSpacingDefaultPercent = 80.0f;
+    inline constexpr float LinearWheelLensSizeMinPercent = 50.0f;
+    inline constexpr float LinearWheelLensSizeMaxPercent = 150.0f;
+    inline constexpr float LinearWheelLensSizeDefaultPercent = 108.0f;
     inline constexpr float LinearWheelOffsetMinPercent = -100.0f;
     inline constexpr float LinearWheelOffsetMaxPercent = 100.0f;
     inline constexpr float LinearWheelOffsetDefaultPercent = 10.8f;
@@ -82,6 +88,8 @@ namespace WW
         int holdDelayMs{ LinearWheelHoldDelayDefaultMs };
         float spacingPercent{ LinearWheelSpacingDefaultPercent };
         float sharedCamSpacingPercent{ LinearWheelSharedCamSpacingDefaultPercent };
+        float itemSpacingPercent{ LinearWheelItemSpacingDefaultPercent };
+        float lensSizePercent{ LinearWheelLensSizeDefaultPercent };
         float offsetYPercent{ LinearWheelOffsetDefaultPercent };
         float fadeDelayMs{ LinearWheelFadeDelayDefaultMs };
         float fadeDurationMs{ LinearWheelFadeDurationDefaultMs };
@@ -120,7 +128,7 @@ namespace WW
         void SetWheelTheme(WheelThemes themeID);
 
         // Enables the animated linear strip and picks the Dante/Vergil large lens.
-        void SetLinearMode(bool enabled, bool vergilLens);
+        void SetLinearMode(bool enabled, bool vergilLens, bool ranged);
 
         /// <summary>
         /// Change the active weapon slot
@@ -311,6 +319,7 @@ namespace WW
 
         bool m_LinearEnabled{ false };
         bool m_LinearVergil{ false };
+        bool m_LinearRanged{ false };
         bool m_LinearSnapScroll{ false };
         bool m_LinearInitialSnapPending{ true };
         float m_LinearOpenMs{ 0.0f };
