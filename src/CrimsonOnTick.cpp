@@ -188,6 +188,19 @@ static uintptr_t RegisterMissionDataUnlock_sub_1401AA6E0(uintptr_t CEventMission
 }
 
 void FixWeaponUnlocksDante() {
+	static bool cerberusExists = false;
+	static bool agniRudraExists = false;
+	static bool nevanExists = false;
+	static bool geryonExists = false;
+	static bool ladyExists = false;
+	static bool doppelExists = false;
+	if (!activeConfig.Actor.enable) {
+		cerberusExists = agniRudraExists = nevanExists = false;
+		geryonExists = ladyExists = doppelExists = false;
+		return;
+	}
+	if (!InGame()) return;
+
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
 	auto  name_10723 = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
 	if (!name_10723) return;
@@ -197,44 +210,36 @@ void FixWeaponUnlocksDante() {
 	if (!pool_10298 || !pool_10298[8]) return;
 	auto& eventData = *reinterpret_cast<EventData*>(pool_10298[8]);
 
-	if (!InGame()) return;
-
 	auto  pool_2128 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
 	if (!pool_2128 || !pool_2128[8]) return;
 	auto& enemyVectorData = *reinterpret_cast<EnemyVectorData*>(pool_2128[8]);
 
 	// Cerberus state
-	static bool cerberusExists = false;
 	bool cerberusAlive = false;
 	bool cerberusMissionContext = sessionData.mission == 3 &&
 		eventData.room == ROOM::ICE_GUARDIANS_CHAMBER;
 
 	// Agni & Rudra state
-	static bool agniRudraExists = false; 
 	bool agniRudraAlive = false;
 	bool agniRudraMissionContext = sessionData.mission == 5 &&
 		eventData.room == ROOM::FIRESTORM_CHAMBER;
 
 	// Nevan state
-	static bool nevanExists = false;
 	bool nevanAlive = false;
 	bool nevanMissionContext = sessionData.mission == 9 &&
 		eventData.room == ROOM::SUNKEN_OPERA_HOUSE;
 
 	// Geryon state
-	static bool geryonExists = false;
 	bool geryonAlive = false;
 	bool geryonMissionContext = sessionData.mission == 12 &&
 		eventData.room == ROOM::UNDERGROUND_ARENA;
 
 	// Lady state
-	static bool ladyExists = false;
 	bool ladyAlive = false;
 	bool ladyMissionContext = sessionData.mission == 16 &&
 		eventData.room == ROOM::THE_DIVINE_LIBRARY;
 
 	// Doppel state
-	static bool doppelExists = false;
 	bool doppelAlive = false;
 	bool doppelMissionContext = sessionData.mission == 17 &&
 		eventData.room == ROOM::APPARITION_INCARNATE;

@@ -2089,6 +2089,36 @@ void PublishProgressionToSavePayload() {
         static_cast<unsigned int>(payload.expertise[7]));
 }
 
+static constexpr uint8 kEmptyWeaponSlot = 0xFF;
+
+static constexpr void FillAwardSlot(uint8* pair, uint8 starter, uint8 award, bool owned) {
+    if (owned && pair[1] == kEmptyWeaponSlot && (pair[0] == starter || pair[0] == award)) {
+        pair[1] = pair[0] == starter ? award : starter;
+    }
+}
+
+static constexpr bool TestAwardSlots() {
+    uint8 weapons[] = {WEAPON::REBELLION, kEmptyWeaponSlot, WEAPON::SHOTGUN, kEmptyWeaponSlot};
+    FillAwardSlot(weapons, WEAPON::REBELLION, WEAPON::CERBERUS, false);
+    if (weapons[1] != kEmptyWeaponSlot) return false;
+    FillAwardSlot(weapons, WEAPON::REBELLION, WEAPON::CERBERUS, true);
+    FillAwardSlot(weapons + 2, WEAPON::EBONY_IVORY, WEAPON::SHOTGUN, true);
+    if (weapons[1] != WEAPON::CERBERUS || weapons[3] != WEAPON::EBONY_IVORY) return false;
+    weapons[1] = WEAPON::NEVAN;
+    FillAwardSlot(weapons, WEAPON::REBELLION, WEAPON::CERBERUS, true);
+    return weapons[1] == WEAPON::NEVAN;
+}
+static_assert(TestAwardSlots());
+
+static void RestoreVanillaAwardSlots(SessionData& sessionData) {
+    if (sessionData.character != CHARACTER::DANTE || Max()) return;
+    const auto& owned = sessionData.weaponAndStyleUnlocks;
+    FillAwardSlot(sessionData.weapons, WEAPON::REBELLION, WEAPON::CERBERUS,
+        owned[WEAPONANDSTYLEUNLOCKS::UNKNOWN_0] && owned[WEAPONANDSTYLEUNLOCKS::CERBERUS]);
+    FillAwardSlot(sessionData.weapons + 2, WEAPON::EBONY_IVORY, WEAPON::SHOTGUN,
+        owned[WEAPONANDSTYLEUNLOCKS::UNKNOWN_2] && owned[WEAPONANDSTYLEUNLOCKS::SHOTGUN]);
+}
+
 // Only on a mode flip, from SceneGame before queued gets copied to active. Vanilla only ever sees the first two CCS melee/guns, and going back puts Vanilla's pair at the front of the CCS list.
 void SyncLoadoutOnModeSwitch(bool wasCCS, bool isCCS) {
     if (wasCCS == isCCS) {
@@ -2102,6 +2132,7 @@ void SyncLoadoutOnModeSwitch(bool wasCCS, bool isCCS) {
     }
 
     auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+    if (sessionData.character != CHARACTER::DANTE) return;
     auto missionDataPtr = *reinterpret_cast<byte8**>(appBaseAddr + 0xC90E30);
     QueuedMissionActorData* queuedMission = nullptr;
     ActiveMissionActorData* activeMission = nullptr;
@@ -2110,11 +2141,20 @@ void SyncLoadoutOnModeSwitch(bool wasCCS, bool isCCS) {
         activeMission = reinterpret_cast<ActiveMissionActorData*>(missionDataPtr + 0x16C);
     }
 
-    auto isValidMelee = [](uint8 weapon) {
-        return weapon >= WEAPON::REBELLION && weapon <= WEAPON::BEOWULF_DANTE;
+    auto ownsWeapon = [&](uint8 weapon) {
+        constexpr uint8 items[] = {0, ITEM::CERBERUS, ITEM::AGNI_RUDRA, ITEM::NEVAN, ITEM::BEOWULF,
+            0, ITEM::SHOTGUN, ITEM::ARTEMIS, ITEM::SPIRAL, ITEM::KALINA_ANN};
+        if (weapon == WEAPON::REBELLION || weapon == WEAPON::EBONY_IVORY) return true;
+        const auto item = items[weapon];
+        const auto unlock = item - ITEM::CERBERUS + WEAPONANDSTYLEUNLOCKS::CERBERUS;
+        return sessionData.weaponAndStyleUnlocks[unlock] ||
+            (missionDataPtr && reinterpret_cast<const MissionData*>(missionDataPtr)->itemCounts[item] != 0);
     };
-    auto isValidRanged = [](uint8 weapon) {
-        return weapon >= WEAPON::EBONY_IVORY && weapon <= WEAPON::KALINA_ANN;
+    auto isValidMelee = [&](uint8 weapon) {
+        return weapon <= WEAPON::BEOWULF_DANTE && ownsWeapon(weapon);
+    };
+    auto isValidRanged = [&](uint8 weapon) {
+        return weapon >= WEAPON::EBONY_IVORY && weapon <= WEAPON::KALINA_ANN && ownsWeapon(weapon);
     };
 
     if (wasCCS) {
@@ -2141,13 +2181,15 @@ void SyncLoadoutOnModeSwitch(bool wasCCS, bool isCCS) {
                         fallbackUsed = true;
                     }
                 }
-                out[picked++] = fallbackUsed ? static_cast<uint8>(0xFF) : fallback; // WEAPON::VOID
+                out[picked++] = fallbackUsed ? kEmptyWeaponSlot : fallback;
             }
         };
 
         uint8 vanillaWeapons[4] = {};
         pickPair(ccsData.meleeWeapons, ccsData.meleeWeaponCount, MELEE_WEAPON_COUNT, isValidMelee, WEAPON::REBELLION, vanillaWeapons);
         pickPair(ccsData.rangedWeapons, ccsData.rangedWeaponCount, RANGED_WEAPON_COUNT, isValidRanged, WEAPON::EBONY_IVORY, vanillaWeapons + 2);
+        FillAwardSlot(vanillaWeapons, WEAPON::REBELLION, WEAPON::CERBERUS, ownsWeapon(WEAPON::CERBERUS));
+        FillAwardSlot(vanillaWeapons + 2, WEAPON::EBONY_IVORY, WEAPON::SHOTGUN, ownsWeapon(WEAPON::SHOTGUN));
 
         sessionData.weapons[0] = vanillaWeapons[0];
         sessionData.weapons[1] = vanillaWeapons[1];
@@ -2163,7 +2205,10 @@ void SyncLoadoutOnModeSwitch(bool wasCCS, bool isCCS) {
             }
         }
     } else {
-        const uint8* vanillaWeapons = queuedMission ? queuedMission->weapons : sessionData.weapons;
+        uint8 vanillaWeapons[4];
+        memcpy(vanillaWeapons, queuedMission ? queuedMission->weapons : sessionData.weapons, sizeof(vanillaWeapons));
+        FillAwardSlot(vanillaWeapons, WEAPON::REBELLION, WEAPON::CERBERUS, ownsWeapon(WEAPON::CERBERUS));
+        FillAwardSlot(vanillaWeapons + 2, WEAPON::EBONY_IVORY, WEAPON::SHOTGUN, ownsWeapon(WEAPON::SHOTGUN));
 
         auto mergeList = [](const uint8* vanillaPair, const uint8* oldList, uint8 oldCount, uint8 maxCount, auto isValid, uint8* out) {
             uint8 mergedCount = 0;
@@ -2300,6 +2345,7 @@ void InitializeCrimsonExpFromVanilla() {
 
 void MaintainUnlockAndExpertiseParity() {
     auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+    if (!Enable()) RestoreVanillaAwardSlots(sessionData);
     // This is to be called when loading the save to maintain parity between the Vanilla System and Actor System unlocks
 
     const bool actorEnabled = activeConfig.Actor.enable;
@@ -2399,6 +2445,7 @@ void SceneMain() {
 
 void SceneMissionStart() {
     if (!Enable()) {
+        RestoreVanillaAwardSlots(*reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250));
         return;
     }
 
