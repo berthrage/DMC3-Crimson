@@ -422,12 +422,11 @@ bool BeginOrbit(CameraData& camera, int player) {
 		ResetMouseSmoothing();
 	}
 
-	s_mouseOrbit = player == 0
+	const bool mouseOrbitAvailable = player == 0
 		&& CrimsonMouse::GameplayAllowed()
-		&& !g_disableCameraRotation
-		&& !g_weaponWheelCameraLock[0]
 		&& !camera.holdUntilTargetMoves
 		&& !HasFixedCamera();
+	s_mouseOrbit = mouseOrbitAvailable && !g_disableCameraRotation && !g_weaponWheelCameraLock[0];
 	if (!s_mouseOrbit) {
 		s_validOrbit.store(false, std::memory_order_relaxed);
 		s_lastOrbitTime = 0;
@@ -440,13 +439,14 @@ bool BeginOrbit(CameraData& camera, int player) {
 		ClearPending();
 	}
 
-	s_padOrbit = OrbitMode(player) == ORBITMODE::FULL_ORBIT
+	const bool padOrbitAvailable = OrbitMode(player) == ORBITMODE::FULL_ORBIT
 		&& !g_inGameCutscene
 		&& !g_inGUIPause
-		&& (SharedCamera() || !g_weaponWheelCameraLock[player])
-		&& !(player == 0 && g_disableCameraRotation)
 		&& !camera.holdUntilTargetMoves
 		&& !HasFixedCamera();
+	s_padOrbit = padOrbitAvailable
+		&& (SharedCamera() || !g_weaponWheelCameraLock[player])
+		&& !(player == 0 && g_disableCameraRotation);
 	if (!s_padOrbit) {
 		s_padPitchPending[player] = 0.0f;
 		s_padFilterRight[player] = 0.0f;
@@ -460,7 +460,8 @@ bool BeginOrbit(CameraData& camera, int player) {
 		s_padFilterDown[player] = 0.0f;
 	}
 
-	if (!s_mouseOrbit && !s_padOrbit) {
+	const bool wheelLocked = g_weaponWheelCameraLock[player] || (player == 0 && g_disableCameraRotation);
+	if (!s_mouseOrbit && !s_padOrbit && !(wheelLocked && (mouseOrbitAvailable || padOrbitAvailable))) {
 		if (s_orbitCamera && s_orbitCamera != &camera) {
 			s_orbitCamera->tilt = s_orbitTilt;
 		}
