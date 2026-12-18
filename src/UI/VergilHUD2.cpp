@@ -1,4 +1,5 @@
 #include "VergilHUD2.hpp"
+#include "HUD2HealthLint.hpp"
 
 #include <format>
 #include <algorithm>
@@ -717,6 +718,7 @@ void VergilHUD2::ApplyHPReviveFill()
 	for (const size_t idx : m_SpriteIndices.GetHPBarDamageIdxs())
 		m_pSpriteBatch->SetOpacity(idx, 0.0f);
 	m_pSpriteBatch->SetOpacity(m_SpriteIndices.GetHPBarVitalityEndGlowIdx(), 0.0f);
+	m_pSpriteBatch->SetOpacity(m_SpriteIndices.GetHPBarVitalityEndGlowIdx() + 1, 0.0f);
 }
 
 void VergilHUD2::SetDTFill(float dt)
@@ -901,6 +903,7 @@ void VergilHUD2::SpriteIndices::UpdateSprites(size_t hpBarLevel, size_t dtBarLev
 		m_HPBarVitalityIdxs.push_back(push((size_t)GetHPBarVitalitySpriteID(kTheme)));
 
 	m_VitalityEndGlowIdx = push((size_t)GetHPBarVitalityTailGlowSpriteID(kTheme, kStraightHP));
+	push((size_t)GetHPBarVitalityTailGlowSpriteID(kTheme, kStraightHP));
 
 	m_HPBarFrameIdxs.clear();
 	for (size_t i = 0; i < hpBarLevel; i++)
@@ -1028,6 +1031,7 @@ void VergilHUD2::SetSpriteMasks()
 		m_pSpriteBatch->SetSpriteMasks(vitIdxs[i], DC::Masks::GetHPBarVitalityMasks(barFraction(i), kStraightHP));
 
 	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetHPBarVitalityEndGlowIdx(), DC::Masks::GetHPBarVitalityEndGlowMasks(kStraightHP));
+	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetHPBarVitalityEndGlowIdx() + 1, DC::Masks::GetHPBarVitalityEndGlowMasks(kStraightHP));
 	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetMirageFillIdx(), { HC::Masks::MIRAGE_FILL });
 	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetStyleExpBarIdx(), DC::Masks::GetStyleExpBarMasks());
 
@@ -1045,6 +1049,14 @@ void VergilHUD2::UpdateStyleExpBar(float fraction)
 	mask.Slanted.Origin.x = glm::mix(0.0f, mask.Slanted.Origin.x, fraction);
 
 	m_pSpriteBatch->UpdateSpriteMask(m_SpriteIndices.GetStyleExpBarIdx(), 0, mask);
+}
+
+void VergilHUD2::SetHPLintMix(float mix)
+{
+	if (m_HPLintMix == mix && m_HPLintVariant == HUD2HealthLint::idleVariant) return;
+	m_HPLintMix = mix;
+	m_HPLintVariant = HUD2HealthLint::idleVariant;
+	if (!m_ReviveActive) UpdateHPBarVitality(m_HPFill);
 }
 
 void VergilHUD2::UpdateHPBarVitality(float fraction)
@@ -1106,6 +1118,7 @@ void VergilHUD2::UpdateHPBarVitality(float fraction)
 
 		m_pSpriteBatch->SetOpacity(glowIdx, Graphics::EpsilonEqual(currentFill, fullSpanBar) ? 0.0f : 1.0f);
 	}
+	HUD2HealthLint::ApplyPlayerOverlay(*m_pSpriteBatch, glowIdx, glowIdx + 1, m_HPLintMix, fraction, 263.0f, false);
 }
 
 void VergilHUD2::UpdateHPBarDamage(float fraction)

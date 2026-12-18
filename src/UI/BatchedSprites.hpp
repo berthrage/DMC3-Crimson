@@ -93,6 +93,7 @@ namespace Graphics {
     		glm::f32vec3 Translation;
             glm::f32vec3 Rotation;
             glm::f32vec3 Scale;
+            float        WhiteTip = 0.0f;
     	};
     
     #pragma pack(push, 1)
@@ -101,7 +102,7 @@ namespace Graphics {
     		uint32_t	 TextureIdx;
     		float		 Opacity;
     		float		 Brightness;
-            glm::f32vec2 TextureDims;
+            glm::f32vec3 TextureDimsAndWhiteTip;
             glm::f32vec4 Tint; // RGBA
             glm::f32vec4 RectRegion; // LTRB
             glm::f32vec4 CanvasRect; // LTRB
@@ -209,6 +210,8 @@ namespace Graphics {
     	void ScaleTo(size_t idx, glm::vec3 vector);
         void Tint(size_t idx, glm::vec4 tintCol);
         void TintTo(size_t idx, glm::vec4 tintCol);
+        void SetSpriteCrop(size_t idx, glm::vec4 region, glm::vec4 canvas);
+        void SetWhiteTip(size_t idx, float amount);
         void SetRatioFlags(int flags) { m_RatioFlags = flags; }
         void SetContentScale(float scale) { m_ContentScale = scale; } // Scales the whole batch around the RT center
     
@@ -324,7 +327,7 @@ namespace Graphics {
             { "TEXTURE_IDX",    0, DXGI_FORMAT_R32_UINT,            1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, TextureIdx),   D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "OPACITY",        0, DXGI_FORMAT_R32_FLOAT,           1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, Opacity),      D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "BRIGHTNESS",     0, DXGI_FORMAT_R32_FLOAT,           1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, Brightness),   D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
-            { "TEXDIMS",        0, DXGI_FORMAT_R32G32_FLOAT,        1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, TextureDims),  D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
+            { "TEXDIMS",        0, DXGI_FORMAT_R32G32B32_FLOAT,     1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, TextureDimsAndWhiteTip), D3D11_INPUT_PER_INSTANCE_DATA, 1 },
             { "TINT",           0, DXGI_FORMAT_R32G32B32A32_FLOAT,  1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, Tint),         D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "RECT",           0, DXGI_FORMAT_R32G32B32A32_FLOAT,  1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, RectRegion),   D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance
             { "CANVASRECT",     0, DXGI_FORMAT_R32G32B32A32_FLOAT,  1, (UINT)offsetof(VERTEX_SHADER_SPRITEINSTANCE_INFO, CanvasRect),   D3D11_INPUT_PER_INSTANCE_DATA, 1 }, // 1 for advance per instance

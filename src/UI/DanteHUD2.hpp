@@ -93,6 +93,7 @@ public: // Controls
 
 	// Todo: Give these animations
 	void SetHPVitalityAmount(float vit); // 0.0f to 1.0f
+	void SetHPLintMix(float mix);
 	void SetHPDamageAmount(float dmg); // 0.0f to 1.0f
 	void SetHPReviveFill(float fraction); // 0.0f to 1.0f
 	void ClearHPReviveFill();
@@ -206,6 +207,8 @@ private:
 	float GetStraightBottomOffsetX() const;
 	void SetSpriteMasks();
 	void UpdateHPBarVitality(float fraction);
+	float m_HPLintMix = 0.0f;
+	int m_HPLintVariant = -1;
 	void UpdateHPBarDamage(float fraction);
 	void ApplyHPReviveFill();
 	void UpdateRGGuage(float fraction);

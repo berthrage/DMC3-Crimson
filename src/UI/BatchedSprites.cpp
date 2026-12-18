@@ -281,7 +281,7 @@ namespace Graphics {
     				uint     TextureIdx   : TEXTURE_IDX;
     				float    Opacity      : OPACITY;
     				float    Brightness   : BRIGHTNESS;
-                    float2   TextureDims  : TEXDIMS;
+                    float3   TextureDimsAndWhiteTip : TEXDIMS;
                     float4   Tint         : TINT; // RGBA
                     float4   RectRegion   : RECT; // LTRB
                     float4   CanvasRect   : CANVASRECT; // LTRB
@@ -310,7 +310,7 @@ namespace Graphics {
     				PS_INPUT output;
 
                     float2 rectSizeNormalized = float2(input.RectRegion.zw) - float2(input.RectRegion.xy);
-                    float2 rectSizePixels     = input.TextureDims * rectSizeNormalized;
+                    float2 rectSizePixels     = input.TextureDimsAndWhiteTip.xy * rectSizeNormalized;
                     float2 canvasCrop         = float2(input.CanvasRect.zw) - float2(input.CanvasRect.xy);
                     float2 canvasSizePixels   = rectSizePixels / canvasCrop;
                     float  vpAspectRatio      = vpDims.x/vpDims.y;
@@ -359,7 +359,7 @@ namespace Graphics {
                     float2   rectTopLeft = float2(input.RectRegion.x, input.RectRegion.y);
 
     				output.Pos          = mul(mul(origin, input.Transformn), projectionMatrix);
-    				output.Col          = input.Col * input.Tint;
+    					output.Col          = input.Col * float4(lerp(input.Tint.rgb, 1.0f, input.UV.x * input.TextureDimsAndWhiteTip.z), input.Tint.a);
     				output.UV           = rectTopLeft + (input.UV * rectSizeNormalized);
                     output.CanvasUV     = localCanvas;
                     output.AspectRatio  = spriteAspectRatio;
@@ -1047,7 +1047,7 @@ namespace Graphics {
                 .TextureIdx     = (uint32_t)sd.TextureIdx,
                 .Opacity        = sd.Opacity,
                 .Brightness     = sd.Brightness,
-                .TextureDims    = { textureArray.GetWidth(), textureArray.GetHeight() },
+                .TextureDimsAndWhiteTip = { textureArray.GetWidth(), textureArray.GetHeight(), sd.WhiteTip },
                 .Tint           = sd.Tint,
                 .RectRegion     = sd.RectRegion,
                 .CanvasRect     = sd.CanvasRect,
@@ -1691,6 +1691,19 @@ namespace Graphics {
         m_SpriteInstanceData[idx].Tint = tintCol;
     }
     
+    void BatchedSprites::SetSpriteCrop(size_t idx, glm::vec4 region, glm::vec4 canvas)
+    {
+        m_SpriteUpdateInfo.QueueUpdate(idx);
+        m_SpriteInstanceData[idx].RectRegion = region;
+        m_SpriteInstanceData[idx].CanvasRect = canvas;
+    }
+
+    void BatchedSprites::SetWhiteTip(size_t idx, float amount)
+    {
+        m_SpriteUpdateInfo.QueueUpdate(idx);
+        m_SpriteInstanceData[idx].WhiteTip = amount;
+    }
+
     void BatchedSprites::SetTransform(size_t idx, glm::vec3 translation, glm::vec3 rotation, glm::vec3 scale)
     {
         m_SpriteUpdateInfo.QueueUpdate(idx);

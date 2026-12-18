@@ -1,4 +1,5 @@
 #include "DanteHUD2.hpp"
+#include "HUD2HealthLint.hpp"
 
 #include <format>
 #include <algorithm>
@@ -975,6 +976,7 @@ void DanteHUD2::ApplyHPReviveFill()
 	for (const size_t idx : m_SpriteIndices.GetHPBarDamageIdxs())
 		m_pSpriteBatch->SetOpacity(idx, 0.0f);
 	m_pSpriteBatch->SetOpacity(m_SpriteIndices.GetHPBarVitalityEndGlowIdx(), 0.0f);
+	m_pSpriteBatch->SetOpacity(m_SpriteIndices.GetHPBarVitalityEndGlowIdx() + 1, 0.0f);
 }
 
 void DanteHUD2::SetRGGuageAmount(float rg)
@@ -1525,6 +1527,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 		m_SpriteIds.push_back(
 			(size_t)GetHPBarVitalityTailGlowSpriteID(theme, straightHP)
 		);
+		m_SpriteIds.push_back(m_SpriteIds[m_VitalityEndGlowIdx]);
 	}
 
 	// 17th: HP bar frames
@@ -2271,6 +2274,7 @@ void DanteHUD2::SetSpriteMasks()
 	}
 
 	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetHPBarVitalityEndGlowIdx(), HC::Masks::GetHPBarVitalityEndGlowMasks(m_StraightHPBars));
+	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetHPBarVitalityEndGlowIdx() + 1, HC::Masks::GetHPBarVitalityEndGlowMasks(m_StraightHPBars));
 	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetRoyalguardGaugeIdx(), HC::Masks::GetRGGuageBarMasks(m_RoyalGuardGaugeLevel));
 	m_pSpriteBatch->SetSpriteMasks(m_SpriteIndices.GetStyleExpBarIdx(), HC::Masks::GetStyleExpBarMasks());
 
@@ -2281,6 +2285,14 @@ void DanteHUD2::SetSpriteMasks()
 
 	if (m_ReviveActive)
 		ApplyHPReviveFill();
+}
+
+void DanteHUD2::SetHPLintMix(float mix)
+{
+	if (m_HPLintMix == mix && m_HPLintVariant == HUD2HealthLint::idleVariant) return;
+	m_HPLintMix = mix;
+	m_HPLintVariant = HUD2HealthLint::idleVariant;
+	if (!m_ReviveActive) UpdateHPBarVitality(m_HPFill);
 }
 
 void DanteHUD2::UpdateHPBarVitality(float fraction)
@@ -2437,6 +2449,8 @@ void DanteHUD2::UpdateHPBarVitality(float fraction)
 			Graphics::EpsilonEqual(expectedCurrentFill, fullSpanBar) ? 0.0f : 1.0f
 		);
 	}
+	HUD2HealthLint::ApplyPlayerOverlay(*m_pSpriteBatch, vitalityEndGlowIdx, vitalityEndGlowIdx + 1,
+		m_HPLintMix, fraction, m_StraightHPBars ? 214.0f : 263.0f, m_StraightHPBars);
 }
 
 void DanteHUD2::UpdateHPBarDamage(float fraction)

@@ -16,6 +16,8 @@
 #include "CrimsonRevive.hpp"
 #include "CrimsonUtil.hpp"
 #include "ImGuiExtra.hpp"
+#include "imgui_internal.h"
+#include "UI/HUD2HealthLint.hpp"
 #include "UI/Texture2DD3D11.hpp"
 #include "UI/WeaponWheelAtlasData.hpp"
 #include "Vars.hpp"
@@ -169,6 +171,16 @@ Sprite s_Styles[STYLE_COUNT];
 
 Sprite s_LintTint;
 Sprite s_LintWhite;
+Sprite s_IdleLints[2];
+Sprite s_BossIdleLints[2];
+Sprite s_TintedIdleLints[2];
+
+struct WorldBarLint {
+	const PlayerActorData* actor = nullptr;
+	int frame = -1;
+	HUD2HealthLint::Fade fade;
+};
+WorldBarLint s_WorldBarLints[PLAYER_COUNT];
 
 // Glow_HP_Straight, the glow at the end of the HP bar.
 constexpr AtlasRect LINT_RECT = { 1374, 2120, 1588, 2206 };
@@ -500,6 +512,23 @@ void LintWhiteFilter(unsigned char* pixel) {
 	pixel[3] = static_cast<unsigned char>(pixel[3] * darkest / 255);
 }
 
+void IdleBossFilter(unsigned char* pixel) {
+	float hue, saturation, value;
+	ImGui::ColorConvertRGBtoHSV(pixel[0] / 255.0f, pixel[1] / 255.0f, pixel[2] / 255.0f, hue, saturation, value);
+	hue = hue - 0.304f;
+	if (hue < 0.0f) hue += 1.0f;
+	float red, green, blue;
+	ImGui::ColorConvertHSVtoRGB(hue, saturation, value, red, green, blue);
+	pixel[0] = static_cast<unsigned char>(red * 255.0f + 0.5f);
+	pixel[1] = static_cast<unsigned char>(green * 255.0f + 0.5f);
+	pixel[2] = static_cast<unsigned char>(blue * 255.0f + 0.5f);
+}
+
+void IdleGrayscaleFilter(unsigned char* pixel) {
+	const unsigned char value = (std::max)({ pixel[0], pixel[1], pixel[2] });
+	pixel[0] = pixel[1] = pixel[2] = value;
+}
+
 using PixelFilter = void (*)(unsigned char* pixel);
 
 void LoadAtlasSprite(Sprite& sprite, const AtlasRect& rect, const unsigned char* atlas, int atlasWidth, int atlasHeight,
@@ -571,6 +600,25 @@ void LoadWeaponAtlasSprite(Sprite& sprite, Atlas::SpriteId id, const unsigned ch
 }
 } // namespace
 
+bool DrawIdleLint(ImDrawList* drawList, float fillLeft, float fillRight, float top, float height, float widthScale,
+	ImVec4 tint, ImVec4 tip, float opacity, IdleLintColor color) {
+	const int variant = HUD2HealthLint::idleVariant;
+	const Sprite& sprite = color == IdleLintColor::Boss ? s_BossIdleLints[variant] :
+		color == IdleLintColor::Tint ? s_TintedIdleLints[variant] : s_IdleLints[variant];
+	if (!sprite.texture || !sprite.texture->IsValid() || sprite.height <= 0.0f) return false;
+	const float width = height * (sprite.width / sprite.height) * widthScale;
+	if (!drawList || fillRight <= fillLeft || width <= 0.0f || opacity <= 0.0f) return true;
+	const float unclippedLeft = fillRight - width;
+	const float left = ImMax(fillLeft, unclippedLeft);
+	const float fraction = (left - unclippedLeft) / width;
+	const int firstVertex = drawList->VtxBuffer.Size;
+	AddSpriteUv(drawList, sprite, ImVec2(left, top), ImVec2(fillRight, top + height), Tint(tip, opacity),
+		ImVec2(ImLerp(sprite.uv0.x, sprite.uv1.x, fraction), sprite.uv0.y), sprite.uv1);
+	ImGui::ShadeVertsLinearColorGradientKeepAlpha(drawList, firstVertex, drawList->VtxBuffer.Size,
+		ImVec2(unclippedLeft, top), ImVec2(fillRight, top), Tint(tint), Tint(tip));
+	return true;
+}
+
 void InitTextures(ID3D11Device* pd3dDevice) {
 	if (!pd3dDevice) {
 		return;
@@ -593,6 +641,12 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 		}
 		LoadAtlasSprite(s_LintTint, LINT_RECT, atlas, atlasWidth, atlasHeight, pd3dDevice, LintTintFilter);
 		LoadAtlasSprite(s_LintWhite, LINT_RECT, atlas, atlasWidth, atlasHeight, pd3dDevice, LintWhiteFilter);
+		for (int variant = 0; variant < IM_ARRAYSIZE(s_IdleLints); ++variant) {
+			const auto& rect = HUD2HealthLint::IdleRects[variant];
+			LoadAtlasSprite(s_IdleLints[variant], {rect.left, rect.top, rect.right, rect.bottom}, atlas, atlasWidth, atlasHeight, pd3dDevice);
+			LoadAtlasSprite(s_BossIdleLints[variant], {rect.left, rect.top, rect.right, rect.bottom}, atlas, atlasWidth, atlasHeight, pd3dDevice, IdleBossFilter);
+			LoadAtlasSprite(s_TintedIdleLints[variant], {rect.left, rect.top, rect.right, rect.bottom}, atlas, atlasWidth, atlasHeight, pd3dDevice, IdleGrayscaleFilter);
+		}
 		stbi_image_free(atlas);
 	}
 
@@ -750,11 +804,33 @@ void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, I
 	AddFillSprite(drawList, s_Atlas[ATLAS_FILL_HP], blockLeft, blockWidth, fillRight(hitFraction), hpTop, hpHeight, Tint(hpColor));
 	AddFillSprite(drawList, s_Atlas[ATLAS_FILL_DT], blockLeft, blockWidth, fillRight(magicFraction), dtFillTop, dtFillHeight, Tint(dtColor));
 
-	if (hitFraction < 1.0f) {
-		DrawFillLint(drawList, blockLeft, ImMin(fillRight(hitFraction), blockLeft + blockWidth), hpTop, hpHeight, Tint(hpColor));
+	auto& hpLint = s_WorldBarLints[playerIndex];
+	const int frame = ImGui::GetFrameCount();
+	if (hpLint.actor != &actorData || hpLint.frame + 1 < frame) hpLint.fade = {};
+	if (hpLint.frame != frame || hpLint.actor != &actorData) {
+		hpLint.actor = &actorData;
+		hpLint.frame = frame;
+		hpLint.fade.Update(actorData.hitPoints, ImGui::GetIO().DeltaTime, !reviveProgress);
 	}
-	if (magicFraction < 1.0f) {
-		DrawFillLint(drawList, blockLeft, ImMin(fillRight(magicFraction), blockLeft + blockWidth), dtFillTop, dtFillHeight, Tint(dtColor));
+	const auto relativeTint = [](ImVec4 fill) {
+		const auto tint = HUD2HealthLint::RelativeTint({fill.x, fill.y, fill.z});
+		return ImVec4(tint.red, tint.green, tint.blue, 1.0f);
+	};
+	const ImVec4 white(1.0f, 1.0f, 1.0f, 1.0f);
+	if (hitFraction > 0.0f && hitFraction < 1.0f) {
+		const float right = ImMin(fillRight(hitFraction), blockLeft + blockWidth);
+		const ImVec4 hpTint = reviveProgress ? relativeTint(hpColor) : white;
+		const float mix = hpLint.fade.mix;
+		const bool hasIdle = DrawIdleLint(drawList, blockLeft, right, hpTop, hpHeight, layout.lintWidth, hpTint, white,
+			layout.lintAlpha * (1.0f - mix), reviveProgress ? IdleLintColor::Tint : IdleLintColor::Player);
+		if (mix > 0.0f || !hasIdle) DrawFillLint(drawList, blockLeft, right, hpTop, hpHeight, Tint(hpColor, hasIdle ? mix : 1.0f));
+	}
+	if (magicFraction > 0.0f && magicFraction < 1.0f) {
+		const float right = ImMin(fillRight(magicFraction), blockLeft + blockWidth);
+		const ImVec4 dtTint = relativeTint(dtColor);
+		if (!DrawIdleLint(drawList, blockLeft, right, dtFillTop, dtFillHeight, layout.lintWidth, dtTint, white, layout.lintAlpha, IdleLintColor::Tint)) {
+			DrawFillLint(drawList, blockLeft, right, dtFillTop, dtFillHeight, Tint(dtTint));
+		}
 	}
 
 	AddSprite(drawList, s_Atlas[ATLAS_FRAME], geometry.frameMin, geometry.frameMax, IM_COL32_WHITE);

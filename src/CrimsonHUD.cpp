@@ -60,6 +60,8 @@
 #include "CrimsonHUD.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonMultiplayerBars.hpp"
+#include "UI/HUD2HealthLint.hpp"
+#include <unordered_map>
 #include "CrimsonGameplay.hpp"
 #include "CrimsonRevive.hpp"
 #include "CrimsonFX.hpp"
@@ -5256,6 +5258,7 @@ struct CrimsonHUD2Bars {
 	float lastHitPoints = -1.0f;
 	float lastDamageFill = -1.0f;
 	float damageSnapTimer = 0.0f;
+	HUD2HealthLint::Fade hpLint;
 	// Room transitions re-create the player actor and HP settles to the carried-over value afterwards, which isn't damage.
 	byte8* lastActorAddr = nullptr;
 	float actorRestoreGraceTimer = 0.0f;
@@ -5668,7 +5671,7 @@ struct BossHUD2Tuning {
 	float hpLeft[3] = { 1.0f, 0.660f, 0.211f };
 	float hpRight[3] = { 1.0f, 0.514f, 0.232f };
 	float damage[3] = { 1.0f, 0.0f, 0.275f };
-	float lintGold[3] = { 1.0f, 0.75f, 0.20f };
+	float lintGold[3] = { HUD2HealthLint::BossTint.red, HUD2HealthLint::BossTint.green, HUD2HealthLint::BossTint.blue };
 	float lintWhite[3] = { 1.0f, 1.0f, 1.0f };
 	float tipRed[3] = { 1.0f, 0.17f, 0.12f };
 	float tipBlue[3] = { 0.15f, 0.45f, 1.0f };
@@ -5689,6 +5692,8 @@ constexpr float kBossHUD2PreviewFillTime = 0.83f;
 constexpr float kBossHUD2PreviewFillStart = kBossHUD2PreviewExtendTime;
 constexpr float kBossHUD2PreviewFillEnd = kBossHUD2PreviewFillStart + kBossHUD2PreviewFillTime;
 constexpr float kBossHUD2PreviewDamageEnd = 5.0f;
+constexpr float kBossHUD2PreviewHealStart = 5.08f;
+constexpr float kBossHUD2PreviewHealEnd = 5.38f;
 constexpr float kBossHUD2PreviewFadeStart = 5.6f;
 constexpr float kBossHUD2PreviewFadeEnd = 6.8f;
 constexpr float kBossHUD2PreviewTotalTime = 7.2f;
@@ -5712,6 +5717,7 @@ struct BossHUD2Sample {
 	float trailFraction = 1.0f;
 	float nativeY = 0.0f;
 	float opacity = 1.0f;
+	float lintMix = 0.0f;
 };
 
 struct BossHUD2Assigned {
@@ -5723,6 +5729,34 @@ struct BossHUD2Assigned {
 std::mutex s_BossHUD2Mutex;
 std::vector<BossHUD2Sample> s_BossHUD2Pending;
 std::vector<uintptr_t> s_BossHUD2ObservedOrder;
+
+struct BossHUD2LintState {
+	HUD2HealthLint::Fade fade;
+	uint32 frame = 0;
+	bool settled = false;
+};
+std::unordered_map<uintptr_t, BossHUD2LintState> s_BossHUD2Lints;
+
+void BossHUD2UpdateLint(BossHUD2Sample& sample, float deltaTime) {
+	auto& state = s_BossHUD2Lints[sample.objectId];
+	if (sample.extend < 1.0f || sample.phase < 2) {
+		state = {};
+		return;
+	}
+	if (sample.phase >= 5) {
+		state.fade.Update(sample.hpFraction, deltaTime, false);
+		return;
+	}
+	if (!state.settled) {
+		state.settled = sample.hpFraction >= 1.0f || sample.trailFraction > sample.hpFraction ||
+			(state.fade.previous >= 0.0f && state.frame != sample.frame && sample.hpFraction <= state.fade.previous);
+		state.fade.previous = sample.hpFraction;
+	} else {
+		state.fade.Update(sample.hpFraction, deltaTime);
+	}
+	state.frame = sample.frame;
+	sample.lintMix = state.fade.mix;
+}
 
 size_t BossHUD2OrderRank(const std::vector<uintptr_t>& order, uintptr_t objectId) {
 	for (size_t i = 0; i < order.size(); ++i) {
@@ -6022,19 +6056,24 @@ void BossHUD2DrawBar(ImDrawList* drawList, const BossHUD2Sample& sample, int lan
 
 				const float lintH = lintSprite.height * 2.0f * frameScaleY;
 				const float lintW = lintSprite.height > 0.0f ? lintH * (lintSprite.width / lintSprite.height) : 0.0f;
-				if (hp < 1.0f && lintW > 0.0f) {
+				const float ly0 = centerY - lintH * 0.5f;
+				const float ly1 = centerY + lintH * 0.5f;
+				const bool hasIdle = hp < 1.0f && CrimsonMultiplayerBars::DrawIdleLint(drawList, hx0, hpRight, ly0, lintH, 1.0f,
+					ImVec4(layout.lintGold[0], layout.lintGold[1] / HUD2HealthLint::BossTint.green, 1.0f, 1.0f),
+					ImVec4(layout.lintWhite[0], layout.lintWhite[1], layout.lintWhite[2], 1.0f), alpha * (1.0f - sample.lintMix),
+					CrimsonMultiplayerBars::IdleLintColor::Boss);
+				const float longAlpha = alpha * (hasIdle ? sample.lintMix : 1.0f);
+				if (hp < 1.0f && lintW > 0.0f && longAlpha > 0.0f) {
 					const float lintRight = hpRight;
 					const float lintUnclippedLeft = lintRight - lintW;
 					const float lintLeft = (std::max)(lintUnclippedLeft, hx0);
 					if (lintLeft < lintRight) {
 						const float frac0 = BossHUD2ClampFinite((lintLeft - lintUnclippedLeft) / lintW, 0.0f, 1.0f, 0.0f);
 						const ImVec2 lintUv0(lintSprite.uv0.x + (lintSprite.uv1.x - lintSprite.uv0.x) * frac0, lintSprite.uv0.y);
-						const float ly0 = centerY - lintH * 0.5f;
-						const float ly1 = centerY + lintH * 0.5f;
 						BossHUD2AddImageGradient(drawList, textureId, ImVec2(lintLeft, ly0), ImVec2(lintRight, ly1),
 							lintUv0, lintSprite.uv1,
-							BossHUD2LerpColor(layout.lintGold, layout.lintWhite, frac0, alpha),
-							BossHUD2Color(layout.lintWhite, alpha));
+							BossHUD2LerpColor(layout.lintGold, layout.lintWhite, frac0, longAlpha),
+							BossHUD2Color(layout.lintWhite, longAlpha));
 					}
 				}
 			}
@@ -6154,13 +6193,15 @@ BossHUD2Sample BossHUD2MakePreviewSample(int index, uint32 layout, float hpOffse
 	} else if (t < kBossHUD2PreviewFadeStart) {
 		sample.phase = 2;
 		sample.extend = 1.0f;
-		sample.hpFraction = BossHUD2ClampFinite(0.15f - hpOffset, 0.02f, 1.0f, 0.15f);
+		const float heal = std::clamp((t - kBossHUD2PreviewHealStart) / (kBossHUD2PreviewHealEnd - kBossHUD2PreviewHealStart), 0.0f, 1.0f);
+		sample.hpFraction = std::clamp(0.15f - hpOffset + 0.20f * heal, 0.02f, 1.0f);
+		sample.lintMix = std::clamp((std::min)(t - kBossHUD2PreviewHealStart, kBossHUD2PreviewHealEnd + 0.20f - t) / 0.10f, 0.0f, 1.0f);
 		sample.trailFraction = BossHUD2ClampFinite(0.55f - hpOffset * 0.5f, sample.hpFraction, 1.0f, 0.55f);
 		sample.opacity = 1.0f;
 	} else if (t < kBossHUD2PreviewFadeEnd) {
 		sample.phase = 5;
 		sample.extend = 1.0f;
-		sample.hpFraction = BossHUD2ClampFinite(0.15f - hpOffset, 0.0f, 1.0f, 0.15f);
+		sample.hpFraction = BossHUD2ClampFinite(0.35f - hpOffset, 0.0f, 1.0f, 0.35f);
 		sample.trailFraction = BossHUD2ClampFinite(0.55f - hpOffset * 0.5f, sample.hpFraction, 1.0f, 0.55f);
 		const float p = (t - kBossHUD2PreviewFadeStart) / (kBossHUD2PreviewFadeEnd - kBossHUD2PreviewFadeStart);
 		sample.opacity = BossHUD2ClampFinite(1.0f - p, 0.0f, 1.0f, 0.0f);
@@ -6270,6 +6311,7 @@ void BossHUD2Render(bool windowOpen) {
 		drained.swap(s_BossHUD2Pending);
 	}
 	if (!preview && !liveGate) {
+		s_BossHUD2Lints.clear();
 		return;
 	}
 	if (!s_BossHUD2AtlasReady.load(std::memory_order_acquire)) {
@@ -6294,6 +6336,10 @@ void BossHUD2Render(bool windowOpen) {
 			}
 		}
 		BossHUD2UpdateObservedOrder(samples);
+		std::erase_if(s_BossHUD2Lints, [&](const auto& entry) {
+			return BossHUD2OrderRank(s_BossHUD2ObservedOrder, entry.first) == s_BossHUD2ObservedOrder.size();
+		});
+		for (auto& sample : samples) BossHUD2UpdateLint(sample, ImGui::GetIO().DeltaTime);
 		order = &s_BossHUD2ObservedOrder;
 	}
 	if (samples.empty()) return;
@@ -6605,6 +6651,10 @@ void DanteHUD2TuningWindow(bool* open) {
 		"Interface > HUD Scale.");
 	DanteHUD2PlacementControls(layout);
 	ImGui::Checkbox("Freeze game values (the sprite controls below drive the HUD)", &s_DanteHUD2FreezeValues);
+	if (ImGui::Combo("Idle HP lint", &HUD2HealthLint::idleVariant, "Short\0Shortest\0")) {
+		for (auto& view : s_DanteHUD2) if (view.hud) view.hud->SetHPLintMix(view.hpLint.mix);
+		for (auto& view : s_VergilHUD2) if (view.hud) view.hud->SetHPLintMix(view.hpLint.mix);
+	}
 
 	ImGui::Separator();
 	DanteHUD2GroupControls(layout, defaults);
@@ -6890,6 +6940,7 @@ static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerAct
 
 	if (actorAddr != bars.lastActorAddr) {
 		bars.lastActorAddr = actorAddr;
+		bars.hpLint = {};
 		bars.damageSnapTimer = 0.0f;
 		bars.actorRestoreGraceTimer = kActorRestoreGraceDuration;
 	}
@@ -6927,7 +6978,10 @@ static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerAct
 		}
 	}
 
-	if (const auto reviveProgress = CrimsonRevive::GetDisplayedProgress(playerIndex)) {
+	const auto reviveProgress = CrimsonRevive::GetDisplayedProgress(playerIndex);
+	bars.hpLint.Update(actorData.hitPoints, deltaTime, !reviveProgress);
+	hud.SetHPLintMix(bars.hpLint.mix);
+	if (reviveProgress) {
 		hud.SetHPReviveFill(*reviveProgress);
 	} else {
 		hud.ClearHPReviveFill();
