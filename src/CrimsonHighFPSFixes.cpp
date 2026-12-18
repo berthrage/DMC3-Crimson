@@ -93,6 +93,7 @@ extern "C" {
 	void BossCamFOVDetour();
 	std::uint64_t g_BossCamFOV_ReturnAddr;
 	std::uint64_t g_BossCamFOV_ConstAddr;
+	std::uint64_t g_BossCamFOV_DivisorAddr;
 
 	void BossCamCustomPositioningDetour();
 	std::uint64_t g_BossCamCustomPositioning_ReturnAddr;
@@ -646,6 +647,8 @@ void BossCamFixes(bool enable) {
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x50D9F, &BossCamFOVDetour, 8);
 	g_BossCamFOV_ReturnAddr = BossCamFOVHook->GetReturnAddress();
 	g_BossCamFOV_ConstAddr = (uintptr_t)appBaseAddr + 0x371920;
+	// dmc3.exe+50D85 - divss xmm0,[dmc3.exe+371928] (fov degrees -> turns)
+	g_BossCamFOV_DivisorAddr = (uintptr_t)appBaseAddr + 0x371928;
 	g_ActiveFOVMultSettingAddr = &activeCrimsonConfig.Camera.fovMultiplier;
 	BossCamFOVHook->Toggle(enable);
 

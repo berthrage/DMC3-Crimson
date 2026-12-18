@@ -50,10 +50,12 @@ ENDM
 
 .DATA
 BossCamPowOne dd 1.0f
+BossCamBaseFov dd 50.0f
 EXTERN g_FrameRateTimeMultiplier:DWORD
 EXTERN g_FrameRateTimeMultiplierRounded:DWORD
 EXTERN g_cameraUpdateSteps:DWORD
 EXTERN g_BossCamFOV_ConstAddr:QWORD
+EXTERN g_BossCamFOV_DivisorAddr:QWORD
 EXTERN g_ActiveFOVMultSettingAddr:QWORD
 EXTERN g_isMPCamActiveAddr:QWORD
 EXTERN g_CustomCameraPos_NewPosAddr:QWORD
@@ -102,17 +104,24 @@ FixBossCamRefocusDetour1 ENDP
 .CODE
 BossCamFOVDetour PROC
 
-OriginalCode:
     push rax
     sub rsp, 20h 
     movdqu [rsp+10h], xmm1
-    mov rax, g_BossCamFOV_ConstAddr
-    movss xmm1, dword ptr [rax] ; 6.283185
-    mulss xmm0, xmm1 
 
 ApplyFOVMultiplierSetting:
-    mov rax, g_ActiveFOVMultSettingAddr       ; load ptr to fovMultiplier (float*)
-    mulss xmm0, dword ptr [rax]               ; multiply by the actual float value
+    ; xmm0 = fovDeg / divisor. Scale only the 50 deg base so boss ramps (Vergil trick 50->80) stay unscaled:
+    ; xmm0 += 50 * (fovMultiplier - 1) / divisor
+    mov rax, g_ActiveFOVMultSettingAddr
+    movss xmm1, dword ptr [rax]
+    subss xmm1, dword ptr [BossCamPowOne]
+    mulss xmm1, dword ptr [BossCamBaseFov]
+    mov rax, g_BossCamFOV_DivisorAddr
+    divss xmm1, dword ptr [rax]
+    addss xmm0, xmm1
+
+OriginalCode:
+    mov rax, g_BossCamFOV_ConstAddr
+    mulss xmm0, dword ptr [rax] ; 6.283185
 
     movdqu xmm1, [rsp+10h]
     add rsp, 20h
