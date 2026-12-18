@@ -2424,6 +2424,18 @@ struct ArtemisFillInfo {
 };
 static std::unordered_map<uintptr_t, ArtemisFillInfo> s_artemisFillInfo;
 
+// styleLevel belongs to the active style, so read saved Gunslinger progress when we're in another style.
+static uint32 ArtemisGunslingerLevel(const PlayerActorDataBase& actor) {
+	if (actor.style == STYLE::GUNSLINGER) {
+		return actor.styleLevel;
+	}
+	if (activeConfig.Actor.enable) {
+		return heldStyleExpDataDante.accumulatedStyleLevels[STYLE::GUNSLINGER];
+	}
+	const auto& sessionData = *reinterpret_cast<const SessionData*>(appBaseAddr + 0xC8F250);
+	return sessionData.styleLevels[STYLE::GUNSLINGER];
+}
+
 // Acquires locks until the table holds targetLocks. The multi-lock acquire only stacks on an entry that is flagged as locked,
 // so when it refuses the plain one spreads to the next target. Returns one character per attempt: 1 acquired, s spread, 0 refused.
 static std::string ArtemisAcquireLocks(uint8* lockOn, uint32 targetLocks, bool multiLock, uint8 acquireFlag) {
@@ -2480,13 +2492,13 @@ void ArtemisInstantChargeFill(PlayerActorDataDante* actorData) {
 	const uint32* weaponLevels = (activeConfig.Actor.enable) ? actorData->newWeaponLevels : actorData->weaponLevels;
 	const uint8 weaponSlots = (activeConfig.Actor.enable) ? 10 : 5;
 
+	// Full charge in any style, so the Gunslinger bonus comes from its progress rather than the equipped style.
 	uint32 maxLocks = 3;
-	if (actorData->style == STYLE::GUNSLINGER) {
-		if (actorData->styleLevel == 1) {
-			maxLocks = 5;
-		} else if (actorData->styleLevel == 2) {
-			maxLocks = 8;
-		}
+	const uint32 gunslingerLevel = ArtemisGunslingerLevel(*actorData);
+	if (gunslingerLevel == 1) {
+		maxLocks = 5;
+	} else if (gunslingerLevel >= 2) {
+		maxLocks = 8;
 	}
 	for (uint8 i = 0; i < weaponSlots; i++) {
 		if (weapons[i] == WEAPON::ARTEMIS) {
