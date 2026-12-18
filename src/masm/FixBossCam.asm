@@ -62,8 +62,52 @@ EXTERN g_CustomCameraPos_NewPosAddr:QWORD
 
 EXTERN g_FixBossCamLookAt_ReturnAddr:QWORD
 EXTERN g_FixBossCamRefocus_ReturnAddr1:QWORD
+EXTERN g_VergilBossCamRise_ReturnAddr:QWORD
+EXTERN g_VergilBossCamLower_ReturnAddr:QWORD
+EXTERN g_BossCamFOVCountdown_ReturnAddr:QWORD
+EXTERN g_BossCamFOVRamp_ReturnAddrs:QWORD
 EXTERN g_BossCamFOV_ReturnAddr:QWORD
 EXTERN g_BossCamCustomPositioning_ReturnAddr:QWORD
+
+BOSS_CAM_LINEAR_STEP MACRO detourName, returnAddr, stepOp, stepDisp
+detourName PROC
+    lea rsp, [rsp-10h]
+    movdqu [rsp], xmm1
+    cvtsi2ss xmm1, dword ptr [g_cameraUpdateSteps]
+    mulss xmm1, dword ptr [g_FrameRateTimeMultiplier]
+    IFNB <stepDisp>
+        push rax
+        mov rax, qword ptr [returnAddr]
+        mulss xmm1, dword ptr [rax+stepDisp]
+        pop rax
+    ENDIF
+    stepOp xmm0, xmm1
+    movdqu xmm1, [rsp]
+    lea rsp, [rsp+10h]
+    jmp qword ptr [returnAddr]
+detourName ENDP
+ENDM
+
+; Each ramp multiplies the current FOV, so fractional camera ticks need a fractional power.
+BOSS_FOV_RAMP MACRO detourName, dst, slot, factorDisp
+detourName PROC
+    pushfq
+    push rax
+    sub rsp, 30h
+    movdqu [rsp+10h], xmm0
+    movdqu [rsp+20h], xmm4
+    mov rax, qword ptr [g_BossCamFOVRamp_ReturnAddrs + slot*8]
+    movss xmm4, dword ptr [rax+factorDisp]
+    POWF_XMM xmm4
+    movdqu xmm0, [rsp+10h]
+    mulss dst, xmm4
+    movdqu xmm4, [rsp+20h]
+    add rsp, 30h
+    pop rax
+    popfq
+    jmp qword ptr [g_BossCamFOVRamp_ReturnAddrs + slot*8]
+detourName ENDP
+ENDM
 
 
 .CODE
@@ -91,14 +135,17 @@ FixBossCamLookAtDetour ENDP
 
 
 .CODE
-FixBossCamRefocusDetour1 PROC
+BOSS_CAM_LINEAR_STEP FixBossCamRefocusDetour1, g_FixBossCamRefocus_ReturnAddr1, subss
+BOSS_CAM_LINEAR_STEP BossCamFOVCountdownDetour, g_BossCamFOVCountdown_ReturnAddr, subss
+BOSS_CAM_LINEAR_STEP VergilBossCamRiseDetour, g_VergilBossCamRise_ReturnAddr, addss, 471A28h
+BOSS_CAM_LINEAR_STEP VergilBossCamLowerDetour, g_VergilBossCamLower_ReturnAddr, subss, 4719CCh
 
-ApplyFPSMultiplier:
-    subss xmm0, dword ptr [g_FrameRateTimeMultiplier]
-
-    jmp qword ptr [g_FixBossCamRefocus_ReturnAddr1]
-
-FixBossCamRefocusDetour1 ENDP
+BOSS_FOV_RAMP BossCamFOV60WidenDetour,  xmm0, 0, 473E9Ch
+BOSS_FOV_RAMP BossCamFOV60NarrowDetour, xmm1, 1, 473E2Fh
+BOSS_FOV_RAMP BossCamFOV70WidenDetour,  xmm0, 2, 47270Eh
+BOSS_FOV_RAMP BossCamFOV70NarrowDetour, xmm1, 3, 47273Bh
+BOSS_FOV_RAMP BossCamFOV80WidenDetour,  xmm0, 4, 471BBBh
+BOSS_FOV_RAMP BossCamFOV80NarrowDetour, xmm1, 5, 471B5Fh
 
 
 .CODE

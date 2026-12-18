@@ -89,6 +89,19 @@ extern "C" {
 
 	void FixBossCamRefocusDetour1(); 
 	std::uint64_t g_FixBossCamRefocus_ReturnAddr1;
+	void VergilBossCamRiseDetour();
+	std::uint64_t g_VergilBossCamRise_ReturnAddr;
+	void VergilBossCamLowerDetour();
+	std::uint64_t g_VergilBossCamLower_ReturnAddr;
+	void BossCamFOVCountdownDetour();
+	std::uint64_t g_BossCamFOVCountdown_ReturnAddr;
+	void BossCamFOV60WidenDetour();
+	void BossCamFOV60NarrowDetour();
+	void BossCamFOV70WidenDetour();
+	void BossCamFOV70NarrowDetour();
+	void BossCamFOV80WidenDetour();
+	void BossCamFOV80NarrowDetour();
+	std::uint64_t g_BossCamFOVRamp_ReturnAddrs[6];
 
 	void BossCamFOVDetour();
 	std::uint64_t g_BossCamFOV_ReturnAddr;
@@ -640,6 +653,43 @@ void BossCamFixes(bool enable) {
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x544CD, &FixBossCamRefocusDetour1, 8);
 	g_FixBossCamRefocus_ReturnAddr1 = BossCamRefocusHook1->GetReturnAddress();
 	BossCamRefocusHook1->Toggle(enable);
+
+	// dmc3.exe+54510 - F3 0F 58 05 28 1A 47 00 - addss xmm0,[dmc3.exe+4C5F40]
+	static auto vergilBossCamRiseHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x54510, &VergilBossCamRiseDetour, 8);
+	g_VergilBossCamRise_ReturnAddr = vergilBossCamRiseHook->GetReturnAddress();
+	vergilBossCamRiseHook->Toggle(enable);
+
+	// dmc3.exe+5456C - F3 0F 5C 05 CC 19 47 00 - subss xmm0,[dmc3.exe+4C5F40]
+	static auto vergilBossCamLowerHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5456C, &VergilBossCamLowerDetour, 8);
+	g_VergilBossCamLower_ReturnAddr = vergilBossCamLowerHook->GetReturnAddress();
+	vergilBossCamLowerHook->Toggle(enable);
+
+	// dmc3.exe+5222F - F3 0F 5C 05 35 B3 30 00 - subss xmm0,[dmc3.exe+35D56C]
+	static auto bossCamFOVCountdownHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5222F, &BossCamFOVCountdownDetour, 8);
+	g_BossCamFOVCountdown_ReturnAddr = bossCamFOVCountdownHook->GetReturnAddress();
+	bossCamFOVCountdownHook->Toggle(enable);
+
+	// dmc3.exe+52204 - F3 0F 59 05 9C 3E 47 00 - mulss xmm0,[dmc3.exe+4C60A8]
+	// dmc3.exe+5226D - F3 0F 59 0D 2F 3E 47 00 - mulss xmm1,[dmc3.exe+4C60A4]
+	// dmc3.exe+53A1E - F3 0F 59 05 0E 27 47 00 - mulss xmm0,[dmc3.exe+4C6134]
+	// dmc3.exe+539ED - F3 0F 59 0D 3B 27 47 00 - mulss xmm1,[dmc3.exe+4C6130]
+	// dmc3.exe+544E5 - F3 0F 59 05 BB 1B 47 00 - mulss xmm0,[dmc3.exe+4C60A8]
+	// dmc3.exe+5453D - F3 0F 59 0D 5F 1B 47 00 - mulss xmm1,[dmc3.exe+4C60A4]
+	static const std::unique_ptr<Detour_t> bossCamFOVRampHooks[] = {
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x52204, &BossCamFOV60WidenDetour, 8),
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5226D, &BossCamFOV60NarrowDetour, 8),
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x53A1E, &BossCamFOV70WidenDetour, 8),
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x539ED, &BossCamFOV70NarrowDetour, 8),
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x544E5, &BossCamFOV80WidenDetour, 8),
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5453D, &BossCamFOV80NarrowDetour, 8),
+	};
+	for (size_t index = 0; index < std::size(bossCamFOVRampHooks); ++index) {
+		g_BossCamFOVRamp_ReturnAddrs[index] = bossCamFOVRampHooks[index]->GetReturnAddress();
+		bossCamFOVRampHooks[index]->Toggle(enable);
+	}
 
 	// From sub_140050D70:
 	// dmc3.exe+50D9F - F3 0F 59 05 79 0B 32 00   - mulss xmm0,[dmc3.exe + 371920] { fov Control }
