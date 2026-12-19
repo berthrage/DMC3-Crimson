@@ -2526,7 +2526,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 	if (suppressWheel) {
 		return false;
 	}
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin(windowName, &isOpen, ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoDecoration |
 		ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoBackground)) {
 		ImGui::Image(pWeaponWheel->GetSRV(), displaySize);
@@ -4596,7 +4596,7 @@ void RoyalGaugeMainPlayer() {
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
 
 	ImGui::SetNextWindowPos(ImVec2(posX, posY));
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("MirageMainPlayer", &show, windowFlags)) {
 		ImGui::PushStyleColor(ImGuiCol_PlotHistogram, *reinterpret_cast<ImVec4*>(&miragePointsColor));
 		ImGui::PushStyleColor(ImGuiCol_FrameBg, *reinterpret_cast<ImVec4*>(&progressBarBgColor));
@@ -4646,7 +4646,7 @@ void RenderMissionResultStylishPtsList(ImU32 textColor) {
 
 	const auto& placement = HUD_MISSION_RESULT_STYLISH_PTS;
 	ImGui::SetNextWindowPos(ImVec2(placement.x * scaleFactorY, placement.y * scaleFactorY), ImGuiCond_Always);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("MissionResultStylishPts", nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -4797,7 +4797,7 @@ void RenderMissionResultGameModeStats() {
 	ImGui::SetNextWindowSize(windowSize + ImVec2(50.0f, 50.0f), ImGuiCond_Always);
 	ImFont* font = UI::g_ImGuiFont_Messenger[30.0f];
 	ImGui::PushFont(font);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("MissionResultStats", nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -4843,7 +4843,7 @@ void RenderMissionResultGameModeStats() {
 	auto currentDifficultyMode = activeCrimsonGameplay.Gameplay.ExtraDifficulty.forceDifficultyMode != DIFFICULTY_MODE::FORCE_DIFFICULTY_OFF ?
 		activeCrimsonGameplay.Gameplay.ExtraDifficulty.forceDifficultyMode
 		: sessionData.difficultyMode;
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("DifficultyStats", nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -4896,7 +4896,7 @@ void RenderMissionResultGameModeStats() {
 
 	ImGui::SetNextWindowPos(ImVec2(difficultyWindowPos.x + (70.0f), difficultyWindowPos.y + (620.0)), ImGuiCond_Always);
 	ImGui::SetNextWindowSize(windowSize + ImVec2(50.0f, 50.0f), ImGuiCond_Always);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("MiscGameOptionsWindow", nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -5066,7 +5066,7 @@ void RenderMissionResultVersionDisplay() {
 	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoBackground |
 		ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin("MissionResultVersionWindow", nullptr, windowFlags);
 
 	ImGui::SetWindowFontScale(scaleFactorY);
@@ -5191,7 +5191,7 @@ void RenderMissionResultCheatsUsed() {
 
 	ImGui::SetNextWindowPos(windowPos, ImGuiCond_Always);
 	ImGui::SetNextWindowSize(windowSize + ImVec2(50.0f, 50.0f), ImGuiCond_Always);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("MissionResultCheatsUsed", nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -5258,7 +5258,7 @@ void RenderPlayerTag(int playerIndex, PlayerActorData& actorData) {
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
 
 	std::string label = "PlayerTag " + std::to_string(playerIndex + 1);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin(label.c_str(), nullptr, windowFlags)) {
 		// Splitscreen: keep the tag inside its own view.
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -6393,7 +6393,7 @@ void ShopWindow() {
 			shopCooldownActive = false;
 		}
 	}
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("ShopWindow", 0, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
 		ImGui::SetWindowFontScale(scaleFactorY);
 		// Darken button colors for the shop UI
@@ -14743,7 +14743,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 
 	ImGui::SetNextWindowPos(logoWindowPos);
 	ImGui::SetNextWindowSize(logoWindowSize);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin("LogoWindow", nullptr, windowFlags);
 
 	// Fade from white to normal color
@@ -14832,7 +14832,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 		}
 		ImGui::SetNextWindowPos(gameModeTextSizeWindowPos);
 		ImGui::SetNextWindowSize(gameModeTextSizeWindowSize);
-
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		ImGui::Begin("GameModeTextWindow", nullptr, windowFlags);
 		ImGui::SetWindowFontScale(scaleFactorY);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -14920,7 +14920,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	// Set the window position and size
 	ImGui::SetNextWindowPos(versionTextSizeWindowPos);
 	ImGui::SetNextWindowSize(versionTextSizeWindowSize);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin("VersionTextWindow", nullptr, windowFlags);
 
 	ImGui::SetWindowFontScale(scaleFactorY);
@@ -15047,7 +15047,7 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 
 	ImGui::SetNextWindowPos(creditsWindowPos);
 	ImGui::SetNextWindowSize(creditsWindowSize);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	// Main credits text (centered)
 
 	ImGui::Begin("CreditsTextWindow", nullptr, windowFlags);
@@ -15524,7 +15524,7 @@ void TrainingWindow() {
 			trainingCooldownActive = false;
 		}
 	}
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin("TrainingWindow", 0, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
 		ImGui::SetWindowFontScale(scaleFactorY);
 		if (GUI_Button("Close")) {
@@ -18634,7 +18634,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(0, 0));
 
 					ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.1f, 0.1f, 0.1f, 0.85f));
-
+					ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 					if (ImGui::Begin("LicenseWindow", &showLicense, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
 						ImGui::SetWindowFontScale(licenseScaleFactor);
 
@@ -18747,6 +18747,7 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	}
 	if (showSplitscreenHudWindow) {
 		CrimsonSplitscreen::HudTuningWindow(&showSplitscreenHudWindow);
+		CrimsonSplitscreen::TestPopoutWindow(&showSplitscreenHudWindow);
 	}
 	if (showDanteHUD2Window) {
 		CrimsonHUD::DanteHUD2TuningWindow(&showDanteHUD2Window);

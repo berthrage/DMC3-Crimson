@@ -2792,6 +2792,7 @@ bool HUD_LockOnProjectWorld(int player, const float world[3], float screenWidth,
 // "Lock-On HUD" debug window: the original lock-on cursor (reticle + Artemis markers) next to the Crimson rings.
 void HUD_LockOnWindow(bool* open) {
 	ImGui::SetNextWindowSize(ImVec2(460, 0), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (!ImGui::Begin("Lock-On HUD", open)) {
 		ImGui::End();
 		return;
@@ -3463,6 +3464,7 @@ void HUD_CalibrationControls() {
 
 void HUD_SinglePlayerWindow(bool* open) {
 	ImGui::SetNextWindowSize(ImVec2(440, 0), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (!ImGui::Begin("Single Player HUD", open)) {
 		ImGui::End();
 		return;
@@ -3491,6 +3493,7 @@ void HUD_SinglePlayerWindow(bool* open) {
 // "Multiplayer HUD (non Splitscreen)" debug window: where every player's cockpit goes on the shared / single player camera.
 void HUD_MultiplayerWindow(bool* open) {
 	ImGui::SetNextWindowSize(ImVec2(440, 0), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (!ImGui::Begin("Multiplayer HUD (non Splitscreen)", open)) {
 		ImGui::End();
 		return;

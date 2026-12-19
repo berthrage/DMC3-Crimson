@@ -166,6 +166,9 @@ struct Cells {
 	DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
 	bool quads = false;
 };
+Microsoft::WRL::ComPtr<ID3D11Texture2D> testMipSource;
+Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> testMipView;
+
 Cells s_cells;
 int s_lastViewCount = 0;
 class SplitShakeState {
@@ -595,9 +598,20 @@ bool CreateCells(Render* render, const D3D11_TEXTURE2D_DESC& frameDesc, bool qua
 		g_splitscreenQuadScaled =
 			SUCCEEDED(device->CreateTexture2D(&mipDesc, nullptr, s_cells.mipSource.GetAddressOf())) &&
 			SUCCEEDED(device->CreateShaderResourceView(s_cells.mipSource.Get(), &viewDesc, s_cells.mipView.GetAddressOf()));
+
 		if (!g_splitscreenQuadScaled) {
 			s_cells.mipSource.Reset();
 			s_cells.mipView.Reset();
+		}
+
+		bool testMip = SUCCEEDED(device->CreateTexture2D(&mipDesc, nullptr, testMipSource.GetAddressOf())) &&
+			SUCCEEDED(device->CreateShaderResourceView(testMipSource.Get(), &viewDesc, testMipView.GetAddressOf()));
+		if (testMip) {
+			DebugLog("Help me god");
+		}
+		else {
+			testMipSource.Reset();
+			testMipView.Reset();
 		}
 	}
 
@@ -883,6 +897,11 @@ __int64 __fastcall SubmitDrawListHook(int a1) {
 			s_projectionSlots.valid[player] = true;
 		}
 		RestoreGhostTarget();
+		if (player == 0) {
+
+			ID3D11Texture2D* holder = s_cells.valid[0] ? s_cells.tex[0].Get() : nullptr;
+			render->deviceContext->CopySubresourceRegion(testMipSource.Get(), 0, static_cast<UINT>(0 & 1) * 400, static_cast<UINT>(0 >> 1) * 200, 0, holder, 0, nullptr);
+		}
 		Composite(render, player, viewCount);
 		SwapCameraState(cameraCtrl, player, viewCount);
 	}
@@ -1756,6 +1775,28 @@ void InitHooks() {
 	s_resolveFrameHook = std::make_unique<Utility::Detour_t>(
 		(uintptr_t)appBaseAddr + RESOLVE_FRAME_OFFSET, &ResolveFrameHook, 0, "ResolveFrame_sub_1400427B0");
 	s_resolveFrameHook->Toggle(true);
+}
+
+void TestPopoutWindow(bool* open) {
+	ImGui::SetNextWindowSize(ImVec2(460, 0), ImGuiCond_FirstUseEver);
+	if (!ImGui::Begin("Popout Player 2 viewpoint", open)) {
+		ImGui::End();
+		return;
+	}
+
+	static int s_editLayout = HUD_LAYOUT_HALVES;
+	static int s_lastActiveLayout = -1;
+	const int viewCount = ViewCount();
+	if (viewCount >= 2) {
+		const int activeLayout = (viewCount > 2) ? HUD_LAYOUT_QUADS : HUD_LAYOUT_HALVES;
+		ImGui::Image((ImTextureID)testMipView.Get(), ImVec2(s_cells.frameWidth, s_cells.frameHeight));
+		if (activeLayout != s_lastActiveLayout) {
+			s_editLayout = activeLayout;
+			s_lastActiveLayout = activeLayout;
+		}
+
+	}
+	ImGui::End();
 }
 
 } // namespace CrimsonSplitscreen

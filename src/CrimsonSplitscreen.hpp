@@ -12,6 +12,7 @@ namespace CrimsonSplitscreen {
 	bool RouteWeaponScreenShake(PlayerActorData& actor, uint8_t preset);
 	void UpdateScreenShake(uintptr_t scene);
 	void HudTuningWindow(bool* open);
+	void TestPopoutWindow(bool* open);
 	// The HUD layout of the running splitscreen (base groups + general adjustment); false when splitscreen is off.
 	bool HudLayoutInUse(HudSplitLayout& out);
 

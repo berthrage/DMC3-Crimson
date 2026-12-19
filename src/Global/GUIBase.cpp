@@ -162,7 +162,7 @@ void CreditsWindow() {
 
 
         ImGui::SetNextWindowSize(ImVec2(g_uiSize.x, g_uiSize.y));
-
+        ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
         ImGui::SetNextWindowPos(ImVec2(0, 0));
     }
 

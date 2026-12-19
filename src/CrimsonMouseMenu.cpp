@@ -3350,6 +3350,7 @@ void DrawRectEditor() {
 	RefreshPanelPicks();
 
 	ImGui::SetNextWindowSize(ImVec2(560.0f, 560.0f), ImGuiCond_FirstUseEver);
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (!ImGui::Begin("Menu Rects", &g_showMenuRectsWindow)) {
 		ImGui::End();
 		return;

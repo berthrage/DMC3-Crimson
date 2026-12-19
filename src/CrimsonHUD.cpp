@@ -1143,7 +1143,7 @@ void StyleMeterWindowRank(
 
 	ImGui::SetNextWindowPos(adjustedWindowPos, ImGuiCond_Always);
 	ImGui::SetNextWindowSize(adjustedWindowSize, ImGuiCond_Always);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StyleMeter", s_styleView), nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -1263,7 +1263,7 @@ void StyleMeterWindowRank(
 	textWindowPos.y -= wordRisePx;
 	ImGui::SetNextWindowPos(textWindowPos, ImGuiCond_Always);
 	ImGui::SetNextWindowSize(textSize + ImVec2(50.0f + wordTravelPx, 50.0f + wordRisePx), ImGuiCond_Always);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StyleMeterText", s_styleView), nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -1543,7 +1543,7 @@ static void StylishPointsWindowView(int view, float stylishPtsFadeAlpha, bool ou
 
 	ImGui::SetNextWindowPos(adjustedWindowPos, ImGuiCond_Always);
 	ImGui::SetNextWindowSize(adjustedWindowSize, ImGuiCond_Always);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StylishPointsWindow", view), nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -1671,7 +1671,7 @@ void MissionTimerDisplay() {
 
 	ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f), ImGuiCond_Always);
 	ImGui::SetNextWindowSize(adjustedWindowSize, ImGuiCond_Always);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin("MissionTimerDisplayWindow", nullptr,
 		ImGuiWindowFlags_NoTitleBar |
 		ImGuiWindowFlags_NoResize |
@@ -1959,7 +1959,7 @@ void RedOrbCounterWindow() {
 	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoBackground |
 		ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin("RedOrbWindow", nullptr, windowFlags);
 
 	// Set the color with alpha for the Red Orb texture
@@ -2203,7 +2203,7 @@ void CheatHotkeysPopUpWindow() {
 	ImVec4 textColor = ImColor(UI::SwapColorEndianness(0xFFFFFFFF));
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, windowColor);
 	ImGui::PushStyleColor(ImGuiCol_Text, textColor);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin("CheatHotkeysPopUpWindow", nullptr, windowFlags);
 	ImGui::SetWindowFontScale(scaleFactorY);
 	// Calculate total width of the text
@@ -2330,7 +2330,7 @@ void NowPlayingBannerWindow() {
 	ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin("NowPlayingBanner", nullptr, flags);
 
 	// The red orb counter and the cheat readouts also live at the top; ImGui draws
@@ -3015,7 +3015,7 @@ void StunDisplacementLockOnWindows() {
 			ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
 
 		std::string windowName = "LockOnDisplacementWindow" + std::to_string(playerIndex);
-
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		ImGui::Begin(windowName.c_str(), nullptr, windowFlags);
 		const bool viewClipped = PushSplitscreenViewClip(playerIndex);
 
@@ -3179,7 +3179,7 @@ void StunDisplacementLockOnWindows() {
 				ImGui::SetNextWindowPos(windowPos);
 
 				std::string windowNameStun = "LockOnStunWindow" + std::to_string(playerIndex);
-
+				ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 				ImGui::Begin(windowNameStun.c_str(), nullptr, windowFlags);
 				const bool stunViewClipped = PushSplitscreenViewClip(playerIndex);
 
@@ -3443,7 +3443,7 @@ void ShieldLockOnWindows() {
 			ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
 
 		std::string windowName = "LockOnShieldWindow" + std::to_string(playerIndex);
-
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		ImGui::Begin(windowName.c_str(), nullptr, windowFlags);
 		const bool viewClipped = PushSplitscreenViewClip(playerIndex);
 
@@ -3687,6 +3687,7 @@ static void StyleDisplayWindowView(int view) {
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
 
 	// STYLE COMPASS
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StyleCompassWindow", view), nullptr, windowFlags);
 	HudViewClipGuard compassClip(view);
 
@@ -3847,6 +3848,7 @@ static void StyleDisplayWindowView(int view) {
 	ImGui::SetNextWindowPos(styleCompassWindowPos);
 
 	// STYLE BADGE
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StyleBadgeWindow", view), nullptr, windowFlags);
 	HudViewClipGuard badgeClip(view);
 
@@ -3964,7 +3966,7 @@ static void StyleDisplayWindowView(int view) {
 	if (activeCrimsonConfig.CrimsonHudAddons.stylesDisplay == STYLESDISPLAY::WITH_BROKEN_GLASS) {
 		ImGui::SetNextWindowSize(styleGlassWindowSize);
 		ImGui::SetNextWindowPos(styleGlassWindowPos);
-
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 		ImGui::Begin(HudViewWindowName("StyleGlassWindow", view), nullptr, windowFlags);
 		HudViewClipGuard glassClip(view);
 
@@ -4180,7 +4182,7 @@ static void StyleTextDisplayWindowView(int view) {
 		prevStyle = currentStyle;
 		prevCharacter = currentCharacter;
 	}
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StyleTextWindow", view), nullptr, windowFlags);
 	HudViewClipGuard textClip(view);
 	{
@@ -4374,7 +4376,7 @@ static void StyleEXPDisplayWindowView(int view) {
 	}
 
 	if (mainActorData.styleLevel == 2) return;
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StyleExpDisplayWindow", view), nullptr, windowFlags);
 	HudViewClipGuard expClip(view);
 
@@ -4516,7 +4518,7 @@ static void StyleLvlDispWindowView(int view) {
 	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoBackground |
 		ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 		ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("StyleLvlDisplayWindow", view), nullptr, windowFlags);
 	HudViewClipGuard lvlClip(view);
 
@@ -4644,7 +4646,7 @@ static void RoyalGaugeDispWindowView(int view) {
 	ImGuiWindowFlags windowFlags = ImGuiWindowFlags_NoBackground |
 		ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
 		ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(HudViewWindowName("RoyalGaugeWindow", view), nullptr, windowFlags);
 	HudViewClipGuard royalClip(view);
 
@@ -4809,7 +4811,7 @@ static void MirageGaugeMainPlayerView(int view) {
 
 	float miragePointsColor[4] = { 1.0f , 1.0f, 1.0, hudAlpha };
 	float progressBarBgColor[4] = { 0.2f , 0.2f, 0.2f, hudAlpha };
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	if (ImGui::Begin(HudViewWindowName("MirageMainPlayer", view), &show, windowFlags)) {
 		HudViewClipGuard mirageClip(view);
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -5080,6 +5082,7 @@ static void RenderOutOfViewIcon(PlayerActorData actorData, SimpleVec3& screen_po
 
 	ImGui::SetNextWindowPos(ImVec2(view.minX + iconPosition.x, view.minY + iconPosition.y));
 	const std::string iconWindowName = "out of view icon " + std::to_string(view.viewer) + "_" + std::to_string(playerIndex);
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	ImGui::Begin(iconWindowName.c_str(), nullptr, windowFlags);
 	if (view.viewer >= 0) {
 		ImGui::PushClipRect(ImVec2(view.minX, view.minY), ImVec2(view.maxX, view.maxY), true);
@@ -5199,7 +5202,7 @@ static void RenderWorldSpacePlayerIcon(const PlayerActorData& actorData, const c
 	ImGuiWindowFlags windowFlags =
 		ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize |
 		ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoMouseInputs;
-
+	ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	const bool windowOpen = ImGui::Begin(label, &activeCrimsonConfig.MultiplayerBarsWorldSpace.show, windowFlags);
 	if (view.viewer >= 0) {
 		ImGui::PushClipRect(ImVec2(view.minX, view.minY), ImVec2(view.maxX, view.maxY), true);

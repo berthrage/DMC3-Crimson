@@ -42,7 +42,8 @@ template <typename T> void OverlayFunction(const char* label, Config::OverlayDat
     static bool run = false;
     if (!run) {
         run = true;
-
+        
+        ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
         ImGui::SetNextWindowPos(activePos);
 
         lastX = static_cast<uint32>(activeData.pos.x);

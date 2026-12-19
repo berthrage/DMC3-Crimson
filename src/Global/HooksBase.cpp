@@ -661,7 +661,7 @@ ATOM RegisterClassExW(const WNDCLASSEXW* windowClassAddr) {
 
 
             io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-
+            io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
             io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
 
 
