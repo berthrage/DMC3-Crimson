@@ -20,6 +20,7 @@ namespace CrimsonHighFPSFixes {
 	void FixDoppelgangerInputDelay(bool enable);
 	void FixCStageSetHang1Physics(bool enable);
 	void FixCStageSetHang2Physics(bool enable);
+	void FixGigapedeSounds(bool enable);
 	uint64_t DoppelgangerInputHistoryPush(byte8* ring, byte8* input);
 	byte8* DoppelgangerInputHistoryGetDelayed(byte8* ring, int32 offset);
 	void DoppelgangerInputHistoryReset(byte8* ring);

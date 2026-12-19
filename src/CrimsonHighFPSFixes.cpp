@@ -1670,6 +1670,102 @@ void FixTeleportTransitionSpeed(bool enable) {
 	run = enable;
 }
 
+// Gigapede's crawl steps, idle roar and body wiggle SEs run off per tick counters, so they
+// spam at high fps. The step function is stepped at 60 Hz and the other two are thinned out
+// by the frame rate scale.
+namespace {
+
+constexpr uint32 kCrawlStepsOffset = 0xFFC10;
+constexpr uint32 kEnemyPlaySeOffset = 0x2C6D90;
+constexpr uint32 kGigapedeSeSites[] = { 0xFC691, 0x1009F2 };
+constexpr float kGigapedeDebtEpsilon = 0.999f;
+
+using CrawlStepsFn = void(__fastcall*)(byte8*, int);
+using EnemyPlaySeFn = void(__fastcall*)(uint32, uintptr_t, int32, int32, int32);
+std::unique_ptr<Utility::Detour_t> s_crawlStepsHook;
+std::unique_ptr<Utility::Detour_t> s_enemyPlaySeHook;
+float s_crawlStepDebt = 0.0f;
+float s_enemyPlaySeDebt[countof(kGigapedeSeSites)] = {};
+
+// dmc3.exe+FFC10 CEm023PlayCrawlSteps_sub_1400FFC10(actor, tier).
+void __fastcall CrawlStepsHook(byte8* actor, int tier) {
+	const auto original = s_crawlStepsHook->GetTrampoline<CrawlStepsFn>();
+	const float m = g_FrameRateTimeMultiplier;
+
+	if (m <= 0.0f) {
+		original(actor, tier);
+		return;
+	}
+
+	const auto displacement = reinterpret_cast<const float*>(actor + 0xC60);
+	const float length = std::sqrt(displacement[0] * displacement[0] + displacement[1] * displacement[1] + displacement[2] * displacement[2]) / m;
+	tier = length <= 30.0f ? (length > 20.0f ? 1 : 0) : 2;
+
+	s_crawlStepDebt += m;
+	for (uint32 i = 0; i < 4 && s_crawlStepDebt >= kGigapedeDebtEpsilon; i++) {
+		s_crawlStepDebt -= 1.0f;
+		original(actor, tier);
+	}
+	s_crawlStepDebt = (std::min)(s_crawlStepDebt, 1.0f);
+}
+
+// dmc3.exe+2C6D90 EnemyPlaySe_sub_1402C6D90(packedId, pos, type, a4, a5).
+void __fastcall EnemyPlaySeHook(uint32 packedId, uintptr_t posPtr, int32 type, int32 a4, int32 a5) {
+	const auto original = s_enemyPlaySeHook->GetTrampoline<EnemyPlaySeFn>();
+	const auto returnAddress = (uintptr_t)_ReturnAddress();
+	const auto base = (uintptr_t)appBaseAddr;
+	int site = -1;
+
+	if (returnAddress >= base) {
+		const auto offset = static_cast<uint32>(returnAddress - base);
+		for (int i = 0; i < (int)countof(kGigapedeSeSites); ++i) {
+			if (kGigapedeSeSites[i] == offset) {
+				site = i;
+				break;
+			}
+		}
+	}
+
+	if (site >= 0) {
+		const float m = g_FrameRateTimeMultiplier;
+		if (m > 0.0f) {
+			s_enemyPlaySeDebt[site] += m;
+			if (s_enemyPlaySeDebt[site] < kGigapedeDebtEpsilon) {
+				return;
+			}
+			s_enemyPlaySeDebt[site] -= 1.0f;
+			s_enemyPlaySeDebt[site] = (std::min)(s_enemyPlaySeDebt[site], 1.0f);
+		}
+	}
+
+	original(packedId, posPtr, type, a4, a5);
+}
+
+} // namespace
+
+void FixGigapedeSounds(bool enable) {
+	using namespace Utility;
+
+	static bool run = false;
+	if (run == enable) {
+		return;
+	}
+
+	if (!s_enemyPlaySeHook) {
+		s_enemyPlaySeHook = std::make_unique<Detour_t>(
+			(uintptr_t)appBaseAddr + kEnemyPlaySeOffset, &EnemyPlaySeHook, 0, "EnemyPlaySe_sub_1402C6D90");
+	}
+	s_enemyPlaySeHook->Toggle(enable);
+
+	if (!s_crawlStepsHook) {
+		s_crawlStepsHook = std::make_unique<Detour_t>(
+			(uintptr_t)appBaseAddr + kCrawlStepsOffset, &CrawlStepsHook, 0, "CEm023PlayCrawlSteps_sub_1400FFC10");
+	}
+	s_crawlStepsHook->Toggle(enable);
+
+	run = enable;
+}
+
 void MenuAnimationFixes(bool enable) {
 	static bool run = false;
 
@@ -1709,6 +1805,7 @@ void ToggleAllFixes(bool enable) {
 	FixCStageSetHang2Physics(enable);
 	FixDoppelgangerInputDelay(enable);
 	FixTeleportTransitionSpeed(enable);
+	FixGigapedeSounds(enable);
 	MenuAnimationFixes(enable);
 }
 
