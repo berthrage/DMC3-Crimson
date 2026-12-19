@@ -11778,8 +11778,8 @@ void SystemSection(size_t defaultFontSize) {
 
 			GUI_Checkbox2("Ultrawide Fix", activeCrimsonConfig.System.ultrawideFix, queuedCrimsonConfig.System.ultrawideFix);
 			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Corrects the field of view, HUD, text and FMVs at aspect ratios wider than 16:9 (21:9, 32:9).\n"
-					"Only active while the resolution is wider than 16:9. Based on DMCHDFix by Lyall.");
+				ImGui::SetTooltip("Corrects the field of view, HUD, text and FMVs at aspect ratios other than 16:9.\n"
+					"Based on DMCHDFix by Lyall.");
 			}
 			if (CrimsonUltrawide::StandaloneFixLoaded()) {
 				ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "DMCHDFix.asi patched DMC3 before Crimson could disable it,\n"

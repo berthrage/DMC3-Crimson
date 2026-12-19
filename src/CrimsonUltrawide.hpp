@@ -10,8 +10,10 @@ void Update();
 
 bool Active();
 
-// Render aspect / (16:9), 1.0 while inactive.
+// Horizontal HUD width relative to 16:9, 1.0 while inactive or narrower than 16:9.
 float Multiplier();
+
+float HudVerticalScale();
 
 // True if a DMCHDFix.asi had already patched dmc3 before Crimson could disable it, the integrated fixes stay off then.
 bool StandaloneFixLoaded();

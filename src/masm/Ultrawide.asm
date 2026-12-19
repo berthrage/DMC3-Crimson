@@ -5,6 +5,7 @@ extern g_UltrawideText_ReturnAddr:QWORD
 extern g_UltrawideMovie_ReturnAddr:QWORD
 extern g_UltrawideAspect:DWORD
 extern g_UltrawideInvAspect:DWORD
+extern g_UltrawideHudY:DWORD
 extern g_CullingFixScale:DWORD
 extern g_UltrawideCameraBase:DWORD
 extern g_UltrawideCameraWritten:DWORD
@@ -34,6 +35,7 @@ CullingFixDetour ENDP
 
 UltrawideTextDetour PROC
     mulss xmm6, dword ptr [g_UltrawideInvAspect]
+    mulss xmm8, dword ptr [g_UltrawideHudY]
     mulss xmm0, xmm4
     cvtdq2ps xmm2, xmm2
     jmp qword ptr [g_UltrawideText_ReturnAddr]
@@ -45,12 +47,21 @@ UltrawideMovieDetour PROC
     movaps xmm2, xmm0
     mulss xmm2, dword ptr [movieAspect]
     comiss xmm1, xmm2
-    jbe Store
+    jbe NotWide
     movaps xmm3, xmm1
     subss xmm3, xmm2
     mulss xmm3, dword ptr [half]
     movss dword ptr [rsp+30h], xmm3
     movaps xmm1, xmm2
+    jmp Store
+NotWide:
+    je Store
+    movaps xmm2, xmm1
+    divss xmm2, dword ptr [movieAspect]
+    subss xmm0, xmm2
+    mulss xmm0, dword ptr [half]
+    movss dword ptr [rsp+34h], xmm0
+    movaps xmm0, xmm2
 Store:
     movss dword ptr [rsp+38h], xmm1
     movss dword ptr [rsp+3Ch], xmm0

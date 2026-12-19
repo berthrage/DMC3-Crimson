@@ -250,6 +250,7 @@ namespace CrimsonDetours {
 		std::uint64_t g_UltrawideMovie_ReturnAddr;
 		float g_UltrawideAspect = 1.0f;
 		float g_UltrawideInvAspect = 1.0f;
+		float g_UltrawideHudY = 1.0f;
 		float g_UltrawideCameraBase = 0.0f;
 		float g_UltrawideCameraWritten = 0.0f;
 		void UltrawideCameraDetour();

@@ -1496,7 +1496,7 @@ bool ReadFrameProjection(FrameProjection& projection) {
 	}
 
 	projection.clipScaleX = clipScale[0] / projection.ultrawide;
-	projection.clipScaleY = clipScale[1];
+	projection.clipScaleY = clipScale[1] * CrimsonUltrawide::HudVerticalScale();
 	projection.originX = static_cast<float>((0x1000 - frameWidth) / 2) + clipOffset[0];
 	projection.originY = static_cast<float>((0x1000 - frameHeight) / 2) + clipOffset[1];
 	return true;

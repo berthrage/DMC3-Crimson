@@ -1984,7 +1984,7 @@ HudFrameInfo ReadHudFrameInfo(float screenWidth, float screenHeight) {
 		CrimsonUltrawide::Multiplier();
 	const float unit = screenHeight / HUD_HEIGHT;
 	info.unitX = (screenWidth / visibleWidth) / unit;
-	info.unitY = (screenHeight / static_cast<float>(info.frameHeight)) / unit;
+	info.unitY = (screenHeight / static_cast<float>(info.frameHeight)) / unit * CrimsonUltrawide::HudVerticalScale();
 	info.screenWidth = screenWidth;
 	info.screenHeight = screenHeight;
 	info.valid = true;
@@ -2404,6 +2404,13 @@ __int64 __fastcall DrawHudRectHook(__int64 list, int16_t x, int16_t y, int colou
 			const float inv = 1.0f / CrimsonUltrawide::Multiplier();
 			x = static_cast<int16_t>(std::lround(HUD_RECT_CENTER_X + (x - HUD_RECT_CENTER_X) * inv));
 			w = static_cast<uint16_t>((std::max)(1, static_cast<int>(std::lround(w * inv))));
+			const float vertical = CrimsonUltrawide::HudVerticalScale();
+			const auto frame = ReadHudFrameInfo(g_uiSize.x, g_uiSize.y);
+			if (vertical < 1.0f && frame.valid) {
+				const float centerY = static_cast<float>(frame.frameHeight) * 0.5f;
+				y = static_cast<int16_t>(std::lround(centerY + (y - centerY) * vertical));
+				h = static_cast<uint16_t>((std::max)(1, static_cast<int>(std::lround(h * vertical))));
+			}
 		}
 		x = static_cast<int16_t>(x + std::lround(s_comboEdgeRectX));
 	}

@@ -8,6 +8,7 @@ extern "C" {
 // Ultrawide
 extern float g_UltrawideAspect;
 extern float g_UltrawideInvAspect;
+extern float g_UltrawideHudY;
 extern float g_UltrawideCameraBase;
 extern float g_UltrawideCameraWritten;
 

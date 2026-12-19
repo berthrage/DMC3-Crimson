@@ -26,9 +26,11 @@ constexpr size_t FRAME_PROJECTION_SCALE    = 0x64;
 
 // Camera2DSetup_sub_140325B90: dmc3.exe+325C0C - C7 41 40 0000803F - mov [rcx+40],3F800000 (2D projection x scale)
 constexpr uintptr_t HUD_SCALE_IMM_RVA = 0x325C0F;
+constexpr uintptr_t HUD_SCALE_Y_IMM_RVA = 0x325C1A;
 // sCWorkManager_140CF2520 + 0x400, built once by WorkManagerCameraInit_sub_140326410
 constexpr uintptr_t CAMERA_2D_RVA     = 0xCF2920;
 constexpr size_t CAMERA_PROJECTION    = 0x40;
+constexpr size_t CAMERA_PROJECTION_Y  = 0x54;
 constexpr size_t CAMERA_VIEW          = 0x100;
 // CameraSetup_sub_140325D90 takes the debug camera path while this is set
 constexpr uintptr_t DEBUG_CAMERA_FLAG_RVA = 0xCA8804;
@@ -39,7 +41,8 @@ constexpr uintptr_t CULL_SCALE_RVA = 0x4D0B6C;
 
 constexpr float ASPECT_4_3 = 4.0f / 3.0f;
 constexpr float ASPECT_16_9 = 16.0f / 9.0f;
-constexpr float ASPECT_EPSILON = 0.01f;
+constexpr float ASPECT_EPSILON = 0.00001f;
+constexpr float HUD_SCALE_Y = 7.0f / 12.0f;
 
 bool s_active = false;
 float s_multiplier = 1.0f;
@@ -136,8 +139,9 @@ uintptr_t FrameState() {
 	return frameState;
 }
 
-void ApplyHudScale(float inv) {
-	Write<float>(appBaseAddr + HUD_SCALE_IMM_RVA, inv);
+void ApplyHudScale(float horizontal, float vertical) {
+	Write<float>(appBaseAddr + HUD_SCALE_IMM_RVA, horizontal);
+	Write<float>(appBaseAddr + HUD_SCALE_Y_IMM_RVA, HUD_SCALE_Y * vertical);
 
 	// The 2D camera is only built at boot and on GameDataInit, rebuild its matrices for runtime changes.
 	auto camera = appBaseAddr + CAMERA_2D_RVA;
@@ -145,7 +149,8 @@ void ApplyHudScale(float inv) {
 	if (projectionX == 0.0f) {
 		return;
 	}
-	projectionX = inv;
+	projectionX = horizontal;
+	*reinterpret_cast<float*>(camera + CAMERA_PROJECTION_Y) = HUD_SCALE_Y * vertical;
 	if (*reinterpret_cast<uint8*>(appBaseAddr + DEBUG_CAMERA_FLAG_RVA) == 0) {
 		CrimsonReversedCalls::CameraSetView_sub_140325810(camera, camera + CAMERA_VIEW);
 	}
@@ -234,7 +239,8 @@ void Update() {
 	UpdateCulling(aspect);
 
 	float multiplier = aspect / ASPECT_16_9;
-	const bool active = activeCrimsonConfig.System.ultrawideFix && !s_standaloneLoaded && multiplier > 1.0f + ASPECT_EPSILON;
+	const bool active = activeCrimsonConfig.System.ultrawideFix && !s_standaloneLoaded &&
+		(multiplier < 1.0f - ASPECT_EPSILON || multiplier > 1.0f + ASPECT_EPSILON);
 	if (!active) {
 		multiplier = 1.0f;
 	}
@@ -246,7 +252,8 @@ void Update() {
 	}
 
 	g_UltrawideAspect    = multiplier;
-	g_UltrawideInvAspect = 1.0f / multiplier;
+	g_UltrawideInvAspect = 1.0f / (std::max)(1.0f, multiplier);
+	g_UltrawideHudY      = (std::min)(1.0f, multiplier);
 
 	if (active) {
 		ApplyCameraAspect(multiplier);
@@ -255,7 +262,7 @@ void Update() {
 		ToggleUltrawideFix(false);
 		RestoreCameraAspect();
 	}
-	ApplyHudScale(g_UltrawideInvAspect);
+	ApplyHudScale(g_UltrawideInvAspect, g_UltrawideHudY);
 
 	Log("%s %s, render %ux%u multiplier %.4f", FUNC_NAME, active ? "on" : "off", width, height, multiplier);
 
@@ -268,7 +275,11 @@ bool Active() {
 }
 
 float Multiplier() {
-	return s_multiplier;
+	return (std::max)(1.0f, s_multiplier);
+}
+
+float HudVerticalScale() {
+	return (std::min)(1.0f, s_multiplier);
 }
 
 bool StandaloneFixLoaded() {
