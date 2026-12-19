@@ -11776,7 +11776,7 @@ void SystemSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-			GUI_Checkbox2("Ultrawide Fix", activeCrimsonConfig.System.ultrawideFix, queuedCrimsonConfig.System.ultrawideFix);
+			GUI_Checkbox2("Aspect Ratio fix", activeCrimsonConfig.System.ultrawideFix, queuedCrimsonConfig.System.ultrawideFix);
 			if (ImGui::IsItemHovered()) {
 				ImGui::SetTooltip("Corrects the field of view, HUD, text and FMVs at aspect ratios other than 16:9.\n"
 					"Based on DMCHDFix by Lyall.");
