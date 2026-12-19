@@ -1419,11 +1419,17 @@ namespace WW
         const auto& tuning = GetLinearWheelTuning();
         const float size = tuning.sizePercent / 100.0f;
         const float offsetY = tuning.offsetYPercent / 100.0f;
+        float maxItemOffsetX = 0.0f;
+        float maxItemOffsetY = 0.0f;
+        for (const auto& offset : tuning.itemOffsetsPercent) {
+            maxItemOffsetX = (std::max)(maxItemOffsetX, std::abs(offset[0]) / 100.0f);
+            maxItemOffsetY = (std::max)(maxItemOffsetY, std::abs(offset[1]) / 100.0f);
+        }
 
-        const float minX = (std::min)(-0.5f, stripOffsetX - size * 0.5f);
-        const float maxX = (std::max)(0.5f, stripOffsetX + size * 0.5f);
-        const float minY = (std::min)(-0.5f, offsetY - size * 0.5f);
-        const float maxY = (std::max)(0.5f, offsetY + size * 0.5f);
+        const float minX = (std::min)(-0.5f, stripOffsetX - size * (1.0f + maxItemOffsetX) * 0.5f);
+        const float maxX = (std::max)(0.5f, stripOffsetX + size * (1.0f + maxItemOffsetX) * 0.5f);
+        const float minY = (std::min)(-0.5f, offsetY - size * (1.0f + maxItemOffsetY) * 0.5f);
+        const float maxY = (std::max)(0.5f, offsetY + size * (1.0f + maxItemOffsetY) * 0.5f);
 
         DisplayLayout layout{};
         layout.scale = (std::max)(maxX - minX, maxY - minY);
@@ -1616,16 +1622,22 @@ namespace WW
                     return values[anchor] + (values[anchor + 1] - values[anchor]) * frac;
                 };
 
-                const float itemSpacing = GetLinearWheelTuning().itemSpacingPercent / 100.0f;
-                const float x = (kAnchorX[2] + (sample(kAnchorX) - kAnchorX[2]) * itemSpacing) * (m_LinearRanged ? -1.0f : 1.0f);
-                const float y = sample(kAnchorY);
+                const auto& tuning = GetLinearWheelTuning();
+                const float itemSpacing = tuning.itemSpacingPercent / 100.0f;
+                const auto& offsetFrom = tuning.itemOffsetsPercent[std::clamp(anchor - 1, 0, 3)];
+                const auto& offsetTo = tuning.itemOffsetsPercent[std::clamp(anchor, 0, 3)];
+                const float offsetX = (offsetFrom[0] + (offsetTo[0] - offsetFrom[0]) * frac) / 100.0f;
+                const float offsetY = (offsetFrom[1] + (offsetTo[1] - offsetFrom[1]) * frac) / 100.0f;
+                const float x = (kAnchorX[2] + (sample(kAnchorX) - kAnchorX[2]) * itemSpacing + offsetX) * (m_LinearRanged ? -1.0f : 1.0f);
+                const float y = sample(kAnchorY) + offsetY;
                 const float radius = sample(kAnchorRadius);
                 const float brightness = sample(kAnchorBrightness);
                 const glm::vec3 pos(x, y, 0.0f);
                 const float selectedWeight = std::clamp(1.0f - std::abs(rel), 0.0f, 1.0f);
                 const float lensSize = 1.0f + (GetLinearWheelTuning().lensSizePercent / 100.0f - 1.0f) * selectedWeight;
+                const float lensScale = radius * lensSize;
 
-                m_pSpriteBatch->SetTransform(lensIdx, pos, glm::vec3(0.0f), glm::vec3(radius * lensSize));
+                m_pSpriteBatch->SetTransform(lensIdx, pos, glm::vec3(0.0f), glm::vec3(m_LinearRanged ? -lensScale : lensScale, lensScale, lensScale));
                 m_pSpriteBatch->SetOpacity(lensIdx, fade);
                 m_pSpriteBatch->SetBrightness(lensIdx, brightness);
 

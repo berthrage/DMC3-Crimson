@@ -69,6 +69,12 @@ namespace WW
     inline constexpr float LinearWheelItemSpacingMinPercent = 50.0f;
     inline constexpr float LinearWheelItemSpacingMaxPercent = 125.0f;
     inline constexpr float LinearWheelItemSpacingDefaultPercent = 80.0f;
+    inline constexpr size_t LinearWheelItemCount = 4;
+    inline constexpr float LinearWheelItemOffsetMinPercent = -100.0f;
+    inline constexpr float LinearWheelItemOffsetMaxPercent = 100.0f;
+    inline constexpr std::array<std::array<float, 2>, LinearWheelItemCount> LinearWheelItemOffsetDefaultsPercent{{
+        { 0.0f, 0.0f }, { 0.0f, 0.0f }, { 0.0f, 0.0f }, { -6.4f, 0.0f }
+    }};
     inline constexpr float LinearWheelLensSizeMinPercent = 50.0f;
     inline constexpr float LinearWheelLensSizeMaxPercent = 150.0f;
     inline constexpr float LinearWheelLensSizeDefaultPercent = 108.0f;
@@ -89,6 +95,7 @@ namespace WW
         float spacingPercent{ LinearWheelSpacingDefaultPercent };
         float sharedCamSpacingPercent{ LinearWheelSharedCamSpacingDefaultPercent };
         float itemSpacingPercent{ LinearWheelItemSpacingDefaultPercent };
+        std::array<std::array<float, 2>, LinearWheelItemCount> itemOffsetsPercent = LinearWheelItemOffsetDefaultsPercent;
         float lensSizePercent{ LinearWheelLensSizeDefaultPercent };
         float offsetYPercent{ LinearWheelOffsetDefaultPercent };
         float fadeDelayMs{ LinearWheelFadeDelayDefaultMs };

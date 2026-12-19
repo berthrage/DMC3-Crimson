@@ -6704,6 +6704,15 @@ void DanteHUD2TuningWindow(bool* open) {
 		ImGui::SliderFloat("Carousel item spacing", &tuning.itemSpacingPercent, WW::LinearWheelItemSpacingMinPercent, WW::LinearWheelItemSpacingMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Adjusts horizontal spacing between weapons in each linear strip. %.0f%% is the default.", WW::LinearWheelItemSpacingDefaultPercent);
+		for (size_t item = 0; item < WW::LinearWheelItemCount; item++) {
+			ImGui::PushID((int)item);
+			char label[32];
+			snprintf(label, sizeof(label), "Carousel item %zu position", item + 1);
+			ImGui::SliderFloat2(label, tuning.itemOffsetsPercent[item].data(), WW::LinearWheelItemOffsetMinPercent, WW::LinearWheelItemOffsetMaxPercent, "%.1f%%", ImGuiSliderFlags_AlwaysClamp);
+			if (ImGui::IsItemHovered())
+				ImGui::SetTooltip("X and Y offsets for this carousel position. Ranged X is mirrored.");
+			ImGui::PopID();
+		}
 		ImGui::SliderFloat("Big lens size", &tuning.lensSizePercent, WW::LinearWheelLensSizeMinPercent, WW::LinearWheelLensSizeMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Scales the selected lens background without changing the weapon icon.");
@@ -6725,6 +6734,7 @@ void DanteHUD2TuningWindow(bool* open) {
 			tuning.spacingPercent = WW::LinearWheelSpacingDefaultPercent;
 			tuning.sharedCamSpacingPercent = WW::LinearWheelSharedCamSpacingDefaultPercent;
 			tuning.itemSpacingPercent = WW::LinearWheelItemSpacingDefaultPercent;
+			tuning.itemOffsetsPercent = WW::LinearWheelItemOffsetDefaultsPercent;
 			tuning.lensSizePercent = WW::LinearWheelLensSizeDefaultPercent;
 			tuning.offsetYPercent = WW::LinearWheelOffsetDefaultPercent;
 			tuning.fadeDelayMs = WW::LinearWheelFadeDelayDefaultMs;
