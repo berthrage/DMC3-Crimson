@@ -5198,6 +5198,7 @@ static bool IsEcstasyAttackSwing(PlayerActorData& actorData) {
 
 // Ecstasy is locked in for its opening frames so it can't be cancelled into another move.
 bool IsEcstasyLocked(PlayerActorData& actorData) {
+	if (actorData.character != CHARACTER::DANTE) return false;
 	static constexpr float ECSTASY_LOCK_TIME = 0.2f;
 
 	auto playerIndex = actorData.newPlayerIndex;
