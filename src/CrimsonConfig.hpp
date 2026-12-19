@@ -386,7 +386,7 @@ struct CrimsonConfig {
 				{ 47, 255, 72, 255 }, //royal  
 				{ 255, 55, 221, 255 }, //quick  
 				{ 255, 146, 65, 255 }, //doppel 
-				{ 149, 65, 255, 255 }, //darkslayer 
+				{ 65, 151, 237, 255 }, //darkslayer 
 				{ 0, 25, 30, 255 } // vergil
 			};
 
@@ -398,7 +398,7 @@ struct CrimsonConfig {
 				{ 0, 255, 35, 255 }, //royal  
 				{ 255, 0, 215, 255 }, //quick  
 				{ 255, 109, 0, 255 }, //doppel 
-				{ 81, 24, 161, 255 }, //darkslayer 
+				{ 65, 151, 237, 255 }, //darkslayer 
 				{ 0, 25, 30, 255 } // vergil
 			};
 			bool customSwooshColors = true;
