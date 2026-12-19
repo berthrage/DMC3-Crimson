@@ -6980,7 +6980,7 @@ struct DarkslayerState {
     int8 aerialCleaveSeekedStage = -1; // stage whose blade clip was already seeked
     int8 aerialCleaveStage = -1;       // stage the blade is on, -1 before the draw
     uintptr_t aerialCleavePub = 0;     // 0x87 pub, kept alive by pointer while the action runs
-    float aerialCleaveFxMatrix[16] = {};   // fixed at the landing, the pub keeps this pointer
+    alignas(16) float aerialCleaveFxMatrix[16] = {}; // the pub keeps this pointer and uses aligned loads
     float aerialCleaveRootMatrix[16] = {}; // blade root override, the anchor points here
     vec4 aerialCleavePausePosition = {};   // where the freeze landed, held while it runs
     // Actor bytes the weapon update detour overrides around the original call, weaponMotionState[6..8] and
@@ -6989,6 +6989,9 @@ struct DarkslayerState {
     uint32 savedActiveMeleeWeaponIndex = 0;
     uint32 savedActiveModelIndex = 0;
 };
+
+static_assert(offsetof(DarkslayerState, aerialCleaveFxMatrix) % 16 == 0);
+static_assert(alignof(DarkslayerState) >= 16);
 
 struct CrimsonPlayerData {
     uintptr_t playerPtr;
