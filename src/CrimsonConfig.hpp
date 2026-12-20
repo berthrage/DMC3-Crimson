@@ -201,7 +201,7 @@ struct CrimsonConfig {
 	struct WeaponWheel {
 		std::string theme = "Crimson HUD 2.0";
 		bool linear = true;
-		uint8 scale = HUDELEMENTSCALESTATE::BIG;
+		uint8 scale = HUDELEMENTSCALESTATE::SMALL;
 		uint8 alwaysShow = HUDELEMENTSHOWSTATE::ONLY_IN_MP;
 		bool force1PMultiplayerPosScale = false;
 		bool hide = false;

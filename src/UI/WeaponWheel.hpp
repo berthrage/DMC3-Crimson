@@ -59,12 +59,13 @@ namespace WW
     inline constexpr int LinearWheelSizeMinPercent = 50;
     inline constexpr int LinearWheelSizeMaxPercent = 150;
     inline constexpr int LinearWheelSizeDefaultPercent = 126;
+    inline constexpr int LinearWheelSmallSizeDefaultPercent = 111;
     inline constexpr int LinearWheelHoldDelayMinMs = 0;
     inline constexpr int LinearWheelHoldDelayMaxMs = 5000;
     inline constexpr int LinearWheelHoldDelayDefaultMs = 175;
     inline constexpr float LinearWheelSpacingMinPercent = 0.0f;
     inline constexpr float LinearWheelSpacingMaxPercent = 200.0f;
-    inline constexpr float LinearWheelSpacingDefaultPercent = 93.0f;
+    inline constexpr float LinearWheelSpacingDefaultPercent = 97.0f;
     inline constexpr float LinearWheelSharedCamSpacingDefaultPercent = 173.0f;
     inline constexpr float LinearWheelItemSpacingMinPercent = 50.0f;
     inline constexpr float LinearWheelItemSpacingMaxPercent = 125.0f;
@@ -91,6 +92,7 @@ namespace WW
     struct LinearWheelTuning
     {
         int sizePercent{ LinearWheelSizeDefaultPercent };
+        int smallSizePercent{ LinearWheelSmallSizeDefaultPercent };
         int holdDelayMs{ LinearWheelHoldDelayDefaultMs };
         float spacingPercent{ LinearWheelSpacingDefaultPercent };
         float sharedCamSpacingPercent{ LinearWheelSharedCamSpacingDefaultPercent };
@@ -183,7 +185,7 @@ namespace WW
         /// Draws the wheel
         /// </summary>
         /// <returns>Whteher the drawing was successful</returns>
-        bool OnDraw(float stripOffsetX = 0.0f);
+        bool OnDraw(float stripOffsetX = 0.0f, float stripSizeMultiplier = 1.0f);
 
         /// <summary>
         /// Get the d3d11 shader resource view for the texture the wheel is drawn on
@@ -228,7 +230,7 @@ namespace WW
         };
 
         // Shared square image mapping; center offset is right/down in base wheel sizes, stripOffsetX shifts only the linear strip in base wheel widths.
-        DisplayLayout GetDisplayLayout(float stripOffsetX = 0.0f) const;
+        DisplayLayout GetDisplayLayout(float stripOffsetX = 0.0f, float stripSizeMultiplier = 1.0f) const;
 
     private: // Types
 

@@ -1411,13 +1411,13 @@ namespace WW
         return std::clamp(opacity, 0.0f, 1.0f);
     }
 
-    WeaponWheel::DisplayLayout WeaponWheel::GetDisplayLayout(float stripOffsetX) const
+    WeaponWheel::DisplayLayout WeaponWheel::GetDisplayLayout(float stripOffsetX, float stripSizeMultiplier) const
     {
         if (!m_LinearEnabled)
             return {};
 
         const auto& tuning = GetLinearWheelTuning();
-        const float size = tuning.sizePercent / 100.0f;
+        const float size = tuning.sizePercent / 100.0f * stripSizeMultiplier;
         const float offsetY = tuning.offsetYPercent / 100.0f;
         float maxItemOffsetX = 0.0f;
         float maxItemOffsetY = 0.0f;
@@ -1445,7 +1445,7 @@ namespace WW
         return GetLinearWheelTuning().fadeDelayMs;
     }
 
-    bool WeaponWheel::OnDraw(float stripOffsetX)
+    bool WeaponWheel::OnDraw(float stripOffsetX, float stripSizeMultiplier)
     {
         if (!m_LinearEnabled) {
             UpdateRadialIconRotations();
@@ -1463,9 +1463,9 @@ namespace WW
         const float stripOpacity = linearT * GetLinearBaseOpacity();
         const float radialOpacity = radialT;
         const auto& tuning = GetLinearWheelTuning();
-        const DisplayLayout layout = GetDisplayLayout(stripOffsetX);
+        const DisplayLayout layout = GetDisplayLayout(stripOffsetX, stripSizeMultiplier);
         const float layoutScale = layout.scale;
-        const float sizeMultiplier = tuning.sizePercent / 100.0f;
+        const float sizeMultiplier = tuning.sizePercent / 100.0f * stripSizeMultiplier;
         const float offsetY = tuning.offsetYPercent / 100.0f;
         // Strip layout is in base wheel footprints; radial cancels the shared layout so it stays in place.
         const float radialScale = (s_LinearRadialMinScale + (1.0f - s_LinearRadialMinScale) * radialT) / layoutScale;

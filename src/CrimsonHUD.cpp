@@ -6695,6 +6695,9 @@ void DanteHUD2TuningWindow(bool* open) {
 		ImGui::SliderInt("Linear wheel size", &tuning.sizePercent, WW::LinearWheelSizeMinPercent, WW::LinearWheelSizeMaxPercent, "%d%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Scales the complete linear strip, lens and icons. The radial wheel keeps its normal size.");
+		ImGui::SliderInt("Small-scale linear wheel size", &tuning.smallSizePercent, WW::LinearWheelSizeMinPercent, WW::LinearWheelSizeMaxPercent, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Additional size adjustment for both linear strips when the single-player wheel scale is Small. The radial wheel and other layouts are unaffected.");
 		ImGui::SliderFloat("Wheel pair spacing", &tuning.spacingPercent, WW::LinearWheelSpacingMinPercent, WW::LinearWheelSpacingMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("%s", "Horizontal spacing between the melee and ranged linear strips everywhere except shared-camera multiplayer. 100% is unadjusted spacing, 0% puts them at the same X, and above 100% widens them. The midpoint and radial wheels stay in place.");
@@ -6730,6 +6733,7 @@ void DanteHUD2TuningWindow(bool* open) {
 			ImGui::SetTooltip("How long the linear wheel takes to fade out once the idle delay elapses. 0 = instant.");
 		if (ImGui::Button("Reset wheel settings")) {
 			tuning.sizePercent = WW::LinearWheelSizeDefaultPercent;
+			tuning.smallSizePercent = WW::LinearWheelSmallSizeDefaultPercent;
 			tuning.holdDelayMs = WW::LinearWheelHoldDelayDefaultMs;
 			tuning.spacingPercent = WW::LinearWheelSpacingDefaultPercent;
 			tuning.sharedCamSpacingPercent = WW::LinearWheelSharedCamSpacingDefaultPercent;

@@ -2424,6 +2424,8 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 	const float pairSeparationX = cornerPositioning
 		? windowSize.x - wheelSize.x - 2.0f * cornerInset
 		: basePairSeparationX;
+	const float stripSizeMultiplier = cornerPositioning && !worldSpace && activeCrimsonConfig.WeaponWheel.scale == HUDELEMENTSCALESTATE::SMALL
+		? WW::GetLinearWheelTuning().smallSizePercent / 100.0f : 1.0f;
 	float stripOffsetX = 0.0f;
 	if (activeCrimsonConfig.WeaponWheel.linear && wheelSize.x > 0.0f) {
 		const bool sharedCamMpScreen = activeConfig.Actor.playerCount > 1 && !CrimsonSplitscreen::Enabled() && !worldSpace;
@@ -2432,7 +2434,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 		const float shiftPx = pairSeparationX * (spacing - 1.0f) * 0.5f * (isMelee ? 1.0f : -1.0f);
 		stripOffsetX = shiftPx / wheelSize.x;
 	}
-	const auto layout = pWeaponWheel->GetDisplayLayout(stripOffsetX);
+	const auto layout = pWeaponWheel->GetDisplayLayout(stripOffsetX, stripSizeMultiplier);
 	const ImVec2 displaySize(wheelSize.x * layout.scale, wheelSize.y * layout.scale);
 	const ImVec2 basePos = cornerPositioning ? cornerPos : windowPos;
 	const ImVec2 displayPos(
@@ -2525,7 +2527,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 
 	state.startTime = ImGui::GetTime();
 
-	pWeaponWheel->OnDraw(stripOffsetX);
+	pWeaponWheel->OnDraw(stripOffsetX, stripSizeMultiplier);
 
 	if (suppressWheel) {
 		return false;
