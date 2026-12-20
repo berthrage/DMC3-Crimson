@@ -6973,6 +6973,13 @@ struct DarkslayerState {
     int8 pendingMoveSfx = -1;     // CrimsonSDL::DARKSLAYER_MOVE_SFX waiting on its delay, -1 when none
     uint8 pendingMoveSfxMove = 0; // action that queued it, a different move drops it
     float pendingMoveSfxTimer = 0; // seconds left
+    // Dimension Slash windup i-frames and cancel delay, native frame units, sampled once at the backward root motion start.
+    bool dimensionSlashInvulnActive = false;
+    bool dimensionSlashWindupSampled = false;
+    float dimensionSlashInvulnRemainingFrames = 0.0f;
+    float dimensionSlashCancelRemainingFrames = 0.0f;
+    uintptr_t dimensionSlashInvulnOwner = 0;
+    bool dimensionSlashMovementArmed = false;
     // Aerial Cleave, the Helm Breaker engine move running our clip in Rebellion's group
     bool aerialCleave = false;
     bool aerialCleaveClipChecked = false; // high-up variant word swapped back to clip 0xA

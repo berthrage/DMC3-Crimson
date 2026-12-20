@@ -52,6 +52,28 @@ enum class DARKSLAYER_MOVE_SFX {
 };
 // 3D, spawned from Dante's right hand bone unless worldPos is given.
 void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos = nullptr);
+
+struct DimensionSlashCastAudio {
+    bool fireEnabled = true;
+    float fireVolume = 1.0f;
+    float fireSpeed = 1.0f;
+    bool fxEnabled = true;
+    float fxVolume = 1.0f;
+    float fxSpeed = 1.0f;
+    float fxStartFrame = 0.0f;
+    bool endFxEnabled = true;
+    float endFxVolume = 1.0f;
+    float endFxSpeed = 1.0f;
+    float endFxStartFrame = 35.0f;
+};
+
+// Per-cast Dimension Slash audio on the visual timeline. Tuning and pans are snapshotted by value,
+// and pending cues survive shell despawn.
+bool RegisterDimensionSlashCast(uintptr_t shellBase, const DimensionSlashCastAudio& audio);
+void ArmDimensionSlashTimeline(uintptr_t shellBase, const float* shellPos, float visualSpeed);
+void StartDimensionSlashFire(uintptr_t shellBase, const float* firePos, const float* cutPos);
+void AdvanceDimensionSlashAudio(double deltaFrames);
+void DiscardPendingDimensionSlashCasts();
 void SetAllSFXDistance(int playerIndex, int angle, int distance);
 void StyleRankAnnouncerController(int playerIndex, int rank);
 void PlaySprint(int playerIndex);

@@ -36,6 +36,7 @@
 #include "CrimsonAnimation.hpp"
 #include "Internal.hpp"
 #include "CrimsonDetours.hpp"
+#include "CrimsonDarkslayer.hpp"
 #include "CrimsonSDL.hpp"
 #include "CrimsonVibration.hpp"
 #include <cstring>
@@ -53,6 +54,12 @@
 #include "CrimsonFX.hpp"
 
 namespace CrimsonDetours {
+
+bool g_DarkslayerJdcSettingsHooksReady = false;
+bool g_DimensionSlashCancelHookReady = false;
+bool g_DimensionSlashDamageHookReady = false;
+bool g_DimensionSlashImpactHookReady = false;
+bool g_JudgementCutVFXHookReady = false;
 
 	extern "C" {
 		std::uint64_t g_appBaseAddr;
@@ -486,7 +493,8 @@ namespace CrimsonDetours {
 		std::uint64_t g_JudgementCutVFX_ReturnAddr2;
 		void JudgementCutVFXDetour();
 		std::uint64_t g_JudgementCutRegularVFXCall;
-		void* g_JudgementCutJustFrameVFXCall;
+		void* g_JudgementCutVFXDispatchCall;
+		uint8 g_JudgementCutReworkEnabled = 0;
 
 		std::uint64_t g_JudgementCutPosition_ReturnAddr;
 		void JudgementCutPositionDetour();
@@ -499,6 +507,34 @@ namespace CrimsonDetours {
 		std::uint64_t g_JudgementCutDamageData_ReturnAddr;
 		void JudgementCutDamageDataDetour();
 		void* g_JudgementCutDamageDataCall;
+
+		// Darkslayer Dimension Slash incoming-hit i-frames
+		std::uint64_t g_DimensionSlashInvuln_ReturnAddr;
+		void DarkslayerInvulnDetour();
+		void* g_DimensionSlashInvulnCall;
+
+		// Darkslayer Dimension Slash attack cancel route
+		std::uint64_t g_DimensionSlashCancel_ReturnAddr;
+		std::uint64_t g_DimensionSlashCancel_NeutralAddr;
+		std::uint64_t g_DimensionSlashCancel_SkipAddr;
+		std::uint64_t g_DimensionSlashCancel_TryMoveAddr;
+		void DarkslayerDimensionSlashCancelDetour();
+		void* g_DimensionSlashCancel_RouteCall;
+
+		// Darkslayer Dimension Slash JDC settings
+		byte8* g_DarkslayerJdcVergilCharSettings = nullptr;
+		byte8* g_DarkslayerJdcSpawnSettings = nullptr;
+		std::uint64_t g_DarkslayerJdcRadius_ReturnAddr;
+		std::uint64_t g_DarkslayerJdcStartupDelay_ReturnAddr;
+		std::uint64_t g_DarkslayerJdcActiveDelay_ReturnAddr;
+		void DarkslayerJdcRadiusDetour();
+		void DarkslayerJdcStartupDelayDetour();
+		void DarkslayerJdcActiveDelayDetour();
+
+		// Darkslayer Dimension Slash JDC collision impact
+		std::uint64_t g_DimensionSlashImpact_ReturnAddr;
+		void DarkslayerDimensionSlashImpactDetour();
+		void* g_DimensionSlashImpactCall;
 
 		// DTMustStyleArmor
 		std::uint64_t g_DTMustStyleArmor_ReturnAddr;
@@ -1131,6 +1167,29 @@ uintptr_t PlayJustFrameJDCVFX(uintptr_t shlAddr) {
 	return shlActorData.CGeneratorPtr;
 }
 
+bool DispatchJudgementCutVFX(uintptr_t shlAddr, bool vergilReworkEnabled) {
+	auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(shlAddr - 0x60);
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(shlActorData.playerActorAddr);
+	if (actorData.character == CHARACTER::DANTE) {
+		const bool customVisual = CrimsonDarkslayer::PlayDimensionSlashJDCVFX(shlActorData);
+		const float visualSpeed = customVisual
+			? CrimsonDarkslayer::g_darkslayerDimensionSlashTuning.visualSpeed : 1.0f;
+		CrimsonSDL::ArmDimensionSlashTimeline(reinterpret_cast<uintptr_t>(&shlActorData),
+			reinterpret_cast<const float*>(&shlActorData.position), visualSpeed);
+		if (!customVisual) {
+			return false;
+		}
+		shlActorData.CGeneratorPtr = 0;
+		return true;
+	}
+	if (actorData.character != CHARACTER::VERGIL || !vergilReworkEnabled ||
+		!CheckIfInJustFrameJDC(shlActorData.playerActorAddr)) {
+		return false;
+	}
+	PlayJustFrameJDCVFX(shlAddr);
+	return true;
+}
+
 struct JdcSourceKey {
 	uintptr_t ownerPlayerActorAddr = 0;
 	uintptr_t sourceAddr = 0;
@@ -1210,6 +1269,10 @@ void SetJDCPositionAtMatrix(uintptr_t shlAddr) {
 	auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(shlAddr - 0x60);
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(shlActorData.playerActorAddr);
 	auto shlActorBaseAddr = shlAddr - 0x60;
+	if (actorData.character == CHARACTER::DANTE) {
+		s_trackedJdcTarget.erase(shlActorBaseAddr);
+		return;
+	}
 	const bool isJustFrameJdc = CheckIfInJustFrameJDC(shlActorData.playerActorAddr);
 
 	if (isJustFrameJdc) {
@@ -1388,8 +1451,19 @@ static DamageData s_jdcReworkDmgJustFrame;
 // From the SpawnJDCShl damage pick, swap the JDC DamageData for our reduced copies
 void SetJDCReworkDamageData(uintptr_t shlAddr) {
 	auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(shlAddr - 0x60);
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(shlActorData.playerActorAddr);
 	auto& currentDamage = *reinterpret_cast<DamageData**>(&shlActorData.collisionDataStart.currentDamage);
-	if (currentDamage != (DamageData*)(appBaseAddr + damageDataOffsets.jdcShl)
+	if (actorData.character == CHARACTER::DANTE) {
+		if (currentDamage == (DamageData*)(appBaseAddr + damageDataOffsets.jdcShl)) {
+			if (auto* tuned = CrimsonDarkslayer::GetDimensionSlashDamageData(
+					reinterpret_cast<uintptr_t>(&shlActorData), *currentDamage)) {
+				currentDamage = tuned;
+			}
+		}
+		return;
+	}
+	if (!g_JudgementCutReworkEnabled
+		|| currentDamage != (DamageData*)(appBaseAddr + damageDataOffsets.jdcShl)
 		|| !ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1]) {
 		return;
 	}
@@ -2407,6 +2481,95 @@ void InitDetours() {
 	g_CharacterSwitchEffects_DTInitialMatrix_ReturnAddr = characterSwitchDTInitialMatrixHook->GetReturnAddress();
 	if (!characterSwitchDTInitialMatrixHook->Toggle(true)) {
 		Log("Character switch: couldn't hook DT initial matrix");
+	}
+
+	// dmc3.exe+1DC480 - 48 8D 8B 80010000 - lea rcx,[rbx+00000180] { after CollisionSelectDamageData_sub_14005C840 }
+	static std::unique_ptr<Utility::Detour_t> judgementCutDamageDataHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC480, &JudgementCutDamageDataDetour, 7);
+	g_JudgementCutDamageData_ReturnAddr = judgementCutDamageDataHook->GetReturnAddress();
+	g_JudgementCutDamageDataCall = &SetJDCReworkDamageData;
+	g_DimensionSlashDamageHookReady = judgementCutDamageDataHook->Toggle(true);
+	if (!g_DimensionSlashDamageHookReady) {
+		Log("Dimension Slash: couldn't hook damage data, keeping stock JDC damage");
+	}
+
+	// dmc3.exe+1EC380 - 48 89 5C 24 18 - mov [rsp+18h],rbx - shared player incoming-hit callback
+	static std::unique_ptr<Utility::Detour_t> darkslayerInvulnHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1EC380, &DarkslayerInvulnDetour, 5);
+	g_DimensionSlashInvuln_ReturnAddr = darkslayerInvulnHook->GetReturnAddress();
+	g_DimensionSlashInvulnCall = &CrimsonDarkslayer::ShouldBlockIncomingHit;
+	if (!darkslayerInvulnHook->Toggle(true)) {
+		Log("Darkslayer: couldn't hook incoming hit, Dimension Slash i-frames disabled");
+	}
+
+	// dmc3.exe+1E5D4D - F7 83 64 3E 00 00 00 00 01 00 - test dword ptr [rbx+3E64h], 10000h
+	// dmc3.exe+1E5D57 - 74 6B - jz dmc3.exe+1E5DC4
+	static_assert(CHARACTER::DANTE == 0, "Dimension Slash cancel detour expects Dante = 0");
+	static_assert(ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH == 0xDC, "Dimension Slash cancel detour expects action 0xDC");
+	static std::unique_ptr<Utility::Detour_t> darkslayerDimensionSlashCancelHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E5D4D, &DarkslayerDimensionSlashCancelDetour, 12);
+	g_DimensionSlashCancel_ReturnAddr = darkslayerDimensionSlashCancelHook->GetReturnAddress();
+	g_DimensionSlashCancel_NeutralAddr = (uintptr_t)appBaseAddr + 0x1E5DC4;
+	g_DimensionSlashCancel_SkipAddr = (uintptr_t)appBaseAddr + 0x1E5E2E;
+	g_DimensionSlashCancel_TryMoveAddr = (uintptr_t)appBaseAddr + 0x1E5E18;
+	g_DimensionSlashCancel_RouteCall = &CrimsonDarkslayer::GetDimensionSlashCancelRoute;
+	g_DimensionSlashCancelHookReady = darkslayerDimensionSlashCancelHook->Toggle(true);
+	if (!g_DimensionSlashCancelHookReady) {
+		Log("Darkslayer: couldn't hook Dimension Slash attack cancels");
+	}
+
+	// Always-on so Dante's Dimension Slash can replace the stock regular JDC VFX
+	// dmc3.exe+1DC3B5 - E8 E6 B8 10 00 - call dmc3.PlayVFX_sub_1402E7CA0 { JudgementCut PlayVFX Call }
+	static std::unique_ptr<Utility::Detour_t> judgementCutVFXHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC3B5, &JudgementCutVFXDetour, 5);
+	g_JudgementCutVFX_ReturnAddr = judgementCutVFXHook->GetReturnAddress();
+	g_JudgementCutVFX_ReturnAddr2 = (uintptr_t)appBaseAddr + 0x1DC3D7;
+	g_JudgementCutRegularVFXCall = (uintptr_t)appBaseAddr + 0x2E7CA0;
+	g_JudgementCutVFXDispatchCall = &DispatchJudgementCutVFX;
+	g_JudgementCutVFXHookReady = judgementCutVFXHook->Toggle(true);
+	if (!g_JudgementCutVFXHookReady) {
+		Log("Judgement Cut: couldn't hook VFX call");
+	}
+
+	g_DarkslayerJdcSettingsHooksReady = false;
+
+	// Darkslayer Dimension Slash JDC Vergil settings
+	// dmc3.exe+1DC423 - 48 8B 88 F8 3D 00 00 - mov rcx,[rax+3DF8h] - radius
+	static std::unique_ptr<Utility::Detour_t> darkslayerJdcRadiusHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC423, &DarkslayerJdcRadiusDetour, 7);
+	g_DarkslayerJdcRadius_ReturnAddr = darkslayerJdcRadiusHook->GetReturnAddress();
+	const bool radiusReady = darkslayerJdcRadiusHook->Toggle(true);
+	if (!radiusReady) {
+		Log("Darkslayer: couldn't hook Dimension Slash JDC radius");
+	}
+
+	// dmc3.exe+1DC4A8 - 48 8B 88 F8 3D 00 00 - mov rcx,[rax+3DF8h] - startup delay
+	static std::unique_ptr<Utility::Detour_t> darkslayerJdcStartupDelayHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC4A8, &DarkslayerJdcStartupDelayDetour, 7);
+	g_DarkslayerJdcStartupDelay_ReturnAddr = darkslayerJdcStartupDelayHook->GetReturnAddress();
+	const bool startupDelayReady = darkslayerJdcStartupDelayHook->Toggle(true);
+	if (!startupDelayReady) {
+		Log("Darkslayer: couldn't hook Dimension Slash JDC startup delay");
+	}
+
+	// dmc3.exe+1DC181 - 48 8B 88 F8 3D 00 00 - mov rcx,[rax+3DF8h] - active delay
+	static std::unique_ptr<Utility::Detour_t> darkslayerJdcActiveDelayHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC181, &DarkslayerJdcActiveDelayDetour, 7);
+	g_DarkslayerJdcActiveDelay_ReturnAddr = darkslayerJdcActiveDelayHook->GetReturnAddress();
+	const bool activeDelayReady = darkslayerJdcActiveDelayHook->Toggle(true);
+	if (!activeDelayReady) {
+		Log("Darkslayer: couldn't hook Dimension Slash JDC active delay");
+	}
+	g_DarkslayerJdcSettingsHooksReady = radiusReady && startupDelayReady && activeDelayReady;
+
+	// dmc3.exe+1DC5F2 - F3 0F 10 57 14 - movss xmm2,[rdi+14h] - JDC collision while the shell is active
+	static std::unique_ptr<Utility::Detour_t> darkslayerDimensionSlashImpactHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC5F2, &DarkslayerDimensionSlashImpactDetour, 5);
+	g_DimensionSlashImpact_ReturnAddr = darkslayerDimensionSlashImpactHook->GetReturnAddress();
+	g_DimensionSlashImpactCall = &CrimsonDarkslayer::OnDimensionSlashImpact;
+	g_DimensionSlashImpactHookReady = darkslayerDimensionSlashImpactHook->Toggle(true);
+	if (!g_DimensionSlashImpactHookReady) {
+		Log("Darkslayer: couldn't hook Dimension Slash JDC collision impact");
 	}
 
     // VergilNeutralTrick // func is already detoured, Crimson.MobilityFunction<27>+B1
@@ -3590,6 +3753,7 @@ void ToggleShotgunShlSpawnAnglePointBlank(bool enable) {
 
 void ToggleJudgementCutDetours(bool enable) {
 	using namespace Utility;
+	g_JudgementCutReworkEnabled = enable ? 1 : 0;
 	static bool run = false;
 	if (run == enable) {
 		return;
@@ -3601,20 +3765,10 @@ void ToggleJudgementCutDetours(bool enable) {
 	static std::unique_ptr<Utility::Detour_t> JudgementCutSpeedHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC678, &JudgementCutSpeedDetour, 5);
 	g_JudgementCutSpeed_ReturnAddr = JudgementCutSpeedHook->GetReturnAddress();
-	g_JudgementCutVFX_ReturnAddr2 = (uintptr_t)appBaseAddr + 0x1DC3D7;
 	g_JudgementCutStartDelayCall = (uintptr_t)appBaseAddr + 0x1DC130;
 	g_JudgementCutSpawnCollisionCall = (uintptr_t)appBaseAddr + 0x1DC4E0;
 	g_JudgementCutCheckJustFrameCall = &CheckIfInJustFrameJDC;
 	JudgementCutSpeedHook->Toggle(false);
-
-
-	// dmc3.exe+1DC3B5 - E8 E6 B8 10 00 - call dmc3.PlayVFX_sub_1402E7CA0 { JudgementCut PlayVFX Call }
-	static std::unique_ptr<Utility::Detour_t> JudgementCutVFXHook =
-		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC3B5, &JudgementCutVFXDetour, 5);
-	g_JudgementCutVFX_ReturnAddr = JudgementCutVFXHook->GetReturnAddress();
-	g_JudgementCutRegularVFXCall = (uintptr_t)appBaseAddr + 0x2E7CA0;
-	g_JudgementCutJustFrameVFXCall = &PlayJustFrameJDCVFX;
-	JudgementCutVFXHook->Toggle(enable);
 
 	// dmc3.exe+1DC3AB - C7 83 7C 01 00 00 00 00 80 3F - mov [rbx+0000017C],3F800000 { Setting JDC W position at matrix }
 	static std::unique_ptr<Utility::Detour_t> JudgementCutPositionHook =
@@ -3630,13 +3784,6 @@ void ToggleJudgementCutDetours(bool enable) {
 	g_JudgementCutUpdate_ReturnAddr = JudgementCutUpdateHook->GetReturnAddress();
 	g_JudgementCutUpdateCall = &UpdateJDCShl;
 	JudgementCutUpdateHook->Toggle(enable);
-
-	// dmc3.exe+1DC480 - 48 8D 8B 80010000 - lea rcx,[rbx+00000180] { after CollisionSelectDamageData_sub_14005C840 }
-	static std::unique_ptr<Utility::Detour_t> JudgementCutDamageDataHook =
-		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DC480, &JudgementCutDamageDataDetour, 7);
-	g_JudgementCutDamageData_ReturnAddr = JudgementCutDamageDataHook->GetReturnAddress();
-	g_JudgementCutDamageDataCall = &SetJDCReworkDamageData;
-	JudgementCutDamageDataHook->Toggle(enable);
 
 	run = enable;
 }

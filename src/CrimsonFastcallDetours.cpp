@@ -684,8 +684,7 @@ namespace CrimsonFastcallDetours{
      uintptr_t trampoline_raw = s_TriggerMovesHook->GetTrampoline();
      TriggerMovesTrampoline trampoline = (TriggerMovesTrampoline)trampoline_raw;
 
-     CrimsonDarkslayer::UpdateMoveTable(actorBaseAddr);
-     return CrimsonGameplay::TriggerDirectionalMoves(actorBaseAddr, trampoline);
+     return CrimsonDarkslayer::TriggerMoves(actorBaseAddr, trampoline);
  }
 
  // dmc3.exe+8DA10 - 48 89 5C 24 08 - mov [rsp+08],rbx

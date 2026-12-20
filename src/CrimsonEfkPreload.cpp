@@ -5,6 +5,8 @@
 
 namespace CrimsonEfkPreload {
 
+constexpr float kJudgementCutScale = 40.0f;
+
 // Rising Star
 const wchar_t* const risingStar_Sword_Path  = L"Crimson\\vfx\\yamato_sword.efkefc";
 const wchar_t* const risingStar_PoseHit_Path = L"Crimson\\vfx\\risingstar.efkefc";
@@ -162,7 +164,7 @@ void PreloadAll() {
     PRELOAD_LOG(jdcCharge_DT_Handle, jdcCharge_DT_Path, 1.0f);
 
     // Just Frame JDC
-    PRELOAD_LOG(justFrameJDC_Handle, justFrameJDC_Path, 40.0f);
+    PRELOAD_LOG(justFrameJDC_Handle, justFrameJDC_Path, kJudgementCutScale);
 
     // Drive
     PRELOAD_LOG(drive_Charge_Handle,      drive_Charge_Path,      1.0f);
@@ -204,7 +206,8 @@ void PreloadAll() {
     PRELOAD_LOG(darkslayer_FadeOut_Handle, darkslayer_FadeOut_Path, 1.0f);
     PRELOAD_LOG(darkslayer_ScabbardConstant_Handle, darkslayer_ScabbardConstant_Path, 1.0f);
     for (int i = 0; i < DARKSLAYER_MOVE_FX::COUNT; ++i) {
-        PRELOAD_LOG(darkslayer_MoveFx_Handle[i], darkslayer_MoveFx_Path[i], 40.0f);
+        const float scale = i == DARKSLAYER_MOVE_FX::DIMENSION_SLASH ? kJudgementCutScale : 40.0f;
+        PRELOAD_LOG(darkslayer_MoveFx_Handle[i], darkslayer_MoveFx_Path[i], scale);
     }
 }
 

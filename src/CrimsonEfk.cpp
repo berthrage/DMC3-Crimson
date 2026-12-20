@@ -16,6 +16,7 @@
 #include <wrl/client.h>
 
 #include "CrimsonDetours.hpp"
+#include "CrimsonSDL.hpp"
 #include "Config.hpp"
 #include "Speed.hpp"
 
@@ -822,6 +823,7 @@ public:
 		updateParam.DeltaFrame = (deltaTime * 60.0f) * adjustedSpeed;
 		updateParam.SyncUpdate = true;
 		g_efkManager->Update(updateParam);
+		CrimsonSDL::AdvanceDimensionSlashAudio(updateParam.DeltaFrame);
 
         for (auto it = g_activeEffectHandles.begin(); it != g_activeEffectHandles.end();) {
             if (!g_efkManager->Exists(*it)) {

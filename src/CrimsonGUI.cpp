@@ -7149,6 +7149,7 @@ bool showEventDataWindow = false;
 bool showRegionDataWindow = false;
 bool showSoundWindow = false;
 bool showDarkslayerAerialCleaveWindow = false;
+bool showDarkslayerDimensionSlashWindow = false;
 
 
 void ExpWindow() {
@@ -8376,6 +8377,11 @@ void DebugSection() {
 				showBossHUD2Window = true;
 			}
 
+			ImGui::TableNextColumn();
+			if (GUI_Button("Darkslayer Dimension Slash")) {
+				showDarkslayerDimensionSlashWindow = true;
+			}
+
 			// ImGui::TableNextColumn();
 			// if (GUI_Button("Revive Tuning")) {
 			//	showReviveTuningWindow = true;
@@ -8407,6 +8413,7 @@ void DebugSection() {
 			showRegionDataWindow = false;
 			showSoundWindow = false;
 			showDarkslayerAerialCleaveWindow = false;
+			showDarkslayerDimensionSlashWindow = false;
 			CrimsonMouseMenu::g_showMenuRectsWindow = false;
 		}
 		ImGui::Text("");
@@ -18747,6 +18754,9 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	SoundWindow();
 	if (showDarkslayerAerialCleaveWindow && activeCrimsonGameplay.Debug.debugTools) {
 		// CrimsonDarkslayer::AerialCleaveDebugWindow(showDarkslayerAerialCleaveWindow);
+	}
+	if (showDarkslayerDimensionSlashWindow && activeCrimsonGameplay.Debug.debugTools) {
+		CrimsonDarkslayer::DimensionSlashDebugWindow(showDarkslayerDimensionSlashWindow);
 	}
 	if (showSplitscreenHudWindow) {
 		CrimsonSplitscreen::HudTuningWindow(&showSplitscreenHudWindow);

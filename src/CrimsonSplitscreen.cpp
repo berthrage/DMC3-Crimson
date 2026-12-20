@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -1425,21 +1426,59 @@ void GpuProbeEndFrame() {
 
 namespace CrimsonSplitscreen {
 
-void SetScreenShakeHookReady(bool ready) {
-	s_shakeHookReady = ready;
-}
+namespace {
 
-bool RouteWeaponScreenShake(PlayerActorData& actor, uint8_t preset) {
+template <typename Setter>
+bool RouteScreenShake(PlayerActorData& actor, Setter setter) {
 	const int count = ViewCount();
 	s_shakeSlots.SetCount(count);
 	if (count < 2 || !s_shakeHookReady || actor.newPlayerIndex >= count) return false;
 	const auto scene = CrimsonReversedCalls::GetSceneState();
 	return s_shakeSlots.Route(scene ? reinterpret_cast<void*>(scene + offsetof(SceneScreenShakeLayout, shake)) : nullptr,
-		count, actor.newPlayerIndex, s_shakeHookReady, [&] {
-			if (!CrimsonYamato::SoftenYamatoHighTimeShake(actor, preset)) {
-				CrimsonReversedCalls::WeaponScreenShake_sub_140325970(scene, preset);
-			}
-		});
+		count, actor.newPlayerIndex, s_shakeHookReady, [&] { setter(scene); });
+}
+
+void ScaleScreenShakeRanges(uintptr_t scene, float strength) {
+	const float scale = std::isfinite(strength) ? std::max(strength, 0.0f) : 1.0f;
+	auto scaleRange = [scale](std::int16_t value) {
+		const double scaled = std::round(static_cast<double>(value) * static_cast<double>(scale));
+		const double minRange = static_cast<double>(std::numeric_limits<std::int16_t>::min());
+		const double maxRange = static_cast<double>(std::numeric_limits<std::int16_t>::max());
+		return static_cast<std::int16_t>(std::clamp(scaled, minRange, maxRange));
+	};
+	auto& shake = *reinterpret_cast<ScreenShakeState*>(scene + offsetof(SceneScreenShakeLayout, shake));
+	shake.targetRange = scaleRange(shake.targetRange);
+	shake.currentRange = scaleRange(shake.currentRange);
+}
+
+} // namespace
+
+void SetScreenShakeHookReady(bool ready) {
+	s_shakeHookReady = ready;
+}
+
+bool RouteWeaponScreenShake(PlayerActorData& actor, uint8_t preset) {
+	return RouteScreenShake(actor, [&](uintptr_t scene) {
+		if (!CrimsonYamato::SoftenYamatoHighTimeShake(actor, preset)) {
+			CrimsonReversedCalls::WeaponScreenShake_sub_140325970(scene, preset);
+		}
+	});
+}
+
+void PlayScaledWeaponScreenShake(PlayerActorData& actor, uint8_t preset, float strength) {
+	auto play = [&](uintptr_t scene) {
+		CrimsonReversedCalls::WeaponScreenShake_sub_140325970(scene, preset);
+		ScaleScreenShakeRanges(scene, strength);
+	};
+	if (RouteScreenShake(actor, play)) {
+		return;
+	}
+	const auto scene = CrimsonReversedCalls::GetSceneState();
+	if (!scene) {
+		Log("Splitscreen: couldn't play scaled weapon screen shake, scene is unavailable");
+		return;
+	}
+	play(scene);
 }
 
 void UpdateScreenShake(uintptr_t scene) {

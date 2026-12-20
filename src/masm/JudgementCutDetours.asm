@@ -7,14 +7,14 @@ EXTERN g_JudgementCutCheckJustFrameCall:QWORD
 EXTERN g_JudgementCutVFX_ReturnAddr:QWORD
 EXTERN g_JudgementCutVFX_ReturnAddr2:QWORD
 EXTERN g_JudgementCutRegularVFXCall:QWORD
-EXTERN g_JudgementCutJustFrameVFXCall:QWORD
+EXTERN g_JudgementCutVFXDispatchCall:QWORD
+EXTERN g_JudgementCutReworkEnabled:BYTE
 EXTERN g_JudgementCutPosition_ReturnAddr:QWORD
 EXTERN g_JudgementCutSetPositionCall:QWORD
 EXTERN g_JudgementCutUpdate_ReturnAddr:QWORD
 EXTERN g_JudgementCutUpdateCall:QWORD
 EXTERN g_JudgementCutDamageData_ReturnAddr:QWORD
 EXTERN g_JudgementCutDamageDataCall:QWORD
-cgeneratorptr dq 0
 
 .CODE
 JudgementCutSpeedDetour PROC
@@ -45,27 +45,20 @@ JudgementCutSpeedDetour ENDP
 JudgementCutVFXDetour PROC
 	PushAllRegs
 	sub		rsp, 20h ; Shadow space for the call
-	mov rcx, qword ptr [rbx+4D0h] ; playerAddr in rbx (shlAddr) + 530h
-	call qword ptr [g_JudgementCutCheckJustFrameCall] ; Check if in JustFrameJDC
-	add rsp, 20h
-	cmp al, 1
-	je PlayJustFrameJDCVFX
-	PopAllRegs
-	jmp OriginalCode
-	
-PlayJustFrameJDCVFX:
-	PopAllRegs
-	PushAllRegs
 	mov rcx, rbx
-	call [g_JudgementCutJustFrameVFXCall]
-	mov qword ptr [cgeneratorptr], rax
+	movzx edx, byte ptr [g_JudgementCutReworkEnabled]
+	call qword ptr [g_JudgementCutVFXDispatchCall]
+	add rsp, 20h
+	test al, al
+	jz OriginalCode
 	PopAllRegs
-	mov rax, qword ptr [cgeneratorptr]
-	jmp [g_JudgementCutVFX_ReturnAddr2]
+	mov rax, qword ptr [rbx+4C0h]
+	jmp qword ptr [g_JudgementCutVFX_ReturnAddr2]
 
 OriginalCode:
-	call [g_JudgementCutRegularVFXCall]
-	jmp [g_JudgementCutVFX_ReturnAddr]
+	PopAllRegs
+	call qword ptr [g_JudgementCutRegularVFXCall]
+	jmp qword ptr [g_JudgementCutVFX_ReturnAddr]
 
 JudgementCutVFXDetour ENDP
 

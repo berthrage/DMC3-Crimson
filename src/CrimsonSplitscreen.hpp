@@ -10,6 +10,7 @@ namespace CrimsonSplitscreen {
 	void InitHooks();
 	void SetScreenShakeHookReady(bool ready);
 	bool RouteWeaponScreenShake(PlayerActorData& actor, uint8_t preset);
+	void PlayScaledWeaponScreenShake(PlayerActorData& actor, uint8_t preset, float strength);
 	void UpdateScreenShake(uintptr_t scene);
 	void HudTuningWindow(bool* open);
 	// The HUD layout of the running splitscreen (base groups + general adjustment); false when splitscreen is off.

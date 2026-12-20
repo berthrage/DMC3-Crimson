@@ -44,6 +44,7 @@ static MIX_Mixer* g_mixer        = NULL;
 static MIX_Track* g_musicTracks[2] = {NULL, NULL};
 static int g_nextMusicTrack      = 0;
 static SDL_PropertiesID g_playProperties = 0;
+static SDL_PropertiesID g_dimensionSlashPlayProperties = 0;
 static float g_musicGain         = 1.0f;
 static float g_musicDuck         = 1.0f;
 static std::unordered_map<std::string, MIX_Audio*> g_audioCache;
@@ -105,6 +106,9 @@ MIX_Audio* ecstasyHit;
 MIX_Audio* darkslayerCombo3Rave1;
 MIX_Audio* darkslayerUpperSlashRave2;
 MIX_Audio* darkslayerStinger;
+MIX_Audio* dimensionSlashFire;
+MIX_Audio* dimensionSlashFx;
+MIX_Audio* dimensionSlashEndFx;
 MIX_Audio* missionClearSong;
 MIX_Audio* divinityStatueSong;
 MIX_Audio* battleOfBrothersSong;
@@ -185,6 +189,27 @@ SfxVoicePool poolDriveLoopClone{};
 SfxVoicePool poolEcstasyHit{};
 SfxVoicePool poolDarkslayerMove{};
 
+constexpr int kDimensionSlashCastCount = 16;
+struct DimensionSlashCast {
+    bool active = false;
+    bool timelineArmed = false;
+    bool firePending = false;
+    bool fxPending = false;
+    bool endFxPending = false;
+    uintptr_t shellBase = 0;
+    double frame = 0.0;
+    float visualSpeed = 1.0f;
+    int firePanAngle = 0;
+    int fireDistance = 0;
+    int cutPanAngle = 0;
+    int cutDistance = 0;
+    DimensionSlashCastAudio audio;
+    MIX_Track* fireTrack = NULL;
+    MIX_Track* fxTrack = NULL;
+    MIX_Track* endFxTrack = NULL;
+};
+DimensionSlashCast g_dimensionSlashCasts[kDimensionSlashCastCount];
+
 #define SDL_FUNCTION_DECLRATION(X) decltype(X)* fn_##X
 #define LOAD_SDL_FUNCTION(X) fn_##X = GetSDLFunction<decltype(X)*>(#X)
 #define LOAD_MIXER_FUNCTION(X) fn_##X = GetSDLMixerFunction<decltype(X)*>(#X)
@@ -193,6 +218,7 @@ SDL_FUNCTION_DECLRATION(SDL_Init)                         = NULL;
 SDL_FUNCTION_DECLRATION(SDL_PollEvent)                    = NULL;
 SDL_FUNCTION_DECLRATION(SDL_GetError)                     = NULL;
 SDL_FUNCTION_DECLRATION(SDL_free)                         = NULL;
+SDL_FUNCTION_DECLRATION(SDL_LoadWAV)                      = NULL;
 SDL_FUNCTION_DECLRATION(SDL_CreateProperties)             = NULL;
 SDL_FUNCTION_DECLRATION(SDL_SetNumberProperty)            = NULL;
 SDL_FUNCTION_DECLRATION(SDL_DestroyProperties)            = NULL;
@@ -223,6 +249,7 @@ SDL_FUNCTION_DECLRATION(MIX_Version)                      = NULL;
 SDL_FUNCTION_DECLRATION(MIX_CreateMixerDevice)            = NULL;
 SDL_FUNCTION_DECLRATION(MIX_DestroyMixer)                 = NULL;
 SDL_FUNCTION_DECLRATION(MIX_LoadAudio)                    = NULL;
+SDL_FUNCTION_DECLRATION(MIX_LoadRawAudio)                 = NULL;
 SDL_FUNCTION_DECLRATION(MIX_DestroyAudio)                 = NULL;
 SDL_FUNCTION_DECLRATION(MIX_CreateTrack)                  = NULL;
 SDL_FUNCTION_DECLRATION(MIX_DestroyTrack)                 = NULL;
@@ -234,10 +261,10 @@ SDL_FUNCTION_DECLRATION(MIX_StopTag)                      = NULL;
 SDL_FUNCTION_DECLRATION(MIX_PauseTrack)                   = NULL;
 SDL_FUNCTION_DECLRATION(MIX_ResumeTrack)                  = NULL;
 SDL_FUNCTION_DECLRATION(MIX_TrackPlaying)                 = NULL;
+SDL_FUNCTION_DECLRATION(MIX_TrackPaused)                  = NULL;
 SDL_FUNCTION_DECLRATION(MIX_SetTrackGain)                 = NULL;
 SDL_FUNCTION_DECLRATION(MIX_SetTagGain)                   = NULL;
 SDL_FUNCTION_DECLRATION(MIX_SetTrack3DPosition)           = NULL;
-SDL_FUNCTION_DECLRATION(MIX_SetTrackStoppedCallback)      = NULL;
 SDL_FUNCTION_DECLRATION(MIX_TrackMSToFrames)              = NULL;
 SDL_FUNCTION_DECLRATION(MIX_TrackFramesToMS)              = NULL;
 SDL_FUNCTION_DECLRATION(MIX_GetTrackPlaybackPosition)     = NULL;
@@ -248,6 +275,9 @@ SDL_FUNCTION_DECLRATION(MIX_CreateAudioDecoder)           = NULL;
 SDL_FUNCTION_DECLRATION(MIX_DecodeAudio)                  = NULL;
 SDL_FUNCTION_DECLRATION(MIX_GetAudioDecoderFormat)        = NULL;
 SDL_FUNCTION_DECLRATION(MIX_DestroyAudioDecoder)          = NULL;
+SDL_FUNCTION_DECLRATION(MIX_LockMixer)                    = NULL;
+SDL_FUNCTION_DECLRATION(MIX_UnlockMixer)                  = NULL;
+SDL_FUNCTION_DECLRATION(MIX_SetTrackFrequencyRatio)       = NULL;
 
 constexpr const char* kMusicTag = "crimson.music";
 
@@ -273,9 +303,9 @@ static bool TrackPlaying(MIX_Track* track) {
     return track != NULL && fn_MIX_TrackPlaying != NULL && fn_MIX_TrackPlaying(track);
 }
 
-static void PlayOnTrack(MIX_Track* track, MIX_Audio* audio, int loops, int fadeInMs) {
+static bool PlayOnTrack(MIX_Track* track, MIX_Audio* audio, int loops, int fadeInMs) {
     if (track == NULL || audio == NULL || fn_MIX_SetTrackAudio == NULL || fn_MIX_PlayTrack == NULL) {
-        return;
+        return false;
     }
 
     // Reused so per-hit sounds do not allocate a property set each time.
@@ -288,7 +318,7 @@ static void PlayOnTrack(MIX_Track* track, MIX_Audio* audio, int loops, int fadeI
     }
 
     fn_MIX_SetTrackAudio(track, audio);
-    fn_MIX_PlayTrack(track, g_playProperties);
+    return fn_MIX_PlayTrack(track, g_playProperties);
 }
 
 static void StopTrack(MIX_Track* track, int fadeOutMs) {
@@ -308,9 +338,9 @@ static void StopTrack(MIX_Track* track, int fadeOutMs) {
 // facing -Z and it attenuates as 1/max(|position|, 1), so the distance curve rides
 // in the magnitude and the direction drives constant power panning.
 // angle: 0 = front, 90 = right, 180 = back, 270 = left.
-static void SetTrackPan(MIX_Track* track, int angle, int distance) {
+static bool SetTrackPan(MIX_Track* track, int angle, int distance) {
     if (track == NULL || fn_MIX_SetTrack3DPosition == NULL) {
-        return;
+        return false;
     }
 
     float attenuation = 1.0f;
@@ -325,7 +355,7 @@ static void SetTrackPan(MIX_Track* track, int angle, int distance) {
     const float radius  = 1.0f / attenuation;
     const float radians = angle * (3.14159265f / 180.0f);
     MIX_Point3D position{ sinf(radians) * radius, 0.0f, -cosf(radians) * radius };
-    fn_MIX_SetTrack3DPosition(track, &position);
+    return fn_MIX_SetTrack3DPosition(track, &position);
 }
 
 void SfxVoicePool::Init(const char* poolName, int voicesPerGroupCount, int groupCount, bool spatializedVoices) {
@@ -473,6 +503,29 @@ void SfxVoicePool::Resume(int group) {
     }
 }
 
+void InitDimensionSlashTracks() {
+    if (g_mixer == NULL || fn_MIX_CreateTrack == NULL) {
+        return;
+    }
+    if (g_dimensionSlashPlayProperties == 0 && fn_SDL_CreateProperties != NULL) {
+        g_dimensionSlashPlayProperties = fn_SDL_CreateProperties();
+        if (g_dimensionSlashPlayProperties != 0 && fn_SDL_SetNumberProperty != NULL) {
+            fn_SDL_SetNumberProperty(g_dimensionSlashPlayProperties, MIX_PROP_PLAY_LOOPS_NUMBER, 0);
+            fn_SDL_SetNumberProperty(g_dimensionSlashPlayProperties, MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER, 0);
+        }
+    }
+    for (auto& cast : g_dimensionSlashCasts) {
+        cast.fireTrack  = fn_MIX_CreateTrack(g_mixer);
+        cast.fxTrack    = fn_MIX_CreateTrack(g_mixer);
+        cast.endFxTrack = fn_MIX_CreateTrack(g_mixer);
+        for (MIX_Track* track : { cast.fireTrack, cast.fxTrack, cast.endFxTrack }) {
+            if (track != NULL && fn_MIX_TagTrack != NULL) {
+                fn_MIX_TagTrack(track, "sfx");
+            }
+        }
+    }
+}
+
 void InitAudioPools() {
     poolDevilArm.Init("devilArm", 20, 1);
     poolChangeGun.Init("changeGun", 20, 1);
@@ -509,6 +562,7 @@ void InitAudioPools() {
     poolEcstasyHit.Init("ecstasyHit", 2);
     // Main entity and Doppelganger clone can overlap their tails on chained moves
     poolDarkslayerMove.Init("darkslayerMove", 4);
+    InitDimensionSlashTracks();
 }
 
 static MIX_Audio* LoadAudioFile(const char* path, bool predecode) {
@@ -558,6 +612,35 @@ static void PlayMusic(MIX_Audio* song, int fadeInMs) {
 
 static MIX_Audio* LoadSfx(const char* path) {
     return LoadAudioFile(path, true);
+}
+
+// MIX_LoadAudio stops early on these clips, so decode the full WAV through SDL.
+static MIX_Audio* LoadFullWavSfx(const char* path) {
+    if (g_mixer == NULL || fn_SDL_LoadWAV == NULL || fn_SDL_free == NULL || fn_MIX_LoadRawAudio == NULL) {
+        Log("Dimension Slash: full WAV load symbols unavailable for %s", path);
+        return NULL;
+    }
+
+    SDL_AudioSpec spec{};
+    Uint8* pcm = NULL;
+    Uint32 bytes = 0;
+    const bool loaded = fn_SDL_LoadWAV(path, &spec, &pcm, &bytes);
+    if (!loaded || pcm == NULL || bytes == 0 || spec.format == SDL_AUDIO_UNKNOWN ||
+        spec.channels <= 0 || spec.freq <= 0) {
+        Log("Dimension Slash: couldn't load full WAV %s", path);
+        if (pcm != NULL) {
+            fn_SDL_free(pcm);
+        }
+        return NULL;
+    }
+
+    MIX_Audio* audio = fn_MIX_LoadRawAudio(g_mixer, pcm, bytes, &spec);
+    fn_SDL_free(pcm);
+    if (audio == NULL) {
+        Log("Dimension Slash: couldn't create full WAV audio %s", path);
+    }
+
+    return audio;
 }
 
 static MIX_Audio* LoadMusic(const char* path) {
@@ -694,6 +777,9 @@ darkslayerVO = LoadSfx(((std::string)Paths::sounds + "\\darkslayer.wav").c_str()
 		darkslayerCombo3Rave1 = LoadSfx(((std::string)Paths::sounds + "\\yamato_combo_3_rave_1.wav").c_str());
 		darkslayerUpperSlashRave2 = LoadSfx(((std::string)Paths::sounds + "\\yamato_upper_slash_rave 2.wav").c_str());
 		darkslayerStinger = LoadSfx(((std::string)Paths::sounds + "\\yamato_stinger.wav").c_str());
+		dimensionSlashFire = LoadSfx(((std::string)Paths::sounds + "\\dimensionslash_fire.wav").c_str());
+		dimensionSlashFx = LoadFullWavSfx(((std::string)Paths::sounds + "\\dimensionslash_fx.wav").c_str());
+		dimensionSlashEndFx = LoadFullWavSfx(((std::string)Paths::sounds + "\\dimensionslash_endfx.wav").c_str());
 
 
 		missionClearSong = LoadMusic(((std::string)Paths::sounds + "\\music\\missionclear.mp3").c_str());
@@ -1297,6 +1383,7 @@ void InitSDL() {
         LOAD_SDL_FUNCTION(SDL_UpdateGamepads);
         LOAD_SDL_FUNCTION(SDL_GetError);
         LOAD_SDL_FUNCTION(SDL_free);
+        LOAD_SDL_FUNCTION(SDL_LoadWAV);
         LOAD_SDL_FUNCTION(SDL_GetGamepadPath);
         LOAD_SDL_FUNCTION(SDL_GetGamepadPathForID);
         LOAD_SDL_FUNCTION(SDL_GetGamepadAxis);
@@ -1315,6 +1402,7 @@ void InitSDL() {
         LOAD_MIXER_FUNCTION(MIX_CreateMixerDevice);
         LOAD_MIXER_FUNCTION(MIX_DestroyMixer);
         LOAD_MIXER_FUNCTION(MIX_LoadAudio);
+        LOAD_MIXER_FUNCTION(MIX_LoadRawAudio);
         LOAD_MIXER_FUNCTION(MIX_DestroyAudio);
         LOAD_MIXER_FUNCTION(MIX_CreateTrack);
         LOAD_MIXER_FUNCTION(MIX_DestroyTrack);
@@ -1326,10 +1414,10 @@ void InitSDL() {
         LOAD_MIXER_FUNCTION(MIX_PauseTrack);
         LOAD_MIXER_FUNCTION(MIX_ResumeTrack);
         LOAD_MIXER_FUNCTION(MIX_TrackPlaying);
+        LOAD_MIXER_FUNCTION(MIX_TrackPaused);
         LOAD_MIXER_FUNCTION(MIX_SetTrackGain);
         LOAD_MIXER_FUNCTION(MIX_SetTagGain);
         LOAD_MIXER_FUNCTION(MIX_SetTrack3DPosition);
-        LOAD_MIXER_FUNCTION(MIX_SetTrackStoppedCallback);
         LOAD_MIXER_FUNCTION(MIX_TrackMSToFrames);
         LOAD_MIXER_FUNCTION(MIX_TrackFramesToMS);
         LOAD_MIXER_FUNCTION(MIX_GetTrackPlaybackPosition);
@@ -1340,6 +1428,9 @@ void InitSDL() {
         LOAD_MIXER_FUNCTION(MIX_DecodeAudio);
         LOAD_MIXER_FUNCTION(MIX_GetAudioDecoderFormat);
         LOAD_MIXER_FUNCTION(MIX_DestroyAudioDecoder);
+        LOAD_MIXER_FUNCTION(MIX_LockMixer);
+        LOAD_MIXER_FUNCTION(MIX_UnlockMixer);
+        LOAD_MIXER_FUNCTION(MIX_SetTrackFrequencyRatio);
 
         if (fn_MIX_Init == NULL) {
             MixerInitialization = "Mixer3 Error: MIX_Init not found";
@@ -2117,6 +2208,318 @@ void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const 
 	poolDarkslayerMove.PlayFree(playerIndex, audio, volume, panAngle, distance);
 }
 
+constexpr float kDimensionSlashBaseVolume = 72.0f;
+
+static bool CanLockDimensionSlashMixer() {
+    return g_mixer != NULL && fn_MIX_LockMixer != NULL && fn_MIX_UnlockMixer != NULL;
+}
+
+static void LockDimensionSlashMixer() {
+    if (CanLockDimensionSlashMixer()) {
+        fn_MIX_LockMixer(g_mixer);
+    }
+}
+
+static void UnlockDimensionSlashMixer() {
+    if (CanLockDimensionSlashMixer()) {
+        fn_MIX_UnlockMixer(g_mixer);
+    }
+}
+
+static bool TryResolveDimensionSlashPan(const float* position, int& angle, int& distance) {
+    if (!GetWorldPositionPan(position, angle, distance)) {
+        angle = 0;
+        distance = 0;
+        return false;
+    }
+    return true;
+}
+
+static bool s_dimensionSlashLoggedLock       = false;
+static bool s_dimensionSlashLoggedTrackQuery = false;
+
+// Advance runs on the Present thread, cast setup on the game thread. The mixer lock is recursive, so
+// the MIX calls can stay under it.
+static bool DimensionSlashAudioReady() {
+    if (!CanLockDimensionSlashMixer()) {
+        if (!s_dimensionSlashLoggedLock) {
+            s_dimensionSlashLoggedLock = true;
+            Log("Dimension Slash: mixer lock unavailable, audio disabled");
+        }
+        return false;
+    }
+    if (fn_MIX_TrackPlaying == NULL || fn_MIX_TrackPaused == NULL) {
+        if (!s_dimensionSlashLoggedTrackQuery) {
+            s_dimensionSlashLoggedTrackQuery = true;
+            Log("Dimension Slash: track state query unavailable, audio disabled");
+        }
+        return false;
+    }
+    return true;
+}
+
+static bool DimensionSlashTrackBusy(MIX_Track* track) {
+    if (track == NULL) {
+        return false;
+    }
+    if (fn_MIX_TrackPlaying != NULL && fn_MIX_TrackPlaying(track)) {
+        return true;
+    }
+    return fn_MIX_TrackPaused != NULL && fn_MIX_TrackPaused(track);
+}
+
+static bool DimensionSlashSlotBusy(const DimensionSlashCast& slot) {
+    return DimensionSlashTrackBusy(slot.fireTrack) ||
+        DimensionSlashTrackBusy(slot.fxTrack) ||
+        DimensionSlashTrackBusy(slot.endFxTrack);
+}
+
+static bool DimensionSlashSlotPending(const DimensionSlashCast& slot) {
+    return slot.firePending || slot.fxPending || slot.endFxPending;
+}
+
+static bool DimensionSlashSlotReclaimable(const DimensionSlashCast& slot) {
+    return slot.active && slot.shellBase == 0 && !DimensionSlashSlotPending(slot) &&
+        !DimensionSlashSlotBusy(slot);
+}
+
+static DimensionSlashCast* FindDimensionSlashCast(uintptr_t shellBase) {
+    if (!shellBase) {
+        return NULL;
+    }
+    for (auto& cast : g_dimensionSlashCasts) {
+        if (cast.active && cast.shellBase == shellBase) {
+            return &cast;
+        }
+    }
+    return NULL;
+}
+
+static void ResetDimensionSlashCast(DimensionSlashCast& slot) {
+    slot.active        = false;
+    slot.timelineArmed = false;
+    slot.firePending   = false;
+    slot.fxPending     = false;
+    slot.endFxPending  = false;
+    slot.shellBase     = 0;
+    slot.frame         = 0.0;
+    slot.visualSpeed   = 1.0f;
+    slot.firePanAngle  = 0;
+    slot.fireDistance  = 0;
+    slot.cutPanAngle   = 0;
+    slot.cutDistance   = 0;
+    slot.audio         = {};
+}
+
+static void ReclaimDimensionSlashCastsLocked() {
+    for (auto& slot : g_dimensionSlashCasts) {
+        if (DimensionSlashSlotReclaimable(slot)) {
+            ResetDimensionSlashCast(slot);
+        }
+    }
+}
+
+static bool PlayDimensionSlashTrack(MIX_Track* track, MIX_Audio* audio, float volume, float speed,
+    int angle, int distance, const char* label) {
+    if (track == NULL) {
+        Log("Dimension Slash: %s track unavailable", label);
+        return false;
+    }
+    if (DimensionSlashTrackBusy(track)) {
+        Log("Dimension Slash: %s track busy, dropping cue", label);
+        return false;
+    }
+    if (audio == NULL) {
+        Log("Dimension Slash: %s audio missing", label);
+        return false;
+    }
+    if (fn_MIX_SetTrackGain == NULL) {
+        Log("Dimension Slash: MIX_SetTrackGain unavailable for %s", label);
+        return false;
+    }
+    if (!fn_MIX_SetTrackGain(track, GainSpatialized(kDimensionSlashBaseVolume * volume))) {
+        Log("Dimension Slash: couldn't set %s gain", label);
+        return false;
+    }
+    if (speed > 0.0f) {
+        if (fn_MIX_SetTrackFrequencyRatio == NULL) {
+            Log("Dimension Slash: MIX_SetTrackFrequencyRatio unavailable for %s", label);
+        } else if (!fn_MIX_SetTrackFrequencyRatio(track, speed)) {
+            Log("Dimension Slash: couldn't set %s speed", label);
+        }
+    }
+    if (fn_MIX_SetTrack3DPosition == NULL) {
+        Log("Dimension Slash: MIX_SetTrack3DPosition unavailable for %s", label);
+    } else if (!SetTrackPan(track, angle, distance)) {
+        Log("Dimension Slash: couldn't set %s pan", label);
+    }
+    if (fn_MIX_SetTrackAudio == NULL || !fn_MIX_SetTrackAudio(track, audio)) {
+        Log("Dimension Slash: couldn't set %s audio", label);
+        return false;
+    }
+    if (fn_MIX_PlayTrack == NULL || !fn_MIX_PlayTrack(track, g_dimensionSlashPlayProperties)) {
+        Log("Dimension Slash: couldn't play %s audio", label);
+        return false;
+    }
+    return true;
+}
+
+// Each cue owns a track and a pending flag, so FX and End FX fire independently once their frame is reached.
+static bool FireDueDimensionSlashCues(DimensionSlashCast& slot) {
+    bool played = false;
+    if (slot.fxPending && slot.frame >= static_cast<double>(slot.audio.fxStartFrame)) {
+        slot.fxPending = false;
+        if (PlayDimensionSlashTrack(slot.fxTrack, dimensionSlashFx, slot.audio.fxVolume,
+                slot.audio.fxSpeed, slot.cutPanAngle, slot.cutDistance, "FX")) {
+            played = true;
+        }
+    }
+    if (slot.endFxPending && slot.frame >= static_cast<double>(slot.audio.endFxStartFrame)) {
+        slot.endFxPending = false;
+        if (PlayDimensionSlashTrack(slot.endFxTrack, dimensionSlashEndFx, slot.audio.endFxVolume,
+                slot.audio.endFxSpeed, slot.cutPanAngle, slot.cutDistance, "End FX")) {
+            played = true;
+        }
+    }
+    return played;
+}
+
+bool RegisterDimensionSlashCast(uintptr_t shellBase, const DimensionSlashCastAudio& audio) {
+    if (!SDL3Init || shellBase == 0 || !DimensionSlashAudioReady()) {
+        return false;
+    }
+
+    LockDimensionSlashMixer();
+    ReclaimDimensionSlashCastsLocked();
+    DimensionSlashCast* slot = NULL;
+    for (auto& candidate : g_dimensionSlashCasts) {
+        if (!candidate.active) {
+            slot = &candidate;
+            break;
+        }
+    }
+    if (slot == NULL) {
+        Log("Dimension Slash: cast audio slot pool exhausted (%d active)", kDimensionSlashCastCount);
+        UnlockDimensionSlashMixer();
+        return false;
+    }
+    ResetDimensionSlashCast(*slot);
+    slot->active       = true;
+    slot->shellBase    = shellBase;
+    slot->audio        = audio;
+    slot->firePending  = audio.fireEnabled;
+    slot->fxPending    = audio.fxEnabled;
+    slot->endFxPending = audio.endFxEnabled;
+    UnlockDimensionSlashMixer();
+    return true;
+}
+
+void ArmDimensionSlashTimeline(uintptr_t shellBase, const float* shellPos, float visualSpeed) {
+    if (!SDL3Init || shellBase == 0 || shellPos == NULL || !DimensionSlashAudioReady()) {
+        return;
+    }
+    int cutAngle = 0;
+    int cutDistance = 0;
+    if (!TryResolveDimensionSlashPan(shellPos, cutAngle, cutDistance)) {
+        Log("Dimension Slash: couldn't resolve FX pan");
+    }
+
+    LockDimensionSlashMixer();
+    auto* slot = FindDimensionSlashCast(shellBase);
+    if (slot != NULL && !slot->timelineArmed) {
+        if (!std::isfinite(visualSpeed) || visualSpeed <= 0.0f) {
+            visualSpeed = 1.0f;
+        }
+        slot->timelineArmed = true;
+        slot->frame         = 0.0;
+        slot->visualSpeed   = visualSpeed;
+        slot->cutPanAngle   = cutAngle;
+        slot->cutDistance   = cutDistance;
+        FireDueDimensionSlashCues(*slot);
+    }
+    UnlockDimensionSlashMixer();
+}
+
+void StartDimensionSlashFire(uintptr_t shellBase, const float* firePos, const float* cutPos) {
+    if (!SDL3Init || shellBase == 0 || !DimensionSlashAudioReady()) {
+        return;
+    }
+    int fireAngle = 0;
+    int fireDistance = 0;
+    if (firePos != NULL && !TryResolveDimensionSlashPan(firePos, fireAngle, fireDistance)) {
+        Log("Dimension Slash: couldn't resolve Fire pan");
+    }
+    int cutAngle = 0;
+    int cutDistance = 0;
+    if (cutPos != NULL && !TryResolveDimensionSlashPan(cutPos, cutAngle, cutDistance)) {
+        Log("Dimension Slash: couldn't resolve FX pan");
+    }
+
+    LockDimensionSlashMixer();
+    auto* slot = FindDimensionSlashCast(shellBase);
+    if (slot != NULL) {
+        slot->shellBase = 0;
+        if (!slot->timelineArmed) {
+            slot->timelineArmed = true;
+            slot->frame         = 0.0;
+            slot->visualSpeed   = 1.0f;
+            slot->cutPanAngle   = cutAngle;
+            slot->cutDistance   = cutDistance;
+            FireDueDimensionSlashCues(*slot);
+        }
+        slot->firePanAngle = fireAngle;
+        slot->fireDistance = fireDistance;
+        if (slot->firePending) {
+            slot->firePending = false;
+            PlayDimensionSlashTrack(slot->fireTrack, dimensionSlashFire, slot->audio.fireVolume,
+                slot->audio.fireSpeed, slot->firePanAngle, slot->fireDistance, "Fire");
+        }
+    }
+    UnlockDimensionSlashMixer();
+}
+
+void AdvanceDimensionSlashAudio(double deltaFrames) {
+    if (!SDL3Init || !DimensionSlashAudioReady()) {
+        return;
+    }
+    if (!std::isfinite(deltaFrames) || deltaFrames < 0.0) {
+        deltaFrames = 0.0;
+    }
+
+    LockDimensionSlashMixer();
+    for (auto& slot : g_dimensionSlashCasts) {
+        if (!slot.active) {
+            continue;
+        }
+        bool played = false;
+        if (slot.timelineArmed) {
+            slot.frame += deltaFrames * static_cast<double>(slot.visualSpeed);
+            played = FireDueDimensionSlashCues(slot);
+        }
+        if (!played && DimensionSlashSlotReclaimable(slot)) {
+            ResetDimensionSlashCast(slot);
+        }
+    }
+    UnlockDimensionSlashMixer();
+}
+
+void DiscardPendingDimensionSlashCasts() {
+    if (!SDL3Init || !DimensionSlashAudioReady()) {
+        return;
+    }
+    LockDimensionSlashMixer();
+    for (auto& slot : g_dimensionSlashCasts) {
+        if (!slot.active) {
+            continue;
+        }
+        slot.shellBase    = 0;
+        slot.firePending  = false;
+        slot.fxPending    = false;
+        slot.endFxPending = false;
+    }
+    ReclaimDimensionSlashCastsLocked();
+    UnlockDimensionSlashMixer();
+}
 void PlayDriveStart(int playerIndex, int entityIndex) {
 	float slider = 7.0f / 100.0f;
 	int   volume = (int)(255.0f * slider);

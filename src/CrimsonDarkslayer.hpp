@@ -90,6 +90,38 @@ struct DarkslayerAerialCleaveDebug {
 extern DarkslayerAerialCleaveDebug g_darkslayerAerialCleaveDebug;
 void AerialCleaveDebugWindow(bool& open);
 
+struct DarkslayerDimensionSlashAudioTrack {
+    bool enabled = true;
+    float volume = 0.68f;
+    float speed = 1.0f;
+};
+
+// Session-only Dimension Slash tuning, opened from the debug menu.
+// Starts on our defaults.
+struct DarkslayerDimensionSlashTuning {
+    float hitOnsetFrames = 90.0f;
+    float aoeRadius = 274.0f;
+    float damage = 300.0f;
+    float displacement = 300.0f;
+    float angle = 10.0f;
+    int reaction = 6;
+    float hitStopDuration = 10.0f;
+    float styleMeterIncrease = 600.0f;
+    float impactShakeStrength = 0.55f;
+    int invulnFrames = 15;
+    int cancelDelayFrames = 45;
+    float visualSpeed = 0.5f;
+    bool customCasterFlashColor = true;
+    float casterFlashColor[3] = {1.0f, 1.0f, 1.0f};
+    float fxStartFrame = 0.0f;
+    float endFxStartFrame = 36.0f;
+    DarkslayerDimensionSlashAudioTrack fire;
+    DarkslayerDimensionSlashAudioTrack fx;
+    DarkslayerDimensionSlashAudioTrack endFx;
+};
+extern DarkslayerDimensionSlashTuning g_darkslayerDimensionSlashTuning;
+void DimensionSlashDebugWindow(bool& open);
+
 // Checks if the Darkslayer mode is unlocked/enabled
 bool IsEnabled();
 // One of the ways we can check if Darkslayer == true.
@@ -98,6 +130,16 @@ bool IsActive(PlayerActorData& actorData);
 DarkslayerState& GetState(PlayerActorData& actorData);
 
 bool IsDarkslayerAction(uint8 action);
+
+enum class DimensionSlashCancelRoute : uint8 {
+    Native = 0,
+    Neutral = 1,
+    Skip = 2,
+    Buffer = 3,
+};
+// From the CPlTriggerMoves selector detour, picks native, neutral, skip, or buffer for one move record.
+DimensionSlashCancelRoute GetDimensionSlashCancelRoute(PlayerActorData& actorData, const MoveRecord& record);
+
 // This is for the HUD, VO, styleswitch FX, etc
 int GetDisplayStyle(PlayerActorData& actorData);
 
@@ -113,9 +155,13 @@ void Update(byte8* actorBaseAddr);
 
 // From the CPlTriggerMoves fastcall detour
 //swaps in the move table with the Yamato records while Darkslayer is on.
-void UpdateMoveTable(byte8* actorBaseAddr);
+uint8 TriggerMoves(byte8* actorBaseAddr, uint8(__fastcall* trampoline)(byte8*));
 // From the Dante moves controller detour. Returns true when the call is ours to answer.
 bool Dispatch(byte8* actorBaseAddr, int64 movePart);
+// Plays the Dimension Slash replacement VFX for a Dante-owned JDC shell; false falls back to the stock effect.
+bool PlayDimensionSlashJDCVFX(CPl021Shl02Actor& shlActorData);
+// From the Dimension Slash JDC collision detour.
+void OnDimensionSlashImpact(CPl021Shl02Actor& shlActorData);
 // From the same detour, right after the original call. Drives the Aerial Cleave blade and effects off the
 // Helm Breaker clip frames.
 void AfterMovesController(byte8* actorBaseAddr, int64 movePart);
@@ -125,6 +171,10 @@ bool GetVergilEffectAction(PlayerActorData& actorData, uint8& vergilAction);
 bool GetEffectAlive(PlayerActorData& actorData, uintptr_t pub, bool& alive);
 // From the damage calculation detour, scales and launches the Aerial Cleave's own two hitboxes.
 bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& out);
+// From the JDC damage pick, snapshots Dante's tuned Dimension Slash row by value.
+DamageData* GetDimensionSlashDamageData(uintptr_t shellBase, const DamageData& stock);
+// From the shared incoming-hit callback, blocks hits during Dimension Slash's sampled windup.
+bool ShouldBlockIncomingHit(byte8* actorBaseAddr);
 
 
 void OnActorsCleared();
