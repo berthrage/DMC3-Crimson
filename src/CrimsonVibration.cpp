@@ -38,7 +38,10 @@ void LogFailure(const char* reason, std::uintptr_t id, unsigned error = 0) {
 
 bool InGameplay() {
     auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
-    return pool && pool[5] && reinterpret_cast<CSceneGameMain*>(pool[5])->event == EVENT::MAIN;
+    // Videos leave a small non-pointer in pool[5], like the mission 8 opening.
+    if (!pool || reinterpret_cast<std::uintptr_t>(pool) < 0x10000 ||
+        !pool[5] || reinterpret_cast<std::uintptr_t>(pool[5]) < 0x10000) return false;
+    return reinterpret_cast<CSceneGameMain*>(pool[5])->event == EVENT::MAIN;
 }
 
 int ResolvePlayer(std::uintptr_t actor) {
