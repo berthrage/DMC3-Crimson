@@ -6215,7 +6215,7 @@ struct ColorPresets {
 			{ 47, 255, 72, 255 }, //royal  
 			{ 255, 55, 221, 255 }, //quick  
 			{ 255, 146, 65, 255 }, //doppel 
-            { 149, 65, 255, 255 }, //darkslayer 
+            { 66, 223, 237, 255 }, //darkslayer 
 			{ 0, 25, 30, 255 } // vergil
 		};
 
