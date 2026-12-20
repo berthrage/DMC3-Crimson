@@ -435,12 +435,16 @@ struct CrimsonConfigGameplay {
 	struct Debug {
 		bool debugTools = false;
 		bool showHitboxes = false;
+		bool showAttackHitboxes = true;
+		bool showHurtHitboxes = true;
 
 		template <typename Self = Debug>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
 				std::make_pair("debugTools", &Self::debugTools),
-				std::make_pair("showHitboxes", &Self::showHitboxes)
+				std::make_pair("showHitboxes", &Self::showHitboxes),
+				std::make_pair("showAttackHitboxes", &Self::showAttackHitboxes),
+				std::make_pair("showHurtHitboxes", &Self::showHurtHitboxes)
 			);
 		}
 	} Debug;

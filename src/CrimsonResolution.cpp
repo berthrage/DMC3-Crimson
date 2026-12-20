@@ -1175,6 +1175,7 @@ void ApplyPending(SwapChainWrapper* wrapper) {
 
     CrimsonEfk::EffekSetRenderSize(width, height);
     debug_draw_set_size(g_uiSize.x, g_uiSize.y);
+    collision_debug_draw_set_size(g_uiSize.x, g_uiSize.y);
 }
 
 } // namespace CrimsonResolution

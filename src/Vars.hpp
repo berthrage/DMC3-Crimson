@@ -2928,12 +2928,13 @@ struct Matrix44Ptr {
 
 struct CollisionDataMetadata {
     uint32 state; // 0x0
-    _(8);
+    uint8 initialized; // 0x4
+    _(7);
     uint32 instanceId; //0xC
     uint32 hitFlags; // 0x10, written by the collision pass: 0x100 = the attack sphere hit an actor, 0x30000 = the stage probe hit the world
     uint32 targetMask; // 0x14, bits 0x40..0x800 pick the six target collision lists
     float radiusCopy; // 0x18
-    _(4);
+    float radiusScale; // 0x1C
     byte8* sourceMatrixAddr; // 0x20
     _(8);
     float matrix1[16]; // 0x30
@@ -2952,13 +2953,16 @@ struct CollisionDataMetadata {
     _(8);
     byte8* dmgDataAddr; // 0x310
     CollisionDataMetadata* nextAttack; // 0x318
+    CollisionDataMetadata* nextHurt; // 0x320
 };
 
 static_assert(offsetof(CollisionDataMetadata, state) == 0x0);
+static_assert(offsetof(CollisionDataMetadata, initialized) == 0x4);
 static_assert(offsetof(CollisionDataMetadata, instanceId) == 0xC);
 static_assert(offsetof(CollisionDataMetadata, hitFlags) == 0x10);
 static_assert(offsetof(CollisionDataMetadata, targetMask) == 0x14);
 static_assert(offsetof(CollisionDataMetadata, radiusCopy) == 0x18);
+static_assert(offsetof(CollisionDataMetadata, radiusScale) == 0x1C);
 static_assert(offsetof(CollisionDataMetadata, sourceMatrixAddr) == 0x20);
 static_assert(offsetof(CollisionDataMetadata, matrix1) == 0x30);
 static_assert(offsetof(CollisionDataMetadata, collisionDataAddr) == 0xD0);
@@ -2970,6 +2974,7 @@ static_assert(offsetof(CollisionDataMetadata, hitboxRadius) == 0x140);
 static_assert(offsetof(CollisionDataMetadata, owner) == 0x300);
 static_assert(offsetof(CollisionDataMetadata, dmgDataAddr) == 0x310);
 static_assert(offsetof(CollisionDataMetadata, nextAttack) == 0x318);
+static_assert(offsetof(CollisionDataMetadata, nextHurt) == 0x320);
 
 
 // $CollisionDataMetadataEnd

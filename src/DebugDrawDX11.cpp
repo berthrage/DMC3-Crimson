@@ -1037,6 +1037,7 @@ struct DebugDrawContext {
 } // namespace dd
 
 dd::DebugDrawContext* g_dd_ctx{nullptr};
+dd::DebugDrawContext* g_collision_dd_ctx{nullptr};
 
 SimpleVec3 debug_draw_world_to_screen(const float worldPos[], const float size) {
     SimpleVec3 retval{};
@@ -1087,6 +1088,41 @@ void debug_draw_shutdown() {
 
 dd::ContextHandle dd_ctx() {
     return g_dd_ctx->ddContext;
+}
+
+int collision_debug_draw_init(void* device, void* deviceCtx, float width, float height) {
+    if (!g_collision_dd_ctx) {
+        g_collision_dd_ctx = new dd::DebugDrawContext((ID3D11Device*)device, (ID3D11DeviceContext*)deviceCtx, width, height);
+    }
+    return 0;
+}
+
+void collision_debug_draw_set_size(float width, float height) {
+    if (g_collision_dd_ctx && g_collision_dd_ctx->camera) {
+        g_collision_dd_ctx->camera->windowDims[0] = width;
+        g_collision_dd_ctx->camera->windowDims[1] = height;
+    }
+}
+
+dd::ContextHandle collision_dd_ctx() {
+    return g_collision_dd_ctx ? g_collision_dd_ctx->ddContext : nullptr;
+}
+
+void collision_debug_draw_flush() {
+    if (!g_collision_dd_ctx || !g_collision_dd_ctx->camera) {
+        return;
+    }
+    static uintptr_t appBase = (uintptr_t)GetModuleHandle(NULL);
+    static Devil3::sCameraCtrlPtr* staticCameraCtrlPtr = (Devil3::sCameraCtrlPtr*)(appBase + 0xC8FBD0);
+    if (!staticCameraCtrlPtr->pCameraControl) {
+        dd::clear(g_collision_dd_ctx->ddContext);
+        return;
+    }
+    g_collision_dd_ctx->camera->updateMatrices(staticCameraCtrlPtr->pCameraControl);
+    const Matrix4 mvpMatrix = transpose(g_collision_dd_ctx->camera->vpMatrix);
+    g_collision_dd_ctx->ddRender->setMvpMatrixPtr(toFloatPtr(mvpMatrix));
+    g_collision_dd_ctx->ddRender->setCameraFrame(g_collision_dd_ctx->camera->up, g_collision_dd_ctx->camera->right, g_collision_dd_ctx->camera->eye);
+    dd::flush(g_collision_dd_ctx->ddContext, 0);
 }
 
 void debug_draw_projected_text(const char* text, const float pos[], const float color[], float size) {

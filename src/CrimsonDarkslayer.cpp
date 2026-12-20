@@ -13,6 +13,7 @@
 #include "CrimsonAnimation.hpp"
 #include "CrimsonCDraw.hpp"
 #include "CrimsonClock.hpp"
+#include "CrimsonCollisionDebug.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonConfigGameplay.hpp"
 #include "CrimsonDetours.hpp"
@@ -470,6 +471,63 @@ void UpdateAerialCleaveDiveSlots(PlayerActorData& actorData, float frame) {
     }
 }
 
+void SubmitAerialCleaveCollisionPreviews(PlayerActorData& actorData) {
+    if (!activeCrimsonGameplay.Debug.debugTools ||
+        !activeCrimsonGameplay.Debug.showHitboxes ||
+        !InGame()) {
+        return;
+    }
+    auto& cfg = g_darkslayerAerialCleaveDebug;
+    if (cfg.pauseState != 3 || s_aerialCleaveRecords.empty() ||
+        actorData.collisionData.recordTable != s_aerialCleaveRecords.data() ||
+        actorData.collisionData.shapeTable != s_aerialCleaveShapes.data()) {
+        CrimsonCollisionDebug::ClearAerialCleavePreviews();
+        return;
+    }
+
+    auto& collision = actorData.collisionData;
+    CrimsonCollisionDebug::PreviewSphere previews[CrimsonCollisionDebug::kMaxPreviewSpheres] = {};
+    uint32 count = 0;
+    for (int slot = 0; slot < 16 && count < CrimsonCollisionDebug::kMaxPreviewSpheres; ++slot) {
+        auto* metadata = collision.slotMetadata[slot];
+        if (!metadata || !metadata->initialized || !metadata->sourceMatrixAddr) {
+            continue;
+        }
+        const int recordIndex = static_cast<int>(collision.slotRecord[slot]);
+        if (AerialCleaveDiveIndex(recordIndex) < 0 && recordIndex != kAerialCleaveImpactRecord) {
+            continue;
+        }
+        if (recordIndex < 0 || static_cast<size_t>(recordIndex) >= s_aerialCleaveRecords.size()) {
+            continue;
+        }
+        const size_t shapeIndex = static_cast<size_t>(s_aerialCleaveRecords[recordIndex].shape);
+        const size_t shapeOffset = shapeIndex * sizeof(CollisionShape);
+        if (shapeOffset + sizeof(CollisionShape) > s_aerialCleaveShapes.size()) {
+            continue;
+        }
+
+        float local[3] = {};
+        float radius = 0.0f;
+        std::memcpy(local, s_aerialCleaveShapes.data() + shapeOffset + offsetof(CollisionShape, offset), sizeof(local));
+        std::memcpy(&radius, s_aerialCleaveShapes.data() + shapeOffset + offsetof(CollisionShape, radius), sizeof(radius));
+
+        float matrix[16] = {};
+        std::memcpy(matrix, metadata->sourceMatrixAddr, sizeof(matrix));
+        const float worldRadius = radius * metadata->radiusScale;
+        const float world[3] = {
+            local[0] * matrix[0] + local[1] * matrix[4] + local[2] * matrix[8] + matrix[12],
+            local[0] * matrix[1] + local[1] * matrix[5] + local[2] * matrix[9] + matrix[13],
+            local[0] * matrix[2] + local[1] * matrix[6] + local[2] * matrix[10] + matrix[14]
+        };
+        if (!std::isfinite(world[0]) || !std::isfinite(world[1]) || !std::isfinite(world[2]) ||
+            !std::isfinite(worldRadius) || worldRadius <= 0.0f) {
+            continue;
+        }
+        previews[count++] = CrimsonCollisionDebug::PreviewSphere{ world[0], world[1], world[2], worldRadius };
+    }
+    CrimsonCollisionDebug::SubmitAerialCleavePreviews(previews, count);
+}
+
 void StartAerialCleaveCollision(PlayerActorData& actorData) {
     // The graft only gets built on the first Darkslayer clip, the cleave can come before any of them
     CrimsonMotionGraft::Apply(s_graft, actorData);
@@ -519,6 +577,7 @@ void EndAerialCleavePause(byte8* actorBaseAddr, DarkslayerState& state) {
     cfg.pauseState = 0;
     CrimsonAnimation::SetMotionPaused(actorBaseAddr, false);
     PauseYamatoMotion(state, false);
+    CrimsonCollisionDebug::ClearAerialCleavePreviews();
 }
 
 // The weapon keeps this table at +0x128 and indexes it with the pose byte, so every pose needs its own entry
@@ -1194,6 +1253,7 @@ void EndAerialCleave(PlayerActorData& actorData, DarkslayerState& state) {
     EndAerialCleavePause(actorBaseAddr, state);
     CrimsonAnimation::RestoreArchive(actorBaseAddr, MOTION_GROUP_DANTE::REBELLION);
     RestoreAerialCleaveCollision(actorData);
+    CrimsonCollisionDebug::ClearAerialCleavePreviews();
     CrimsonFX::StopEfkEffect(state.moveEfk);
 }
 
@@ -2178,6 +2238,11 @@ void AfterMovesController(byte8* actorBaseAddr, int64 movePart) {
     if (!s_aerialCleaveRecords.empty() && actorData.collisionData.recordTable == s_aerialCleaveRecords.data()) {
         UpdateAerialCleaveDiveSlots(actorData, frame);
     }
+    if (cfg.pauseState == 3) {
+        SubmitAerialCleaveCollisionPreviews(actorData);
+    } else {
+        CrimsonCollisionDebug::ClearAerialCleavePreviews();
+    }
 
     if (stage < 0) {
         state.bladePose = YAMATO_POSE::SHEATHED;
@@ -2335,6 +2400,7 @@ void InitRaveEffects(CEfcPub_t* pub) {
 }
 
 void OnActorsCleared() {
+    CrimsonCollisionDebug::ClearAerialCleavePreviews();
     CrimsonSDL::DiscardPendingDimensionSlashCasts();
     s_dimensionSlashImpactPending.clear();
     for (int playerIndex = 0; playerIndex < PLAYER_COUNT; playerIndex++) {

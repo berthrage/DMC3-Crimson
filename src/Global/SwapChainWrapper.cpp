@@ -11,6 +11,7 @@
 #include "../CrimsonGUI.hpp"
 #include "../StyleSwitchFX.hpp"
 #include "../CrimsonMouseMenu.hpp"
+#include "../CrimsonCollisionDebug.hpp"
 
 namespace {
     constexpr double kMaxFpsCap = 500.0;
@@ -205,6 +206,7 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
         DXGI_SWAP_CHAIN_DESC initDesc = {};
         if (SUCCEEDED(m_real->GetDesc(&initDesc))) {
             debug_draw_init((void*)m_device, (void*)m_context, g_uiSize.x, g_uiSize.y);
+            collision_debug_draw_init((void*)m_device, (void*)m_context, g_uiSize.x, g_uiSize.y);
 
             bool efk = CrimsonEfk::EffekInit(m_device, m_context, initDesc.BufferDesc.Width, initDesc.BufferDesc.Height);
             if (efk) {
@@ -259,6 +261,8 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
     uint32 width  = swapDesc.BufferDesc.Width;
     uint32 height = swapDesc.BufferDesc.Height;
 
+    CrimsonCollisionDebug::BeginPresent(m_context, ::D3D11::renderTargetView, width, height);
+
     if (width != prevWidth || height != prevHeight) {
         prevWidth  = width;
         prevHeight = height;
@@ -311,7 +315,7 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
 
     // Render
     m_context->OMSetRenderTargets(1, &::D3D11::renderTargetView, nullptr);
-
+    CrimsonCollisionDebug::DrawPresentOverlay(m_context);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
 
     CrimsonEfk::EffekIncFrames();

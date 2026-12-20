@@ -19,3 +19,8 @@ SimpleVec3 debug_draw_world_to_screen(const float worldPos[], const float size);
 SimpleVec3 debug_draw_world_to_screen_for_player(const float worldPos[], const float size, int playerIndex);
 
 dd::ContextHandle dd_ctx();
+
+int collision_debug_draw_init(void* device, void* deviceCtx, float width, float height);
+void collision_debug_draw_set_size(float width, float height);
+void collision_debug_draw_flush();
+dd::ContextHandle collision_dd_ctx();

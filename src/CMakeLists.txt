@@ -19,6 +19,7 @@ set(MASM_SRC
     masm/JudgementCutDetours.asm
     masm/DarkslayerDimensionSlash.asm
     masm/DarkslayerRaveEffects.asm
+    masm/CollisionDebugCapture.asm
     masm/TurnRateFix.asm
     masm/GuardBreakToNormalBlock.asm
     masm/FixCStageSetHang1.asm
@@ -307,6 +308,8 @@ file(GLOB MAIN_SRC
     CrimsonRevive.hpp
     CrimsonReviveCollision.cpp
     CrimsonReviveCollision.hpp
+    CrimsonCollisionDebug.cpp
+    CrimsonCollisionDebug.hpp
     CrimsonReversedCalls.cpp
     CrimsonReversedCalls.hpp
     CrimsonSDL.cpp

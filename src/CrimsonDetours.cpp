@@ -51,6 +51,7 @@
 #include "CrimsonStageInteraction.hpp"
 #include "CrimsonRevive.hpp"
 #include "CrimsonReviveCollision.hpp"
+#include "CrimsonCollisionDebug.hpp"
 #include "CrimsonFX.hpp"
 
 namespace CrimsonDetours {
@@ -377,8 +378,13 @@ bool g_JudgementCutVFXHookReady = false;
 		// InterceptCollisions
 		std::uint64_t g_InterceptCollisions_ReturnAddr;
 		void InterceptCollisionsDetour();
-		void* g_DrawCollisionsCall;
 		void* g_InterceptCollisionsCall;
+
+		// CollisionDebugCapture
+		std::uint64_t g_CollisionDebugCapture_DisabledAddr;
+		std::uint64_t g_CollisionDebugCapture_EnabledAddr;
+		decltype(&CrimsonCollisionDebug::CaptureCollisionLists) g_CollisionDebugCaptureCall;
+		void CollisionDebugCaptureDetour();
 
 		// FasterTurnRate
 		std::uint64_t g_TurnRateFix_ReturnAddr;
@@ -1812,24 +1818,6 @@ float InterceptingCollisions(byte8* metadataAddr, float radius) {
 	return radius;
 }
 
-void DebugDrawCollisions(byte8* metadataAddr) {
-	if (!activeCrimsonGameplay.Debug.showHitboxes || !activeCrimsonGameplay.Debug.debugTools) {
-		return;
-	}
-
-	auto& collisionMeta = *reinterpret_cast<CollisionDataMetadata*>(metadataAddr);
-
-	vec3 right = { collisionMeta.matrix1[0], collisionMeta.matrix1[1], collisionMeta.matrix1[2] };
-	vec3 up = { collisionMeta.matrix1[4], collisionMeta.matrix1[5], collisionMeta.matrix1[6] };
-	vec3 forward = { collisionMeta.matrix1[8], collisionMeta.matrix1[9], collisionMeta.matrix1[10] };
-
-	vec4 position = { collisionMeta.matrix1[12], collisionMeta.matrix1[13], collisionMeta.matrix1[14],  collisionMeta.matrix1[15] };
-
-	dd::circle(dd_ctx(), *(ddVec3*)&collisionMeta.hitboxPos, *(ddVec3*)&up, dd::colors::Coral, collisionMeta.hitboxRadius, 8, 32);
-	dd::circle(dd_ctx(), *(ddVec3*)&collisionMeta.hitboxPos, *(ddVec3*)&right, dd::colors::Chartreuse, collisionMeta.hitboxRadius, 8, 32);
-	dd::circle(dd_ctx(), *(ddVec3*)&collisionMeta.hitboxPos, *(ddVec3*)&forward, dd::colors::Crimson, collisionMeta.hitboxRadius, 8, 32);
-}
-
 float AirDragonGravityCalc(uintptr_t playerAddr) {
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
 	uint8 playerIndex = actorData.newPlayerIndex;
@@ -2408,9 +2396,21 @@ void InitDetours() {
 	static std::unique_ptr<Utility::Detour_t> InterceptCollisionsHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2CCC98, &InterceptCollisionsDetour, 8);
 	g_InterceptCollisions_ReturnAddr = InterceptCollisionsHook->GetReturnAddress();
-	g_DrawCollisionsCall = &DebugDrawCollisions;
 	g_InterceptCollisionsCall = &InterceptingCollisions;
 	InterceptCollisionsHook->Toggle(true);
+
+	// CollisionDebugCapture
+	// dmc3.exe+5BB68 - 48 8B 48 30 - mov rcx,[rax+30h]
+	// dmc3.exe+5BB6C - 80 B9 C6 00 00 00 00 - cmp byte ptr [rcx+0C6h],0
+	// dmc3.exe+5BB73 - 75 50 - jne dmc3.exe+5BBC5
+	static std::unique_ptr<Utility::Detour_t> CollisionDebugCaptureHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5BB68, &CollisionDebugCaptureDetour, 13);
+	g_CollisionDebugCapture_DisabledAddr = (uintptr_t)appBaseAddr + 0x5BBC5;
+	g_CollisionDebugCapture_EnabledAddr = (uintptr_t)appBaseAddr + 0x5BB75;
+	g_CollisionDebugCaptureCall = &CrimsonCollisionDebug::CaptureCollisionLists;
+	if (!CollisionDebugCaptureHook->Toggle(true)) {
+		Log("Collision debug: couldn't hook collision update");
+	}
 
 	// dmc3.exe+41FEE - 4C 8B AC 24 58 01 00 00 - mov r13,[rsp+158]
 	// XinputSomeUpdate_sub_140041BC0, the common exit after the keyboard merge (al = 1 when it ran).

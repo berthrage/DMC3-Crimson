@@ -22,6 +22,7 @@
 #include "CrimsonButtonPrompts.hpp"
 #include "CrimsonTitleScreen.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonCollisionDebug.hpp"
 #include "CrimsonUtil.hpp"
 #include "CrimsonFileHandling.hpp"
 #include "CrimsonMusicSwitcher.hpp"
@@ -8217,6 +8218,13 @@ void DebugSection() {
 		ImGui::Text("");
 
 		GUI_Checkbox2("Show Hitboxes", activeCrimsonGameplay.Debug.showHitboxes, queuedCrimsonGameplay.Debug.showHitboxes);
+		ImGui::Indent();
+		GUI_Checkbox2("Attack Hitboxes", activeCrimsonGameplay.Debug.showAttackHitboxes, queuedCrimsonGameplay.Debug.showAttackHitboxes);
+		GUI_Checkbox2("Hurt Hitboxes", activeCrimsonGameplay.Debug.showHurtHitboxes, queuedCrimsonGameplay.Debug.showHurtHitboxes);
+		if (activeCrimsonGameplay.Debug.showHitboxes) {
+			CrimsonCollisionDebug::DrawLegend();
+		}
+		ImGui::Unindent();
 
 		bool condition = (!InGame() || activeConfig.Actor.playerCount == 1);
 		GUI_PushDisable(condition);
