@@ -536,6 +536,11 @@ bool g_JudgementCutVFXHookReady = false;
 		void DarkslayerDimensionSlashImpactDetour();
 		void* g_DimensionSlashImpactCall;
 
+		// Darkslayer Rave native effects
+		std::uint64_t g_DarkslayerRaveEffects_ReturnAddr;
+		decltype(&CrimsonDarkslayer::InitRaveEffects) g_DarkslayerRaveEffectsCall;
+		void DarkslayerRaveEffectsDetour();
+
 		// DTMustStyleArmor
 		std::uint64_t g_DTMustStyleArmor_ReturnAddr;
 		void DTMustStyleArmorDetour();
@@ -2570,6 +2575,15 @@ void InitDetours() {
 	g_DimensionSlashImpactHookReady = darkslayerDimensionSlashImpactHook->Toggle(true);
 	if (!g_DimensionSlashImpactHookReady) {
 		Log("Darkslayer: couldn't hook Dimension Slash JDC collision impact");
+	}
+
+	// dmc3.exe+92CAC - E8 FF AE FF FF - call CEfcPub_Init_sub_14008DBB0
+	static std::unique_ptr<Utility::Detour_t> darkslayerRaveEffectsHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x92CAC, &DarkslayerRaveEffectsDetour, 5);
+	g_DarkslayerRaveEffects_ReturnAddr = darkslayerRaveEffectsHook->GetReturnAddress();
+	g_DarkslayerRaveEffectsCall = &CrimsonDarkslayer::InitRaveEffects;
+	if (!darkslayerRaveEffectsHook->Toggle(true)) {
+		Log("Darkslayer: couldn't hook Rave native effects");
 	}
 
     // VergilNeutralTrick // func is already detoured, Crimson.MobilityFunction<27>+B1

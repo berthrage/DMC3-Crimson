@@ -95,6 +95,9 @@ constexpr float kVisualSpeedMin    = 0.1f;
 constexpr float kVisualSpeedMax    = 4.0f;
 
 uintptr_t s_dimensionSlashSpawningShell = 0;
+float s_raveSlashColor[3] = { 1.0f, 1.0f, 1.0f };
+float s_raveFlashColor[3] = { 1.0f, 1.0f, 1.0f };
+
 struct DimensionSlashImpactPending {
     uintptr_t owner;
     float strength;
@@ -2291,6 +2294,46 @@ bool GetVergilEffectAction(PlayerActorData& actorData, uint8& vergilAction) {
     return false;
 }
 
+void InitRaveEffects(CEfcPub_t* pub) {
+    CrimsonReversedCalls::CEfcPub_Init_sub_14008DBB0(pub);
+    if (!pub || (pub->kind != EffectId::RAVE_1 && pub->kind != EffectId::RAVE_2)) {
+        return;
+    }
+    if (!pub->owner || pub->owner->character != CHARACTER::DANTE) {
+        return;
+    }
+    auto applyColor = [](CValue_t* effect, const float* color) {
+        effect->colorMode = 2;
+        const uint32 rgb = ImGui::ColorConvertFloat4ToU32(ImVec4(
+            color[0], color[1], color[2], 1.0f)) & 0x00FFFFFFu;
+        effect->color = (effect->color & 0xFF000000) | rgb;
+    };
+
+    auto* slash = pub->firstEffect;
+    const uint16 expectedIndex = pub->kind == EffectId::RAVE_1 ? 0x3A9 : 0x3AA;
+    if (!slash) {
+        Log("Darkslayer: Rave slash allocation failed.");
+    } else if (slash->group != 3 || slash->index != expectedIndex) {
+        Log("Darkslayer: Rave slash was not the expected CValue.");
+    } else {
+        applyColor(slash, s_raveSlashColor);
+    }
+
+    if (pub->kind != EffectId::RAVE_1) {
+        return;
+    }
+    // Rave 1's standalone flash, slot 1, the game picks the index by costume
+    auto* flash = pub->secondEffect;
+    if (!flash) {
+        Log("Darkslayer: Rave flash allocation failed.");
+    } else if (flash->group != 3 ||
+               (flash->index != 0x3E6 && flash->index != 0x40D && flash->index != 0x40E)) {
+        Log("Darkslayer: Rave flash was not the expected CValue.");
+    } else {
+        applyColor(flash, s_raveFlashColor);
+    }
+}
+
 void OnActorsCleared() {
     CrimsonSDL::DiscardPendingDimensionSlashCasts();
     s_dimensionSlashImpactPending.clear();
@@ -2976,6 +3019,10 @@ void DimensionSlashDebugWindow(bool& open) {
             ImGui::ColorEdit3("Caster flash color", tuning.casterFlashColor);
             ImGui::TextDisabled("Caster flash color applies to the next cast.");
         }
+        ImGui::ColorEdit3("Yamato Rave 1/2 slash color", s_raveSlashColor);
+        ImGui::TextDisabled("Yamato Rave 1/2 slash color applies to Dante's next Rave.");
+        ImGui::ColorEdit3("Yamato Rave 1 flash color", s_raveFlashColor);
+        ImGui::TextDisabled("Yamato Rave 1 flash color applies to Dante's next Rave 1.");
         ImGui::PopItemWidth();
         ImGui::Separator();
 
@@ -3040,6 +3087,8 @@ void DimensionSlashDebugWindow(bool& open) {
             tuning.casterFlashColor[0] = 1.0f;
             tuning.casterFlashColor[1] = 1.0f;
             tuning.casterFlashColor[2] = 1.0f;
+            std::fill_n(s_raveSlashColor, 3, 1.0f);
+            std::fill_n(s_raveFlashColor, 3, 1.0f);
             tuning.fxStartFrame = 0.0f;
             tuning.endFxStartFrame = kEndFxDefaultStartFrame;
             tuning.fire = {};
@@ -3047,7 +3096,7 @@ void DimensionSlashDebugWindow(bool& open) {
             tuning.endFx = {};
         }
         if (ImGui::IsItemHovered() && stockSettingsAvailable) {
-            ImGui::SetTooltip("Restores stock gameplay values, %d i-frames, %d cancel delay frames, impact shake strength %.2f, visual playback at 1.0, audio at %.2f volume / 1.0 speed, FX start frame 0, End FX start frame 36, and a white default for caster flash.", kInvulnDefault, kCancelDelayDefault, kImpactShakeDefault, kAudioVolumeDefault);
+            ImGui::SetTooltip("Restores stock gameplay values, %d i-frames, %d cancel delay frames, impact shake strength %.2f, visual playback at 1.0, audio at %.2f volume / 1.0 speed, FX start frame 0, End FX start frame 36, and white defaults for caster flash, Yamato Rave 1/2 slash and Yamato Rave 1 flash.", kInvulnDefault, kCancelDelayDefault, kImpactShakeDefault, kAudioVolumeDefault);
         }
     }
     ImGui::End();

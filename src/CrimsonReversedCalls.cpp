@@ -234,6 +234,10 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x8BF30, uintptr_t, uint32, uintptr_t, uintptr_t)(effectId, matrixPtr, playerActorAddr);
 	}
 
+	void CEfcPub_Init_sub_14008DBB0(CEfcPub_t* pub) {
+		GAME_CALL_SAFE(0x8DBB0, void, CEfcPub_t*)(pub);
+	}
+
 	uintptr_t CPlWpNewVergilSword_Create_sub_14022D960(uintptr_t playerActorAddr, uint32 weaponId) {
 		return GAME_CALL_SAFE(0x22D960, uintptr_t, uintptr_t, uint32)(playerActorAddr, weaponId);
 	}

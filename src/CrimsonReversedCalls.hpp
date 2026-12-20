@@ -81,6 +81,7 @@ namespace CrimsonReversedCalls {
 	extern void SetMotion_sub_14005A290(uintptr_t motionPlayerAddr, uint32 group, uint32 index, int16 startFrame, uint8 loopMode,
 		uint8 blendFlag, uint8 blendFrames);
 	extern uintptr_t PlayVFX2_sub_14008BF30(uint32 effectId, uintptr_t matrixPtr, uintptr_t playerActorAddr);
+	extern void CEfcPub_Init_sub_14008DBB0(CEfcPub_t* pub);
 
 	// The weapon object owns its models, motion player and attach table; the game ticks and draws it from the
 	// work manager. Not added to the actor's weapon slots, so nothing treats it as equipped.

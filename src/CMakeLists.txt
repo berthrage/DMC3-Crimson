@@ -18,6 +18,7 @@ set(MASM_SRC
     masm/InterceptCollisions.asm
     masm/JudgementCutDetours.asm
     masm/DarkslayerDimensionSlash.asm
+    masm/DarkslayerRaveEffects.asm
     masm/TurnRateFix.asm
     masm/GuardBreakToNormalBlock.asm
     masm/FixCStageSetHang1.asm

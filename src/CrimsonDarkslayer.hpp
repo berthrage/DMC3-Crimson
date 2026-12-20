@@ -169,6 +169,8 @@ void AfterMovesController(byte8* actorBaseAddr, int64 movePart);
 bool GetVergilEffectAction(PlayerActorData& actorData, uint8& vergilAction);
 // Keeps the Aerial Cleave Upper Slash pub alive while the engine move runs under its own action.
 bool GetEffectAlive(PlayerActorData& actorData, uintptr_t pub, bool& alive);
+// From the CEfcPub_Init call detour, tints Dante's Rave 1/2 slash and Rave 1 flash effects.
+void InitRaveEffects(CEfcPub_t* pub);
 // From the damage calculation detour, scales and launches the Aerial Cleave's own two hitboxes.
 bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& out);
 // From the JDC damage pick, snapshots Dante's tuned Dimension Slash row by value.

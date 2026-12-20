@@ -5321,6 +5321,23 @@ static_assert(offsetof(CValue_t, children) == 0xF8);
 static_assert(offsetof(CValue_t, dataRecord) == 0x148);
 static_assert(sizeof(CValue_t) == 0x150);
 
+struct CEfcPub_t { // 0xE0, PlayVFX2 pub work object (CEfcPub)
+    _(0xA8);
+    CValue_t* firstEffect; // 0xA8 slot 0, first spawned effect
+    CValue_t* secondEffect; // 0xB0 slot 1, Rave 1 standalone flash
+    _(8);
+    PlayerActorData* owner; // 0xC0
+    _(8);
+    uint32 kind; // 0xD0 PlayVFX2 effect id
+    _(0xC);
+};
+
+static_assert(offsetof(CEfcPub_t, firstEffect) == 0xA8);
+static_assert(offsetof(CEfcPub_t, secondEffect) == 0xB0);
+static_assert(offsetof(CEfcPub_t, owner) == 0xC0);
+static_assert(offsetof(CEfcPub_t, kind) == 0xD0);
+static_assert(sizeof(CEfcPub_t) == 0xE0);
+
 class CPl021Shl02Actor { // JDCShl
 public:
 	uint8_t aliveStatus; //0x0008
