@@ -93,8 +93,10 @@ enum {
 
 extern const wchar_t* const darkslayer_FadeIn_Path;
 extern const wchar_t* const darkslayer_FadeOut_Path;
+extern const wchar_t* const darkslayer_ScabbardConstant_Path;
 extern EffekseerRefHandle darkslayer_FadeIn_Handle;
 extern EffekseerRefHandle darkslayer_FadeOut_Handle;
+extern EffekseerRefHandle darkslayer_ScabbardConstant_Handle;
 
 extern const wchar_t* const darkslayer_MoveFx_Path[DARKSLAYER_MOVE_FX::COUNT];
 extern EffekseerRefHandle darkslayer_MoveFx_Handle[DARKSLAYER_MOVE_FX::COUNT];

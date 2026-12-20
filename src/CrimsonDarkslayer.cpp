@@ -37,6 +37,7 @@ namespace {
 constexpr uintptr_t kWeaponMotionPart = 0x1D80; // weapon's BodyPartData, plays the blade pose clips
 
 constexpr float kFadeInSeconds     = 0.10f;
+constexpr float kFadeInEfkSpeed    = 0.6f;
 constexpr float kRaveYInertia      = 2.5f;
 constexpr float kRaveYInertiaAccel = -0.27f;
 constexpr float kRaveFallBlend     = -1.5f;
@@ -561,6 +562,7 @@ bool IsOwnerAlive(const DarkslayerState& state) {
 }
 
 void DestroyYamato(DarkslayerState& state) {
+    CrimsonFX::StopEfkEffect(state.scabbardEfk);
     if (!state.yamato) {
         return;
     }
@@ -611,6 +613,7 @@ bool ValidateYamato(PlayerActorData& actorData, DarkslayerState& state) {
     }
     if (!IsOwnerAlive(state)) {
         // Gone with its actor, nothing left to unlink
+        CrimsonFX::StopEfkEffect(state.scabbardEfk);
         state.yamato      = nullptr;
         state.yamatoOwner = 0;
         state.yamatoState = DARKSLAYER_YAMATO_STATE::HIDDEN;
@@ -777,16 +780,50 @@ void UpdatePendingMoveSfx(PlayerActorData& actorData, DarkslayerState& state, fl
     }
 }
 
-void PlayFadeEfkEffect(DarkslayerState& state, WeaponData& weapon) {
-    CrimsonFX::StopEfkEffect(state.fadeInEfk);
-    if (!CrimsonEfkPreload::darkslayer_FadeIn_Handle) {
-        return;
-    }
-    state.fadeInEfk = CrimsonEfk::PlayEffectAtMatrix(
-        CrimsonEfkPreload::darkslayer_FadeIn_Handle, weapon.bladeWorldMatrix, weapon.actorBaseAddr);
+// Katana bone 2, same spot Vergil's JDC charge uses
+float* GetBladeBoneMatrix(WeaponData& weapon) {
+    auto* bones = weapon.weaponCDraw ? reinterpret_cast<Matrix44Ptr*>(weapon.weaponCDraw->bonesMatrixesPtr) : nullptr;
+    return bones ? bones[0].matrix2 : nullptr;
 }
 
-void ShowYamato(PlayerActorData& actorData, DarkslayerState& state, bool fade) {
+// The sheath CDraw sits right after the blade one, scabbard bone 0
+float* GetScabbardBoneMatrix(WeaponData& weapon) {
+    auto* bones = reinterpret_cast<ModelData*>(weapon.sheathCDraw)->bonesMatrixesPtr;
+    return bones ? bones[0].matrix1 : nullptr;
+}
+
+// Dante's right hand, bone 9
+float* GetRightHandMatrix(PlayerActorData& actorData) {
+    if (actorData.activeModelIndexMirror >= countof(actorData.newModelData)) {
+        return nullptr;
+    }
+    auto* bones = actorData.newModelData[actorData.activeModelIndexMirror].bonesMatrixesPtr;
+    return bones ? bones[0].matrix10 : nullptr;
+}
+
+void PlayBladeEfk(EffekseerHandle& handle, EffekseerRefHandle effect, WeaponData& weapon) {
+    CrimsonFX::StopEfkEffect(handle);
+    auto* boneMatrix = GetBladeBoneMatrix(weapon);
+    if (!effect || !boneMatrix) {
+        return;
+    }
+    handle = CrimsonEfk::PlayEffectAtMatrix(effect, boneMatrix, weapon.actorBaseAddr);
+}
+
+void PlayScabbardEfk(DarkslayerState& state, WeaponData& weapon) {
+    CrimsonFX::StopEfkEffect(state.scabbardEfk);
+    if (!CrimsonEfkPreload::darkslayer_ScabbardConstant_Handle) {
+        return;
+    }
+    auto* boneMatrix = GetScabbardBoneMatrix(weapon);
+    if (!boneMatrix) {
+        return;
+    }
+    state.scabbardEfk = CrimsonEfk::PlayEffectAtMatrix(
+        CrimsonEfkPreload::darkslayer_ScabbardConstant_Handle, boneMatrix, weapon.actorBaseAddr);
+}
+
+void ShowYamato(PlayerActorData& actorData, DarkslayerState& state, bool fade, bool fadeEfk = false) {
     state.styleFlashActive = false;
     if (state.yamatoState == DARKSLAYER_YAMATO_STATE::SHOWN ||
         state.yamatoState == DARKSLAYER_YAMATO_STATE::FADING_IN) {
@@ -795,15 +832,29 @@ void ShowYamato(PlayerActorData& actorData, DarkslayerState& state, bool fade) {
     state.yamatoState  = fade ? DARKSLAYER_YAMATO_STATE::FADING_IN : DARKSLAYER_YAMATO_STATE::SHOWN;
     state.fadeElapsed  = 0;
     state.fadeDuration = fade ? kFadeInSeconds : 0.0f;
-    if (state.yamato && fade) {
+    CrimsonFX::StopEfkEffect(state.fadeOutEfk);
+    if (state.yamato) {
+        PlayScabbardEfk(state, *reinterpret_cast<WeaponData*>(state.yamato));
+    }
+    if (state.yamato && fade && fadeEfk) {
         auto& weapon = *reinterpret_cast<WeaponData*>(state.yamato);
-        PlayFadeEfkEffect(state, weapon);
+        PlayBladeEfk(state.fadeInEfk, CrimsonEfkPreload::darkslayer_FadeIn_Handle, weapon);
+        if (state.fadeInEfk) {
+            CrimsonEfk::SetPlaybackSpeed(state.fadeInEfk, kFadeInEfkSpeed);
+        }
         // The blade only gets a world matrix once the game has updated it, so seed the effect from the actor.
         auto matrix = CrimsonFX::GetActorEffectMatrix(actorData);
         if (matrix && state.fadeInEfk) {
             CrimsonEfk::SetMatrix(state.fadeInEfk, (float*)matrix);
         }
     }
+}
+
+// Fade out only starts over the sheathe finishing, idle, aiming or still in the Darkslayer move
+bool CanPlayFadeOut(PlayerActorData& actorData) {
+    auto event = actorData.eventData[0].event;
+    return event == ACTOR_EVENT::IDLE || event == ACTOR_EVENT::LOCK_ON ||
+        (event == ACTOR_EVENT::ATTACK && IsDarkslayerAction(actorData.action));
 }
 
 void HideYamato(DarkslayerState& state) {
@@ -815,8 +866,26 @@ void HideYamato(DarkslayerState& state) {
     state.fadeDuration = 0;
     CrimsonFX::StopEfkEffect(state.fadeInEfk);
     CrimsonFX::StopEfkEffect(state.moveEfk);
+    CrimsonFX::StopEfkEffect(state.scabbardEfk);
     if (state.yamato) {
-        CrimsonCDraw::ClearOverlay(GetBladeEffectBlock(*reinterpret_cast<WeaponData*>(state.yamato)));
+        auto& weapon = *reinterpret_cast<WeaponData*>(state.yamato);
+        CrimsonCDraw::ClearOverlay(GetBladeEffectBlock(weapon));
+        CrimsonFX::StopEfkEffect(state.fadeOutEfk);
+        auto* boneMatrix = GetBladeBoneMatrix(weapon);
+        if (boneMatrix && CrimsonEfkPreload::darkslayer_FadeOut_Handle && weapon.actorBaseAddr) {
+            auto& actorData = *reinterpret_cast<PlayerActorData*>(weapon.actorBaseAddr);
+            if (CanPlayFadeOut(actorData)) {
+                auto* hand = GetRightHandMatrix(actorData);
+                float inv[16];
+                if (hand && CrimsonFX::InvertMatrix(inv, hand)) {
+                    CrimsonFX::MultiplyMatrix(state.fadeOutLocal, boneMatrix, inv);
+                    std::memcpy(state.fadeOutMatrix, boneMatrix, sizeof(state.fadeOutMatrix));
+                    state.fadeOutEfk = CrimsonEfk::PlayEffectAtMatrix(
+                        CrimsonEfkPreload::darkslayer_FadeOut_Handle, state.fadeOutMatrix, weapon.actorBaseAddr);
+                    state.fadeOutMeleeIndex = actorData.meleeWeaponIndex;
+                }
+            }
+        }
     }
 }
 
@@ -849,9 +918,20 @@ void UpdateFade(PlayerActorData& actorData, DarkslayerState& state, float deltaT
     }
     state.fadeElapsed += deltaTime;
     if (state.fadeElapsed >= state.fadeDuration) {
+        // The fade in efk runs at its own (slower) speed, so it plays out instead of ending with the blade fade
         state.yamatoState  = DARKSLAYER_YAMATO_STATE::SHOWN;
         state.fadeDuration = 0.0f;
-        CrimsonFX::StopEfkEffect(state.fadeInEfk);
+    }
+}
+
+void UpdateFadeOut(PlayerActorData& actorData, DarkslayerState& state) {
+    if (state.fadeOutEfk && actorData.meleeWeaponIndex != state.fadeOutMeleeIndex) {
+        CrimsonFX::StopEfkEffect(state.fadeOutEfk);
+    }
+    if (state.fadeOutEfk) {
+        if (auto* hand = GetRightHandMatrix(actorData)) {
+            CrimsonFX::MultiplyMatrix(state.fadeOutMatrix, state.fadeOutLocal, hand);
+        }
     }
 }
 
@@ -910,7 +990,7 @@ void UpdateStyleFlash(PlayerActorData& actorData, DarkslayerState& state) {
     }
     if (state.yamato && state.yamatoState == DARKSLAYER_YAMATO_STATE::HIDDEN &&
         CrimsonAnimation::GetMotionFrame(reinterpret_cast<byte8*>(&actorData)) >= kStyleSwitchYamatoFrame) {
-        ShowYamato(actorData, state, true);
+        ShowYamato(actorData, state, true, true);
         // ShowYamato clears the flash, the sword stays out for the rest of the clip
         state.styleFlashActive = true;
     }
@@ -1249,6 +1329,7 @@ void Update(byte8* actorBaseAddr) {
     }
 
     UpdateFade(actorData, state, deltaTime);
+    UpdateFadeOut(actorData, state);
     UpdateStyleFlash(actorData, state);
     if (state.yamato) {
         SyncQuicksilverMatrix(actorData, state);
@@ -1644,6 +1725,8 @@ void OnActorsCleared() {
             state->styleFlashActive = false;
             state->styleSwitchLastFrame = 0;
             state->quicksilverMatrix = false;
+            CrimsonFX::StopEfkEffect(state->fadeOutEfk);
+            CrimsonFX::StopEfkEffect(state->scabbardEfk);
             state->fadeInEfk   = 0;
             state->moveEfk     = 0;
             state->aerialCleave    = false;
@@ -1886,8 +1969,20 @@ void FinishYamatoUpdate(byte8* weaponAddr) {
         CrimsonCDraw::ClearOverlay(block);
     }
 
-    if (state->fadeInEfk) {
-        CrimsonEfk::SetMatrix(state->fadeInEfk, weapon.bladeWorldMatrix);
+    if (auto* boneMatrix = GetBladeBoneMatrix(weapon)) {
+        if (state->fadeInEfk) {
+            CrimsonEfk::SetMatrix(state->fadeInEfk, boneMatrix);
+        }
+    }
+    // Restarted whenever it ends or never got the sheath bones, while the sword is out
+    if (state->yamatoState != DARKSLAYER_YAMATO_STATE::HIDDEN &&
+        (!state->scabbardEfk || !CrimsonEfk::IsPlaying(state->scabbardEfk))) {
+        PlayScabbardEfk(*state, weapon);
+    }
+    if (state->scabbardEfk) {
+        if (auto* scabbard = GetScabbardBoneMatrix(weapon)) {
+            CrimsonEfk::SetMatrix(state->scabbardEfk, scabbard);
+        }
     }
 }
 

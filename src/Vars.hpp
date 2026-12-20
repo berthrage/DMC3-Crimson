@@ -6964,6 +6964,11 @@ struct DarkslayerState {
     bool engineMove = false;   // a game action (the Stinger placeholder) runs instead of one of ours
     bool quicksilverMatrix = false; // blade and sheath CDraws are in the quicksilver colour mode
     EffekseerHandle fadeInEfk = 0;
+    EffekseerHandle fadeOutEfk = 0;
+    EffekseerHandle scabbardEfk = 0;
+    float fadeOutLocal[16] = {};  // blade relative to the right hand when it vanished
+    float fadeOutMatrix[16] = {}; // rebuilt from the hand every frame, the fade out follows this
+    uint8 fadeOutMeleeIndex = 0; // meleeWeaponIndex when the fade out started, a switch cuts it
     EffekseerHandle moveEfk = 0;
     int8 pendingMoveSfx = -1;     // CrimsonSDL::DARKSLAYER_MOVE_SFX waiting on its delay, -1 when none
     uint8 pendingMoveSfxMove = 0; // action that queued it, a different move drops it

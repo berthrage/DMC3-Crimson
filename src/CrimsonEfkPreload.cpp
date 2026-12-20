@@ -123,8 +123,10 @@ EffekseerRefHandle styleSwitchNS_Swoosh_Handle[7];
 
 const wchar_t* const darkslayer_FadeIn_Path  = L"Crimson\\vfx\\darkslayer\\yamato_fadein.efkefc";
 const wchar_t* const darkslayer_FadeOut_Path = L"Crimson\\vfx\\darkslayer\\yamato_fadeout.efkefc";
+const wchar_t* const darkslayer_ScabbardConstant_Path = L"Crimson\\vfx\\darkslayer\\yamato_scabbard_constant.efkefc";
 EffekseerRefHandle darkslayer_FadeIn_Handle;
 EffekseerRefHandle darkslayer_FadeOut_Handle;
+EffekseerRefHandle darkslayer_ScabbardConstant_Handle;
 
 const wchar_t* const darkslayer_MoveFx_Path[DARKSLAYER_MOVE_FX::COUNT] = {
     L"Crimson\\vfx\\darkslayer\\combo1.efkefc",
@@ -198,8 +200,9 @@ void PreloadAll() {
         PRELOAD_LOG(styleSwitchNS_Swoosh_Handle[i], styleSwitchNS_Swoosh_Path[i], 40.0f);
     }
 
-    PRELOAD_LOG(darkslayer_FadeIn_Handle,  darkslayer_FadeIn_Path,  40.0f);
-    PRELOAD_LOG(darkslayer_FadeOut_Handle, darkslayer_FadeOut_Path, 40.0f);
+    PRELOAD_LOG(darkslayer_FadeIn_Handle,  darkslayer_FadeIn_Path,  1.0f);
+    PRELOAD_LOG(darkslayer_FadeOut_Handle, darkslayer_FadeOut_Path, 1.0f);
+    PRELOAD_LOG(darkslayer_ScabbardConstant_Handle, darkslayer_ScabbardConstant_Path, 1.0f);
     for (int i = 0; i < DARKSLAYER_MOVE_FX::COUNT; ++i) {
         PRELOAD_LOG(darkslayer_MoveFx_Handle[i], darkslayer_MoveFx_Path[i], 40.0f);
     }

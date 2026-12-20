@@ -725,6 +725,12 @@ public:
         }
     }
 
+    void SetPlaybackSpeed(EffekseerHandle handle, float speed) {
+        if (g_efkManager != nullptr && handle >= 0) {
+            g_efkManager->SetSpeed(handle, speed);
+        }
+    }
+
     // ============================================================================
     // CAMERA SETUP
     // ============================================================================

@@ -43,6 +43,8 @@ void UpdateStyleSwitchOverlay(PlayerActorData& actorData);
 float* IdentityMatrix();
 // Row-vector 4x4 matrices, out must not overlap either input.
 void MultiplyMatrix(float* out, const float* a, const float* b);
+// Keeps out untouched and returns false when the matrix is singular. out may be m.
+bool InvertMatrix(float* out, const float* m);
 
 #pragma region Vanilla effects
 
