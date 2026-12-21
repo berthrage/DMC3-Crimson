@@ -106,6 +106,7 @@ MIX_Audio* ecstasyHit;
 MIX_Audio* darkslayerCombo3Rave1;
 MIX_Audio* darkslayerUpperSlashRave2;
 MIX_Audio* darkslayerStinger;
+MIX_Audio* yamatoFadeOut;
 MIX_Audio* dimensionSlashFire;
 MIX_Audio* dimensionSlashFx;
 MIX_Audio* dimensionSlashEndFx;
@@ -610,14 +611,19 @@ static void PlayMusic(MIX_Audio* song, int fadeInMs) {
     PlayOnTrack(track, song, -1, fadeInMs);
 }
 
-static MIX_Audio* LoadSfx(const char* path) {
-    return LoadAudioFile(path, true);
-}
-
 // MIX_LoadAudio stops early on these clips, so decode the full WAV through SDL.
-static MIX_Audio* LoadFullWavSfx(const char* path) {
+static MIX_Audio* LoadSfx(const char* path) {
+    if (path == NULL) {
+        return NULL;
+    }
+
+    const char* ext = strrchr(path, '.');
+    if (ext == NULL || (_stricmp(ext, ".wav") != 0 && _stricmp(ext, ".wave") != 0)) {
+        return LoadAudioFile(path, true);
+    }
+
     if (g_mixer == NULL || fn_SDL_LoadWAV == NULL || fn_SDL_free == NULL || fn_MIX_LoadRawAudio == NULL) {
-        Log("Dimension Slash: full WAV load symbols unavailable for %s", path);
+        Log("SFX: full WAV load symbols unavailable for %s", path);
         return NULL;
     }
 
@@ -627,7 +633,7 @@ static MIX_Audio* LoadFullWavSfx(const char* path) {
     const bool loaded = fn_SDL_LoadWAV(path, &spec, &pcm, &bytes);
     if (!loaded || pcm == NULL || bytes == 0 || spec.format == SDL_AUDIO_UNKNOWN ||
         spec.channels <= 0 || spec.freq <= 0) {
-        Log("Dimension Slash: couldn't load full WAV %s", path);
+        Log("SFX: couldn't load full WAV %s", path);
         if (pcm != NULL) {
             fn_SDL_free(pcm);
         }
@@ -637,7 +643,7 @@ static MIX_Audio* LoadFullWavSfx(const char* path) {
     MIX_Audio* audio = fn_MIX_LoadRawAudio(g_mixer, pcm, bytes, &spec);
     fn_SDL_free(pcm);
     if (audio == NULL) {
-        Log("Dimension Slash: couldn't create full WAV audio %s", path);
+        Log("SFX: couldn't create full WAV audio %s", path);
     }
 
     return audio;
@@ -777,9 +783,10 @@ darkslayerVO = LoadSfx(((std::string)Paths::sounds + "\\darkslayer.wav").c_str()
 		darkslayerCombo3Rave1 = LoadSfx(((std::string)Paths::sounds + "\\yamato_combo_3_rave_1.wav").c_str());
 		darkslayerUpperSlashRave2 = LoadSfx(((std::string)Paths::sounds + "\\yamato_upper_slash_rave 2.wav").c_str());
 		darkslayerStinger = LoadSfx(((std::string)Paths::sounds + "\\yamato_stinger.wav").c_str());
+        yamatoFadeOut = LoadSfx(((std::string)Paths::sounds + "\\yamato_fadeout.wav").c_str());
 		dimensionSlashFire = LoadSfx(((std::string)Paths::sounds + "\\dimensionslash_fire.wav").c_str());
-		dimensionSlashFx = LoadFullWavSfx(((std::string)Paths::sounds + "\\dimensionslash_fx.wav").c_str());
-		dimensionSlashEndFx = LoadFullWavSfx(((std::string)Paths::sounds + "\\dimensionslash_endfx.wav").c_str());
+		dimensionSlashFx = LoadSfx(((std::string)Paths::sounds + "\\dimensionslash_fx.wav").c_str());
+		dimensionSlashEndFx = LoadSfx(((std::string)Paths::sounds + "\\dimensionslash_endfx.wav").c_str());
 
 
 		missionClearSong = LoadMusic(((std::string)Paths::sounds + "\\music\\missionclear.mp3").c_str());
@@ -2173,9 +2180,9 @@ void PlayEcstasyHit(uintptr_t shlActorAddr, bool hitAnActor) {
 	poolEcstasyHit.PlayFree(playerIndex, ecstasyHit, volume, panAngle, distance);
 }
 
-void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos) {
+void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos, float volumeMultiplier) {
 	if (!SDL3Init || fn_MIX_SetTrack3DPosition == NULL) return;
-	if (!actorBaseAddr) return;
+    if (!actorBaseAddr || volumeMultiplier <= 0.0f) return;
 
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
 	const int playerIndex = actorData.newPlayerIndex;
@@ -2186,6 +2193,7 @@ void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const 
 	case DARKSLAYER_MOVE_SFX::COMBO_3_RAVE_1: audio = darkslayerCombo3Rave1; break;
 	case DARKSLAYER_MOVE_SFX::UPPER_SLASH_RAVE_2: audio = darkslayerUpperSlashRave2; break;
 	case DARKSLAYER_MOVE_SFX::STINGER: audio = darkslayerStinger; break;
+    case DARKSLAYER_MOVE_SFX::YAMATO_FADE_OUT: audio = yamatoFadeOut; break;
 	}
 	if (!audio) return;
 
@@ -2205,7 +2213,7 @@ void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const 
 	if (!GetWorldPositionPan(worldPos, panAngle, distance)) return;
 
 	constexpr float volume = 14.0f;
-	poolDarkslayerMove.PlayFree(playerIndex, audio, volume, panAngle, distance);
+    poolDarkslayerMove.PlayFree(playerIndex, audio, volume * volumeMultiplier, panAngle, distance);
 }
 
 constexpr float kDimensionSlashBaseVolume = 72.0f;

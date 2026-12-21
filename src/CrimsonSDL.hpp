@@ -49,9 +49,10 @@ enum class DARKSLAYER_MOVE_SFX {
     COMBO_3_RAVE_1,
     UPPER_SLASH_RAVE_2,
     STINGER,
+    YAMATO_FADE_OUT,
 };
 // 3D, spawned from Dante's right hand bone unless worldPos is given.
-void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos = nullptr);
+void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos = nullptr, float volumeMultiplier = 1.0f);
 
 struct DimensionSlashCastAudio {
     bool fireEnabled = true;

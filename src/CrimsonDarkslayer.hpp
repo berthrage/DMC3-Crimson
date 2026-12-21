@@ -118,6 +118,7 @@ struct DarkslayerDimensionSlashTuning {
     DarkslayerDimensionSlashAudioTrack fire;
     DarkslayerDimensionSlashAudioTrack fx;
     DarkslayerDimensionSlashAudioTrack endFx;
+    float yamatoFadeOutVolume = 0.75f;
 };
 extern DarkslayerDimensionSlashTuning g_darkslayerDimensionSlashTuning;
 void DimensionSlashDebugWindow(bool& open);

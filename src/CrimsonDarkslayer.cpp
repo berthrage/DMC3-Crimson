@@ -1220,10 +1220,18 @@ void HideYamato(DarkslayerState& state) {
         auto& weapon = *reinterpret_cast<WeaponData*>(state.yamato);
         CrimsonCDraw::ClearOverlay(GetBladeEffectBlock(weapon));
         CrimsonFX::StopEfkEffect(state.fadeOutEfk);
-        auto* boneMatrix = GetBladeBoneMatrix(weapon);
-        if (boneMatrix && CrimsonEfkPreload::darkslayer_FadeOut_Handle && weapon.actorBaseAddr) {
+        if (weapon.actorBaseAddr) {
             auto& actorData = *reinterpret_cast<PlayerActorData*>(weapon.actorBaseAddr);
             if (CanPlayFadeOut(actorData)) {
+                if (auto* scabbard = GetScabbardBoneMatrix(weapon)) {
+                    CrimsonSDL::PlayDarkslayerMoveSfx(reinterpret_cast<byte8*>(&actorData),
+                        CrimsonSDL::DARKSLAYER_MOVE_SFX::YAMATO_FADE_OUT, &scabbard[12],
+                        g_darkslayerDimensionSlashTuning.yamatoFadeOutVolume);
+                }
+                auto* boneMatrix = GetBladeBoneMatrix(weapon);
+                if (!boneMatrix || !CrimsonEfkPreload::darkslayer_FadeOut_Handle) {
+                    return;
+                }
                 auto* hand = GetRightHandMatrix(actorData);
                 float inv[16];
                 if (hand && CrimsonFX::InvertMatrix(inv, hand)) {
@@ -3111,6 +3119,9 @@ void DimensionSlashDebugWindow(bool& open) {
         audioTrack("Fire", "Fire", tuning.fire);
         audioTrack("FX", "FX", tuning.fx);
         audioTrack("EndFX", "End FX", tuning.endFx);
+        ImGui::DragFloat("Yamato fade-out volume", &tuning.yamatoFadeOutVolume, 0.01f,
+            kAudioVolumeMin, kAudioVolumeMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        tuning.yamatoFadeOutVolume = ClipFinite(tuning.yamatoFadeOutVolume, kAudioVolumeMin, kAudioVolumeMax, 0.75f);
         ImGui::Separator();
         ImGui::TextUnformatted("VFX timeline start frames (next cast)");
         ImGui::PushItemWidth(200);
