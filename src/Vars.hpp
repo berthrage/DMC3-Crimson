@@ -2654,7 +2654,9 @@ struct PCFullMotionVideo {
     void* xaudio2;         // 0x298 IXAudio2 (2.7)
     void* masteringVoice;  // 0x2A0
     void* sourceVoice;     // 0x2A8
-    _(0xD0);
+    _(0x08);
+    void* bufferEndEvent;  // 0x2B8 worker sleeps on this between audio cycles
+    _(0xC0);
     uint32 audioPending;   // 0x380 VideoUpdate re-runs VideoAudioInit_sub_14003C7E0 while non zero
 };
 
@@ -2663,6 +2665,7 @@ static_assert(offsetof(PCFullMotionVideo, finished) == 0x276);
 static_assert(offsetof(PCFullMotionVideo, xaudio2) == 0x298);
 static_assert(offsetof(PCFullMotionVideo, masteringVoice) == 0x2A0);
 static_assert(offsetof(PCFullMotionVideo, sourceVoice) == 0x2A8);
+static_assert(offsetof(PCFullMotionVideo, bufferEndEvent) == 0x2B8);
 static_assert(offsetof(PCFullMotionVideo, audioPending) == 0x380);
 
 // $NextEventDataStart

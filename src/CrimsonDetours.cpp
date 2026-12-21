@@ -244,8 +244,16 @@ bool g_JudgementCutVFXHookReady = false;
 		// FixVideoAudioDevice
 		std::uint64_t g_FixVideoAudioDevice_ReturnAddr;
 		std::uint64_t g_FixVideoAudioDevice_FailAddr;
+		std::uint64_t g_FixVideoAudioDevice_ReinitReturnAddr;
+		std::uint64_t g_FixVideoAudioDevice_DtorReturnAddr;
+		std::uint64_t g_FixVideoAudioDevice_StartReturnAddr;
 		void* g_FixVideoAudioDevice_Call;
+		void* g_FixVideoAudioDevice_StopCall;
+		void* g_FixVideoAudioDevice_StartCall;
 		void FixVideoAudioDeviceDetour();
+		void FixVideoAudioDeviceReinitDetour();
+		void FixVideoAudioDeviceDtorDetour();
+		void FixVideoAudioDeviceStartDetour();
 
 		// FixMovieExtension
 		std::uint64_t g_FixMovieExtension_ReturnAddr;
@@ -3897,6 +3905,47 @@ void ToggleVideoAudioDeviceFix(bool enable) {
 	g_FixVideoAudioDevice_ReturnAddr = FixVideoAudioDeviceHook->GetReturnAddress();
 	g_FixVideoAudioDevice_FailAddr = (uintptr_t)appBaseAddr + 0x3C978; // the XAudio2Create failure path
 	g_FixVideoAudioDevice_Call = &DMC3VideoAudio::CreateMasteringVoice;
+
+	// VideoAudioInit_sub_14003C7E0 reinit, rcx = PCFullMotionVideo
+	// dmc3.exe+3C7FA - 48 8B F9 - mov rdi,rcx
+	// dmc3.exe+3C7FD - 33 ED - xor ebp,ebp
+	static std::unique_ptr<Utility::Detour_t> FixVideoAudioDeviceReinitHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x3C7FA, &FixVideoAudioDeviceReinitDetour, 5);
+	g_FixVideoAudioDevice_ReinitReturnAddr = FixVideoAudioDeviceReinitHook->GetReturnAddress();
+
+	// PCFullMotionVideo destructor, rdi = PCFullMotionVideo
+	// dmc3.exe+3AF2E - 48 8B 8F A8 02 00 00 - mov rcx,[rdi+2A8]
+	static std::unique_ptr<Utility::Detour_t> FixVideoAudioDeviceDtorHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x3AF2E, &FixVideoAudioDeviceDtorDetour, 7);
+	g_FixVideoAudioDevice_DtorReturnAddr = FixVideoAudioDeviceDtorHook->GetReturnAddress();
+
+	// VideoAudioInit_sub_14003C7E0 worker start, rdi = PCFullMotionVideo, r8 = LPTHREAD_START_ROUTINE, eax = CreateSourceVoice result
+	// dmc3.exe+3C912 - FF 15 98 28 31 00 - call qword ptr [CreateThread]
+	static std::unique_ptr<Utility::Detour_t> FixVideoAudioDeviceStartHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x3C912, &FixVideoAudioDeviceStartDetour, 6);
+	g_FixVideoAudioDevice_StartReturnAddr = FixVideoAudioDeviceStartHook->GetReturnAddress();
+
+	g_FixVideoAudioDevice_StopCall = &DMC3VideoAudio::StopAudioWorker;
+	g_FixVideoAudioDevice_StartCall = &DMC3VideoAudio::StartAudioWorker;
+
+	if (enable) {
+		const bool reinitReady = FixVideoAudioDeviceReinitHook->Toggle(true);
+		const bool dtorReady = FixVideoAudioDeviceDtorHook->Toggle(true);
+		if (reinitReady && dtorReady) {
+			if (!FixVideoAudioDeviceStartHook->Toggle(true)) {
+				Log("Video audio: couldn't hook worker start");
+			}
+		} else {
+			Log("Video audio: couldn't hook worker teardown, not enabling worker start");
+		}
+	} else {
+		if (FixVideoAudioDeviceStartHook->IsEnabled()) {
+			FixVideoAudioDeviceStartHook->Toggle(false);
+		}
+		FixVideoAudioDeviceReinitHook->Toggle(false);
+		FixVideoAudioDeviceDtorHook->Toggle(false);
+	}
+
 	FixVideoAudioDeviceHook->Toggle(enable);
 
 	run = enable;

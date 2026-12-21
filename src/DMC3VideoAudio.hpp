@@ -9,4 +9,8 @@ namespace DMC3VideoAudio {
 // returns false (IXAudio2 released, video marked finished) when none of them works.
 bool CreateMasteringVoice(PCFullMotionVideo& video);
 
+// Owns the native audio worker HANDLE per PCFullMotionVideo; stop joins it before the game frees voices/event.
+bool StartAudioWorker(PCFullMotionVideo& video, void* threadEntry, int32 sourceResult);
+void StopAudioWorker(PCFullMotionVideo& video);
+
 } // namespace DMC3VideoAudio
