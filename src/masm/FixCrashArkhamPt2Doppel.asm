@@ -10,6 +10,16 @@ FixCrashArkhamPt2DoppelDetour1 PROC
     cmp rax, rdx
     pop rdx
     je JmpOut
+    ; junk block range (outside the arena map), only skip the memset. Those blocks stay flagged but the rest of the free still runs
+    test rcx, rcx
+    js JmpOut
+    test r8d, r8d
+    jz JmpOut
+    mov r9, rcx
+    add r9, r8
+    movsxd r10, dword ptr [rax+10h]
+    cmp r9, r10
+    ja JmpOut
     jmp ActualCode
 
 ActualCode:

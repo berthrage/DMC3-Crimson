@@ -4058,6 +4058,7 @@ void ToggleArkhamPt2DoppelCrashFix(bool enable) {
 		return;
 	}
 
+	// Also skips the memset when the handle's block range is junk (seen on Vergil+B870 after a mid-mission preset swap)
 	// Detour1
 	// dmc3.exe + 337744 - 48 03 08              - add rcx,[rax]
 	// dmc3.exe + 337747 - E8 9E F4 00 00           - call dmc3.exe+346BEA { ->->VCRUNTIME140.memset }
