@@ -53,6 +53,8 @@ constexpr float kRaveFallBlend     = -1.5f;
 constexpr float kRaveVerticalStop  = -1.5f;
 constexpr uint32 kFacingTurnSpeed  = 0xE39;
 constexpr float kRotationToRadians = 6.28318530718f / 65536.0f;
+// Vertical range for Dimension Slash; horizontal range stays the stock JDC setting
+constexpr float kDimensionSlashMaxHeightDiff = 1000.0f;
 // Seconds after the clip starts, lines the replacement swoosh up with the slash
 constexpr float kGroundSlashSfxDelay = 0.30f;
 constexpr float kRaveSfxDelay        = 0.10f;
@@ -1032,7 +1034,7 @@ void FireDimensionSlash(PlayerActorData& actorData) {
         const float dy     = target.y - actorData.position.y;
         const float dz     = target.z - actorData.position.z;
         const float flat   = std::sqrt(dx * dx + dz * dz);
-        useTarget = std::fabs(dy) <= settings->jdcMaxHeightDiff && flat <= settings->jdcMaxRange;
+        useTarget = std::fabs(dy) <= kDimensionSlashMaxHeightDiff && flat <= settings->jdcMaxRange;
         if (useTarget) {
             position.x = target.x;
             position.y = target.y;
