@@ -876,6 +876,34 @@ bool IsDimensionSlashCancelOpen(const DarkslayerState& state) {
     return state.dimensionSlashWindupSampled && state.dimensionSlashCancelRemainingFrames <= 0.0f;
 }
 
+bool HasActiveDimensionSlash(const PlayerActorData& actorData) {
+    constexpr uintptr_t kJdcShlPrimaryVtableRva = 0x4DF190;
+    constexpr uintptr_t kWorkLayerHeadOffset    = 9 * sizeof(uintptr_t);
+    constexpr uintptr_t kWorkNextOffset         = 0x30;
+    constexpr uintptr_t kWorkLifeStateOffset    = 0x1C;
+
+    const auto* manager = CrimsonReversedCalls::sCWorkManager();
+    const uintptr_t jdcShlVtable = reinterpret_cast<uintptr_t>(appBaseAddr + kJdcShlPrimaryVtableRva);
+    const uintptr_t actorAddress = reinterpret_cast<uintptr_t>(&actorData);
+    for (uintptr_t object = *reinterpret_cast<const uintptr_t*>(manager + kWorkLayerHeadOffset); object;
+        object = *reinterpret_cast<const uintptr_t*>(object + kWorkNextOffset)) {
+        if (*reinterpret_cast<const uintptr_t*>(object) != jdcShlVtable) {
+            continue;
+        }
+        const uint32 lifeState = *reinterpret_cast<const uint32*>(object + kWorkLifeStateOffset);
+        if (lifeState != 1 && lifeState != 2) {
+            continue;
+        }
+        const auto& shlActorData = *reinterpret_cast<const CPl021Shl02Actor*>(object);
+        // 1 waits to strike, 2 has the collision active
+        if (shlActorData.playerActorAddr == actorAddress &&
+            (shlActorData.aliveStatus == 1 || shlActorData.aliveStatus == 2)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool IsDimensionSlashAttack(const PlayerActorData& actorData) {
     return IsDarkslayerActor(actorData) &&
         actorData.action == ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH &&
@@ -2028,7 +2056,7 @@ static void UpdateMoveTable(byte8* actorBaseAddr) {
     const bool dimensionReady   = active && CrimsonDetours::g_DarkslayerJdcSettingsHooksReady &&
         actorData.lockOn && !(actorData.state & STATE::IN_AIR) &&
         actorData.newPlayerIndex < PLAYER_COUNT && GetBackToForward(actorData).forwardCommand &&
-        File_staticFiles[pl021][11] != nullptr;
+        File_staticFiles[pl021][11] != nullptr && !HasActiveDimensionSlash(actorData);
     if (dimensionReady) {
         dimensionExpertise |= dimensionMask;
     } else {
