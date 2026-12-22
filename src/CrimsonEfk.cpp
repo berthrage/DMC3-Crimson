@@ -4,12 +4,14 @@
 #include "Global.hpp"
 #include "Utility/Detour.hpp"
 
+#include <array>
 #include <cassert>
 #include <chrono>
 #include <exception>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #include "EffekseerRendererDX11.h"
 #include <d3d11.h>
@@ -53,9 +55,13 @@ static ::EffekseerRendererDX11::RendererRef g_efkRenderer = nullptr;
 static ::Effekseer::Matrix44 g_projectionMatrix;
 static ::Effekseer::Matrix44 g_cameraMatrix;
 static std::unordered_map<EffekseerHandle, float*> g_followMatrixPtrs;
+static std::unordered_map<EffekseerHandle, float*> g_followBaseMatrixPtrs;
+static std::unordered_map<EffekseerHandle, std::array<float, 16>> g_followBaseLocals;
 static std::unordered_map<EffekseerHandle, float*> g_followPosPtrs;
 static std::unordered_set<EffekseerRefHandle> g_warmedEffects;
 static std::unordered_set<EffekseerHandle> g_activeEffectHandles;
+static std::unordered_map<EffekseerHandle, float> g_handleFrames;
+static std::unordered_map<EffekseerHandle, std::pair<float, float>> g_fadeOuts; // msLeft, msTotal
 
 struct EffekHotReloadState {
     std::wstring path;
@@ -244,7 +250,21 @@ public:
 	}
 };
 
-    static inline Effekseer::Matrix43 Matrix43FromFloat44(float* mat44) {
+    static inline Effekseer::Matrix43 Matrix43FromFloat44(float* mat44, const float* localMat44 = nullptr) {
+        float combined[16];
+        if (localMat44) {
+            for (int row = 0; row < 4; ++row) {
+                for (int col = 0; col < 4; ++col) {
+                    float sum = 0.0f;
+                    for (int k = 0; k < 4; ++k) {
+                        sum += localMat44[row * 4 + k] * mat44[k * 4 + col];
+                    }
+                    combined[row * 4 + col] = sum;
+                }
+            }
+            mat44 = combined;
+        }
+
         Effekseer::Matrix43 mat;
 
         mat.Value[0][0] = mat44[0];  mat.Value[0][1] = mat44[1];  mat.Value[0][2] = mat44[2];
@@ -266,9 +286,31 @@ public:
         }
     }
 
+    static inline void ClearTrackedBaseMatrixPtr(EffekseerHandle handle) {
+        if (handle >= 0) {
+            g_followBaseMatrixPtrs.erase(handle);
+            g_followBaseLocals.erase(handle);
+        }
+    }
+
     static inline void ClearTrackedPosPtr(EffekseerHandle handle) {
         if (handle >= 0) {
             g_followPosPtrs.erase(handle);
+        }
+    }
+
+    void ClearEffectFollow(EffekseerHandle handle) {
+        ClearTrackedMatrixPtr(handle);
+        ClearTrackedBaseMatrixPtr(handle);
+        ClearTrackedPosPtr(handle);
+    }
+
+    void ClearEffectFollow(const EffectVariantPair& pair) {
+        if (pair.primary >= 0) {
+            ClearEffectFollow(pair.primary);
+        }
+        if (pair.alternate >= 0) {
+            ClearEffectFollow(pair.alternate);
         }
     }
 
@@ -297,6 +339,32 @@ public:
             mat.Value[3][0] = mat44[12]; mat.Value[3][1] = mat44[13]; mat.Value[3][2] = mat44[14];
 
             g_efkManager->SetMatrix(handle, mat);
+            g_efkManager->UpdateHandle(handle, 0.0f);
+            ++it;
+        }
+
+        for (auto it = g_followBaseMatrixPtrs.begin(); it != g_followBaseMatrixPtrs.end();) {
+            const auto handle = it->first;
+            auto mat44 = it->second;
+            if (!mat44) {
+                g_followBaseLocals.erase(handle);
+                it = g_followBaseMatrixPtrs.erase(it);
+                continue;
+            }
+
+            if (!g_efkManager->Exists(handle)) {
+                g_followBaseLocals.erase(handle);
+                it = g_followBaseMatrixPtrs.erase(it);
+                continue;
+            }
+
+            const float* localMat44 = nullptr;
+            auto local = g_followBaseLocals.find(handle);
+            if (local != g_followBaseLocals.end()) {
+                localMat44 = local->second.data();
+            }
+
+            g_efkManager->SetBaseMatrix(handle, Matrix43FromFloat44(mat44, localMat44));
             g_efkManager->UpdateHandle(handle, 0.0f);
             ++it;
         }
@@ -400,6 +468,8 @@ public:
         g_effects.clear();
 
         g_followMatrixPtrs.clear();
+        g_followBaseMatrixPtrs.clear();
+        g_followBaseLocals.clear();
         g_followPosPtrs.clear();
 
         g_warmedEffects.clear();
@@ -542,18 +612,20 @@ public:
     // EFFECT PLAYBACK
     // ============================================================================
 
-    EffekseerHandle PlayEffect(EffekseerRefHandle hEffect, float x, float y, float z, void* player) {
+    EffekseerHandle PlayEffect(EffekseerRefHandle hEffect, float x, float y, float z, void* player, int startFrame) {
         (void)player;
 
         if (g_efkManager == nullptr || !IsValidEffectHandle(hEffect)) {
             return -1;
         }
 
-        const auto handle = g_efkManager->Play(g_effects[hEffect], x, y, z);
+        const auto handle = g_efkManager->Play(g_effects[hEffect], Effekseer::Vector3D(x, y, z), startFrame);
         if (handle >= 0) {
             ClearTrackedMatrixPtr(handle);
+            ClearTrackedBaseMatrixPtr(handle);
             ClearTrackedPosPtr(handle);
             g_activeEffectHandles.insert(handle);
+            g_handleFrames[handle] = (float)startFrame;
         }
         return handle;
     }
@@ -562,7 +634,7 @@ public:
         return PlayEffect(hEffect, vec3[0], vec3[1], vec3[2], player);
     }
 
-    EffekseerHandle PlayEffectAtMatrix(EffekseerRefHandle hEffect, float* mat44, void* player) {
+    EffekseerHandle PlayEffectAtMatrix(EffekseerRefHandle hEffect, float* mat44, void* player, int startFrame) {
         if (g_efkManager == nullptr || !IsValidEffectHandle(hEffect) || mat44 == nullptr) {
             return -1;
         }
@@ -580,7 +652,7 @@ public:
             g_warmedEffects.insert(hEffect);
         }
 
-        auto handle = PlayEffect(hEffect, mat44[12], mat44[13], mat44[14], player);
+        auto handle = PlayEffect(hEffect, mat44[12], mat44[13], mat44[14], player, startFrame);
         if (handle < 0) {
             return handle;
         }
@@ -588,9 +660,42 @@ public:
         g_efkManager->SetMatrix(handle, mat);
 
         g_followMatrixPtrs[handle] = mat44;
+        g_followBaseMatrixPtrs.erase(handle);
+        g_followBaseLocals.erase(handle);
         g_followPosPtrs.erase(handle);
 
         // Apply immediately so first visible frame has the intended transform.
+        g_efkManager->UpdateHandle(handle, 0.0f);
+
+        return handle;
+    }
+
+    EffekseerHandle PlayEffectWithBaseMatrix(EffekseerRefHandle hEffect, float* mat44, void* player, int startFrame, const float* localMat44) {
+        if (g_efkManager == nullptr || !IsValidEffectHandle(hEffect) || mat44 == nullptr) {
+            return -1;
+        }
+
+        // Plays at the origin and moves the whole effect, so pre-rolled/world-space particles don't get left behind.
+        auto handle = PlayEffect(hEffect, 0.0f, 0.0f, 0.0f, player, startFrame);
+        if (handle < 0) {
+            return handle;
+        }
+
+        g_efkManager->SetBaseMatrix(handle, Matrix43FromFloat44(mat44, localMat44));
+
+        g_followBaseMatrixPtrs[handle] = mat44;
+        if (localMat44) {
+            std::array<float, 16> local{};
+            for (int i = 0; i < 16; ++i) {
+                local[i] = localMat44[i];
+            }
+            g_followBaseLocals[handle] = local;
+        } else {
+            g_followBaseLocals.erase(handle);
+        }
+        g_followMatrixPtrs.erase(handle);
+        g_followPosPtrs.erase(handle);
+
         g_efkManager->UpdateHandle(handle, 0.0f);
 
         return handle;
@@ -609,11 +714,95 @@ public:
         g_efkManager->SetLocation(handle, Effekseer::Vector3D(vec3[0], vec3[1], vec3[2]));
 
         g_followMatrixPtrs.erase(handle);
+        g_followBaseMatrixPtrs.erase(handle);
+        g_followBaseLocals.erase(handle);
         g_followPosPtrs[handle] = vec3;
 
         g_efkManager->UpdateHandle(handle, 0.0f);
 
         return handle;
+    }
+
+    static inline bool IsEffectVariantPairExpired(const EffectVariantPair& pair) {
+        return (pair.primary >= 0 && !IsPlaying(pair.primary)) ||
+            (pair.alternate >= 0 && !IsPlaying(pair.alternate));
+    }
+
+    static EffectVariantPair PlayEffectVariants(EffekseerRefHandle primaryRef, EffekseerRefHandle alternateRef, bool baseMatrix,
+        float* mat44, void* player, int startFrame, const float* localMat44) {
+        EffectVariantPair pair;
+        if (g_efkManager == nullptr || mat44 == nullptr) {
+            return pair;
+        }
+
+        const bool primaryValid = IsValidEffectHandle(primaryRef);
+        const bool alternateValid = IsValidEffectHandle(alternateRef);
+        if (primaryValid) {
+            pair.primary = baseMatrix
+                ? PlayEffectWithBaseMatrix(primaryRef, mat44, player, startFrame, localMat44)
+                : PlayEffectAtMatrix(primaryRef, mat44, player, startFrame);
+        }
+        if (alternateValid) {
+            pair.alternate = baseMatrix
+                ? PlayEffectWithBaseMatrix(alternateRef, mat44, player, startFrame, localMat44)
+                : PlayEffectAtMatrix(alternateRef, mat44, player, startFrame);
+        }
+
+        if (primaryValid && pair.primary < 0) {
+            Log("PlayEffectVariants: primary asset %llX failed to spawn", static_cast<unsigned long long>(primaryRef));
+        }
+        if (alternateValid && pair.alternate < 0) {
+            Log("PlayEffectVariants: alternate asset %llX failed to spawn", static_cast<unsigned long long>(alternateRef));
+        }
+
+        // Both run hidden until SetEffectVariant picks the visible one.
+        if (pair.primary >= 0) {
+            SetVisible(pair.primary, false);
+        }
+        if (pair.alternate >= 0) {
+            SetVisible(pair.alternate, false);
+        }
+        return pair;
+    }
+
+    EffectVariantPair PlayEffectVariantsAtMatrix(EffekseerRefHandle primaryRef, EffekseerRefHandle alternateRef, float* mat44, void* player, int startFrame) {
+        return PlayEffectVariants(primaryRef, alternateRef, false, mat44, player, startFrame, nullptr);
+    }
+
+    EffectVariantPair PlayEffectVariantsWithBaseMatrix(EffekseerRefHandle primaryRef, EffekseerRefHandle alternateRef, float* mat44, void* player, int startFrame, const float* localMat44) {
+        return PlayEffectVariants(primaryRef, alternateRef, true, mat44, player, startFrame, localMat44);
+    }
+
+    void SetEffectVariant(const EffectVariantPair& pair, bool useAlternate, bool visible) {
+        const bool show = visible && !IsEffectVariantPairExpired(pair);
+        if (pair.primary >= 0) {
+            SetVisible(pair.primary, show && (pair.alternate < 0 || !useAlternate));
+        }
+        if (pair.alternate >= 0) {
+            SetVisible(pair.alternate, show && (pair.primary < 0 || useAlternate));
+        }
+    }
+
+    void StopEffectVariantPair(EffectVariantPair& pair) {
+        if (pair.primary >= 0) {
+            StopEffect(pair.primary);
+            pair.primary = -1;
+        }
+        if (pair.alternate >= 0) {
+            StopEffect(pair.alternate);
+            pair.alternate = -1;
+        }
+    }
+
+    bool PruneEffectVariantPair(EffectVariantPair& pair) {
+        if (!pair.HasHandles()) {
+            return false;
+        }
+        if (IsEffectVariantPairExpired(pair)) {
+            StopEffectVariantPair(pair);
+            return false;
+        }
+        return true;
     }
 
     void SetDynamicPos(EffekseerHandle handle, float x, float y, float z) {
@@ -637,9 +826,10 @@ public:
             SetVisible(handle, false);
 
             g_efkManager->StopEffect(handle);
-            ClearTrackedMatrixPtr(handle);
-            ClearTrackedPosPtr(handle);
+            ClearEffectFollow(handle);
             g_activeEffectHandles.erase(handle);
+            g_handleFrames.erase(handle);
+            g_fadeOuts.erase(handle);
         }
     }
 
@@ -649,8 +839,12 @@ public:
         }
 
         g_followMatrixPtrs.clear();
+        g_followBaseMatrixPtrs.clear();
+        g_followBaseLocals.clear();
         g_followPosPtrs.clear();
         g_activeEffectHandles.clear();
+        g_handleFrames.clear();
+        g_fadeOuts.clear();
     }
 
     bool IsPlaying(EffekseerHandle handle) {
@@ -661,10 +855,16 @@ public:
         return g_efkManager->Exists(handle);
     }
 
+    float GetEffectFrame(EffekseerHandle handle) {
+        auto it = g_handleFrames.find(handle);
+        return (it != g_handleFrames.end()) ? it->second : -1.0f;
+    }
+
     void MoveEffect(EffekseerHandle handle, float x, float y, float z) {
         if (g_efkManager != nullptr && handle >= 0) {
             g_efkManager->SetLocation(handle, Effekseer::Vector3D(x, y, z));
             ClearTrackedMatrixPtr(handle);
+            ClearTrackedBaseMatrixPtr(handle);
             ClearTrackedPosPtr(handle);
             TryImmediateHandleTransformUpdate(handle);
         }
@@ -674,6 +874,7 @@ public:
         if (g_efkManager != nullptr && handle >= 0) {
             g_efkManager->SetLocation(handle, Effekseer::Vector3D(vec3[0], vec3[1], vec3[2]));
             ClearTrackedMatrixPtr(handle);
+            ClearTrackedBaseMatrixPtr(handle);
             g_followPosPtrs[handle] = vec3;
             TryImmediateHandleTransformUpdate(handle);
         }
@@ -683,6 +884,7 @@ public:
         if (g_efkManager != nullptr && handle >= 0) {
             g_efkManager->SetMatrix(handle, mat43);
             ClearTrackedMatrixPtr(handle);
+            ClearTrackedBaseMatrixPtr(handle);
             ClearTrackedPosPtr(handle);
             TryImmediateHandleTransformUpdate(handle);
         }
@@ -695,6 +897,7 @@ public:
 
 		if (!g_efkManager->Exists(handle)) {
 			ClearTrackedMatrixPtr(handle);
+			ClearTrackedBaseMatrixPtr(handle);
 			ClearTrackedPosPtr(handle);
 			return;
 		}
@@ -704,11 +907,150 @@ public:
 
 		// Persistent follow at present-time.
 		g_followMatrixPtrs[handle] = mat44;
+		g_followBaseMatrixPtrs.erase(handle);
+		g_followBaseLocals.erase(handle);
 		g_followPosPtrs.erase(handle);
 
 		TryImmediateHandleTransformUpdate(handle);
 	}
 
+	void SetMatrix(const EffectVariantPair& pair, float* mat44) {
+		if (pair.primary >= 0) {
+			SetMatrix(pair.primary, mat44);
+		}
+		if (pair.alternate >= 0) {
+			SetMatrix(pair.alternate, mat44);
+		}
+	}
+
+	void SetBaseMatrix(EffekseerHandle handle, float* mat44, const float* localMat44) {
+		if (g_efkManager == nullptr || handle < 0 || mat44 == nullptr) {
+			return;
+		}
+
+		if (!g_efkManager->Exists(handle)) {
+			ClearTrackedMatrixPtr(handle);
+			ClearTrackedBaseMatrixPtr(handle);
+			ClearTrackedPosPtr(handle);
+			return;
+		}
+
+		Effekseer::Matrix43 mat = Matrix43FromFloat44(mat44, localMat44);
+		g_efkManager->SetBaseMatrix(handle, mat);
+
+		// Persistent follow at present-time.
+		g_followBaseMatrixPtrs[handle] = mat44;
+		if (localMat44) {
+			std::array<float, 16> local{};
+			for (int i = 0; i < 16; ++i) {
+				local[i] = localMat44[i];
+			}
+			g_followBaseLocals[handle] = local;
+		} else {
+			g_followBaseLocals.erase(handle);
+		}
+		g_followMatrixPtrs.erase(handle);
+		g_followPosPtrs.erase(handle);
+
+		TryImmediateHandleTransformUpdate(handle);
+	}
+
+	void SetBaseMatrix(const EffectVariantPair& pair, float* mat44, const float* localMat44) {
+		if (pair.primary >= 0) {
+			SetBaseMatrix(pair.primary, mat44, localMat44);
+		}
+		if (pair.alternate >= 0) {
+			SetBaseMatrix(pair.alternate, mat44, localMat44);
+		}
+	}
+
+    static void StopAndClear(EffekseerHandle& h) {
+        if (h) {
+            StopEffect(h);
+            h = 0;
+        }
+    }
+
+    void UpdateLoopedEffect(LoopedEffect& loop, EffekseerRefHandle hEffect, float* mat44, void* player, float loopStartFrame, float restartFrame, const float* localMat44) {
+        const bool hasEffect = IsValidEffectHandle(hEffect);
+        if (!loop.current) {
+            if (mat44 && hasEffect) {
+                auto h = PlayEffectWithBaseMatrix(hEffect, mat44, player, 0, localMat44);
+                loop.current = h >= 0 ? h : 0;
+            }
+        } else {
+            const bool ended = !IsPlaying(loop.current);
+            const bool restart = ended || (restartFrame > 0.0f && GetEffectFrame(loop.current) >= restartFrame);
+            if (restart && mat44 && hasEffect) {
+                StopAndClear(loop.tail);
+                if (ended) {
+                    StopAndClear(loop.current);
+                } else {
+                    loop.tail = loop.current; // old one keeps fading out underneath
+                    loop.current = 0;
+                }
+                auto h = PlayEffectWithBaseMatrix(hEffect, mat44, player, (int)loopStartFrame, localMat44);
+                loop.current = h >= 0 ? h : 0;
+            }
+        }
+
+        if (loop.tail && !IsPlaying(loop.tail)) {
+            loop.tail = 0;
+        }
+        if (mat44) {
+            if (loop.current) {
+                SetBaseMatrix(loop.current, mat44, localMat44);
+            }
+            if (loop.tail) {
+                SetBaseMatrix(loop.tail, mat44, localMat44);
+            }
+        }
+    }
+
+    void SetLoopedEffectVisible(LoopedEffect& loop, bool visible) {
+        if (loop.current) {
+            SetVisible(loop.current, visible);
+        }
+        if (loop.tail) {
+            SetVisible(loop.tail, visible);
+        }
+    }
+
+    void StopLoopedEffect(LoopedEffect& loop) {
+        StopAndClear(loop.current);
+        StopAndClear(loop.tail);
+    }
+
+    void FadeOutEffect(EffekseerHandle handle, float ms) {
+        if (g_efkManager == nullptr || handle < 0 || !g_efkManager->Exists(handle)) {
+            return;
+        }
+        if (ms <= 0.0f) {
+            StopEffect(handle);
+            return;
+        }
+        g_fadeOuts.emplace(handle, std::make_pair(ms, ms));
+    }
+
+    void FadeOutEffect(const EffectVariantPair& pair, float ms) {
+        if (pair.primary >= 0) {
+            FadeOutEffect(pair.primary, ms);
+        }
+        if (pair.alternate >= 0) {
+            FadeOutEffect(pair.alternate, ms);
+        }
+    }
+
+    void FadeOutLoopedEffect(LoopedEffect& loop, float ms) {
+        if (loop.current) {
+            FadeOutEffect(loop.current, ms);
+        }
+        if (loop.tail) {
+            FadeOutEffect(loop.tail, ms);
+        }
+        loop.current = 0;
+        loop.tail = 0;
+    }
 
     void SetAllColor(EffekseerHandle handle, uint32_t color) {
         if (g_efkManager != nullptr && handle >= 0) {
@@ -823,10 +1165,39 @@ public:
 		updateParam.DeltaFrame = (deltaTime * 60.0f) * adjustedSpeed;
 		updateParam.SyncUpdate = true;
 		g_efkManager->Update(updateParam);
+        for (auto handle : g_activeEffectHandles) {
+            if (!g_efkManager->GetPaused(handle)) {
+                g_handleFrames[handle] += updateParam.DeltaFrame * g_efkManager->GetSpeed(handle);
+            }
+        }
+        // Fading handles keep their present-time matrix follow, the fade ticks here so callers can bail early.
+        std::vector<EffekseerHandle> fadeStops;
+        for (auto it = g_fadeOuts.begin(); it != g_fadeOuts.end();) {
+            const auto handle = it->first;
+            if (!g_efkManager->Exists(handle)) {
+                it = g_fadeOuts.erase(it);
+                continue;
+            }
+            if (!g_efkManager->GetPaused(handle)) {
+                it->second.first -= updateParam.DeltaFrame * (1000.0f / 60.0f);
+            }
+            if (it->second.first <= 0.0f) {
+                fadeStops.push_back(handle);
+                it = g_fadeOuts.erase(it);
+                continue;
+            }
+            const uint32_t alpha = (uint32_t)(255.0f * it->second.first / it->second.second);
+            SetAllColor(handle, 0x00FFFFFFu | (alpha << 24));
+            ++it;
+        }
+        for (auto handle : fadeStops) {
+            StopEffect(handle);
+        }
 		CrimsonSDL::AdvanceDimensionSlashAudio(updateParam.DeltaFrame);
 
         for (auto it = g_activeEffectHandles.begin(); it != g_activeEffectHandles.end();) {
             if (!g_efkManager->Exists(*it)) {
+                g_handleFrames.erase(*it);
                 it = g_activeEffectHandles.erase(it);
             }
             else {
