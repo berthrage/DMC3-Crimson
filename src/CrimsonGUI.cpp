@@ -7155,6 +7155,7 @@ bool showSoundWindow = false;
 bool showDarkslayerAerialCleaveWindow = false;
 bool showDarkslayerDimensionSlashWindow = false;
 bool showShootingStarWindow = false;
+bool showVergilAerialTweaksWindow = false;
 
 
 void ExpWindow() {
@@ -8399,6 +8400,11 @@ void DebugSection() {
 				showShootingStarWindow = true;
 			}
 
+			ImGui::TableNextColumn();
+			if (GUI_Button("Vergil Aerial Tweaks")) {
+				showVergilAerialTweaksWindow = true;
+			}
+
 			// ImGui::TableNextColumn();
 			// if (GUI_Button("Revive Tuning")) {
 			//	showReviveTuningWindow = true;
@@ -8432,6 +8438,7 @@ void DebugSection() {
 			showDarkslayerAerialCleaveWindow = false;
 			showDarkslayerDimensionSlashWindow = false;
 			showShootingStarWindow = false;
+			showVergilAerialTweaksWindow = false;
 			CrimsonMouseMenu::g_showMenuRectsWindow = false;
 		}
 		ImGui::Text("");
@@ -18763,6 +18770,9 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	}
 	if (showShootingStarWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonShootingStar::DebugWindow(showShootingStarWindow);
+	}
+	if (showVergilAerialTweaksWindow && activeCrimsonGameplay.Debug.debugTools) {
+		CrimsonGameplay::VergilAerialTweaksWindow(showVergilAerialTweaksWindow);
 	}
 
 	if (showSplitscreenHudWindow) {

@@ -6,6 +6,7 @@
 #include <bit>
 #include <algorithm>
 #include <math.h>
+#include <cmath>
 #include <cstring>
 #include "../ThirdParty/glm/glm.hpp"
 #include "../ThirdParty/ImGui/imgui.h"
@@ -54,6 +55,7 @@
 #include "CrimsonYamato.hpp"
 #include "CrimsonShootingStar.hpp"
 #include "CrimsonOnTick.hpp"
+#include "CrimsonGUI.hpp"
 
 extern "C" bool g_ConsecutiveDirectionalMoves_Full;
 extern "C" bool g_ConsecutiveDirectionalMoves_Bypassed;
@@ -2270,6 +2272,76 @@ void AirJDCCancellingController(byte8* actorBaseAddr) {
 	}
 }
 
+struct AerialJdcTuning {
+	float popUpInertia;
+	float popUpHoldFrame; // keeps re-applying the pop until this frame, 0 = single pop
+	float floatMultiplier;
+	float floatMultiplierEnd;
+	float floatRampStartFrame;
+	float freeFallMultiplier;
+	float fallStartFrame;
+	float xInertiaCap;
+	float xInertiaDivisor;
+	float xInertiaMultiplier;
+};
+struct AerialJdcPreset {
+	const char* name;
+	AerialJdcTuning jf;
+	AerialJdcTuning regular;
+	bool skipDivisorOnChain;
+};
+// Frames are actionTimer * 60
+static constexpr AerialJdcPreset kAerialJdcPresets[] = {
+	{ "Regular Inertia",
+		{ 2.500f, 0.00f, -0.270f, -0.270f, 37.20f, -1.500f, 37.20f, 10.00f, 2.230f, 0.050f },
+		{ 1.450f, 0.00f, -0.200f, -0.270f, 25.70f, -1.500f, 37.70f, 10.00f, 3.040f, 0.050f },
+		true },
+	{ "High Inertia",
+		{ 2.500f, 0.00f, -0.270f, -0.270f, 37.20f, -1.500f, 37.20f, 10.00f, 1.750f, 0.050f },
+		{ 1.450f, 0.00f, -0.200f, -0.270f, 25.70f, -1.500f, 37.70f, 10.00f, 1.870f, 0.050f },
+		true },
+};
+static int s_aerialJdcPresetIndex = 1; // High Inertia equipped for now
+static AerialJdcTuning s_aerialJdcJF = kAerialJdcPresets[1].jf;
+static AerialJdcTuning s_aerialJdcRegular = kAerialJdcPresets[1].regular;
+// Chained air JDCs (any JF/regular combo) keep their pull instead of dividing it again
+static bool s_aerialJdcSkipDivisorOnChain = kAerialJdcPresets[1].skipDivisorOnChain;
+static bool s_aerialJdcStartApplied[PLAYER_COUNT][ENTITY_COUNT] = {};
+// ExecuteJDCMove_sub_14021C8A0's recovery overwrites horizontalPull with root motion through CPlSetMoveFromRootMotion_sub_1401FC4F0, so we keep our own
+static float s_aerialJdcPull[PLAYER_COUNT][ENTITY_COUNT] = {};
+static float s_aerialJdcPullMult[PLAYER_COUNT][ENTITY_COUNT] = {};
+static bool s_aerialJdcPullActive[PLAYER_COUNT][ENTITY_COUNT] = {};
+static uint8 s_aerialJdcLastMovePart[PLAYER_COUNT][ENTITY_COUNT] = {};
+
+static constexpr float kAerialJdcFrameMin   = -1.0f;
+static constexpr float kAerialJdcFrameMax   = 200.0f;
+static constexpr float kAerialJdcInertiaMin = -100.0f;
+static constexpr float kAerialJdcInertiaMax = 100.0f;
+static constexpr float kAerialJdcCapMin     = 0.0f;
+static constexpr float kAerialJdcCapMax     = 1000.0f;
+static constexpr float kAerialJdcDivisorMin = 0.01f;
+static constexpr float kAerialJdcDivisorMax = 10.0f;
+
+static float ClampAerialJdcFinite(float value, float minValue, float maxValue, float fallback) {
+	if (!std::isfinite(value)) {
+		value = fallback;
+	}
+	return (std::clamp)(value, minValue, maxValue);
+}
+
+static void ClampAerialJdcTuning(AerialJdcTuning& tuning, const AerialJdcTuning& defaults) {
+	tuning.popUpInertia = ClampAerialJdcFinite(tuning.popUpInertia, kAerialJdcInertiaMin, kAerialJdcInertiaMax, defaults.popUpInertia);
+	tuning.popUpHoldFrame = ClampAerialJdcFinite(tuning.popUpHoldFrame, kAerialJdcFrameMin, kAerialJdcFrameMax, defaults.popUpHoldFrame);
+	tuning.floatMultiplier = ClampAerialJdcFinite(tuning.floatMultiplier, kAerialJdcInertiaMin, kAerialJdcInertiaMax, defaults.floatMultiplier);
+	tuning.floatMultiplierEnd = ClampAerialJdcFinite(tuning.floatMultiplierEnd, kAerialJdcInertiaMin, kAerialJdcInertiaMax, defaults.floatMultiplierEnd);
+	tuning.floatRampStartFrame = ClampAerialJdcFinite(tuning.floatRampStartFrame, kAerialJdcFrameMin, kAerialJdcFrameMax, defaults.floatRampStartFrame);
+	tuning.freeFallMultiplier = ClampAerialJdcFinite(tuning.freeFallMultiplier, kAerialJdcInertiaMin, kAerialJdcInertiaMax, defaults.freeFallMultiplier);
+	tuning.fallStartFrame = ClampAerialJdcFinite(tuning.fallStartFrame, kAerialJdcFrameMin, kAerialJdcFrameMax, defaults.fallStartFrame);
+	tuning.xInertiaCap = ClampAerialJdcFinite(tuning.xInertiaCap, kAerialJdcCapMin, kAerialJdcCapMax, defaults.xInertiaCap);
+	tuning.xInertiaDivisor = ClampAerialJdcFinite(tuning.xInertiaDivisor, kAerialJdcDivisorMin, kAerialJdcDivisorMax, defaults.xInertiaDivisor);
+	tuning.xInertiaMultiplier = ClampAerialJdcFinite(tuning.xInertiaMultiplier, kAerialJdcInertiaMin, kAerialJdcInertiaMax, defaults.xInertiaMultiplier);
+}
+
 void ApplyJDCFlyingArc(byte8* actorBaseAddr) {
 	using namespace ACTION_VERGIL;
 	if (!actorBaseAddr || (actorBaseAddr == g_playerActorBaseAddrs[0]) || (actorBaseAddr == g_playerActorBaseAddrs[1])) {
@@ -2315,32 +2387,73 @@ void ApplyJDCFlyingArc(byte8* actorBaseAddr) {
 		
 	}
 
-	int movePart = actorData.recoverState[0];
+	if (!inAnyAirJdc) {
+		s_aerialJdcStartApplied[playerIndex][entityIndex] = false;
+	}
+
+	if (!(inAnyAirJdc && actorData.eventData[0].event == ACTOR_EVENT::ATTACK) && s_aerialJdcPullActive[playerIndex][entityIndex]) {
+		if (s_aerialJdcLastMovePart[playerIndex][entityIndex] == 3 &&
+			actorData.eventData[0].event == ACTOR_EVENT::JUMP &&
+			(actorData.state & STATE::IN_AIR)) {
+			// Recovery ended into the fall, carry our pull over
+			actorData.horizontalPull = s_aerialJdcPull[playerIndex][entityIndex];
+			actorData.horizontalPullMultiplier = s_aerialJdcPullMult[playerIndex][entityIndex];
+		}
+		s_aerialJdcPullActive[playerIndex][entityIndex] = false;
+		s_aerialJdcLastMovePart[playerIndex][entityIndex] = 0;
+	}
 
 	if (inAnyAirJdc && actorData.eventData[0].event == ACTOR_EVENT::ATTACK) {
 
-		CrimsonReversedCalls::TriggerCPlayerGravity_sub_1401FB300((uintptr_t)&actorData, actorData.inertiaRotation, 1.0f);
+		auto& tuning = inJFAirJdc ? s_aerialJdcJF : s_aerialJdcRegular;
+		ClampAerialJdcTuning(tuning, inJFAirJdc ? kAerialJdcPresets[s_aerialJdcPresetIndex].jf : kAerialJdcPresets[s_aerialJdcPresetIndex].regular);
+		float frame = actionTimer * 60.0f;
+		auto& startApplied = s_aerialJdcStartApplied[playerIndex][entityIndex];
 
-		if (inJFAirJdc) {
-			if (actionTimer <= 0.02f) {
-				CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110((uintptr_t)&actorData, 1, 2.5f, -0.27f);
-				CrimsonReversedCalls::ApplyNewXInertiaCPl_sub_1401FD050((uintptr_t)&actorData, 1.7f, -0.03f);
+		if (actionTimer <= 0.02f && !startApplied) {
+			CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110((uintptr_t)&actorData, 1, tuning.popUpInertia, tuning.floatMultiplier);
+			bool chained = s_aerialJdcPullActive[playerIndex][entityIndex];
+			float source = chained ? s_aerialJdcPull[playerIndex][entityIndex] : actorData.horizontalPull;
+			float pull = (std::min)(source, tuning.xInertiaCap);
+			if (!(chained && s_aerialJdcSkipDivisorOnChain)) {
+				pull /= tuning.xInertiaDivisor;
 			}
-			else if (actionTimer >= 0.62f) {
-				actorData.verticalPullMultiplier = -1.5f;
+			float mult = (std::fabs(pull) < 0.01f) ? 0.0f : -std::copysign(std::fabs(tuning.xInertiaMultiplier), pull);
+			CrimsonReversedCalls::ApplyNewXInertiaCPl_sub_1401FD050((uintptr_t)&actorData, pull, mult);
+			s_aerialJdcPull[playerIndex][entityIndex] = actorData.horizontalPull;
+			s_aerialJdcPullMult[playerIndex][entityIndex] = actorData.horizontalPullMultiplier;
+			s_aerialJdcPullActive[playerIndex][entityIndex] = true;
+			startApplied = true;
+		} else if (actionTimer > 0.02f) {
+			startApplied = false;
+			if (frame < tuning.popUpHoldFrame) {
+				CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110((uintptr_t)&actorData, 1, tuning.popUpInertia, tuning.floatMultiplier);
 			}
 		}
 
-		if (inNormalAirJdc || !inJFAirJdc) {
-			if (actionTimer <= 0.02f) {
-				actorData.verticalPullMultiplier = -1.5f;
-				CrimsonReversedCalls::ApplyNewXInertiaCPl_sub_1401FD050((uintptr_t)&actorData, 1.7f, -0.03f);
-			} else if (actionTimer <= 0.45f) {
-				CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110((uintptr_t)&actorData, 1, 1.5f, -0.27f);
+		if (s_aerialJdcPullActive[playerIndex][entityIndex]) {
+			actorData.horizontalPull = s_aerialJdcPull[playerIndex][entityIndex];
+			actorData.horizontalPullMultiplier = s_aerialJdcPullMult[playerIndex][entityIndex];
+		}
+
+		CrimsonReversedCalls::TriggerCPlayerGravity_sub_1401FB300((uintptr_t)&actorData, actorData.inertiaRotation, 1.0f);
+
+		if (actorData.horizontalPullMultiplier != 0.0f) {
+			const float nextPull = actorData.horizontalPull + actorData.horizontalPullMultiplier * actorData.speed;
+			if ((actorData.horizontalPull > 0.0f && nextPull <= 0.0f) ||
+				(actorData.horizontalPull < 0.0f && nextPull >= 0.0f)) {
+				actorData.horizontalPull = 0.0f;
+				actorData.horizontalPullMultiplier = 0.0f;
 			}
-			else if (actionTimer >= 0.62f) {
-				actorData.verticalPullMultiplier = -1.5f;
-			}
+		}
+		s_aerialJdcPull[playerIndex][entityIndex] = actorData.horizontalPull;
+		s_aerialJdcPullMult[playerIndex][entityIndex] = actorData.horizontalPullMultiplier;
+
+		if (frame >= tuning.fallStartFrame) {
+			actorData.verticalPullMultiplier = tuning.freeFallMultiplier;
+		} else if (frame >= tuning.floatRampStartFrame) {
+			const float t = (std::clamp)((frame - tuning.floatRampStartFrame) / (std::max)(tuning.fallStartFrame - tuning.floatRampStartFrame, 1.0f), 0.0f, 1.0f);
+			actorData.verticalPullMultiplier = tuning.floatMultiplier + (tuning.floatMultiplierEnd - tuning.floatMultiplier) * t;
 		}
 
 		if (actorData.verticalPull < 0.0f &&
@@ -2348,7 +2461,63 @@ void ApplyJDCFlyingArc(byte8* actorBaseAddr) {
 
 			CrimsonReversedCalls::LandCPlayer_sub_1401E04A0((uintptr_t)&actorData);
 		}
+		s_aerialJdcLastMovePart[playerIndex][entityIndex] = actorData.recoverState[0];
 	}
+}
+
+void VergilAerialTweaksWindow(bool& open) {
+	if (!open) {
+		return;
+	}
+	ImGui::SetNextWindowSize(ImVec2(520, 640), ImGuiCond_FirstUseEver);
+	if (ImGui::Begin("Vergil Aerial Tweaks", &open)) {
+		ImGui::SetWindowFontScale(CrimsonGUI::scaleFactorY);
+		ImGui::TextDisabled("Runtime tuning for Vergil's air Judgement Cuts. Frames are 60 FPS frames. Applies live.");
+		ImGui::Separator();
+		ImGui::PushItemWidth(220);
+		const char* const inertiaPresets[] = { kAerialJdcPresets[0].name, kAerialJdcPresets[1].name };
+		if (ImGui::Combo("Inertia preset", &s_aerialJdcPresetIndex, inertiaPresets, 2)) {
+			const auto& preset = kAerialJdcPresets[s_aerialJdcPresetIndex];
+			s_aerialJdcJF = preset.jf;
+			s_aerialJdcRegular = preset.regular;
+			s_aerialJdcSkipDivisorOnChain = preset.skipDivisorOnChain;
+		}
+		ImGui::Checkbox("Skip X divisor on chained JDC", &s_aerialJdcSkipDivisorOnChain);
+
+		auto drawSection = [](const char* name, AerialJdcTuning& tuning, const AerialJdcTuning& defaults) {
+			ClampAerialJdcTuning(tuning, defaults);
+			ImGui::PushID(name);
+			ImGui::TextUnformatted(name);
+			ImGui::TextUnformatted("Hop and fall");
+			ImGui::DragFloat("Pop-up inertia", &tuning.popUpInertia, 0.05f, kAerialJdcInertiaMin, kAerialJdcInertiaMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("Pop-up hold frame", &tuning.popUpHoldFrame, 0.5f, kAerialJdcFrameMin, kAerialJdcFrameMax, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("Float multiplier", &tuning.floatMultiplier, 0.01f, kAerialJdcInertiaMin, kAerialJdcInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("Float multiplier end", &tuning.floatMultiplierEnd, 0.01f, kAerialJdcInertiaMin, kAerialJdcInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("Float ramp start frame", &tuning.floatRampStartFrame, 0.5f, kAerialJdcFrameMin, kAerialJdcFrameMax, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("Free-fall multiplier", &tuning.freeFallMultiplier, 0.01f, kAerialJdcInertiaMin, kAerialJdcInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("Fall start frame", &tuning.fallStartFrame, 0.5f, kAerialJdcFrameMin, kAerialJdcFrameMax, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::TextUnformatted("Horizontal inertia");
+			ImGui::DragFloat("Inertia cap", &tuning.xInertiaCap, 0.1f, kAerialJdcCapMin, kAerialJdcCapMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("Inertia divisor", &tuning.xInertiaDivisor, 0.01f, kAerialJdcDivisorMin, kAerialJdcDivisorMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::DragFloat("X Inertia Decay", &tuning.xInertiaMultiplier, 0.005f, kAerialJdcInertiaMin, kAerialJdcInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::PopID();
+			ImGui::Separator();
+		};
+
+		drawSection("Just Frame Judgement Cut", s_aerialJdcJF, kAerialJdcPresets[s_aerialJdcPresetIndex].jf);
+		drawSection("Regular Judgement Cut", s_aerialJdcRegular, kAerialJdcPresets[s_aerialJdcPresetIndex].regular);
+
+		ImGui::PopItemWidth();
+		if (ImGui::Button("Reset to defaults")) {
+			const auto& preset = kAerialJdcPresets[s_aerialJdcPresetIndex];
+			s_aerialJdcJF = preset.jf;
+			s_aerialJdcRegular = preset.regular;
+			s_aerialJdcSkipDivisorOnChain = preset.skipDivisorOnChain;
+			ClampAerialJdcTuning(s_aerialJdcJF, preset.jf);
+			ClampAerialJdcTuning(s_aerialJdcRegular, preset.regular);
+		}
+	}
+	ImGui::End();
 }
 
 void AirJDCJumpCancelVergil(byte8* actorBaseAddr) {
