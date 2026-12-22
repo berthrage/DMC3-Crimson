@@ -11,12 +11,15 @@
 
 #include "Config.hpp"
 #include "Core/GUI.hpp"
+#include "CrimsonClock.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonRevive.hpp"
 #include "CrimsonUtil.hpp"
+#include "Global.hpp"
 #include "ImGuiExtra.hpp"
 #include "imgui_internal.h"
+#include "UI/DanteHUD2HardcodedData.hpp"
 #include "UI/HUD2HealthLint.hpp"
 #include "UI/Texture2DD3D11.hpp"
 #include "UI/WeaponWheelAtlasData.hpp"
@@ -29,6 +32,7 @@ namespace CrimsonMultiplayerBars {
 namespace {
 
 namespace Atlas = WW::Atlas;
+namespace CompassLetters = HUD::Dante::HC::CompassLetters;
 
 constexpr const char* kAtlasPath = R"(Crimson\assets\crimsonhud\hud2_atlases\atlas2.png)";
 constexpr const char* kStyleAtlasPath = R"(Crimson\assets\crimsonhud\hud2_atlases\atlas1.png)";
@@ -168,6 +172,14 @@ struct Sprite {
 
 Sprite s_Atlas[ATLAS_COUNT];
 Sprite s_Styles[STYLE_COUNT];
+Sprite s_QuicksilverSelected;
+Sprite s_HandSelected;
+Sprite s_DoppelgangerSelected;
+Sprite s_DoppelgangerOrbs[IM_ARRAYSIZE(CompassLetters::DoppelgangerOrbs)];
+Sprite s_DoppelgangerIdle;
+Sprite s_DoppelgangerGlow;
+Sprite s_DarkslayerSelected;
+Sprite s_SlashSelected;
 
 Sprite s_LintTint;
 Sprite s_LintWhite;
@@ -181,6 +193,10 @@ struct WorldBarLint {
 	HUD2HealthLint::Fade fade;
 };
 WorldBarLint s_WorldBarLints[PLAYER_COUNT];
+double s_QuicksilverClock[PLAYER_COUNT] = {};
+int s_QuicksilverClockFrame[PLAYER_COUNT] = { -1, -1, -1, -1 };
+bool s_ClassicStyleLetters = false;
+bool s_ClassicDarkslayerLetter = false;
 
 // Glow_HP_Straight, the glow at the end of the HP bar.
 constexpr AtlasRect LINT_RECT = { 1374, 2120, 1588, 2206 };
@@ -359,6 +375,39 @@ void AddRotatedSprite(ImDrawList* drawList, const Sprite& sprite, const ImVec2& 
 	drawList->AddImageQuad(sprite.texture->GetTexture(),
 		rotate(left, top), rotate(right, top), rotate(right, bottom), rotate(left, bottom),
 		sprite.uv0, ImVec2(sprite.uv1.x, sprite.uv0.y), sprite.uv1, ImVec2(sprite.uv0.x, sprite.uv1.y), color);
+}
+
+void DrawCompassLayer(ImDrawList* drawList, const Sprite& sprite, const CompassLetters::Layer& layer,
+	const glm::vec2& layerCenter, const ImVec2& center, float scale) {
+	if (!sprite.texture || !sprite.texture->IsValid()) {
+		return;
+	}
+	AddSprite(drawList, sprite,
+		ImVec2(center.x + (layer.crop.x - layerCenter.x) * scale, center.y + (layer.crop.y - layerCenter.y) * scale),
+		ImVec2(center.x + (layer.crop.z - layerCenter.x) * scale, center.y + (layer.crop.w - layerCenter.y) * scale),
+		IM_COL32_WHITE);
+}
+
+void DrawCompassHand(ImDrawList* drawList, const Sprite& sprite, const CompassLetters::Layer& layer,
+	double clock, const ImVec2& center, float scale) {
+	if (!sprite.texture || !sprite.texture->IsValid()) {
+		return;
+	}
+	const glm::vec2& pivot = CompassLetters::QuicksilverPivot;
+	const glm::vec2& layerCenter = CompassLetters::QuicksilverCenter;
+	const ImVec2 pivotPos(center.x + (pivot.x - layerCenter.x) * scale, center.y + (pivot.y - layerCenter.y) * scale);
+	const float angle = static_cast<float>(CompassLetters::ClockHandSteps(clock) * (6.283185307179586 / 60.0));
+	const float cosine = std::cos(angle);
+	const float sine = std::sin(angle);
+	auto corner = [&](float x, float y) {
+		const float dx = (x - pivot.x) * scale;
+		const float dy = (y - pivot.y) * scale;
+		return ImVec2(pivotPos.x + dx * cosine - dy * sine, pivotPos.y + dx * sine + dy * cosine);
+	};
+	drawList->AddImageQuad(sprite.texture->GetTexture(),
+		corner(layer.crop.x, layer.crop.y), corner(layer.crop.z, layer.crop.y),
+		corner(layer.crop.z, layer.crop.w), corner(layer.crop.x, layer.crop.w),
+		sprite.uv0, ImVec2(sprite.uv1.x, sprite.uv0.y), sprite.uv1, ImVec2(sprite.uv0.x, sprite.uv1.y), IM_COL32_WHITE);
 }
 
 struct WeaponFade {
@@ -639,6 +688,21 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 		for (size_t i = 0; i < STYLE_COUNT; i++) {
 			LoadAtlasSprite(s_Styles[i], STYLE_RECTS[i], atlas, atlasWidth, atlasHeight, pd3dDevice);
 		}
+		const auto loadLayer = [&](Sprite& sprite, const CompassLetters::Layer& layer) {
+			const auto& r = layer.atlas;
+			LoadAtlasSprite(sprite, { static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.z), static_cast<int>(r.w) },
+				atlas, atlasWidth, atlasHeight, pd3dDevice);
+		};
+		loadLayer(s_QuicksilverSelected, CompassLetters::QuicksilverSelected);
+		loadLayer(s_HandSelected, CompassLetters::HandSelected);
+		loadLayer(s_DoppelgangerSelected, CompassLetters::DoppelgangerSelected);
+		for (int i = 0; i < IM_ARRAYSIZE(s_DoppelgangerOrbs); i++) {
+			loadLayer(s_DoppelgangerOrbs[i], CompassLetters::DoppelgangerOrbs[i]);
+		}
+		loadLayer(s_DoppelgangerIdle, CompassLetters::DoppelgangerIdle);
+		loadLayer(s_DoppelgangerGlow, CompassLetters::DoppelgangerGlow);
+		loadLayer(s_DarkslayerSelected, CompassLetters::DarkslayerSelected);
+		loadLayer(s_SlashSelected, CompassLetters::SlashSelected);
 		LoadAtlasSprite(s_LintTint, LINT_RECT, atlas, atlasWidth, atlasHeight, pd3dDevice, LintTintFilter);
 		LoadAtlasSprite(s_LintWhite, LINT_RECT, atlas, atlasWidth, atlasHeight, pd3dDevice, LintWhiteFilter);
 		for (int variant = 0; variant < IM_ARRAYSIZE(s_IdleLints); ++variant) {
@@ -736,6 +800,13 @@ ImVec2 MeasureGroup(int playerIndex, float screenScale, int distanceClamped, ImV
 
 	anchorOffset = ImVec2(-minX, -minY);
 	return ImVec2(maxX - minX, maxY - minY);
+}
+
+void SetClassicStyleLetters(bool classic) {
+	s_ClassicStyleLetters = classic;
+}
+void SetClassicDarkslayerLetter(bool classic) {
+	s_ClassicDarkslayerLetter = classic;
 }
 
 void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, ImVec2 screenPos, float screenScale,
@@ -861,13 +932,51 @@ void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, I
 	DrawWeapon(s_MeleeFade[playerIndex], drawList, s_Melee, layout.meleeAngles, meleeCenter, weaponSize);
 	DrawWeapon(s_RangedFade[playerIndex], drawList, s_Ranged, layout.rangedAngles, rangedCenter, weaponSize);
 
+	if (actorData.character == CHARACTER::DANTE && s_QuicksilverClockFrame[playerIndex] != frame) {
+		s_QuicksilverClockFrame[playerIndex] = frame;
+		if (InGame() && !g_inGUIPause && !g_inGameCutscene) {
+			const bool quicksilver = actorData.quicksilver && actorData.quicksilverStage == QUICKSILVER_STAGE::ON;
+			const float speed = quicksilver ? activeCrimsonGameplay.Cheats.Speed.quicksilverEnemy : GetCurrentGameSpeed();
+			CompassLetters::AdvanceClock(s_QuicksilverClock[playerIndex], static_cast<double>(CrimsonClock::DeltaTime()) * speed);
+		}
+	}
+
 	const int styleSprite = StyleSpriteFor(actorData);
-	const Sprite* style = styleSprite >= 0 ? &s_Styles[styleSprite] : nullptr;
-	if (style && style->texture && style->texture->IsValid() && style->height > 0.0f) {
-		const float styleHeight = geometry.frameWidth * layout.styleHeight;
-		const float styleWidth = styleHeight * style->width / style->height;
-		AddSprite(drawList, *style, ImVec2(geometry.frameMax.x - styleWidth, geometry.frameMin.y - styleHeight),
-			ImVec2(geometry.frameMax.x, geometry.frameMin.y), IM_COL32_WHITE);
+	if (!s_ClassicStyleLetters && (styleSprite == STYLE_QS || styleSprite == STYLE_DG || (styleSprite == STYLE_DS && !s_ClassicDarkslayerLetter))) {
+		const float height = geometry.frameWidth * layout.styleHeight;
+		const int oldWidth = STYLE_RECTS[styleSprite].right - STYLE_RECTS[styleSprite].left;
+		const float width = height * oldWidth / 316.0f;
+		const ImVec2 center(geometry.frameMax.x - width * 0.5f, geometry.frameMin.y - height * 0.5f);
+		if (styleSprite == STYLE_QS) {
+			const float scale = height / CompassLetters::QuicksilverSelectedHeight;
+			DrawCompassLayer(drawList, s_QuicksilverSelected, CompassLetters::QuicksilverSelected, CompassLetters::QuicksilverCenter, center, scale);
+			DrawCompassHand(drawList, s_HandSelected, CompassLetters::HandSelected, s_QuicksilverClock[playerIndex], center, scale);
+		} else if (styleSprite == STYLE_DG) {
+			const float scale = height / CompassLetters::DoppelgangerSelectedHeight;
+			const bool cloneOut = actorData.cloneActorBaseAddr && (actorData.doppelganger || actorData.cloneStatus == CLONE_STATUS::ACTIVE);
+			DrawCompassLayer(drawList, s_DoppelgangerSelected, CompassLetters::DoppelgangerSelected, CompassLetters::DoppelgangerCenter, center, scale);
+			if (cloneOut) {
+				DrawCompassLayer(drawList, s_DoppelgangerGlow, CompassLetters::DoppelgangerGlow, CompassLetters::DoppelgangerCenter, center, scale);
+			}
+			if (cloneOut && actorData.cloneRate < static_cast<uint32>(IM_ARRAYSIZE(s_DoppelgangerOrbs))) {
+				DrawCompassLayer(drawList, s_DoppelgangerOrbs[actorData.cloneRate], CompassLetters::DoppelgangerOrbs[actorData.cloneRate],
+					CompassLetters::DoppelgangerCenter, center, scale);
+			} else {
+				DrawCompassLayer(drawList, s_DoppelgangerIdle, CompassLetters::DoppelgangerIdle, CompassLetters::DoppelgangerCenter, center, scale);
+			}
+		} else {
+			const float scale = height / CompassLetters::DarkslayerSelectedHeight;
+			DrawCompassLayer(drawList, s_SlashSelected, CompassLetters::SlashSelected, CompassLetters::DarkslayerCenter, center, scale);
+			DrawCompassLayer(drawList, s_DarkslayerSelected, CompassLetters::DarkslayerSelected, CompassLetters::DarkslayerCenter, center, scale);
+		}
+	} else {
+		const Sprite* style = styleSprite >= 0 ? &s_Styles[styleSprite] : nullptr;
+		if (style && style->texture && style->texture->IsValid() && style->height > 0.0f) {
+			const float styleHeight = geometry.frameWidth * layout.styleHeight;
+			const float styleWidth = styleHeight * style->width / style->height;
+			AddSprite(drawList, *style, ImVec2(geometry.frameMax.x - styleWidth, geometry.frameMin.y - styleHeight),
+				ImVec2(geometry.frameMax.x, geometry.frameMin.y), IM_COL32_WHITE);
+		}
 	}
 }
 

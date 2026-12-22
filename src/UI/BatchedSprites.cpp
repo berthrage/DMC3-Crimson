@@ -1058,8 +1058,20 @@ namespace Graphics {
     }
     
     BatchedSprites::VERTEX_SHADER_SPRITEINSTANCE_INFO BatchedSprites::CreateInstanceInfo(
-        const SpriteInfo& sd, const Texture2DArrayD3D11& textureArray)
+        const SpriteInfo& sd, const Texture2DArrayD3D11& textureArray) const
     {
+        auto transform = CreateTransformMatrix(sd.Translation, sd.Rotation, sd.Scale);
+        if (sd.PixelRotation != 0.0f)
+        {
+            const float aspect = (float)m_RTDims.x / (float)m_RTDims.y;
+            const auto toPixels = glm::scale(glm::mat4(1.0f), { aspect, 1.0f, 1.0f });
+            const auto fromPixels = glm::scale(glm::mat4(1.0f), { 1.0f / aspect, 1.0f, 1.0f });
+            const auto turn = glm::rotate(glm::mat4(1.0f), sd.PixelRotation, { 0.0f, 0.0f, 1.0f });
+            const auto origin = transform[3];
+            transform[3] = { 0.0f, 0.0f, 0.0f, 1.0f };
+            transform = fromPixels * turn * toPixels * transform;
+            transform[3] = origin;
+        }
         return VERTEX_SHADER_SPRITEINSTANCE_INFO
             {
                 .TextureIdx     = (uint32_t)sd.TextureIdx,
@@ -1071,7 +1083,7 @@ namespace Graphics {
                 .CanvasRect     = sd.CanvasRect,
                 .MaskStartIdx   = sd.MaskStartIdx,
                 .MaskCount      = sd.MaskCount,
-                .Transform      = CreateTransformMatrix(sd.Translation, sd.Rotation, sd.Scale)
+                .Transform      = transform
             };
     }
 
@@ -1714,6 +1726,12 @@ namespace Graphics {
         m_SpriteUpdateInfo.QueueUpdate(idx);
         m_SpriteInstanceData[idx].RectRegion = region;
         m_SpriteInstanceData[idx].CanvasRect = canvas;
+    }
+
+    void BatchedSprites::SetPixelRotation(size_t idx, float radians)
+    {
+        m_SpriteUpdateInfo.QueueUpdate(idx);
+        m_SpriteInstanceData[idx].PixelRotation = radians;
     }
 
     void BatchedSprites::SetWhiteTip(size_t idx, float amount)

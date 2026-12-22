@@ -89,7 +89,14 @@ public: // Controls
 	// Hides a style's initials on the compass while it isn't the active style (locked or unavailable styles).
 	void SetStyleInitialsVisible(Style_t style, bool visible);
 	static constexpr float kDefaultInactiveStyleLetterBrightness = 0.77f;
+	static constexpr glm::vec2 kDefaultStyleLetterOffset{ -0.014f, 0.0f };
 	void SetInactiveStyleLetterBrightness(float brightness);
+	void SetUnselectedDarkslayerSlash(bool visible) { m_UnselectedDarkslayerSlash = visible; }
+	void SetClassicStyleLetters(bool classic) { m_ClassicStyleLetters = classic; }
+	void SetClassicDarkslayerLetter(bool classic) { m_ClassicDarkslayerLetter = classic; }
+	void SetStyleLetterOffset(glm::vec2 offset) { m_StyleLetterOffset = offset; }
+	void SetDoppelgangerDelay(bool active, size_t delay);
+	void AdvanceQuicksilverClock(double gameSeconds);
 
 	// Todo: Give these animations
 	void SetHPVitalityAmount(float vit); // 0.0f to 1.0f
@@ -199,6 +206,7 @@ private:
 
 	void CommitActiveStyle(Style_t style);
 	void ApplyStyleSwitchAnimation(std::vector<SavedSprite>& saved);
+	void ApplySecondaryStyleLetters(std::vector<SavedSprite>& saved);
 	void ApplyHPShake(std::vector<SavedSprite>& saved);
 	void ApplyCompassShake(std::vector<SavedSprite>& saved);
 	void ApplyDTOrbPulse(std::vector<SavedSprite>& saved);
@@ -260,6 +268,13 @@ private: // Members
 	bool m_StyleLevelVisible{ true };
 	std::array<bool, (size_t)Style_t::SIZE> m_StyleInitialsVisible{ true, true, true, true, true, true, true };
 	float m_InactiveStyleLetterBrightness{ kDefaultInactiveStyleLetterBrightness };
+	double m_QuicksilverClock = 0.0;
+	size_t m_DoppelgangerDelay = 2;
+	bool m_DoppelgangerActive = false;
+	bool m_UnselectedDarkslayerSlash = false;
+	bool m_ClassicStyleLetters = false;
+	bool m_ClassicDarkslayerLetter = false;
+	glm::vec2 m_StyleLetterOffset{ kDefaultStyleLetterOffset };
 
 	SpriteIndices m_SpriteIndices;
 

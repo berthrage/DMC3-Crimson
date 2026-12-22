@@ -94,6 +94,7 @@ namespace Graphics {
             glm::f32vec3 Rotation;
             glm::f32vec3 Scale;
             float        WhiteTip = 0.0f;
+            float        PixelRotation = 0.0f;
     	};
     
     #pragma pack(push, 1)
@@ -211,6 +212,7 @@ namespace Graphics {
         void Tint(size_t idx, glm::vec4 tintCol);
         void TintTo(size_t idx, glm::vec4 tintCol);
         void SetSpriteCrop(size_t idx, glm::vec4 region, glm::vec4 canvas);
+        void SetPixelRotation(size_t idx, float radians);
         void SetWhiteTip(size_t idx, float amount);
         void SetRatioFlags(int flags) { m_RatioFlags = flags; }
         void SetContentScale(float scale) { m_ContentScale = scale; } // Scales the whole batch around the RT center
@@ -251,7 +253,7 @@ namespace Graphics {
     	bool CreateIndexBuffer(ID3D11Device* pD3D11Device);
     	bool CreateAndUpdateSpriteInfoBuffer(ID3D11Device* pD3D11Device);
         bool CreateAndUpdateMaskInfoBuffer(ID3D11Device* pD3D11Device);
-        static VERTEX_SHADER_SPRITEINSTANCE_INFO CreateInstanceInfo(const SpriteInfo& spriteInfo, const Texture2DArrayD3D11& textureArray);
+        VERTEX_SHADER_SPRITEINSTANCE_INFO CreateInstanceInfo(const SpriteInfo& spriteInfo, const Texture2DArrayD3D11& textureArray) const;
     
         bool UpdateSpriteInstanceInfoBuffer(ID3D11DeviceContext* pD3D11DeviceContext);
     	bool UpdateVertexConstantBuffer(ID3D11DeviceContext* pD3D11DeviceContext, const VERTEX_CONSTANT_BUFFER& cBuffer);

@@ -23,6 +23,9 @@ ImVec2 MeasureGroup(int playerIndex, float screenScale, int distanceClamped, ImV
 void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, ImVec2 screenPos, float screenScale,
 	int distanceClamped, float cameraPlayerDistance);
 
+void SetClassicStyleLetters(bool classic);
+void SetClassicDarkslayerLetter(bool classic);
+
 void DrawTuningWindow(bool* open);
 	
 float GetWorldSpaceWheelHeight();

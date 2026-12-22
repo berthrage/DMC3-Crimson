@@ -1,5 +1,6 @@
 #include "DanteHUD2.hpp"
 #include "HUD2HealthLint.hpp"
+#include "../Core/Core.hpp"
 
 #include <format>
 #include <algorithm>
@@ -413,6 +414,7 @@ bool DanteHUD2::OnDraw()
 	}
 
 	ApplyStyleSwitchAnimation(saved);
+	ApplySecondaryStyleLetters(saved);
 
 	for (size_t g = 0; g < (size_t)Group_t::SIZE; g++)
 	{
@@ -480,6 +482,142 @@ bool DanteHUD2::OnDraw()
 	}
 
 	return result;
+}
+
+void DanteHUD2::AdvanceQuicksilverClock(double gameSeconds)
+{
+	HC::CompassLetters::AdvanceClock(m_QuicksilverClock, gameSeconds);
+}
+
+void DanteHUD2::SetDoppelgangerDelay(bool active, size_t delay)
+{
+	if (active && delay >= std::size(HC::CompassLetters::DoppelgangerOrbs))
+	{
+		Log("Dante HUD2: invalid Doppelganger delay %zu\n", delay);
+		return;
+	}
+	m_DoppelgangerActive = active;
+	m_DoppelgangerDelay = delay;
+}
+
+void DanteHUD2::ApplySecondaryStyleLetters(std::vector<SavedSprite>& saved)
+{
+	using namespace HC::CompassLetters;
+	using namespace HC::Sprites;
+	if (m_ThemeID != Theme_t::Colored)
+		return;
+
+	const auto styles = {
+		std::pair{ Style_t::Darkslayer, CompassSlot_t::RightSecondary },
+		std::pair{ Style_t::Quicksilver, CompassSlot_t::BottomSecondary },
+		std::pair{ Style_t::Doppleganger, CompassSlot_t::LeftSecondary } };
+
+	const auto restoreClassic = [&](Style_t style, size_t idx) {
+		const bool selected = m_ActiveStyle == style;
+		const auto& r = GetSpriteInfo(GetStyleNameInitialsSpriteID(m_ThemeID, style,
+			selected ? StyleNameInitialsVarient::Colored : StyleNameInitialsVarient::Shadowed)).RegionRect;
+		m_pSpriteBatch->SetSpriteCrop(idx, { r.L, r.T, r.R, r.B }, { 0.0f, 0.0f, 1.0f, 1.0f });
+		switch (style)
+		{
+		case Style_t::Darkslayer:
+			m_pSpriteBatch->SetOpacity(idx - 1, 0.0f);
+			break;
+		case Style_t::Quicksilver:
+			m_pSpriteBatch->SetOpacity(idx + 1, 0.0f);
+			break;
+		case Style_t::Doppleganger:
+			m_pSpriteBatch->SetOpacity(idx + 1, 0.0f);
+			m_pSpriteBatch->SetOpacity(idx + 2, 0.0f);
+			break;
+		default:
+			break;
+		}
+	};
+
+	if (m_ClassicStyleLetters)
+	{
+		for (const auto& [style, secondarySlot] : styles)
+		{
+			const bool selected = m_ActiveStyle == style;
+			const auto idx = m_SpriteIndices.GetCompassNameSlotIdx(selected ? GetStyleSlot(style) : secondarySlot);
+			restoreClassic(style, idx);
+		}
+		return;
+	}
+
+	// Match the old opaque glyph heights within their atlas cells, not the new glow bounds.
+	const auto& dims = m_pSpriteBatch->GetDims();
+	const float aspectFix = (float)dims.y / (float)dims.x;
+	for (const auto& [style, secondarySlot] : styles)
+	{
+		const bool selected = m_ActiveStyle == style;
+		const auto idx = m_SpriteIndices.GetCompassNameSlotIdx(selected ? GetStyleSlot(style) : secondarySlot);
+		if (m_ClassicDarkslayerLetter && style == Style_t::Darkslayer)
+		{
+			restoreClassic(style, idx);
+			continue;
+		}
+		glm::vec3 origin = m_pSpriteBatch->GetTranslation(idx);
+		const glm::vec3 scale = m_pSpriteBatch->GetScale(idx);
+		const float opacity = m_pSpriteBatch->GetOpacity(idx);
+		const float brightness = m_pSpriteBatch->GetBrightness(idx);
+		const glm::vec4 tint = m_pSpriteBatch->GetTint(idx);
+
+		if (m_StyleLetterOffset.x != 0.0f || m_StyleLetterOffset.y != 0.0f)
+		{
+			saved.push_back({ idx, origin, scale, opacity, brightness, tint });
+			origin += glm::vec3(m_StyleLetterOffset, 0.0f);
+			m_pSpriteBatch->TranslateTo(idx, origin);
+		}
+
+		const auto setCrop = [&](size_t layerIdx, const Layer& layer, glm::vec2 center, float height) {
+			const glm::vec4 canvas = (layer.crop - glm::vec4(center, center)) / height + 0.5f;
+			m_pSpriteBatch->SetSpriteCrop(layerIdx, layer.atlas / 4096.0f, canvas);
+		};
+		const auto setLayer = [&](size_t layerIdx, const Layer& layer, glm::vec2 center, float height,
+			glm::vec3 layerOrigin, bool visible) {
+			setCrop(layerIdx, layer, center, height);
+			m_pSpriteBatch->SetTransform(layerIdx, layerOrigin, glm::vec3(0.0f), scale);
+			m_pSpriteBatch->SetOpacity(layerIdx, visible ? opacity : 0.0f);
+			m_pSpriteBatch->SetBrightness(layerIdx, brightness);
+			m_pSpriteBatch->TintTo(layerIdx, tint);
+		};
+
+		switch (style)
+		{
+		case Style_t::Darkslayer:
+		{
+			const float height = selected ? DarkslayerSelectedHeight : 250.0f * 265.0f / 234.0f;
+			setCrop(idx, selected ? DarkslayerSelected : DarkslayerUnselected, DarkslayerCenter, height);
+			setLayer(idx - 1, selected ? SlashSelected : SlashUnselected, DarkslayerCenter, height,
+				origin, selected || m_UnselectedDarkslayerSlash);
+			break;
+		}
+		case Style_t::Quicksilver:
+		{
+			const float height = selected ? QuicksilverSelectedHeight : 228.0f * 259.0f / 233.0f;
+			setCrop(idx, selected ? QuicksilverSelected : QuicksilverUnselected, QuicksilverCenter, height);
+			const glm::vec2 offset = (QuicksilverPivot - QuicksilverCenter) * (2.0f / height);
+			const glm::vec3 pivot = origin + glm::vec3(offset.x * scale.x * aspectFix, -offset.y * scale.y, 0.0f);
+			setLayer(idx + 1, selected ? HandSelected : HandUnselected, QuicksilverPivot, height, pivot, true);
+
+			const double steps = ClockHandSteps(m_QuicksilverClock);
+			m_pSpriteBatch->SetPixelRotation(idx + 1, static_cast<float>(steps * (-6.283185307179586 / 60.0)));
+			break;
+		}
+		case Style_t::Doppleganger:
+		{
+			const float height = selected ? DoppelgangerSelectedHeight : 232.0f * 260.0f / 234.0f;
+			setCrop(idx, selected ? DoppelgangerSelected : DoppelgangerUnselected, DoppelgangerCenter, height);
+			setLayer(idx + 1, DoppelgangerGlow, DoppelgangerCenter, height, origin, m_DoppelgangerActive);
+			const auto& orbs = m_DoppelgangerActive ? DoppelgangerOrbs[m_DoppelgangerDelay] : DoppelgangerIdle;
+			setLayer(idx + 2, orbs, DoppelgangerCenter, height, origin, true);
+			break;
+		}
+		default:
+			break;
+		}
+	}
 }
 
 void DanteHUD2::ApplyStyleSwitchAnimation(std::vector<SavedSprite>& saved)
@@ -1077,6 +1215,20 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 	m_SpriteIds.clear();
 	m_SpriteIds.reserve(128);
 
+	const auto addLetter = [&](CompassSlot_t slot, Style_t style, StyleNameInitialsVarient variant) {
+		const size_t id = (size_t)GetStyleNameInitialsSpriteID(theme, style, variant);
+		const bool layered = theme == Theme_t::Colored;
+		// The batch instances start with the old glyph's descriptor, then take their own atlas crops.
+		if (layered && style == Style_t::Darkslayer)
+			m_SpriteIds.push_back(id);
+		m_CompassNameSlotIdxs[(size_t)slot] = m_SpriteIds.size();
+		m_SpriteIds.push_back(id);
+		if (layered && (style == Style_t::Quicksilver || style == Style_t::Doppleganger))
+			m_SpriteIds.push_back(id);
+		if (layered && style == Style_t::Doppleganger)
+			m_SpriteIds.push_back(id);
+	};
+
 	// Order matters here, back to front
 
 	// 1st: Center piece of the compass
@@ -1113,15 +1265,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 		{
 			if (activeStyle != Style_t::Swordmaster && activeStyle != Style_t::Darkslayer)
 			{
-				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::RightSecondary] = m_SpriteIds.size();
-
-				m_SpriteIds.push_back(
-					(size_t)GetStyleNameInitialsSpriteID(
-						theme,
-						Style_t::Darkslayer,
-						StyleNameInitialsVarient::Shadowed
-					)
-				);
+				addLetter(CompassSlot_t::RightSecondary, Style_t::Darkslayer, StyleNameInitialsVarient::Shadowed);
 
 				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::Right] = m_SpriteIds.size();
 
@@ -1135,15 +1279,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 			}
 			else if (activeStyle == Style_t::Swordmaster)
 			{
-				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::RightSecondary] = m_SpriteIds.size();
-
-				m_SpriteIds.push_back(
-					(size_t)GetStyleNameInitialsSpriteID(
-						theme,
-						Style_t::Darkslayer,
-						StyleNameInitialsVarient::Shadowed
-					)
-				);
+				addLetter(CompassSlot_t::RightSecondary, Style_t::Darkslayer, StyleNameInitialsVarient::Shadowed);
 			}
 			else if (activeStyle == Style_t::Darkslayer)
 			{
@@ -1163,15 +1299,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 		{
 			if (activeStyle != Style_t::Royalguard && activeStyle != Style_t::Quicksilver)
 			{
-				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::BottomSecondary] = m_SpriteIds.size();
-
-				m_SpriteIds.push_back(
-					(size_t)GetStyleNameInitialsSpriteID(
-						theme,
-						Style_t::Quicksilver,
-						StyleNameInitialsVarient::Shadowed
-					)
-				);
+				addLetter(CompassSlot_t::BottomSecondary, Style_t::Quicksilver, StyleNameInitialsVarient::Shadowed);
 
 				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::Bottom] = m_SpriteIds.size();
 
@@ -1185,15 +1313,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 			}
 			else if (activeStyle == Style_t::Royalguard)
 			{
-				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::BottomSecondary] = m_SpriteIds.size();
-
-				m_SpriteIds.push_back(
-					(size_t)GetStyleNameInitialsSpriteID(
-						theme,
-						Style_t::Quicksilver,
-						StyleNameInitialsVarient::Shadowed
-					)
-				);
+				addLetter(CompassSlot_t::BottomSecondary, Style_t::Quicksilver, StyleNameInitialsVarient::Shadowed);
 			}
 			else if (activeStyle == Style_t::Quicksilver)
 			{
@@ -1213,15 +1333,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 		{
 			if (activeStyle != Style_t::Gunslinger && activeStyle != Style_t::Doppleganger)
 			{
-				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::LeftSecondary] = m_SpriteIds.size();
-
-				m_SpriteIds.push_back(
-					(size_t)GetStyleNameInitialsSpriteID(
-						theme,
-						Style_t::Doppleganger,
-						StyleNameInitialsVarient::Shadowed
-					)
-				);
+				addLetter(CompassSlot_t::LeftSecondary, Style_t::Doppleganger, StyleNameInitialsVarient::Shadowed);
 
 				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::Left] = m_SpriteIds.size();
 
@@ -1235,15 +1347,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 			}
 			else if (activeStyle == Style_t::Gunslinger)
 			{
-				m_CompassNameSlotIdxs[(size_t)CompassSlot_t::LeftSecondary] = m_SpriteIds.size();
-
-				m_SpriteIds.push_back(
-					(size_t)GetStyleNameInitialsSpriteID(
-						theme,
-						Style_t::Doppleganger,
-						StyleNameInitialsVarient::Shadowed
-					)
-				);
+				addLetter(CompassSlot_t::LeftSecondary, Style_t::Doppleganger, StyleNameInitialsVarient::Shadowed);
 			}
 			else if (activeStyle == Style_t::Doppleganger)
 			{
@@ -1273,37 +1377,7 @@ void DanteHUD2::SpriteIndices::UpdateSprites(Theme_t theme, Style_t activeStyle,
 	}
 
 	// 5th: Active style initials
-	{
-		switch (activeStyle)
-		{
-		case Style_t::Trickster:
-			m_CompassNameSlotIdxs[(size_t)CompassSlot_t::Top] = m_SpriteIds.size();
-			break;
-
-		case Style_t::Swordmaster:
-		case Style_t::Darkslayer:
-			m_CompassNameSlotIdxs[(size_t)CompassSlot_t::Right] = m_SpriteIds.size();
-			break;
-
-		case Style_t::Royalguard:
-		case Style_t::Quicksilver:
-			m_CompassNameSlotIdxs[(size_t)CompassSlot_t::Bottom] = m_SpriteIds.size();
-			break;
-
-		case Style_t::Gunslinger:
-		case Style_t::Doppleganger:
-			m_CompassNameSlotIdxs[(size_t)CompassSlot_t::Left] = m_SpriteIds.size();
-			break;
-		}
-
-		m_SpriteIds.push_back(
-				(size_t)GetStyleNameInitialsSpriteID(
-				theme,
-				activeStyle,
-				StyleNameInitialsVarient::Colored
-			)
-		);
-	}
+	addLetter(GetStyleSlot(activeStyle), activeStyle, StyleNameInitialsVarient::Colored);
 
 	// 6th: Royal guard guage
 	{

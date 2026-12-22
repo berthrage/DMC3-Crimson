@@ -2,10 +2,64 @@
 
 #include "DanteHUD2.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace HUD::Dante::HC
 {
+namespace CompassLetters
+{
+struct Layer
+{
+	glm::vec4 atlas;
+	glm::vec4 crop;
+};
+
+inline constexpr Layer QuicksilverSelected{ {32, 2520, 196, 2802}, {97, 83, 261, 365} };
+inline constexpr Layer QuicksilverUnselected{ {224, 2520, 398, 2803}, {77, 83, 251, 366} };
+inline constexpr Layer HandSelected{ {224, 2840, 286, 2986}, {149, 92, 211, 238} };
+inline constexpr Layer HandUnselected{ {32, 2840, 57, 2959}, {167, 103, 192, 222} };
+inline constexpr Layer DoppelgangerSelected{ {448, 2520, 644, 2797}, {67, 69, 263, 346} };
+inline constexpr Layer DoppelgangerUnselected{ {672, 2520, 884, 2813}, {80, 77, 292, 370} };
+inline constexpr Layer DoppelgangerOrbs[] = {
+	{ {608, 2840, 667, 2965}, {97, 128, 156, 253} },
+	{ {528, 2840, 587, 2965}, {97, 128, 156, 253} },
+	{ {448, 2840, 507, 2965}, {97, 128, 156, 253} },
+};
+inline constexpr Layer DoppelgangerIdle{ {688, 2840, 747, 2965}, {97, 128, 156, 253} };
+inline constexpr Layer DoppelgangerGlow{ {768, 2840, 917, 3044}, {27, 84, 176, 288} };
+inline constexpr Layer DarkslayerSelected{ {960, 2520, 1150, 2815}, {90, 62, 280, 357} };
+inline constexpr Layer DarkslayerUnselected{ {1184, 2520, 1366, 2807}, {82, 72, 264, 359} };
+inline constexpr Layer SlashSelected{ {960, 2840, 1269, 2991}, {28, 138, 337, 289} };
+inline constexpr Layer SlashUnselected{ {960, 3016, 1269, 3167}, {28, 138, 337, 289} };
+
+// All layers keep their positions from the 369x381 source canvas.
+inline constexpr glm::vec2 QuicksilverCenter{ 178.5f, 219.0f };
+inline constexpr glm::vec2 QuicksilverPivot{ 179.5f, 209.5f };
+inline constexpr glm::vec2 DoppelgangerCenter{ 165.0f, 207.0f };
+inline constexpr glm::vec2 DarkslayerCenter{ 185.0f, 210.0f };
+
+// Old opaque glyph heights within the new crops.
+inline constexpr float QuicksilverSelectedHeight = 226.0f * 316.0f / 303.0f;
+inline constexpr float DoppelgangerSelectedHeight = 230.0f * 316.0f / 301.0f;
+inline constexpr float DarkslayerSelectedHeight = 248.0f * 316.0f / 297.0f;
+
+inline void AdvanceClock(double& clock, double gameSeconds)
+{
+	clock += gameSeconds;
+	if (clock >= 61.0)
+		clock = 1.0 + std::fmod(clock - 1.0, 60.0);
+}
+
+inline double ClockHandSteps(double clock)
+{
+	const double tick = std::floor(clock);
+	const double snapRemaining = 1.0 - std::min((clock - tick) / 0.06, 1.0);
+	return tick < 1.0 ? 0.0 : tick - snapRemaining * snapRemaining * snapRemaining;
+}
+}
+
 namespace Sprites 
 {
 struct SpriteInfo_t

@@ -5419,6 +5419,10 @@ static ImVec2 DanteHUD2Origin(int view, const DanteHUD2Layout& layout) {
 
 static bool s_DanteHUD2FreezeValues = false;
 static float s_DanteHUD2InactiveStyleLetterBrightness = HUD::Dante::DanteHUD2::kDefaultInactiveStyleLetterBrightness;
+static bool s_DanteHUD2UnselectedDarkslayerSlash = false;
+static bool s_DanteHUD2ClassicStyleLetters = false;
+static bool s_DanteHUD2ClassicDarkslayerLetter = false;
+static glm::vec2 s_DanteHUD2StyleLetterOffset = HUD::Dante::DanteHUD2::kDefaultStyleLetterOffset;
 static bool s_DanteHUD2ForceVisible = false;
 static bool s_DanteHUD2ShowBounds = false;
 
@@ -5581,6 +5585,10 @@ static void DanteHUD2RenderView(int view) {
 		DanteHUD2UpdateFromActor(instance, view, actor);
 	}
 	hud.SetInactiveStyleLetterBrightness(s_DanteHUD2InactiveStyleLetterBrightness);
+	hud.SetUnselectedDarkslayerSlash(s_DanteHUD2UnselectedDarkslayerSlash);
+	hud.SetClassicStyleLetters(s_DanteHUD2ClassicStyleLetters);
+	hud.SetClassicDarkslayerLetter(s_DanteHUD2ClassicDarkslayerLetter);
+	hud.SetStyleLetterOffset(s_DanteHUD2StyleLetterOffset);
 	hud.SetCompassSmokeColor(activeCrimsonConfig.CrimsonHudAddons.compassSmokeMatchesStyleColor
 		? DanteHUD2StyleColor(instance.lastAppliedStyle)
 		: glm::vec4(252.0f / 255.0f, 43.0f / 255.0f, 51.0f / 255.0f, 1.0f));
@@ -6688,6 +6696,18 @@ void DanteHUD2TuningWindow(bool* open) {
 	if (ImGui::IsItemHovered()) {
 		ImGui::SetTooltip("%.2f = default, 1.00 = no adjustment. The selected style letter is unaffected.", HUD::Dante::DanteHUD2::kDefaultInactiveStyleLetterBrightness);
 	}
+	ImGui::Checkbox("Show unselected Darkslayer slash (Dante)", &s_DanteHUD2UnselectedDarkslayerSlash);
+	if (ImGui::Checkbox("Use old Qs/Dg/Ds letters (Dante)", &s_DanteHUD2ClassicStyleLetters)) {
+		CrimsonMultiplayerBars::SetClassicStyleLetters(s_DanteHUD2ClassicStyleLetters);
+	}
+	if (ImGui::Checkbox("Keep old Ds letter (Dante)", &s_DanteHUD2ClassicDarkslayerLetter)) {
+		CrimsonMultiplayerBars::SetClassicDarkslayerLetter(s_DanteHUD2ClassicDarkslayerLetter);
+	}
+	ImGui::SliderFloat2("New style letters offset X/Y (Dante)", &s_DanteHUD2StyleLetterOffset.x, -0.25f, 0.25f, "%.3f");
+	ImGui::SameLine();
+	if (ImGui::Button("Reset##styleLetterOffset")) {
+		s_DanteHUD2StyleLetterOffset = HUD::Dante::DanteHUD2::kDefaultStyleLetterOffset;
+	}
 	ImGui::Separator();
 	if (ImGui::CollapsingHeader("Hybrid Weapon Wheel view")) {
 		ImGui::TextWrapped("Hybrid Weapon Wheel view size, horizontal pair spacing, shared-camera MP spacing, strip Y offset, radial hold delay, fade delay and fade-out duration, plus per-weapon icon rotation offsets in degrees for both the linear and radial wheels. Shared by every wheel for this session.");
@@ -7012,6 +7032,15 @@ static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerAct
 
 static void DanteHUD2UpdateFromActor(DanteHUD2Instance& instance, int view, byte8* actorAddr) {
 	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
+
+	const bool cloneActive = mainActorData.cloneActorBaseAddr &&
+		(mainActorData.doppelganger || mainActorData.cloneStatus == CLONE_STATUS::ACTIVE);
+	instance.hud->SetDoppelgangerDelay(cloneActive, mainActorData.cloneRate);
+	if (InGame() && !g_inGUIPause && !g_inGameCutscene) {
+		const bool quicksilverActive = mainActorData.quicksilver && mainActorData.quicksilverStage == QUICKSILVER_STAGE::ON;
+		const float clockSpeed = quicksilverActive ? activeCrimsonGameplay.Cheats.Speed.quicksilverEnemy : GetCurrentGameSpeed();
+		instance.hud->AdvanceQuicksilverClock(static_cast<double>(CrimsonClock::DeltaTime()) * clockSpeed);
+	}
 
 	const int displayStyle = CrimsonDarkslayer::GetDisplayStyle(mainActorData);
 	if (displayStyle != instance.lastAppliedStyle) {
