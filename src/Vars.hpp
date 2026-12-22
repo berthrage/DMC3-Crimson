@@ -153,7 +153,7 @@ enum {
     MIRAGE_TRIGGER,
 
     SPRINT,
-    RISING_SUN_AIR_TAUNT,
+    SHOOTING_STAR_AIR_TAUNT,
     SUMMON_SWORDS_LEVEL_4,
     STORM_SWORDS_MODDED,
     MOD_COUNT,
@@ -4146,7 +4146,9 @@ public:
 	float jdcMaxHeightDiff; //0x0148
 	char pad_014C[68]; //0x014C
 	float rainstormPop; //0x0190
-	char pad_0194[696]; //0x0194
+	char pad_0194[0xAC]; //0x0194
+	float summonedSwordCollideDelay; //0x240
+	char pad_0244[0x208]; //0x244
 }; //Size: 0x044C
 
 static_assert(offsetof(CharSettings2, attackTurnSpeed) == 0x0);
@@ -4162,6 +4164,7 @@ static_assert(offsetof(CharSettings2, jdcMaxRange) == 0x140);
 static_assert(offsetof(CharSettings2, jdcDefaultDistance) == 0x144);
 static_assert(offsetof(CharSettings2, jdcMaxHeightDiff) == 0x148);
 static_assert(offsetof(CharSettings2, rainstormPop) == 0x190);
+static_assert(offsetof(CharSettings2, summonedSwordCollideDelay) == 0x240);
 
 class DamageData {
 public:
@@ -5522,6 +5525,103 @@ static_assert(offsetof(CPl000Shl10eActor, travelVelocity) == 0x4A0);
 static_assert(offsetof(CPl000Shl10eActor, travelTime) == 0x4B0);
 static_assert(offsetof(CPl000Shl10eActor, delayToInitTravel) == 0x4B8);
 static_assert(offsetof(CPl000Shl10eActor, playerActorAddr) == 0x4C0);
+
+class CPl021Shl01Actor { // SummonedSwordShl
+public:
+    _(8);
+    uint8 aliveStatus; // 0x08
+    uint8 formation; // 0x09
+    uint8 travelState; // 0x0A
+    _(9);
+    float speedScale; // 0x14
+    _(4);
+    uint32 field1C; // 0x1C
+    _(0x28);
+    uintptr_t itselfBaseAddr; // 0x48
+    _(0x10);
+    uintptr_t shlVfTable; // 0x60
+    _(0xC);
+    uint32 field74; // 0x74
+    uint32 characterId; // 0x78
+    _(4);
+    vec4 position; // 0x80
+    _(0x24);
+    float facingAngle; // 0xB4
+    _(8);
+    uint16 rotation; // 0xC0
+    _(0x7E);
+    vec4 direction; // 0x140
+    _(0x10);
+    float speed; // 0x160
+    _(0x6C);
+    float matrix[16]; // 0x1D0
+    float collisionScale[4]; // 0x210
+    CollisionDataActor collision; // 0x220
+    CollisionRecord records[2]; // 0x4B0
+    _(8);
+    CollisionShape shapes[2]; // 0x4C0
+    byte8* playerActorAddr; // 0x560
+    _(0x840);
+    uint32 slot; // 0xDA8
+    uint32 spawnFormation; // 0xDAC
+    uint32 hitFlags; // 0xDB0
+    int32 collisionPause; // 0xDB4
+    uint32 hitCheckEnabled; // 0xDB8
+    _(4);
+    vec4 targetPosition; // 0xDC0
+    float lifetime; // 0xDD0
+    float postWait; // 0xDD4
+    _(0x10);
+    uint8 startGate; // 0xDE8
+    uint8 visibleRequest; // 0xDE9
+    uint8 collisionOn; // 0xDEA
+    uint8 fieldDEB; // 0xDEB
+    uint8 fieldDEC; // 0xDEC
+    uint8 hasTarget; // 0xDED
+    uint8 targetCached; // 0xDEE
+    uint8 fieldDEF; // 0xDEF
+    uint16 forwardAngle; // 0xDF0
+    uint8 levelByte; // 0xDF2
+    uint8 targetIndex; // 0xDF3
+    _(2);
+    uint8 stageProbeEnabled; // 0xDF6
+    _(9);
+};
+
+static_assert(offsetof(CPl021Shl01Actor, aliveStatus) == 0x08);
+static_assert(offsetof(CPl021Shl01Actor, formation) == 0x09);
+static_assert(offsetof(CPl021Shl01Actor, travelState) == 0x0A);
+static_assert(offsetof(CPl021Shl01Actor, speedScale) == 0x14);
+static_assert(offsetof(CPl021Shl01Actor, itselfBaseAddr) == 0x48);
+static_assert(offsetof(CPl021Shl01Actor, shlVfTable) == 0x60);
+static_assert(offsetof(CPl021Shl01Actor, position) == 0x80);
+static_assert(offsetof(CPl021Shl01Actor, facingAngle) == 0xB4);
+static_assert(offsetof(CPl021Shl01Actor, rotation) == 0xC0);
+static_assert(offsetof(CPl021Shl01Actor, direction) == 0x140);
+static_assert(offsetof(CPl021Shl01Actor, direction) + offsetof(vec4, z) == 0x148);
+static_assert(offsetof(CPl021Shl01Actor, speed) == 0x160);
+static_assert(offsetof(CPl021Shl01Actor, matrix) == 0x1D0);
+static_assert(offsetof(CPl021Shl01Actor, collisionScale) == 0x210);
+static_assert(offsetof(CPl021Shl01Actor, collision) == 0x220);
+static_assert(offsetof(CPl021Shl01Actor, records) == 0x4B0);
+static_assert(offsetof(CPl021Shl01Actor, shapes) == 0x4C0);
+static_assert(offsetof(CPl021Shl01Actor, playerActorAddr) == 0x560);
+static_assert(offsetof(CPl021Shl01Actor, slot) == 0xDA8);
+static_assert(offsetof(CPl021Shl01Actor, spawnFormation) == 0xDAC);
+static_assert(offsetof(CPl021Shl01Actor, hitFlags) == 0xDB0);
+static_assert(offsetof(CPl021Shl01Actor, collisionPause) == 0xDB4);
+static_assert(offsetof(CPl021Shl01Actor, hitCheckEnabled) == 0xDB8);
+static_assert(offsetof(CPl021Shl01Actor, targetPosition) == 0xDC0);
+static_assert(offsetof(CPl021Shl01Actor, lifetime) == 0xDD0);
+static_assert(offsetof(CPl021Shl01Actor, postWait) == 0xDD4);
+static_assert(offsetof(CPl021Shl01Actor, startGate) == 0xDE8);
+static_assert(offsetof(CPl021Shl01Actor, visibleRequest) == 0xDE9);
+static_assert(offsetof(CPl021Shl01Actor, collisionOn) == 0xDEA);
+static_assert(offsetof(CPl021Shl01Actor, hasTarget) == 0xDED);
+static_assert(offsetof(CPl021Shl01Actor, forwardAngle) == 0xDF0);
+static_assert(offsetof(CPl021Shl01Actor, levelByte) == 0xDF2);
+static_assert(offsetof(CPl021Shl01Actor, stageProbeEnabled) == 0xDF6);
+static_assert(sizeof(CPl021Shl01Actor) == 0xE00);
 
 struct EnemyActorData : ActorDataBase {
 	_(152);
@@ -7117,7 +7217,6 @@ struct CrimsonPlayerData {
     MoveGravityTweak skyDanceTweak;
     MoveGravityTweak ebonyIvoryTweak;
     MoveGravityTweak lunarPhaseTweak;
-    MoveGravityTweak airTauntRisingSunTweak;
     bool inRisingStar = false;
     bool inYamatoHighTime = false;
     DarkslayerState darkslayer;
@@ -7126,8 +7225,6 @@ struct CrimsonPlayerData {
     float roseSpawnTimer = 0;
     bool roseSpawnInProgress = false;
     bool roseSpawnFired = false;
-    bool inAirTauntRisingSun = false;
-    bool lastInAirTauntRisingSun = false;
     bool inAirLunarPhase = false;
     bool inAirTornado = false;
     EffekseerHandle yamatoGroundedHighTimeHandle;
@@ -7205,7 +7302,6 @@ struct CrimsonPlayerData {
 	MoveGravityTweak skyDanceTweakClone;
     MoveGravityTweak ebonyIvoryTweakClone;
     MoveGravityTweak lunarPhaseTweakClone;
-    MoveGravityTweak airTauntRisingSunTweakClone;
     bool inRisingStarClone = false;
 	bool inYamatoHighTimeClone = false;
     DarkslayerState darkslayerClone;
@@ -7214,8 +7310,6 @@ struct CrimsonPlayerData {
     float roseSpawnTimerClone = 0;
     bool roseSpawnInProgressClone = false;
     bool roseSpawnFiredClone = false;
-    bool inAirTauntRisingSunClone = false;
-    bool lastInAirTauntRisingSunClone = false;
 	bool inAirTornadoClone = false;
     bool inAirLunarPhaseClone = false;
     EffekseerHandle yamatoGroundedHighTimeHandleClone;

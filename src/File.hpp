@@ -46,6 +46,7 @@ extern byte8* newBackslide_pl000_00_19;
 extern byte8* newCrimsonHUD1_0_id_100;
 extern byte8* newCrimsonHUD1_0_id_100V;
 extern byte8* newAirTauntRose_pl000_00_4;
+extern byte8* newVAirTaunt_pl021_00_3;
 
 void File_UpdateFileData(FileData& fileData, uint16 cacheFileIndex);
 

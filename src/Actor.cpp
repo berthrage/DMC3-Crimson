@@ -12,6 +12,7 @@
 #include "Core/Core.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonShootingStar.hpp"
 #include "CrimsonYamato.hpp"
 #include "Internal.hpp"
 #include "Memory.hpp"
@@ -1098,8 +1099,6 @@ return false;
 bool IsMeleeWeaponReady(PlayerActorData& actorData, uint8 weapon) {
     auto playerIndex = actorData.newPlayerIndex;
     auto entityIndex = actorData.newEntityIndex;
-    auto& inAirTauntRisingSun = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inAirTauntRisingSun :
-        crimsonPlayer[playerIndex].inAirTauntRisingSunClone;
     auto& inRisingStar = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inRisingStar :
         crimsonPlayer[playerIndex].inRisingStarClone;
     static bool inRepurposedRisingSun[PLAYER_COUNT][ENTITY_COUNT] = { false };
@@ -1179,7 +1178,13 @@ bool IsMeleeWeaponReady(PlayerActorData& actorData, uint8 weapon) {
                 }
             }
         } else {
-            if (inRisingStar || inAirTauntRisingSun) {
+            if (CrimsonShootingStar::IsWeaponModelActive(actorData)) {
+                if (weapon < WEAPON::YAMATO_VERGIL) {
+                    return false;
+                }
+                return actorData.activeMeleeWeaponIndex == (weapon - WEAPON::YAMATO_VERGIL);
+            }
+            if (inRisingStar) {
                 inRepurposedRisingSun[playerIndex][entityIndex] = true;
             } else if (inRepurposedRisingSun[playerIndex][entityIndex] && 
                 actorData.action != ACTION_VERGIL::BEOWULF_RISING_SUN) {
@@ -5133,6 +5138,12 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
     CrimsonGameplay::CharSwitchTeleportController(actorBaseAddr);
     CrimsonGameplay::UpdateCrimsonPlayerData();
     CrimsonGameplay::EcstasyLockController(actorBaseAddr);
+    CrimsonShootingStar::Update(actorBaseAddr);
+    if (actorData.character == CHARACTER::VERGIL && actorData.cloneActorBaseAddr) {
+        // Mirage clone never comes through here on its own
+        CrimsonAnimation::Update(actorData.cloneActorBaseAddr);
+        CrimsonShootingStar::Update(actorData.cloneActorBaseAddr);
+    }
     CrimsonPatches::DisableHeightRestriction(activeCrimsonGameplay.Gameplay.General.disableHeightRestriction);
     CrimsonPatches::ImprovedBufferedReversals(activeCrimsonGameplay.Gameplay.General.improvedBufferedReversals);
     CrimsonPatches::IncreasedJCSpheres(activeCrimsonGameplay.Gameplay.General.increasedJCSpheres);
@@ -5149,7 +5160,6 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
     CrimsonGameplay::VergilYamatoHighTime(actorBaseAddr);
 	CrimsonGameplay::VergilJudgementCutRework(actorBaseAddr);
     CrimsonGameplay::VergilAirRisingSun(actorBaseAddr);
-    CrimsonGameplay::VergilAirTauntRisingSunDetection(actorBaseAddr);
     CrimsonGameplay::VergilDownertia(actorBaseAddr);
     CrimsonGameplay::VergilRoundTripDuration(actorBaseAddr);
     CrimsonGameplay::LastEventStateQueue(actorBaseAddr);
@@ -9931,8 +9941,6 @@ void UpdateActorSpeed(byte8* baseAddr) {
                     crimsonPlayer[playerIndex].actionTimerClone;
                 auto& inRisingStar = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inRisingStar :
                     crimsonPlayer[playerIndex].inRisingStarClone;
-                auto& inAirTauntRisingSun = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inAirTauntRisingSun :
-                    crimsonPlayer[playerIndex].inAirTauntRisingSunClone;
                 auto* vergilMoves = (actorData.newEntityIndex == 0) ? &crimsonPlayer[playerIndex].vergilMoves :
                     &crimsonPlayer[playerIndex].vergilMovesClone;
 
@@ -10076,7 +10084,7 @@ void UpdateActorSpeed(byte8* baseAddr) {
                     if (actorData.character == CHARACTER::VERGIL &&
                         actorData.action == ACTION_VERGIL::BEOWULF_RISING_SUN &&
                         (actionTimer < 0.3f) && !inRisingStar && actorData.newAirRisingSunCount >= 1 &&
-                        (!vergilMoves->startingRisingSunFromGround || inAirTauntRisingSun)) {
+                        !vergilMoves->startingRisingSunFromGround) {
                         value *= (activeCrimsonGameplay.Cheats.Speed.human + 2.4f);
                     } else {
                         value *= (activeCrimsonGameplay.Cheats.Speed.human);
@@ -10138,7 +10146,7 @@ void UpdateActorSpeed(byte8* baseAddr) {
                             value *= (activeCrimsonGameplay.Cheats.Speed.dTVergil[devilIndex] + 0.8f);
                         } else if (actorData.action == ACTION_VERGIL::BEOWULF_RISING_SUN &&
                             (actionTimer < 0.3f) && !inRisingStar && actorData.newAirRisingSunCount >= 1
-                            && (!vergilMoves->startingRisingSunFromGround || inAirTauntRisingSun)) {
+                            && !vergilMoves->startingRisingSunFromGround) {
                             value *= (activeCrimsonGameplay.Cheats.Speed.dTVergil[devilIndex] + 2.4f);
                         } else {
                             value *= (activeCrimsonGameplay.Cheats.Speed.dTVergil[devilIndex]);
@@ -15176,6 +15184,7 @@ void EventCreateMainActor(byte8* actorBaseAddr) {
 
     // Old actors are gone; their clips and archive swaps must not write into the new ones.
     CrimsonAnimation::Reset();
+    CrimsonShootingStar::Reset();
 
     if (!activeConfig.Actor.enable) {
         return;

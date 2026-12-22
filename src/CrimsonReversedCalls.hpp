@@ -29,8 +29,15 @@ namespace CrimsonReversedCalls {
 	// Returns the slot's metadata, 0 when there's no free slot. lifetime -1 holds it until we expire it ourselves.
 	extern uintptr_t CollisionSpawnSlotJoints_sub_14005C630(uintptr_t collisionDataStruct, int record, int lifetime, uintptr_t joints);
 	extern void CollisionSlotExpire_sub_14005C3F0(uintptr_t collisionDataStruct, int slot);
+	extern void CollisionSelectDamageData_sub_14005C840(uintptr_t collisionDataStruct, int index);
+	extern void CollisionRegisterGroup_sub_14005C870(uintptr_t collisionDataStruct);
+	// Clips end in place to the first polygon on the way from origin; both 16-byte aligned float[4], w = 1.
+	extern bool CollisionRaycastSegment_sub_14005FEC0(uintptr_t collision, float* endInOut, float* origin);
+	extern void CollisionSetLayer_sub_14005EBC0(uintptr_t collision, int layer);
 	extern uintptr_t SetJDCPosition_sub_1401DC1A0(uintptr_t posPtr, uintptr_t matrixPtr, uintptr_t playerActorAddr, uint8 a4);
 	extern uintptr_t SpawnJDCShl_sub_1401DC320(uintptr_t shlAddr);
+	extern uintptr_t SummonedSwordSpawn_sub_1401DA910(uintptr_t playerActorAddr, int formation, int slot, uint8 levelByte);
+	extern void SummonedSwordEndTravel_sub_1401DB1B0(uintptr_t shlActorAddr);
 	extern uintptr_t PlayVFX_sub_1402E7CA0(int group, uint16 index, uintptr_t matrixPtr, int a4);
 	extern uintptr_t PlaySFXWithPos_ByType_sub_140339930(uintptr_t fileAddr, uint32 index, uintptr_t posPtr, uint32 type);
 	// Menu / UI SE. The function is also detoured in CrimsonMenuAnimation, calling the address goes through it.
@@ -46,6 +53,8 @@ namespace CrimsonReversedCalls {
 	extern uint32 CPlGetMotionStatus_sub_1401EEF00(uintptr_t playerActorAddr, uint32 part);
 	// Advances both body part motion players one frame, returns 4 when the clip finished
 	extern uint32 CPlUpdateMotion_sub_1401EF8E0(uintptr_t playerActorAddr);
+	// Same call the game uses to queue JUMP_CANCEL (0x21) after a successful enemy step
+	extern void CPlRequestEvent_sub_1401E09D0(uintptr_t playerActorAddr, uint32 event);
 	extern void CPlSetEvent_sub_1401E0A20(uintptr_t playerActorAddr, uint32 event);
 	extern void TriggerCPlayerGravity_sub_1401FB300(uintptr_t playerActorAddr, uint16 angle, float a3 = 0.0f);
 	extern void ApplyNewYInertiaCPl_sub_1401FD110(uintptr_t playerActorAddr, int index, float newYinertia, float newYInertiaMult);

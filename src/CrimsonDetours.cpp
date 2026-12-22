@@ -37,6 +37,7 @@
 #include "Internal.hpp"
 #include "CrimsonDetours.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonShootingStar.hpp"
 #include "CrimsonSDL.hpp"
 #include "CrimsonVibration.hpp"
 #include <cstring>
@@ -145,6 +146,7 @@ bool g_JudgementCutVFXHookReady = false;
 		std::uint64_t g_EnableAirTaunt_ReturnAddr;
 		std::uint64_t g_EnableAirTaunt_ConditionalAddr;
 		std::uint64_t g_EnableAirTaunt_ConditionalAddr2;
+		std::uint64_t g_EnableAirTaunt_ForceAddr;
 		void EnableAirTauntDetour();
 
 		// SetAirTaunt
@@ -152,7 +154,48 @@ bool g_JudgementCutVFXHookReady = false;
 		std::uint64_t g_SetAirTaunt_Call;
 		void SetAirTauntDetour();
 		void* g_SetAirTauntEcstasyCheckCall;
-		void* g_SetAirTauntATRisingSunCheckCall;
+		void* g_SetAirTauntShootingStarCheckCall;
+		void* g_EnableAirTauntShootingStarCheckCall;
+
+		// Shooting Star
+		std::uint64_t g_ShootingStarRavePerFrame_ReturnAddr;
+		std::uint64_t g_ShootingStarRavePerFrame_SkipAddr;
+		void* g_ShootingStarRavePerFrameCheckCall;
+		std::uint64_t g_ShootingStarRaveVfx_ReturnAddr;
+		std::uint64_t g_ShootingStarRaveVfx_Call;
+		void* g_ShootingStarRaveVfxCheckCall;
+		std::uint64_t g_ShootingStarYamatoCall_Trampoline;
+		std::uint64_t g_ShootingStarYamatoCall_ContinueAddr;
+		void* g_ShootingStarYamatoCallCheckCall;
+		std::uint64_t g_ShootingStarFall_ReturnAddr;
+		std::uint64_t g_ShootingStarFall_Call;
+		void* g_ShootingStarFallPrepareCall;
+		std::uint64_t g_ShootingStarRaveAnim_ReturnAddr;
+		std::uint64_t g_ShootingStarRaveAnim_Call;
+		void* g_ShootingStarRaveAnimCheckCall;
+		std::uint64_t g_ShootingStarStartX_ReturnAddr;
+		std::uint64_t g_ShootingStarStartX_Call;
+		void* g_ShootingStarStartXCheckCall;
+		std::uint64_t g_ShootingStarStartY_ReturnAddr;
+		std::uint64_t g_ShootingStarStartY_Call;
+		void* g_ShootingStarStartYCheckCall;
+		std::uint64_t g_ShootingStarTravel_ReturnAddr;
+		void* g_ShootingStarTravelCheckCall;
+		std::uint64_t g_ShootingStarCollisionSpawn_ReturnAddr;
+		void* g_ShootingStarCollisionSpawnCheckCall;
+		std::uint64_t g_ShootingStarInertiaZero_ReturnAddr;
+		std::uint64_t g_ShootingStarInertiaZero_SkipAddr;
+		void* g_ShootingStarInertiaZeroCheckCall;
+		void ShootingStarRavePerFrameDetour();
+		void ShootingStarRaveVfxDetour();
+		void ShootingStarYamatoCallDetour();
+		void ShootingStarFallTransitionDetour();
+		void ShootingStarRaveAnimDetour();
+		void ShootingStarStartXDetour();
+		void ShootingStarStartYDetour();
+		void ShootingStarTravelDetour();
+		void ShootingStarCollisionSpawnDetour();
+		void ShootingStarInertiaZeroDetour();
 
 		// Sky Launch Detours (deprecated since 0.6, Dante's air taunt is now Ecstasy)
 		// SkyLaunchForceRelease 
@@ -619,6 +662,7 @@ bool g_JudgementCutVFXHookReady = false;
 
 		// FasterSummonedSwords
 		std::uint64_t g_FasterSummonedSwords_ReturnAddr;
+		void* g_FasterSummonedSwordsShootingStarCheckCall;
 		void FasterSummonedSwordsDetour();
 
 		// SummonedSwordsFormationShortcuts
@@ -1054,10 +1098,6 @@ bool CheckEcstasyAirTauntEnabled(uintptr_t playerAddr) {
 	CrimsonAnimation::SwapArchive((byte8*)playerAddr, MOTION_GROUP_DANTE::CERBERUS, newAirTauntRose_pl000_00_4,
 		{ ACTION_DANTE::CERBERUS_SWING });
 	return true;
-}
-
-bool CheckAirTauntRisingSunEnabled() {
-	return activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::RISING_SUN_AIR_TAUNT];
 }
 
 uint16 ActorCameraDirectionToEnemyCameraDirection(PlayerActorData& actorData) {
@@ -1856,7 +1896,7 @@ bool CheckIfCanExecuteAction(uintptr_t playerAddr, uint32 event) {
 
 	// Here we can block certain actions from being performed.
 
-	if (CrimsonGameplay::IsEcstasyLocked(actorData)) {
+	if (CrimsonGameplay::IsEcstasyLocked(actorData) || CrimsonShootingStar::IsLocked(actorData)) {
 		return false;
 	}
 
@@ -1895,6 +1935,7 @@ bool CheckIfInAirLunarPhase(uintptr_t playerAddr) {
 
 bool CheckIfInAirTauntRose(uintptr_t playerAddr) {
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
+	if (actorData.character == CHARACTER::VERGIL) return CrimsonShootingStar::IsInSwing(actorData);
 	if (actorData.character != CHARACTER::DANTE) return false;
 	auto playerIndex = actorData.newPlayerIndex;
 	auto& inAirTauntRose = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[actorData.newPlayerIndex].inAirTauntRose
@@ -1917,7 +1958,8 @@ bool ScreenShakeCheck(uintptr_t playerAddr, uint8 preset) {
 }
 
 bool CheckIfInEcstasySwing(uintptr_t playerAddr) {
-	return CrimsonGameplay::IsInEcstasySwing(*reinterpret_cast<PlayerActorData*>(playerAddr));
+	return CrimsonGameplay::IsInEcstasySwing(*reinterpret_cast<PlayerActorData*>(playerAddr)) ||
+		CrimsonShootingStar::IsInSwing(*reinterpret_cast<PlayerActorData*>(playerAddr));
 }
 
 // Called from the swing detour once the Air Taunt Rose state is confirmed.
@@ -2180,9 +2222,116 @@ static void __fastcall CutsceneLetterboxDetour(void* settings) {
 	reinterpret_cast<DrawLetterboxFn>(trampoline_raw)(settings);
 }
 
+static void InitShootingStarDetours() {
+	using namespace Utility;
+
+	// From ExecuteYamatoRave1Move_sub_14021BDE0:
+	// dmc3.exe+21BF54 - 0F B6 83 C6 39 00 00 - movzx eax, byte ptr [rbx+39C6h]
+	static std::unique_ptr<Detour_t> ravePerFrameHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21BF54, &ShootingStarRavePerFrameDetour, 7);
+	g_ShootingStarRavePerFrame_ReturnAddr = ravePerFrameHook->GetReturnAddress();
+	g_ShootingStarRavePerFrame_SkipAddr = (uintptr_t)appBaseAddr + 0x21BF7E;
+	g_ShootingStarRavePerFrameCheckCall = &CrimsonShootingStar::OnYamatoRavePerFrame;
+	if (!ravePerFrameHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook Rave 1 per-frame strip");
+	}
+
+	// dmc3.exe+21BF3F - E8 5C 3E FC FF - call CPlFallTransition_sub_1401DFDA0
+	static std::unique_ptr<Detour_t> fallTransitionHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21BF3F, &ShootingStarFallTransitionDetour, 5);
+	g_ShootingStarFall_ReturnAddr = fallTransitionHook->GetReturnAddress();
+	g_ShootingStarFall_Call = (uintptr_t)appBaseAddr + 0x1DFDA0;
+	g_ShootingStarFallPrepareCall = &CrimsonShootingStar::PrepareFallTransition;
+	if (!fallTransitionHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook fall transition");
+	}
+
+	// dmc3.exe+21BFF1 - call PlayAnimation_sub_1401EFB90
+	static std::unique_ptr<Detour_t> raveAnimHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21BFF1, &ShootingStarRaveAnimDetour, 5);
+	g_ShootingStarRaveAnim_ReturnAddr = raveAnimHook->GetReturnAddress();
+	g_ShootingStarRaveAnim_Call = (uintptr_t)appBaseAddr + 0x1EFB90;
+	g_ShootingStarRaveAnimCheckCall = &CrimsonShootingStar::OnYamatoRaveAnimStart;
+	if (!raveAnimHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook Rave 1 animation");
+	}
+
+	// dmc3.exe+21C040 - E8 0B 10 FE FF - call ApplyNewXInertiaCPl_sub_1401FD050
+	static std::unique_ptr<Detour_t> startXHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21C040, &ShootingStarStartXDetour, 5);
+	g_ShootingStarStartX_ReturnAddr = startXHook->GetReturnAddress();
+	g_ShootingStarStartX_Call = (uintptr_t)appBaseAddr + 0x1FD050;
+	g_ShootingStarStartXCheckCall = &CrimsonShootingStar::OnYamatoRaveStartX;
+	if (!startXHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook X inertia");
+	}
+
+	// dmc3.exe+21C062 - E8 A9 10 FE FF - call ApplyNewYInertiaCPl_sub_1401FD110
+	static std::unique_ptr<Detour_t> startYHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21C062, &ShootingStarStartYDetour, 5);
+	g_ShootingStarStartY_ReturnAddr = startYHook->GetReturnAddress();
+	g_ShootingStarStartY_Call = (uintptr_t)appBaseAddr + 0x1FD110;
+	g_ShootingStarStartYCheckCall = &CrimsonShootingStar::OnYamatoRaveStartY;
+	if (!startYHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook Y inertia");
+	}
+
+	// dmc3.exe+21C0C6 - 48 8B 07 - mov rax, [rdi]
+	// dmc3.exe+21C0C9 - 41 B0 01 - mov r8b, 1
+	static std::unique_ptr<Detour_t> yamatoCallHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21C0C6, &ShootingStarYamatoCallDetour, 0);
+	g_ShootingStarYamatoCallCheckCall = &CrimsonShootingStar::IsActiveByAddress;
+	g_ShootingStarYamatoCall_ContinueAddr = (uintptr_t)appBaseAddr + 0x21C0DB;
+	if (!yamatoCallHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook Yamato weapon call");
+	} else {
+		g_ShootingStarYamatoCall_Trampoline = (uintptr_t)yamatoCallHook->GetTrampoline();
+	}
+
+	// dmc3.exe+21C167 - E8 C4 FD E6 FF - call PlayVFX2_sub_14008BF30
+	static std::unique_ptr<Detour_t> vfxHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21C167, &ShootingStarRaveVfxDetour, 5);
+	g_ShootingStarRaveVfx_ReturnAddr = vfxHook->GetReturnAddress();
+	g_ShootingStarRaveVfx_Call = (uintptr_t)appBaseAddr + 0x8BF30;
+	g_ShootingStarRaveVfxCheckCall = &CrimsonShootingStar::IsActiveByAddress;
+	if (!vfxHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook Rave 1 VFX");
+	}
+
+	// dmc3.exe+1DB6A0 - CPl021Shl01SummonedSwordTravel_sub_1401DB6A0
+	static std::unique_ptr<Detour_t> travelHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1DB6A0, &ShootingStarTravelDetour, 0);
+	g_ShootingStarTravelCheckCall = &CrimsonShootingStar::OnSummonedSwordTravel;
+	if (!travelHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook Summoned Sword travel");
+	}
+	g_ShootingStarTravel_ReturnAddr = travelHook->GetReturnAddress();
+
+	// dmc3.exe+5C630 - CollisionSpawnSlotJoints_sub_14005C630
+	static std::unique_ptr<Detour_t> collisionSpawnHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x5C630, &ShootingStarCollisionSpawnDetour, 0);
+	g_ShootingStarCollisionSpawnCheckCall = &CrimsonShootingStar::ShouldSuppressMotionCollision;
+	if (!collisionSpawnHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook Shooting Star collision suppression");
+	}
+	g_ShootingStarCollisionSpawn_ReturnAddr = collisionSpawnHook->GetReturnAddress();
+
+	// dmc3.exe+21BFB6 - 0F 28 74 24 40 - movaps xmm6, [rsp+40h]
+	static std::unique_ptr<Detour_t> inertiaZeroHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21BFB6, &ShootingStarInertiaZeroDetour, 5);
+	g_ShootingStarInertiaZero_ReturnAddr = inertiaZeroHook->GetReturnAddress();
+	g_ShootingStarInertiaZero_SkipAddr = (uintptr_t)appBaseAddr + 0x21BEF4;
+	g_ShootingStarInertiaZeroCheckCall = &CrimsonShootingStar::IsActiveByAddress;
+	g_FasterSummonedSwordsShootingStarCheckCall = &CrimsonShootingStar::IsTrackedShlAddress;
+	if (!inertiaZeroHook->Toggle(true)) {
+		Log("Shooting Star: couldn't hook horizontal inertia zeroing");
+	}
+}
+
 void InitDetours() {
     using namespace Utility;
     g_appBaseAddr = (uintptr_t)appBaseAddr;
+    InitShootingStarDetours();
 
 	// dmc3.exe+1EC0C6 - E8 45 0A 01 00 - call CPlSetModelEffectMode_sub_1401FCB10 (clear)
 	// dmc3.exe+1ED0A4 - E8 67 FA 00 00 - call CPlSetModelEffectMode_sub_1401FCB10 (fade)
@@ -3432,6 +3581,8 @@ void AirTauntDetours(bool enable) {
 	enableAirTauntHook->Toggle(enable);
 	g_EnableAirTaunt_ConditionalAddr = (uintptr_t)appBaseAddr + 0x1E9A53;
 	g_EnableAirTaunt_ConditionalAddr2 = (uintptr_t)appBaseAddr + 0x1E9A0F;
+	// dmc3.exe+1E9A3E - BA 12000000 - mov edx,12h, skips the taunt press check (rbx = player)
+	g_EnableAirTaunt_ForceAddr = (uintptr_t)appBaseAddr + 0x1E9A3E;
 
 	// SetAirTaunt
 	static std::unique_ptr<Detour_t> setAirTauntHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E9A46, &SetAirTauntDetour, 5);
@@ -3439,7 +3590,8 @@ void AirTauntDetours(bool enable) {
 	g_SetAirTaunt_Call = (uintptr_t)appBaseAddr + 0x1E09D0;
 	setAirTauntHook->Toggle(enable);
 	g_SetAirTauntEcstasyCheckCall = &CheckEcstasyAirTauntEnabled;
-	g_SetAirTauntATRisingSunCheckCall = &CheckAirTauntRisingSunEnabled;
+	g_SetAirTauntShootingStarCheckCall = &CrimsonShootingStar::CheckEnabled;
+	g_EnableAirTauntShootingStarCheckCall = &CrimsonShootingStar::AirTauntGate;
 
 	SkyLaunchDetours(enable);
 

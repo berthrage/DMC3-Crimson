@@ -22,6 +22,7 @@
 #include "CrimsonButtonPrompts.hpp"
 #include "CrimsonTitleScreen.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonShootingStar.hpp"
 #include "CrimsonCollisionDebug.hpp"
 #include "CrimsonUtil.hpp"
 #include "CrimsonFileHandling.hpp"
@@ -7153,6 +7154,7 @@ bool showRegionDataWindow = false;
 bool showSoundWindow = false;
 bool showDarkslayerAerialCleaveWindow = false;
 bool showDarkslayerDimensionSlashWindow = false;
+bool showShootingStarWindow = false;
 
 
 void ExpWindow() {
@@ -8392,6 +8394,11 @@ void DebugSection() {
 				showDarkslayerDimensionSlashWindow = true;
 			}
 
+			ImGui::TableNextColumn();
+			if (GUI_Button("Shooting Star")) {
+				showShootingStarWindow = true;
+			}
+
 			// ImGui::TableNextColumn();
 			// if (GUI_Button("Revive Tuning")) {
 			//	showReviveTuningWindow = true;
@@ -8424,6 +8431,7 @@ void DebugSection() {
 			showSoundWindow = false;
 			showDarkslayerAerialCleaveWindow = false;
 			showDarkslayerDimensionSlashWindow = false;
+			showShootingStarWindow = false;
 			CrimsonMouseMenu::g_showMenuRectsWindow = false;
 		}
 		ImGui::Text("");
@@ -14154,21 +14162,6 @@ void VergilGameplayOptions() {
 
 			ImGui::TableNextColumn();*/
 
-			//GUI_PushDisable(!activeConfig.Actor.enable);
-			//if (GUI_Checkbox2("Air Taunt Rising Sun",
-			//	activeCrimsonGameplay.Gameplay.Vergil.airTauntRisingSun,
-			//	queuedCrimsonGameplay.Gameplay.Vergil.airTauntRisingSun,
-			//	activeCrimsonGameplayMask.Gameplay.Vergil.airTauntRisingSun)) {
-			//}
-			//ImGui::SameLine();
-			//GUI_CCSRequirementButton();
-			//ImGui::SameLine();
-			//TooltipHelper("(?)", "With any Weapon: Press Taunt button while in air.\n"
-			//	"Differs a bit from Air Rising Sun's positioning. ");
-			//GUI_PopDisable(!activeConfig.Actor.enable);
-
-			//ImGui::TableNextColumn();
-
 			GUI_PushDisable(!activeConfig.Actor.enable);
 			if (GUI_Checkbox2("Mirage Trigger",
 				activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger,
@@ -18768,6 +18761,10 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	if (showDarkslayerDimensionSlashWindow && activeCrimsonGameplay.Debug.debugTools) {
 		// CrimsonDarkslayer::DimensionSlashDebugWindow(showDarkslayerDimensionSlashWindow);
 	}
+	if (showShootingStarWindow && activeCrimsonGameplay.Debug.debugTools) {
+		CrimsonShootingStar::DebugWindow(showShootingStarWindow);
+	}
+
 	if (showSplitscreenHudWindow) {
 		CrimsonSplitscreen::HudTuningWindow(&showSplitscreenHudWindow);
 	}

@@ -103,6 +103,7 @@ MIX_Audio* driveLoop;
 MIX_Audio* driveLevelUp;
 MIX_Audio* snap;
 MIX_Audio* ecstasyHit;
+MIX_Audio* shootingStar;
 MIX_Audio* darkslayerCombo3Rave1;
 MIX_Audio* darkslayerUpperSlashRave2;
 MIX_Audio* darkslayerStinger;
@@ -188,6 +189,7 @@ SfxVoicePool poolDriveClone{};
 SfxVoicePool poolDriveLevelUpClone{};
 SfxVoicePool poolDriveLoopClone{};
 SfxVoicePool poolEcstasyHit{};
+SfxVoicePool poolShootingStar{};
 SfxVoicePool poolDarkslayerMove{};
 
 constexpr int kDimensionSlashCastCount = 16;
@@ -561,6 +563,7 @@ void InitAudioPools() {
     poolDriveLevelUpClone.Init("driveLevelUpClone", 2);
     poolDriveLoopClone.Init("driveLoopClone", 1);
     poolEcstasyHit.Init("ecstasyHit", 2);
+    poolShootingStar.Init("shootingStar", 3);
     // Main entity and Doppelganger clone can overlap their tails on chained moves
     poolDarkslayerMove.Init("darkslayerMove", 4);
     InitDimensionSlashTracks();
@@ -780,6 +783,7 @@ darkslayerVO = LoadSfx(((std::string)Paths::sounds + "\\darkslayer.wav").c_str()
 		driveLevelUp = LoadSfx(((std::string)Paths::sounds + "\\drive_levelup.wav").c_str());
 		snap = LoadSfx(((std::string)Paths::sounds + "\\snap.wav").c_str());
 		ecstasyHit = LoadSfx(((std::string)Paths::sounds + "\\ecstasy_hit.wav").c_str());
+		shootingStar = LoadSfx(((std::string)Paths::sounds + "\\vergil_shooting_star.wav").c_str());
 		darkslayerCombo3Rave1 = LoadSfx(((std::string)Paths::sounds + "\\yamato_combo_3_rave_1.wav").c_str());
 		darkslayerUpperSlashRave2 = LoadSfx(((std::string)Paths::sounds + "\\yamato_upper_slash_rave 2.wav").c_str());
 		darkslayerStinger = LoadSfx(((std::string)Paths::sounds + "\\yamato_stinger.wav").c_str());
@@ -2178,6 +2182,21 @@ void PlayEcstasyHit(uintptr_t shlActorAddr, bool hitAnActor) {
 	// quieter than an enemy taking the hit.
 	const float volume = hitAnActor ? 15.0f : 15.0f * 0.3f;
 	poolEcstasyHit.PlayFree(playerIndex, ecstasyHit, volume, panAngle, distance);
+}
+
+void PlayShootingStar(uintptr_t playerActorAddr, float volume) {
+	if (!SDL3Init || fn_MIX_SetTrack3DPosition == NULL) return;
+	if (!playerActorAddr) return;
+
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerActorAddr);
+	const int playerIndex = actorData.newPlayerIndex;
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT) return;
+
+	int panAngle = 0;
+	int distance = 0;
+	if (!GetWorldPositionPan((const float*)&actorData.position, panAngle, distance)) return;
+
+	poolShootingStar.PlayFree(playerIndex, shootingStar, volume, panAngle, distance);
 }
 
 void PlayDarkslayerMoveSfx(byte8* actorBaseAddr, DARKSLAYER_MOVE_SFX sfx, const float* worldPos, float volumeMultiplier) {

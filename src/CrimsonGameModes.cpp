@@ -657,7 +657,7 @@ CrimsonConfigGameplay CreateStyleSwitcherPreset() {
 	vergil.judgementCutRework = false;
 	vergil.yamatoRisingStar = false;
 	vergil.yamatoHighTime = false;
-	vergil.airTauntRisingSun = false;
+	vergil.airTauntShootingStar = false;
 	vergil.mirageTrigger = false;
 	vergil.noAirLunarPhaseLift = false;
 	vergil.swordFormationsShortcut = false;
@@ -743,7 +743,7 @@ CrimsonConfigGameplay CreateCrimsonPreset() {
 	vergil.judgementCutRework = true;
 	vergil.yamatoRisingStar = true;
 	vergil.yamatoHighTime = true;
-	vergil.airTauntRisingSun = true;
+	vergil.airTauntShootingStar = true;
 	vergil.mirageTrigger = true;
 	vergil.noAirLunarPhaseLift = true;
 	vergil.swordFormationsShortcut = true;
@@ -935,7 +935,7 @@ const CrimsonConfigGameplayMask CRIMSON_MASK = [] {
 	mask.Gameplay.Vergil.airStinger = false;
 	mask.Gameplay.Vergil.yamatoRisingStar = false;
 	mask.Gameplay.Vergil.yamatoHighTime = false;
-	mask.Gameplay.Vergil.airTauntRisingSun = false;
+	mask.Gameplay.Vergil.airTauntShootingStar = false;
 	mask.Gameplay.Vergil.downertia = false;
 	mask.Gameplay.Vergil.trickUpNoLockOn = false;
 	mask.Gameplay.Vergil.swordFormationsShortcut = false;

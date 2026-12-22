@@ -1,6 +1,7 @@
 // UNSTUPIFY(Disclaimer: by 5%)... POOOF
 #include "DMC3Input.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonShootingStar.hpp"
 #include "Config.hpp"
 #include "CrimsonInput.hpp"
 #include "Global.hpp"
@@ -557,6 +558,7 @@ static void __fastcall sub_1401EB170(PlayerActorData* a1) {
 
     // Replays a buffered Ecstasy cancel before the game decodes these buttons into commands.
     CrimsonGameplay::BufferEcstasyCancelInput(*a1);
+    CrimsonShootingStar::BufferCancelInput(*a1);
 
     s_ButtonToActionHook->GetTrampoline<decltype(&sub_1401EB170)>()(a1);
 }

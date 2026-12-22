@@ -1,9 +1,10 @@
 INCLUDE CommonMacros.inc
 .DATA
+g_ShootingStarGateResult BYTE 0
 extern g_SetAirTaunt_ReturnAddr:QWORD
 extern g_SetAirTaunt_Call:QWORD
 extern g_SetAirTauntEcstasyCheckCall:QWORD
-extern g_SetAirTauntATRisingSunCheckCall:QWORD
+extern g_SetAirTauntShootingStarCheckCall:QWORD
 
 .CODE
 SetAirTauntDetour PROC ; player in rcx
@@ -43,16 +44,16 @@ VergilLabel:
     mov rbp, rsp
     and rsp, -16
     sub rsp, 20h
-    call qword ptr [g_SetAirTauntATRisingSunCheckCall]
+    call qword ptr [g_SetAirTauntShootingStarCheckCall]
     mov rsp, rbp
     PopAllXmm
     cmp al, 1
     PopAllRegsNoFlags
-    je ApplyATRisingSun
+    je ApplyShootingStar
     jmp ReturnLabel
 
-ApplyATRisingSun:
-    mov word ptr [rcx+3fa4h],019h
+ApplyShootingStar:
+    mov word ptr [rcx+3fa4h],00Bh
     jmp CodeLabel
 
 CodeLabel:
@@ -66,6 +67,8 @@ SetAirTauntDetour ENDP
 extern g_EnableAirTaunt_ReturnAddr:QWORD
 extern g_EnableAirTaunt_ConditionalAddr:QWORD
 extern g_EnableAirTaunt_ConditionalAddr2:QWORD
+extern g_EnableAirTaunt_ForceAddr:QWORD
+extern g_EnableAirTauntShootingStarCheckCall:QWORD
 
 .CODE
 EnableAirTauntDetour PROC
@@ -88,10 +91,25 @@ DanteLabel:
     jmp CheckIfAerialLabel
 
 VergilLabel:
-    ; Disable air taunt when ? moveid is active
-    cmp byte ptr [rcx+00003fa4h], 25
+    ; Shooting Star gate: 0 refuse, 1 normal path, 2 fire the buffered taunt now
+    PushAllRegsNoFlags
+    PushAllXmm
+    mov rbp, rsp
+    and rsp, -16
+    sub rsp, 20h
+    call qword ptr [g_EnableAirTauntShootingStarCheckCall]
+    mov byte ptr [g_ShootingStarGateResult], al
+    mov rsp, rbp
+    PopAllXmm
+    PopAllRegsNoFlags
+    cmp byte ptr [g_ShootingStarGateResult], 0
     je ConditionalLabel
+    cmp byte ptr [g_ShootingStarGateResult], 2
+    je ForceLabel
     jmp CheckIfAerialLabel
+
+ForceLabel:
+    jmp qword ptr [g_EnableAirTaunt_ForceAddr]
 
 CheckIfAerialLabel:
     test byte ptr [rcx+00003e64h], 2 ; aerial

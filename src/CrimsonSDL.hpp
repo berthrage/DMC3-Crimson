@@ -44,6 +44,7 @@ void PlayStyleChange(int playerIndex);
 void PlayStyleChangeVO(int playerIndex, int style, bool doppActive);
 void PlaySnap(byte8* actorBaseAddr);
 void PlayEcstasyHit(uintptr_t shlActorAddr, bool hitAnActor);
+void PlayShootingStar(uintptr_t playerActorAddr, float volume);
 
 enum class DARKSLAYER_MOVE_SFX {
     COMBO_3_RAVE_1,

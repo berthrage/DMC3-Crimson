@@ -2,6 +2,7 @@ INCLUDE CommonMacros.inc
 
 .DATA
 EXTERN g_FasterSummonedSwords_ReturnAddr:QWORD
+EXTERN g_FasterSummonedSwordsShootingStarCheckCall:QWORD
 newSpd dd 2.0
 
 .CODE
@@ -12,6 +13,19 @@ FasterSummonedSwordsDetour PROC
 
 CheckIfInBlisteringSwords:
     cmp byte ptr [rbx+09h], 3 ; summoned swords sword formation travel. Case 0: Normal, 1: Spiral Swords, 2: Storm Swords, 3: Blistering Swords
+    je OriginalCode
+
+    PushAllRegsNoFlags
+    PushAllXmm
+    mov rbp, rsp
+    and rsp, -16
+    sub rsp, 20h
+    mov rcx, rbx
+    call qword ptr [g_FasterSummonedSwordsShootingStarCheckCall]
+    mov rsp, rbp
+    PopAllXmm
+    cmp al, 1
+    PopAllRegsNoFlags
     je OriginalCode
 
 ApplySpeed:

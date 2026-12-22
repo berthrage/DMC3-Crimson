@@ -88,8 +88,6 @@ void ActionTimers() {
             auto& actionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
 			auto& actionTimerNotTrickChange = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimerNotTrickChange : crimsonPlayer[playerIndex].actionTimerNotTrickChangeClone;
             auto& lastActionTime = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastActionTime : crimsonPlayer[playerIndex].lastActionTimeClone;
-            auto& inAirRisingSun = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inAirTauntRisingSun : crimsonPlayer[playerIndex].inAirTauntRisingSunClone;
-            auto& lastInAirTauntRisingSun = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastInAirTauntRisingSun : crimsonPlayer[playerIndex].lastInAirTauntRisingSunClone;
 
             if (inAttack) {
                 if (eventData.event != EVENT::PAUSE) {
@@ -122,7 +120,6 @@ void ActionTimers() {
 					actorData.action != ACTION_VERGIL::DARK_SLAYER_TRICK_UP &&
                     actorData.action != 0) actionTimerNotTrickChange = 0;
                 lastAction = currentAction;
-                lastInAirTauntRisingSun = inAirRisingSun;
                 currentAction = actorData.action;
             }
         }

@@ -18,6 +18,7 @@
 #include "CrimsonGameplay.hpp"
 #include "CrimsonAnimation.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonShootingStar.hpp"
 #include "CrimsonYamato.hpp"
 #include "CrimsonGUI.hpp"
 #include "SoundRelocations.hpp"
@@ -176,6 +177,7 @@ namespace CrimsonFastcallDetours{
 		 crimsonPlayer[playerIndex].skyLaunchClone;
 	 bool modified = false;
 	 DamageData newDmgData = *dmgData; // copy of the original DmgData pointer so we can modify it without affecting the original struct's parameters
+	 const bool shootingStarShl = CrimsonShootingStar::IsTrackedShlAddress(actorAddr60 - 0x60);
 	 if (CrimsonDarkslayer::AdjustDamage(actorData, dmgData, newDmgData)) {
 		 modified = true;
 	 }
@@ -326,12 +328,17 @@ namespace CrimsonFastcallDetours{
 	 }
 
 	 // FASTER SUMMONED SWORDS
-	 if (activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::SUMMON_SWORDS_LEVEL_4]) {
+	 if (!shootingStarShl && activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::SUMMON_SWORDS_LEVEL_4]) {
 		 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.summonedSwordShl)) {
 			 newDmgData.dmgValue = 25.0f; // Default is 50.0f, we reduce it to compensate for the increased speed and hit frequency.
 			 newDmgData.hitStopDuration = 8.0f; // Default is 3.0f, we increase this to compensate for the frequency of the hits.
 			 modified = true;
 		 }
+	 }
+
+	 if (shootingStarShl) {
+		 CrimsonShootingStar::ApplyDamage(actorAddr60 - 0x60, *dmgData, newDmgData);
+		 modified = true;
 	 }
 
 	 trampoline(CDamageCalcAddr, modified ? &newDmgData : dmgData, actorAddr60, floatArray);  // call the original, then fall through
@@ -563,6 +570,23 @@ namespace CrimsonFastcallDetours{
          return result;
      }
      auto& actorData = *reinterpret_cast<PlayerActorData*>(weapon->actorBaseAddr);
+     if (actorData.character == CHARACTER::VERGIL) {
+         if (!CrimsonShootingStar::IsWeaponModelActive(actorData)) {
+             return result;
+         }
+         auto activeIndex = actorData.activeMeleeWeaponIndex;
+         if (activeIndex >= MELEE_WEAPON_COUNT_VERGIL) {
+             return result;
+         }
+         auto equippedWeapon = static_cast<uint8>(WEAPON::YAMATO_VERGIL + activeIndex);
+         if (weapon->weapon == equippedWeapon) {
+             result.swap = true;
+             result.equipped = true;
+         } else if (weapon->weapon == WEAPON::YAMATO_VERGIL) {
+             result.swap = true;
+         }
+         return result;
+     }
      if (!CrimsonGameplay::IsEcstasyWeaponModelActive(actorData)) {
          return result;
      }
@@ -684,7 +708,11 @@ namespace CrimsonFastcallDetours{
      uintptr_t trampoline_raw = s_TriggerMovesHook->GetTrampoline();
      TriggerMovesTrampoline trampoline = (TriggerMovesTrampoline)trampoline_raw;
 
-     return CrimsonDarkslayer::TriggerMoves(actorBaseAddr, trampoline);
+     // Masking the action so CPlTriggerMoves doesn't treat us as Rave 1 and chain into Rave 2.
+     uint8 masked = CrimsonShootingStar::BeginTriggerMoves(actorBaseAddr);
+     uint8 result = CrimsonDarkslayer::TriggerMoves(actorBaseAddr, trampoline);
+     CrimsonShootingStar::EndTriggerMoves(actorBaseAddr, masked, result);
+     return result;
  }
 
  // dmc3.exe+8DA10 - 48 89 5C 24 08 - mov [rsp+08],rbx

@@ -52,6 +52,7 @@
 #include "CrimsonRevive.hpp"
 #include "CrimsonAnimation.hpp"
 #include "CrimsonYamato.hpp"
+#include "CrimsonShootingStar.hpp"
 #include "CrimsonOnTick.hpp"
 
 extern "C" bool g_ConsecutiveDirectionalMoves_Full;
@@ -1727,6 +1728,7 @@ void ResetAirStingerOnLanding(PlayerActorData* actor) {
 	if ((actor->character == CHARACTER::DANTE) || (actor->character == CHARACTER::VERGIL)) {
 		actor->newAirStingerCount = 0;
 	}
+	CrimsonShootingStar::OnLanding(*actor);
 }
 
 uint16 GetRotationTowardsEnemy(byte8* actorBaseAddr) {
@@ -2723,45 +2725,6 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	}
 }
 
-void VergilAirTauntRisingSunDetection(byte8* actorBaseAddr) {
-    using namespace ACTION_VERGIL;
-
-    if (!actorBaseAddr || (actorBaseAddr == g_playerActorBaseAddrs[0]) || (actorBaseAddr == g_playerActorBaseAddrs[1])) {
-        return;
-    }
-
-    auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
-    if (!IsActiveCharacterActor(actorData)) return;
-    auto playerIndex = actorData.newPlayerIndex;
-    auto entityIndex = actorData.newEntityIndex;
-    auto& playerData = GetPlayerData(playerIndex);
-    auto& gamepad = GetGamepad(actorData.newGamepad);
-    auto& actionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer :
-        crimsonPlayer[playerIndex].actionTimerClone;
-    auto& inAirTauntRisingSun = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inAirTauntRisingSun :
-        crimsonPlayer[playerIndex].inAirTauntRisingSunClone;
-
-    if (actorData.action == BEOWULF_RISING_SUN
-        && actionTimer > 0.01f && actionTimer < 0.1f && (gamepad.buttons[0] & GetBinding(BINDING::TAUNT))) {
-
-        inAirTauntRisingSun = true;
-    }
-
-
-    if ((actorData.action == BEOWULF_RISING_SUN && actionTimer > 1.0f) ||
-        (actorData.eventData[0].event == ACTOR_EVENT::DARK_SLAYER_AIR_TRICK ||
-            actorData.eventData[0].event == ACTOR_EVENT::DARK_SLAYER_TRICK_DOWN ||
-            actorData.eventData[0].event == ACTOR_EVENT::DARK_SLAYER_TRICK_UP
-            ) && inAirTauntRisingSun) {
-       
-        inAirTauntRisingSun = false;
-    }
-
-    if (actorData.action != BEOWULF_RISING_SUN && (gamepad.buttons[0] & GetBinding(BINDING::MELEE_ATTACK))) {
-        inAirTauntRisingSun = false;
-    }
-}
-
 void VergilAirRisingSun(byte8* actorBaseAddr) {
 	using namespace ACTION_VERGIL;
 
@@ -2781,8 +2744,6 @@ void VergilAirRisingSun(byte8* actorBaseAddr) {
 	auto& gamepad = GetGamepad(actorData.newGamepad);
 	auto& actionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer :
 		crimsonPlayer[playerIndex].actionTimerClone;
-	auto& inAirTauntRisingSun = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inAirTauntRisingSun :
-		crimsonPlayer[playerIndex].inAirTauntRisingSunClone;
 	auto tiltDirection = GetRelativeTiltDirection(actorData);
 	auto lockOn = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON));
 	auto& inRisingStar = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inRisingStar :
@@ -2830,8 +2791,6 @@ void VergilAdjustAirMovesPos(byte8* actorBaseAddr) {
     auto actionTimer =
         (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
     auto animTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].motionTimer : crimsonPlayer[playerIndex].motionTimerClone;
-    auto& inAirTauntRisingSun = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inAirTauntRisingSun :
-        crimsonPlayer[playerIndex].inAirTauntRisingSunClone;
     auto lastAction = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastAction : crimsonPlayer[playerIndex].lastActionClone;
     auto& lastActionTime = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastActionTime : crimsonPlayer[playerIndex].lastActionTimeClone;
 	auto& tweak = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].lunarPhaseTweak :
@@ -2858,20 +2817,6 @@ void VergilAdjustAirMovesPos(byte8* actorBaseAddr) {
 		}
 		else {
 			v->startingRisingSunFromGround = false;
-		}
-	}
-
-	// Applying the pos
-	if (event == ACTOR_EVENT::ATTACK && state & STATE::IN_AIR) {
-
-		// Adjusts Vergil Pos to be lower when starting Ground/Air Rising Sun
-		if (action == BEOWULF_RISING_SUN && inAirTauntRisingSun) {
-
-			if (actionTimer <= 0.6f) {
-				actorData.verticalPullMultiplier = 0.0f;
-			}
-
-			actorData.position.y = v->storedRisingSunPosY - 50.0f;
 		}
 	}
 
@@ -2903,16 +2848,10 @@ void VergilDownertia(byte8* actorBaseAddr) {
 	auto actionTimer =
 		(actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
 	auto animTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].motionTimer : crimsonPlayer[playerIndex].motionTimerClone;
-	auto& inAirTauntRisingSun = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inAirTauntRisingSun :
-		crimsonPlayer[playerIndex].inAirTauntRisingSunClone;
 	auto lastAction = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastAction : crimsonPlayer[playerIndex].lastActionClone;
 	auto& lastActionTime = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastActionTime : crimsonPlayer[playerIndex].lastActionTimeClone;
 	auto& lunarPhaseTweak = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].lunarPhaseTweak :
 		crimsonPlayer[playerIndex].lunarPhaseTweakClone;
-	auto& airTauntRisingSunTweak = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].airTauntRisingSunTweak :
-		crimsonPlayer[playerIndex].airTauntRisingSunTweakClone;
-	auto& lastInAirTauntRisingSun = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].lastInAirTauntRisingSun :
-		crimsonPlayer[playerIndex].lastInAirTauntRisingSunClone;
 
 	if (actorData.character != CHARACTER::VERGIL || !activeCrimsonGameplay.Gameplay.Vergil.downertia) {
 		return;
@@ -2931,21 +2870,6 @@ void VergilDownertia(byte8* actorBaseAddr) {
 			(lastAction != BEOWULF_LUNAR_PHASE_LEVEL_1 || lastAction != BEOWULF_LUNAR_PHASE_LEVEL_2))) {
 		// Reset flag if not in the action or the attack event
 		lunarPhaseTweak.hasAppliedVerticalPullMultiplier = false;
-	}
-
-	// AIR TAUNT RISING SUN
-	if ((action != BEOWULF_RISING_SUN) &&
-		(lastAction == BEOWULF_RISING_SUN) &&
-		lastActionTime < 0.4f && !airTauntRisingSunTweak.hasAppliedVerticalPullMultiplier) {
-		actorData.verticalPullMultiplier = -2.0f;
-		airTauntRisingSunTweak.hasAppliedVerticalPullMultiplier = true;
-	}
-
-	if ((action != BEOWULF_RISING_SUN) || event != ACTOR_EVENT::ATTACK ||
-		((action != BEOWULF_RISING_SUN) &&
-			(lastAction != BEOWULF_RISING_SUN))) {
-		// Reset flag if not in the action or the attack event
-		airTauntRisingSunTweak.hasAppliedVerticalPullMultiplier = false;
 	}
 }
 

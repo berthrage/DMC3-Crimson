@@ -167,7 +167,7 @@ struct CrimsonConfigGameplay {
 			bool judgementCutRework = false;
 			bool yamatoRisingStar = true;
 			bool yamatoHighTime = true;
-			bool airTauntRisingSun = true;
+			bool airTauntShootingStar = true;
 			bool mirageTrigger = true;
 			bool downertia = false;
 			bool trickUpNoLockOn = true;
@@ -187,7 +187,7 @@ struct CrimsonConfigGameplay {
 					std::make_pair("judgementCutRework", &Self::judgementCutRework),
 					std::make_pair("yamatoRisingStar", &Self::yamatoRisingStar),
 					std::make_pair("yamatoHighTime", &Self::yamatoHighTime),
-					std::make_pair("airTauntRisingSun", &Self::airTauntRisingSun),
+					std::make_pair("airTauntShootingStar", &Self::airTauntShootingStar),
 					std::make_pair("mirageTrigger", &Self::mirageTrigger),
 					std::make_pair("downertia", &Self::downertia),
 					std::make_pair("trickUpNoLockOn", &Self::trickUpNoLockOn),

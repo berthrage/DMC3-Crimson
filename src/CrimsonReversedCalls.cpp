@@ -47,6 +47,22 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x5C3F0, void, uintptr_t, int)(collisionDataStruct, slot);
 	}
 
+	void CollisionSelectDamageData_sub_14005C840(uintptr_t collisionDataStruct, int index) {
+		GAME_CALL_SAFE(0x5C840, void, uintptr_t, int)(collisionDataStruct, index);
+	}
+
+	void CollisionRegisterGroup_sub_14005C870(uintptr_t collisionDataStruct) {
+		GAME_CALL_SAFE(0x5C870, void, uintptr_t)(collisionDataStruct);
+	}
+
+	bool CollisionRaycastSegment_sub_14005FEC0(uintptr_t collision, float* endInOut, float* origin) {
+		return GAME_CALL_SAFE(0x5FEC0, bool, uintptr_t, float*, float*)(collision, endInOut, origin);
+	}
+
+	void CollisionSetLayer_sub_14005EBC0(uintptr_t collision, int layer) {
+		GAME_CALL_SAFE(0x5EBC0, void, uintptr_t, int)(collision, layer);
+	}
+
 	void ApplyDamageCalc_sub_140088190(
 		uintptr_t CDamageCalcAddr,
 		DamageData* dmgData,
@@ -72,6 +88,14 @@ namespace CrimsonReversedCalls {
 
 	uintptr_t SpawnJDCShl_sub_1401DC320(uintptr_t shlAddr) {
 		return GAME_CALL_SAFE(0x1DC320, uintptr_t, uintptr_t)(shlAddr);
+	}
+
+	uintptr_t SummonedSwordSpawn_sub_1401DA910(uintptr_t playerActorAddr, int formation, int slot, uint8 levelByte) {
+		return GAME_CALL_SAFE(0x1DA910, uintptr_t, uintptr_t, int, int, uint8)(playerActorAddr, formation, slot, levelByte);
+	}
+
+	void SummonedSwordEndTravel_sub_1401DB1B0(uintptr_t shlActorAddr) {
+		GAME_CALL_SAFE(0x1DB1B0, void, uintptr_t)(shlActorAddr);
 	}
 
 	uintptr_t PlayVFX_sub_1402E7CA0(int group, uint16 index, uintptr_t matrixPtr, int a4) {
@@ -112,6 +136,10 @@ namespace CrimsonReversedCalls {
 
 	uint32 CPlUpdateMotion_sub_1401EF8E0(uintptr_t playerActorAddr) {
 		return GAME_CALL_SAFE(0x1EF8E0, uint32, uintptr_t)(playerActorAddr);
+	}
+
+	void CPlRequestEvent_sub_1401E09D0(uintptr_t playerActorAddr, uint32 event) {
+		GAME_CALL_SAFE(0x1E09D0, void, uintptr_t, uint32)(playerActorAddr, event);
 	}
 
 	void CPlSetEvent_sub_1401E0A20(uintptr_t playerActorAddr, uint32 event) {

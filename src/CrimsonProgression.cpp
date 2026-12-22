@@ -922,7 +922,7 @@ constexpr ShopUnlockEntry kVergilDevilArms[] = {
     },
     {
         .character = CHARACTER::VERGIL, .category = ShopCategory::VergilDevilArms,
-        .unlockId = UNLOCK_VERGIL::RISING_SUN_AIR_TAUNT, .name = "Rising Sun Air Taunt",
+        .unlockId = UNLOCK_VERGIL::SHOOTING_STAR_AIR_TAUNT, .name = "Shooting Star Air Taunt",
         .description = "With any Weapon or Style: Press Taunt button while in air.",
         .price = 10000, .extraMoveGated = true,
     },

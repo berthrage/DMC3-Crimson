@@ -6,6 +6,7 @@
 #include "Global.hpp"
 #include "Vars.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonShootingStar.hpp"
 #include "Core/Macros.h"
 
 
@@ -93,6 +94,9 @@ void UpdateGlobalHelperIndices(byte8* bodyPartDataAddr) {
 
                 // Darkslayer moves with replacement SFX. No helper bank is silent, so the play call is dropped.
                 g_muteNextMotionWeaponSfx = CrimsonDarkslayer::MutesOriginalMoveSfx(actorData);
+            } else if (actorData.character == CHARACTER::VERGIL) {
+                // Shooting Star reuses Rave 1's clip events on purpose; only the throw wav should play.
+                g_muteNextMotionWeaponSfx = CrimsonShootingStar::MutesOriginalMoveSfx(actorData);
             }
 
             if (characterData.character == CHARACTER::BOSS_LADY) {
