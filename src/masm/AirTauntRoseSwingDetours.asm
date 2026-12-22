@@ -6,56 +6,62 @@ EXTERN g_SwingRoseAirTauntInertiaAndSpawnShlCheckCall:QWORD
 EXTERN g_SwingRoseAirTauntInertiaAndSpawnShl_ActiveModelIndexCall:QWORD
 EXTERN g_SwingRoseAirTauntInertiaAndSpawnShl_ShlSpawnCall:QWORD
 EXTERN g_SwingRoseAirTauntInertiaAndSpawnShl_SpawnDelayStartCall:QWORD
-newXinertiaMult dd -0.05f
-xInertiaCap dd 10.0f
-xInertiaDiv dd 1.15f
-neil byte 0
+EXTERN g_SwingRoseAirTauntInertiaAndSpawnShl_StartXCall:QWORD
+EXTERN g_SwingRoseAirTauntInertiaAndSpawnShl_Call:QWORD
 
 .CODE
 ; From ExecuteCerberusSwingMove_sub_140206F70:
 ; dmc3.exe+2070B6 - F3 0F 10 90 CC 03 00 00 - movss xmm2,[rax+000003CC] { x inertia mult }
 ; dmc3.exe+2070BE - F3 0F 10 88 C8 03 00 00 - movss xmm1,[rax+000003C8] { x inertia }
+; dmc3.exe+2070C6 - E8 85 5F FF FF - call ApplyNewXInertiaCPl_sub_1401FD050
 
 SwingRoseAirTauntInertiaAndSpawnShlDetour PROC
 ; player in rbx & rcx
 
 CheckIfInAirTauntRoseState:
     PushAllRegs
+    PushAllXmm
     mov r12, rsp
     and rsp, -16
     sub rsp, 20h
+    mov rcx, rbx
     call qword ptr [g_SwingRoseAirTauntInertiaAndSpawnShlCheckCall]  ; check if in Air Taunt Rose state
     mov rsp, r12
+    PopAllXmm
     cmp al, 1
     jne OriginalCode
     PopAllRegs
 
 SpawmCPl000Shl10e: ; (NevanShl, that's going to become Rose)
     PushAllRegs
+    PushAllXmm
     mov r12, rsp
     and rsp, -16
     sub rsp, 20h
+    mov rcx, rbx
     call qword ptr [g_SwingRoseAirTauntInertiaAndSpawnShl_SpawnDelayStartCall]  ; start the delayed spawn instead of spawning immediately
     mov rsp, r12
+    PopAllXmm
     PopAllRegs
 
 AdjustRoseThrowInertia:
-    movss xmm2, dword ptr [newXinertiaMult]
-    movss xmm5, dword ptr [rbx + 01C0h] ; load player current x inertia
-    comiss xmm5, dword ptr [xInertiaCap] ; compare with x inertia cap
-    jna DivideXInertia
-    movss xmm5, dword ptr [xInertiaCap] ; if greater than cap, set to cap
-    jmp DivideXInertia
-
-DivideXInertia:
-    divss xmm5, dword ptr [xInertiaDiv] ; divide by x inertia div
-    movss xmm1, xmm5 
+    PushAllRegs
+    PushAllXmm
+    mov r12, rsp
+    and rsp, -16
+    sub rsp, 20h
+    mov rcx, rbx
+    call qword ptr [g_SwingRoseAirTauntInertiaAndSpawnShl_StartXCall]  ; apply X inertia through CrimsonGameplay
+    mov rsp, r12
+    PopAllXmm
+    PopAllRegs
     jmp qword ptr [g_SwingRoseAirTauntInertiaAndSpawnShl_ReturnAddr]
-    
+
 OriginalCode:
     PopAllRegs
     movss xmm2, dword ptr [rax + 03CCh]
     movss xmm1, dword ptr [rax + 03C8h]
+    call qword ptr [g_SwingRoseAirTauntInertiaAndSpawnShl_Call]
     jmp qword ptr [g_SwingRoseAirTauntInertiaAndSpawnShl_ReturnAddr]
 
 SwingRoseAirTauntInertiaAndSpawnShlDetour ENDP
@@ -63,59 +69,86 @@ SwingRoseAirTauntInertiaAndSpawnShlDetour ENDP
 .DATA
 EXTERN g_SwingRoseAirTauntYInertia_ReturnAddr:QWORD
 EXTERN g_SwingRoseAirTauntYInertia_CheckCall:QWORD
-; Ecstasy keeps E&I Air Shot's attack decay, with only a slight startup lift.
-ecstasyFirstYinertia dd 11.0f ; first attack of the air string (E&I +124)
-ecstasyFirstYinertiaMult dd -0.865f ; E&I uses -1.25 (+128)
-ecstasyYinertia dd 7.0f ; (E&I +12C)
-ecstasyYinertiaMult dd -0.865f ; E&I uses -1.2 (+130)
-ecstasyYinertiaPerAttack dd -1.5f ; added per previous air sword attack (E&I +134)
-ecstasyMaxStartupYinertia dd 3.0f ; caps the 11/7 startup lift to a small hop
+EXTERN g_SwingRoseAirTauntYInertia_Call:QWORD
+EXTERN g_EcstasyGravity_ReturnAddr:QWORD
+EXTERN g_EcstasyGravity_Call:QWORD
+EXTERN g_EcstasyGravity_UpdateCall:QWORD
+EXTERN g_EcstasyFall_ReturnAddr:QWORD
+EXTERN g_EcstasyFall_Call:QWORD
+EXTERN g_EcstasyFall_PrepareCall:QWORD
 
 .CODE
 ; From ExecuteCerberusSwingMove_sub_140206F70:
 ; dmc3.exe+2070DA - F3 0F 10 98 D4 03 00 00 - movss xmm3,[rax+000003D4] { y inertia mult }
 ; dmc3.exe+2070E2 - F3 0F 10 90 D0 03 00 00 - movss xmm2,[rax+000003D0] { y inertia }
+; dmc3.exe+2070EA - E8 21 60 FF FF - call ApplyNewYInertiaCPl_sub_1401FD110
 SwingRoseAirTauntYInertiaDetour PROC
 ; player in rbx & rcx
 
     PushAllRegs
+    PushAllXmm
     mov r12, rsp
     and rsp, -16
     sub rsp, 20h
-    call qword ptr [g_SwingRoseAirTauntYInertia_CheckCall]  ; Ecstasy only, Swing keeps the vanilla mult
+    mov rcx, rbx
+    call qword ptr [g_SwingRoseAirTauntYInertia_CheckCall]  ; classifier + gameplay startup; applies Y when positive
     mov rsp, r12
+    PopAllXmm
     cmp al, 1
     jne OriginalCode
     PopAllRegs
-    ; rax is free here, the next instruction is the call to ApplyNewYInertiaCPl_sub_1401FD110
-    movzx eax, byte ptr [rbx + 3FACh] ; airSwordAttackCount, already counts this Ecstasy
-    movss xmm2, dword ptr [ecstasyYinertia]
-    movss xmm3, dword ptr [ecstasyYinertiaMult]
-    cmp byte ptr [rbx + 3FAEh], 1 ; sumAttackCount
-    jne ApplyAttackDecay
-    movss xmm2, dword ptr [ecstasyFirstYinertia]
-    cmp eax, 1
-    ja ApplyAttackDecay
-    movss xmm3, dword ptr [ecstasyFirstYinertiaMult]
-
-ApplyAttackDecay:
-    sub eax, 1
-    jle ApplyEcstasyYInertia
-    cvtsi2ss xmm4, eax
-    mulss xmm4, dword ptr [ecstasyYinertiaPerAttack]
-    addss xmm2, xmm4
-
-ApplyEcstasyYInertia:
-    minss xmm2, dword ptr [ecstasyMaxStartupYinertia]
     jmp qword ptr [g_SwingRoseAirTauntYInertia_ReturnAddr]
 
 OriginalCode:
     PopAllRegs
     movss xmm3, dword ptr [rax + 03D4h]
     movss xmm2, dword ptr [rax + 03D0h]
+    call qword ptr [g_SwingRoseAirTauntYInertia_Call]
     jmp qword ptr [g_SwingRoseAirTauntYInertia_ReturnAddr]
 
 SwingRoseAirTauntYInertiaDetour ENDP
+
+; From ExecuteCerberusSwingMove_sub_140206F70:
+; dmc3.exe+20702B - E8 D0 42 FF FF - call TriggerCPlayerGravity_sub_1401FB300
+EcstasyGravityDetour PROC
+; player in rbx
+    PushAllRegs
+    PushAllXmm
+    mov rbp, rsp
+    and rsp, -16
+    sub rsp, 20h
+    mov rcx, rbx
+    call qword ptr [g_EcstasyGravity_UpdateCall]
+    mov rsp, rbp
+    PopAllXmm
+    PopAllRegs
+
+    call qword ptr [g_EcstasyGravity_Call]
+    jmp qword ptr [g_EcstasyGravity_ReturnAddr]
+
+EcstasyGravityDetour ENDP
+
+; From ExecuteCerberusSwingMove_sub_140206F70:
+; dmc3.exe+206FF3 - E8 A8 8D FD FF - call CPlFallTransition_sub_1401DFDA0
+EcstasyFallTransitionDetour PROC
+; player in rbx, fall speed is the 5th arg at [rsp+20h]
+    mov r10, rsp
+    PushAllRegsNoFlags
+    PushAllXmm
+    mov rbp, rsp
+    and rsp, -16
+    sub rsp, 20h
+    mov rcx, rbx
+    lea rdx, [r10+20h]
+    call qword ptr [g_EcstasyFall_PrepareCall]
+    mov rsp, rbp
+    PopAllXmm
+    PopAllRegsNoFlags
+
+    call qword ptr [g_EcstasyFall_Call]
+    jmp qword ptr [g_EcstasyFall_ReturnAddr]
+
+EcstasyFallTransitionDetour ENDP
 
 ; Called from C++ once the spawn delay elapses. Restores the register state the
 ; spawn call used to see from the detour above (player in rcx, rbx and rdi).
@@ -214,6 +247,7 @@ KillNevanRoseShlFX1Detour ENDP
 .DATA
 EXTERN g_KillNevanRoseShlFX2_ReturnAddr:QWORD
 EXTERN g_KillNevanRoseShlFX2_SFXCall:QWORD 
+EXTERN g_NevanRoseShl_ScaleTravelVelocityCall:QWORD
 
 .CODE
 ; From CPl000Shl10eNevanShlTravel_sub_1401D6C40:
@@ -223,6 +257,16 @@ KillNevanRoseShlFX2Detour PROC
 CheckIfRoseShl:
     cmp byte ptr [rdi + 0E0h], 1 ; check if RoseMode
     jne OriginalCode
+    PushAllRegs
+    PushAllXmm
+    mov rbp, rsp
+    and rsp, -16
+    sub rsp, 20h
+    mov rcx, rdi
+    call qword ptr [g_NevanRoseShl_ScaleTravelVelocityCall]  ; scale the normalized travel vector once
+    mov rsp, rbp
+    PopAllXmm
+    PopAllRegs
     jmp qword ptr [g_KillNevanRoseShlFX2_ReturnAddr]
 
 OriginalCode:

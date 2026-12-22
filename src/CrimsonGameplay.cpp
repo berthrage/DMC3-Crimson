@@ -6417,6 +6417,360 @@ bool IsEcstasyWeaponModelActive(PlayerActorData& actorData) {
 	return IsInEcstasySwing(actorData) && !actorData.devil;
 }
 
+namespace {
+
+constexpr float kEcstasyRoseSpeedScaleMin  = 0.05f;
+constexpr float kEcstasyRoseSpeedScaleMax  = 5.0f;
+constexpr float kEcstasyYInertiaCapMin     = 0.0f;
+constexpr float kEcstasyYInertiaCapMax     = 20.0f;
+constexpr float kEcstasyYInertiaDecayMin   = -10.0f;
+constexpr float kEcstasyYInertiaDecayMax   = 0.0f;
+constexpr float kEcstasyXInertiaCapMin     = 0.0f;
+constexpr float kEcstasyXInertiaCapMax     = 50.0f;
+constexpr float kEcstasyXInertiaDivisorMin = 0.01f;
+constexpr float kEcstasyXInertiaDivisorMax = 10.0f;
+constexpr float kEcstasyXInertiaDecayMin   = -1.0f;
+constexpr float kEcstasyXInertiaDecayMax   = 1.0f;
+constexpr float kEcstasyFloatMultiplierMin = -10.0f;
+constexpr float kEcstasyFloatMultiplierMax = 10.0f;
+constexpr float kEcstasyFrameMin           = 0.0f;
+constexpr float kEcstasyFrameMax           = 120.0f;
+constexpr float kEcstasyFallMultiplierMin  = -10.0f;
+constexpr float kEcstasyFallMultiplierMax  = 0.0f;
+
+struct EcstasyTuning {
+	float roseSpeedScale        = 1.5f;
+	float yInertiaCap           = 3.0f;
+	float yInertiaDecay         = -1.5f;
+	float xInertiaCap           = 10.0f;
+	float xInertiaDivisor       = 1.15f;
+	float xInertiaDecay         = -0.05f;
+	float floatMultiplierStart  = -0.405f;
+	float floatMultiplierEnd    = -0.865f;
+	float floatRampStartFrame   = 11.0f;
+	float floatRampEndFrame     = 30.0f;
+	bool  useCustomFallTiming   = false;
+	float fallStartFrame        = 19.5f;
+	float fallMultiplier        = -1.5f;
+};
+
+struct EcstasyPhaseState {
+	uintptr_t owner      = 0;
+	bool      confirmed  = false;
+	bool      markerSeen = false;
+};
+
+EcstasyTuning g_ecstasyTuning{};
+EcstasyPhaseState s_ecstasyPhaseStates[PLAYER_COUNT][ENTITY_COUNT]{};
+
+static float ClampFinite(float value, float minValue, float maxValue, float fallback) {
+	if (!std::isfinite(value)) {
+		value = fallback;
+	}
+	return (std::clamp)(value, minValue, maxValue);
+}
+
+static void ClampTuning(EcstasyTuning& tuning) {
+	constexpr EcstasyTuning defaults{};
+	tuning.roseSpeedScale = ClampFinite(tuning.roseSpeedScale, kEcstasyRoseSpeedScaleMin, kEcstasyRoseSpeedScaleMax, defaults.roseSpeedScale);
+	tuning.yInertiaCap = ClampFinite(tuning.yInertiaCap, kEcstasyYInertiaCapMin, kEcstasyYInertiaCapMax, defaults.yInertiaCap);
+	tuning.yInertiaDecay = ClampFinite(tuning.yInertiaDecay, kEcstasyYInertiaDecayMin, kEcstasyYInertiaDecayMax, defaults.yInertiaDecay);
+	tuning.xInertiaCap = ClampFinite(tuning.xInertiaCap, kEcstasyXInertiaCapMin, kEcstasyXInertiaCapMax, defaults.xInertiaCap);
+	tuning.xInertiaDivisor = ClampFinite(tuning.xInertiaDivisor, kEcstasyXInertiaDivisorMin, kEcstasyXInertiaDivisorMax, defaults.xInertiaDivisor);
+	tuning.xInertiaDecay = ClampFinite(tuning.xInertiaDecay, kEcstasyXInertiaDecayMin, kEcstasyXInertiaDecayMax, defaults.xInertiaDecay);
+	tuning.floatMultiplierStart = ClampFinite(tuning.floatMultiplierStart, kEcstasyFloatMultiplierMin, kEcstasyFloatMultiplierMax, defaults.floatMultiplierStart);
+	tuning.floatMultiplierEnd = ClampFinite(tuning.floatMultiplierEnd, kEcstasyFloatMultiplierMin, kEcstasyFloatMultiplierMax, defaults.floatMultiplierEnd);
+	tuning.floatRampStartFrame = ClampFinite(tuning.floatRampStartFrame, kEcstasyFrameMin, kEcstasyFrameMax, defaults.floatRampStartFrame);
+	tuning.floatRampEndFrame = ClampFinite(tuning.floatRampEndFrame, kEcstasyFrameMin, kEcstasyFrameMax, defaults.floatRampEndFrame);
+	tuning.fallStartFrame = ClampFinite(tuning.fallStartFrame, kEcstasyFrameMin, kEcstasyFrameMax, defaults.fallStartFrame);
+	tuning.fallMultiplier = ClampFinite(tuning.fallMultiplier, kEcstasyFallMultiplierMin, kEcstasyFallMultiplierMax, defaults.fallMultiplier);
+	if (tuning.floatRampEndFrame < tuning.floatRampStartFrame) {
+		tuning.floatRampEndFrame = tuning.floatRampStartFrame;
+	}
+}
+
+static const EcstasyTuning& GetEcstasyTuning(const PlayerActorData& actorData) {
+	if (actorData.character == CHARACTER::DANTE) {
+		ClampTuning(g_ecstasyTuning);
+		return g_ecstasyTuning;
+	}
+	static const EcstasyTuning defaults = [] {
+		EcstasyTuning tuning{};
+		// Non-Dante runs the shared startup call, keep its legacy multiplier.
+		tuning.floatMultiplierStart = -0.865f;
+		ClampTuning(tuning);
+		return tuning;
+	}();
+	return defaults;
+}
+
+static EcstasyPhaseState* GetEcstasyPhaseState(PlayerActorData& actorData) {
+	uint8 playerIndex = activeConfig.Actor.enable ? actorData.newPlayerIndex : 0;
+	uint8 entityIndex = activeConfig.Actor.enable ? actorData.newEntityIndex : (actorData.isClone ? 1 : 0);
+	if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) {
+		return nullptr;
+	}
+	return &s_ecstasyPhaseStates[playerIndex][entityIndex];
+}
+
+static bool IsValidEcstasyActorAddr(uintptr_t actorBaseAddr) {
+	return actorBaseAddr != 0 && actorBaseAddr < 0xFFFFFFFFFF;
+}
+
+// Resets per-move phase on every startup; only Dante's confirmed swing owns it.
+static void BeginEcstasyMove(PlayerActorData& actorData, uintptr_t actorAddr) {
+	auto* state = GetEcstasyPhaseState(actorData);
+	if (!state) {
+		return;
+	}
+	*state = {};
+	state->owner = actorAddr;
+	state->confirmed = actorData.character == CHARACTER::DANTE &&
+		actorData.action == ACTION_DANTE::CERBERUS_SWING;
+}
+
+static void ClearEcstasyMove(PlayerActorData& actorData) {
+	if (auto* state = GetEcstasyPhaseState(actorData)) {
+		*state = {};
+	}
+}
+
+static bool IsConfirmedEcstasyActive(PlayerActorData& actorData) {
+	if (actorData.character != CHARACTER::DANTE) {
+		return false;
+	}
+	if (actorData.action != ACTION_DANTE::CERBERUS_SWING) {
+		return false;
+	}
+	auto* state = GetEcstasyPhaseState(actorData);
+	if (!state || state->owner != reinterpret_cast<uintptr_t>(&actorData) || !state->confirmed) {
+		return false;
+	}
+	return IsInEcstasySwing(actorData);
+}
+
+static void EcstasyTooltip(const char* text) {
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("%s", text);
+	}
+}
+
+} // namespace
+
+void EcstasyStartX(uintptr_t actorBaseAddr) {
+	if (!IsValidEcstasyActorAddr(actorBaseAddr)) {
+		return;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	if (actorData.character == CHARACTER::DANTE) {
+		BeginEcstasyMove(actorData, actorBaseAddr);
+	} else {
+		ClearEcstasyMove(actorData);
+	}
+	const auto& tuning = GetEcstasyTuning(actorData);
+	float pull = actorData.horizontalPull;
+	// Keep the signed pull; only clamp values above the cap.
+	if (pull > tuning.xInertiaCap) {
+		pull = tuning.xInertiaCap;
+	}
+	CrimsonReversedCalls::ApplyNewXInertiaCPl_sub_1401FD050(
+		actorBaseAddr, pull / tuning.xInertiaDivisor, tuning.xInertiaDecay);
+}
+
+bool EcstasyStartY(uintptr_t actorBaseAddr, bool isRose) {
+	if (!IsValidEcstasyActorAddr(actorBaseAddr)) {
+		return false;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	if (!isRose) {
+		ClearEcstasyMove(actorData);
+		return false;
+	}
+	if (actorData.character == CHARACTER::DANTE) {
+		BeginEcstasyMove(actorData, actorBaseAddr);
+	} else {
+		ClearEcstasyMove(actorData);
+	}
+	const auto& tuning = GetEcstasyTuning(actorData);
+	const int count = static_cast<int>(actorData.airSwordAttackCount);
+	const int priorCount = count > 0 ? count - 1 : 0;
+	const float base = actorData.sumAttackCount == 1 ? 11.0f : 7.0f;
+	float startupY = base + static_cast<float>(priorCount) * tuning.yInertiaDecay;
+	if (startupY > tuning.yInertiaCap) {
+		startupY = tuning.yInertiaCap;
+	}
+	CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110(
+		actorBaseAddr, 1, startupY, tuning.floatMultiplierStart);
+	return true;
+}
+
+void EcstasyGravityUpdate(uintptr_t actorBaseAddr) {
+	if (!IsValidEcstasyActorAddr(actorBaseAddr)) {
+		return;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	if (!IsConfirmedEcstasyActive(actorData)) {
+		return;
+	}
+	auto* state = GetEcstasyPhaseState(actorData);
+	if (!state) {
+		return;
+	}
+	ClampTuning(g_ecstasyTuning);
+	const auto& tuning = g_ecstasyTuning;
+
+	// Latch the native cue even while custom timing is on.
+	if (actorData.weaponMotionState[6] == 1) {
+		state->markerSeen = true;
+	}
+
+	const float frame = CrimsonAnimation::GetMotionFrame(reinterpret_cast<byte8*>(&actorData), UPPER_BODY);
+	const bool frameAvailable = std::isfinite(frame) && frame >= 0.0f;
+	if (!tuning.useCustomFallTiming) {
+		if (state->markerSeen) {
+			actorData.verticalPullMultiplier = tuning.fallMultiplier;
+			return;
+		}
+		if (!frameAvailable) {
+			return;
+		}
+	} else {
+		if (!frameAvailable) {
+			return;
+		}
+		// Custom fall frame wins over the float ramp once reached.
+		if (frame >= tuning.fallStartFrame) {
+			actorData.verticalPullMultiplier = tuning.fallMultiplier;
+			return;
+		}
+	}
+
+	float floatMultiplier = tuning.floatMultiplierStart;
+	if (tuning.floatRampEndFrame <= tuning.floatRampStartFrame) {
+		// Equal ramp frames step to the end multiplier at the start frame.
+		floatMultiplier = frame >= tuning.floatRampStartFrame ? tuning.floatMultiplierEnd : tuning.floatMultiplierStart;
+	} else {
+		const float t = (std::clamp)(
+			(frame - tuning.floatRampStartFrame) / (tuning.floatRampEndFrame - tuning.floatRampStartFrame), 0.0f, 1.0f);
+		floatMultiplier = tuning.floatMultiplierStart + (tuning.floatMultiplierEnd - tuning.floatMultiplierStart) * t;
+	}
+	actorData.verticalPullMultiplier = floatMultiplier;
+}
+
+void PrepareEcstasyFallTransition(uintptr_t actorBaseAddr, float* arg5Slot) {
+	if (!arg5Slot || !IsValidEcstasyActorAddr(actorBaseAddr)) {
+		return;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	if (!IsConfirmedEcstasyActive(actorData)) {
+		return;
+	}
+	ClampTuning(g_ecstasyTuning);
+	*arg5Slot = g_ecstasyTuning.fallMultiplier;
+}
+
+void ScaleEcstasyRoseTravelVelocity(uintptr_t shlBaseAddr) {
+	if (!IsValidEcstasyActorAddr(shlBaseAddr)) {
+		return;
+	}
+	ClampTuning(g_ecstasyTuning);
+	const float scale = g_ecstasyTuning.roseSpeedScale;
+	if (scale == 1.0f) {
+		return;
+	}
+	auto& shl = *reinterpret_cast<CPl000Shl10eActor*>(shlBaseAddr);
+	shl.travelVelocity.x *= scale;
+	shl.travelVelocity.y *= scale;
+	shl.travelVelocity.z *= scale;
+}
+
+void EcstasyDebugWindow(bool& open) {
+	if (!open) {
+		return;
+	}
+	ClampTuning(g_ecstasyTuning);
+	auto& tuning = g_ecstasyTuning;
+
+	ImGui::SetNextWindowSize(ImVec2(560, 560), ImGuiCond_FirstUseEver);
+	if (ImGui::Begin("Ecstasy", &open)) {
+		ImGui::SetWindowFontScale(CrimsonGUI::scaleFactorY);
+		ImGui::TextDisabled("Runtime tuning for Dante's Ecstasy air taunt. Applies live; Reset restores the defaults.");
+		ImGui::Separator();
+		ImGui::PushItemWidth(220);
+
+		ImGui::TextUnformatted("Rose trajectory");
+		ImGui::DragFloat("Speed scale", &tuning.roseSpeedScale, 0.01f, kEcstasyRoseSpeedScaleMin, kEcstasyRoseSpeedScaleMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Multiplies the rose's launch travel velocity once after normalization; 1x is stock speed, not the reset default.");
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Startup Y inertia");
+		ImGui::DragFloat("Y inertia cap", &tuning.yInertiaCap, 0.1f, kEcstasyYInertiaCapMin, kEcstasyYInertiaCapMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Caps the startup upward inertia.");
+		ImGui::DragFloat("Y decay per prior attack", &tuning.yInertiaDecay, 0.05f, kEcstasyYInertiaDecayMin, kEcstasyYInertiaDecayMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Applied per prior air sword attack; 0 disables the decay.");
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Startup X inertia");
+		ImGui::DragFloat("X inertia cap", &tuning.xInertiaCap, 0.1f, kEcstasyXInertiaCapMin, kEcstasyXInertiaCapMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Clamps horizontalPull above the cap; negative pull keeps its original sign and value.");
+		ImGui::DragFloat("X inertia divisor", &tuning.xInertiaDivisor, 0.01f, kEcstasyXInertiaDivisorMin, kEcstasyXInertiaDivisorMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Positive divisor applied after the cap clamp.");
+		ImGui::DragFloat("X inertia decay", &tuning.xInertiaDecay, 0.005f, kEcstasyXInertiaDecayMin, kEcstasyXInertiaDecayMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Multiplier sent to the game's X inertia setter; negative bleeds the pull.");
+		ImGui::Separator();
+
+		ImGui::TextUnformatted("Float and fall");
+		ImGui::DragFloat("Float start multiplier", &tuning.floatMultiplierStart, 0.005f, kEcstasyFloatMultiplierMin, kEcstasyFloatMultiplierMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Vertical pull multiplier at the start of the float ramp and startup.");
+		ImGui::DragFloat("Float end multiplier", &tuning.floatMultiplierEnd, 0.005f, kEcstasyFloatMultiplierMin, kEcstasyFloatMultiplierMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Vertical pull multiplier at the end of the float ramp.");
+		ImGui::DragFloat("Float ramp start frame", &tuning.floatRampStartFrame, 0.5f, kEcstasyFrameMin, kEcstasyFrameMax, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("UPPER_BODY motion frame where the float ramp begins.");
+		ImGui::DragFloat("Float ramp end frame", &tuning.floatRampEndFrame, 0.5f, kEcstasyFrameMin, kEcstasyFrameMax, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("UPPER_BODY frame where the float ramp ends; kept >= start, equal steps to the end multiplier.");
+		ImGui::Checkbox("Custom fall timing", &tuning.useCustomFallTiming);
+		EcstasyTooltip("Off: uses the native weaponMotionState[6] cue. On: fallStartFrame replaces the cue and wins over the float ramp.");
+		ImGui::DragFloat("Fall start frame", &tuning.fallStartFrame, 0.5f, kEcstasyFrameMin, kEcstasyFrameMax, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("UPPER_BODY motion frame where the fall starts when custom fall timing is on.");
+		ImGui::DragFloat("Fall multiplier", &tuning.fallMultiplier, 0.01f, kEcstasyFallMultiplierMin, kEcstasyFallMultiplierMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+		EcstasyTooltip("Vertical pull multiplier once falling; also sent to the normal fall transition.");
+		ImGui::PopItemWidth();
+		ImGui::Separator();
+
+		ClampTuning(tuning);
+		if (ImGui::Button("Reset Defaults")) {
+			tuning = EcstasyTuning{};
+			ClampTuning(tuning);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Copy Values")) {
+			char text[1024];
+			snprintf(text, sizeof(text),
+				"float roseSpeedScale = %.2ff;\n"
+				"float yInertiaCap = %.2ff;\n"
+				"float yInertiaDecay = %.2ff;\n"
+				"float xInertiaCap = %.2ff;\n"
+				"float xInertiaDivisor = %.2ff;\n"
+				"float xInertiaDecay = %.3ff;\n"
+				"float floatMultiplierStart = %.3ff;\n"
+				"float floatMultiplierEnd = %.3ff;\n"
+				"float floatRampStartFrame = %.1ff;\n"
+				"float floatRampEndFrame = %.1ff;\n"
+				"bool useCustomFallTiming = %s;\n"
+				"float fallStartFrame = %.1ff;\n"
+				"float fallMultiplier = %.3ff;\n",
+				tuning.roseSpeedScale, tuning.yInertiaCap, tuning.yInertiaDecay,
+				tuning.xInertiaCap, tuning.xInertiaDivisor, tuning.xInertiaDecay,
+				tuning.floatMultiplierStart, tuning.floatMultiplierEnd,
+				tuning.floatRampStartFrame, tuning.floatRampEndFrame,
+				tuning.useCustomFallTiming ? "true" : "false",
+				tuning.fallStartFrame, tuning.fallMultiplier);
+			ImGui::SetClipboardText(text);
+		}
+	}
+	ImGui::End();
+}
+
 // The swing animation only opens its action window near the end, Ecstasy opens it early.
 static void OpenEcstasyCancelWindow(PlayerActorData& actorData) {
 	using namespace NEXT_ACTION_REQUEST_POLICY;

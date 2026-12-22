@@ -698,11 +698,23 @@ bool g_JudgementCutVFXHookReady = false;
 		void SwingRoseAirTauntInertiaAndSpawnShlDetour();
 		void* g_SwingRoseAirTauntInertiaAndSpawnShlCheckCall;
 		void* g_SwingRoseAirTauntInertiaAndSpawnShl_SpawnDelayStartCall;
+		void* g_SwingRoseAirTauntInertiaAndSpawnShl_StartXCall;
+		std::uint64_t g_SwingRoseAirTauntInertiaAndSpawnShl_Call;
 		void SpawnNevanShlRose(uintptr_t playerAddr);
 		// SwingRoseAirTauntYInertia
 		std::uint64_t g_SwingRoseAirTauntYInertia_ReturnAddr;
 		void* g_SwingRoseAirTauntYInertia_CheckCall;
+		std::uint64_t g_SwingRoseAirTauntYInertia_Call;
 		void SwingRoseAirTauntYInertiaDetour();
+		// Ecstasy gravity and fall transition
+		std::uint64_t g_EcstasyGravity_ReturnAddr;
+		std::uint64_t g_EcstasyGravity_Call;
+		void* g_EcstasyGravity_UpdateCall;
+		void EcstasyGravityDetour();
+		std::uint64_t g_EcstasyFall_ReturnAddr;
+		std::uint64_t g_EcstasyFall_Call;
+		void* g_EcstasyFall_PrepareCall;
+		void EcstasyFallTransitionDetour();
 		// NevanShlMarkRoseMode
 		std::uint64_t g_NevanShlMarkRoseMode_ReturnAddr;
 		void* g_NevanShlMarkRoseMode_CheckCall;
@@ -746,6 +758,7 @@ bool g_JudgementCutVFXHookReady = false;
 		std::uint64_t g_KillNevanRoseShlFX2_ReturnAddr;
 		std::uint64_t g_KillNevanRoseShlFX2_SFXCall;
 		void KillNevanRoseShlFX2Detour();
+		void* g_NevanRoseShl_ScaleTravelVelocityCall;
 
 		// KillNevanRoseShlEnemyTracking
 		std::uint64_t g_KillNevanRoseShlEnemyTracking_ReturnAddr;
@@ -2010,6 +2023,14 @@ bool CheckIfInAirTauntRose(uintptr_t playerAddr) {
 		return true;
 	}
 	return false;
+}
+
+// Classifier + gameplay startup step; the Y hook always calls this callback.
+bool HandleEcstasyYStartup(uintptr_t playerAddr) {
+	if (!playerAddr || playerAddr >= 0xFFFFFFFFFF) {
+		return false;
+	}
+	return CrimsonGameplay::EcstasyStartY(playerAddr, CheckIfInAirTauntRose(playerAddr));
 }
 
 // True when the original shake is skipped, High Time scales it instead.
@@ -4925,23 +4946,46 @@ void AirTauntRoseSwingDetours(bool enable) {
 	// From ExecuteCerberusSwingMove_sub_140206F70:
 	// dmc3.exe+2070B6 - F3 0F 10 90 CC 03 00 00 - movss xmm2,[rax+000003CC] { x inertia mult }
 	// dmc3.exe+2070BE - F3 0F 10 88 C8 03 00 00 - movss xmm1,[rax+000003C8] { x inertia }
+	// dmc3.exe+2070C6 - E8 85 5F FF FF - call ApplyNewXInertiaCPl_sub_1401FD050
 	static std::unique_ptr<Utility::Detour_t> swingRoseAirTauntInertiaAndSpawnShlHook =
-		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2070B6, &SwingRoseAirTauntInertiaAndSpawnShlDetour, 16);
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2070B6, &SwingRoseAirTauntInertiaAndSpawnShlDetour, 21);
 	g_SwingRoseAirTauntInertiaAndSpawnShl_ReturnAddr = swingRoseAirTauntInertiaAndSpawnShlHook->GetReturnAddress();
 	g_SwingRoseAirTauntInertiaAndSpawnShlCheckCall = &CheckIfInAirTauntRose;  
 	g_SwingRoseAirTauntInertiaAndSpawnShl_ActiveModelIndexCall = (uintptr_t)appBaseAddr + 0x1FAA50; // CPlayer::GetActiveModelIndex
 	g_SwingRoseAirTauntInertiaAndSpawnShl_ShlSpawnCall = (uintptr_t)appBaseAddr + 0x2127F0; // CPlNevanShlSpawnType1_sub_1402127F0
 	g_SwingRoseAirTauntInertiaAndSpawnShl_SpawnDelayStartCall = &StartRoseSpawnDelay;
+	g_SwingRoseAirTauntInertiaAndSpawnShl_Call = (uintptr_t)appBaseAddr + 0x1FD050;
+	g_SwingRoseAirTauntInertiaAndSpawnShl_StartXCall = &CrimsonGameplay::EcstasyStartX;
 	swingRoseAirTauntInertiaAndSpawnShlHook->Toggle(enable);
 
 	// From ExecuteCerberusSwingMove_sub_140206F70:
 	// dmc3.exe+2070DA - F3 0F 10 98 D4 03 00 00 - movss xmm3,[rax+000003D4] { y inertia mult }
 	// dmc3.exe+2070E2 - F3 0F 10 90 D0 03 00 00 - movss xmm2,[rax+000003D0] { y inertia }
+	// dmc3.exe+2070EA - E8 21 60 FF FF - call ApplyNewYInertiaCPl_sub_1401FD110
 	static std::unique_ptr<Utility::Detour_t> swingRoseAirTauntYInertiaHook =
-		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2070DA, &SwingRoseAirTauntYInertiaDetour, 16);
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2070DA, &SwingRoseAirTauntYInertiaDetour, 21);
 	g_SwingRoseAirTauntYInertia_ReturnAddr = swingRoseAirTauntYInertiaHook->GetReturnAddress();
-	g_SwingRoseAirTauntYInertia_CheckCall = &CheckIfInAirTauntRose;
+	g_SwingRoseAirTauntYInertia_CheckCall = &HandleEcstasyYStartup;
+	g_SwingRoseAirTauntYInertia_Call = (uintptr_t)appBaseAddr + 0x1FD110;
 	swingRoseAirTauntYInertiaHook->Toggle(enable);
+
+	// From ExecuteCerberusSwingMove_sub_140206F70:
+	// dmc3.exe+20702B - E8 D0 42 FF FF - call TriggerCPlayerGravity_sub_1401FB300
+	static std::unique_ptr<Utility::Detour_t> ecstasyGravityHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x20702B, &EcstasyGravityDetour, 5);
+	g_EcstasyGravity_ReturnAddr = ecstasyGravityHook->GetReturnAddress();
+	g_EcstasyGravity_Call = (uintptr_t)appBaseAddr + 0x1FB300;
+	g_EcstasyGravity_UpdateCall = &CrimsonGameplay::EcstasyGravityUpdate;
+	ecstasyGravityHook->Toggle(enable);
+
+	// From ExecuteCerberusSwingMove_sub_140206F70:
+	// dmc3.exe+206FF3 - E8 A8 8D FD FF - call CPlFallTransition_sub_1401DFDA0
+	static std::unique_ptr<Utility::Detour_t> ecstasyFallTransitionHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x206FF3, &EcstasyFallTransitionDetour, 5);
+	g_EcstasyFall_ReturnAddr = ecstasyFallTransitionHook->GetReturnAddress();
+	g_EcstasyFall_Call = (uintptr_t)appBaseAddr + 0x1DFDA0;
+	g_EcstasyFall_PrepareCall = &CrimsonGameplay::PrepareEcstasyFallTransition;
+	ecstasyFallTransitionHook->Toggle(enable);
 
 	// From CPl000Shl10eNevanShlSetSpawn_sub_1401D6520:
 	// dmc3.exe+1D666C - 88 88 3C 04 00 00 - mov [rax+0000043C],cl
@@ -4985,6 +5029,7 @@ void AirTauntRoseSwingDetours(bool enable) {
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1D6DFC, &KillNevanRoseShlFX2Detour, 5);
 	g_KillNevanRoseShlFX2_ReturnAddr = killNevanRoseShlFX2Hook->GetReturnAddress();
 	g_KillNevanRoseShlFX2_SFXCall = (uintptr_t)appBaseAddr + 0x339930;
+	g_NevanRoseShl_ScaleTravelVelocityCall = &CrimsonGameplay::ScaleEcstasyRoseTravelVelocity;
 	killNevanRoseShlFX2Hook->Toggle(enable);
 
 	// From CPl000Shl10eNevanShlTravel_sub_1401D6C40:
