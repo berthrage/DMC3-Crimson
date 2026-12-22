@@ -2032,14 +2032,14 @@ void VergilYamatoHighTime(byte8* actorBaseAddr) {
 		crimsonPlayer[playerIndex].inYamatoHighTimeClone;
 	static bool playedGroundedHighTimeGuetto[PLAYER_COUNT][ENTITY_COUNT] = { false };
 
-	// --- Melee button hold timer ---
 	static float meleeButtonHold[PLAYER_COUNT][ENTITY_COUNT] = {};
-	constexpr float MELEE_HOLD_TIME = 0.2f; // 200 ms
+	constexpr float MELEE_HOLD_TIME = 0.3f;
 
-	bool meleeDown = (gamepad.buttons[0] & GetBinding(BINDING::MELEE_ATTACK)) != 0;
+	const bool meleeDown = (gamepad.buttons[0] & GetBinding(BINDING::MELEE_ATTACK)) != 0;
 
 	if (meleeDown) {
-		meleeButtonHold[playerIndex][entityIndex] += CrimsonClock::DeltaTime();
+		// Use the same clock as the Upper Slash window so DT/Turbo don't outrun the hold.
+		meleeButtonHold[playerIndex][entityIndex] += CrimsonClock::DeltaTime() * (actorData.speed / g_FrameRateTimeMultiplier);
 	}
 	else {
 		meleeButtonHold[playerIndex][entityIndex] = 0.0f;
@@ -2056,8 +2056,9 @@ void VergilYamatoHighTime(byte8* actorBaseAddr) {
 	}
 
 	if (actorData.action == YAMATO_UPPER_SLASH_PART_1
-		&& actionTimer > 0.36f && actionTimer < 0.4f && (gamepad.buttons[0] & GetBinding(BINDING::MELEE_ATTACK) &&
-			meleeButtonHold[playerIndex][entityIndex] >= 0.3f && !meleeReleasedDuringUpperSlash[playerIndex][entityIndex]) 
+		&& actionTimer > 0.36f && actionTimer < 0.4f && meleeDown
+		&& meleeButtonHold[playerIndex][entityIndex] >= MELEE_HOLD_TIME
+		&& !meleeReleasedDuringUpperSlash[playerIndex][entityIndex]
 		&& meleeWeaponEquipped == WEAPON::YAMATO_VERGIL) {
 
 		actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO_FORCE_EDGE] = newYamatoHighTime_pl021_00_5; // Swap Force Edge High Time animation
