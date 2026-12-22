@@ -6671,6 +6671,7 @@ struct AirCounts {
     uint8 airRisingSunLaunch = 0;
     uint8 airAgniRudraWhirlwind = 0;
     uint8 airTornado = 0;
+    uint8 airLunarPhase = 0;
 };
 
 struct FasterDarkslayer {

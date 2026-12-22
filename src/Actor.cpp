@@ -8654,6 +8654,7 @@ void ResetSkyStar(PlayerActorData& actorData) {
 		airCounts.airTornado = 0;
 		airCounts.airRisingSunLaunch = 0;
 		airCounts.airAgniRudraWhirlwind = 0;
+		airCounts.airLunarPhase = 0;
         actorData.newAirRisingSunCount = 0;
     }
  
@@ -8669,6 +8670,8 @@ void ResetSkyStar(PlayerActorData& actorData) {
 		((actorData.character == CHARACTER::DANTE) && (actorData.action == ACTION_DANTE::BEOWULF_TORNADO) && inAir && lastInAir) ||
         // Vergil Air Rising Sun
         ((actorData.character == CHARACTER::VERGIL) && (actorData.action == ACTION_VERGIL::BEOWULF_RISING_SUN) && inAir && lastInAir) ||
+        // Vergil Air Lunar Phase
+        ((actorData.character == CHARACTER::VERGIL) && (actorData.action == ACTION_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_1 || actorData.action == ACTION_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2) && inAir && lastInAir) ||
         // Vergil Air Stinger
         ((actorData.character == CHARACTER::VERGIL) && (actorData.action == 0) &&
             (actorData.lastAction == ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2) && !inAir && lastInAir)) {
@@ -8686,6 +8689,7 @@ void ResetSkyStar(PlayerActorData& actorData) {
     airCounts.airTornado = 0;
     airCounts.airRisingSunLaunch = 0;
 	airCounts.airAgniRudraWhirlwind = 0;
+    airCounts.airLunarPhase = 0;
     
 
 	if ((actorData.character == CHARACTER::VERGIL) && (actorData.action == ACTION_VERGIL::BEOWULF_RISING_SUN) && inAir && !lastInAir) {
@@ -11211,7 +11215,7 @@ void SetAction(byte8* actorBaseAddr) {
         if (activeCrimsonGameplay.Gameplay.General.extramoves && 
             ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_AIR] && (actorData.action == BEOWULF_STARFALL_LEVEL_2 ||
             actorData.action == BEOWULF_STARFALL_LEVEL_1) 
-            && lockOn && (tiltDirection == TILT_DIRECTION::UP)) {
+            && lockOn && (tiltDirection == TILT_DIRECTION::UP) && airCounts.airLunarPhase < 1) {
 
             CrimsonGameplay::StoreAirCountsVergil(actorData);
 
@@ -11227,6 +11231,7 @@ void SetAction(byte8* actorBaseAddr) {
             darkslayerCountsTracker.detach();
 
 			inAirLunarPhase = true;
+			airCounts.airLunarPhase++;
         } 
 		else {
 			inAirLunarPhase = false;
