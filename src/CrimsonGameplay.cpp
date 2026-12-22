@@ -2548,6 +2548,8 @@ void AirJDCJumpCancelVergil(byte8* actorBaseAddr) {
 	}
 }
 
+static bool s_jdcChargingFromRecovery[PLAYER_COUNT][ENTITY_COUNT] = { false };
+
 void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	using namespace ACTION_VERGIL;
 	using namespace NEXT_ACTION_REQUEST_POLICY;
@@ -2648,6 +2650,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 	if (actorData.queuedMeleeWeaponIndex != 0 && actorData.action != YAMATO_FORCE_EDGE_COMBO_PART_4) {
 		chargeInitialized[playerIndex][entityIndex] = false;
+		s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 		jCut.meleeButtonHold = 0.0f;
 		jCut.isJustFrameCharged = false;
 		jCut.isAfterJustFrameCharged = false;
@@ -2669,6 +2672,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 	if (actorData.eventData[0].event == ACTOR_EVENT::STAGGER) {
 		chargeInitialized[playerIndex][entityIndex] = false;
+		s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 		jCut.meleeButtonHold = 0.0f;
 		jCut.isJustFrameCharged = false;
 		jCut.isAfterJustFrameCharged = false;
@@ -2681,11 +2685,33 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	auto& inRisingStar = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inRisingStar :
 		crimsonPlayer[playerIndex].inRisingStarClone;
 
-	if (meleeDown) {
+	bool isJdcActionBeforeRelease = (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1 || actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2);
+
+	// A press made while capped (any phase), or held into Normal Grounded final recovery,
+	// waits and starts fresh after the JDC action
+	if (meleeDown && !chargeInitialized[playerIndex][entityIndex] && isJdcActionBeforeRelease &&
+		(jCut.consecutiveJdcCount >= jdcLimit ||
+		 (actorData.recoverState[0] == 3 && jCut.state == JDC_STATE::NORMAL_GROUNDED))) {
+		s_jdcChargingFromRecovery[playerIndex][entityIndex] = true;
+	}
+	const bool bufferedRecoveryHold = s_jdcChargingFromRecovery[playerIndex][entityIndex] &&
+		!chargeInitialized[playerIndex][entityIndex] && isJdcActionBeforeRelease;
+
+	if (bufferedRecoveryHold) {
+		jCut.meleeButtonHold = 0.0f;
+		if (!meleeDown) {
+			s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
+		}
+	}
+	else if (meleeDown) {
 
 		// DYNAMIC HOLD TIME
 		// First-time initialization for computing the Dynamic Hold Time
 		if (!chargeInitialized[playerIndex][entityIndex]) {
+			if (!isJdcActionBeforeRelease) {
+				jCut.consecutiveJdcCount = 0;
+			}
+
 			startedInAir[playerIndex][entityIndex] = inAir;
 			jCut.actionWhenChargeStarted = actorData.action;
 
@@ -2706,6 +2732,10 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 				actorData.action != DARK_SLAYER_TRICK_UP &&
 				actorData.action != 0) {
 				jCut.meleeButtonHold = 0.0f; // Reset hold time when action changes to prevent buffering to interfere with Just Frame timing
+				jCut.isJustFrameCharged = false;
+				jCut.isAfterJustFrameCharged = false;
+				indicatorFired[playerIndex][entityIndex] = false;
+				s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 			}
 		}
 		
@@ -2719,7 +2749,8 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 		bool inJFWindow = (jCut.meleeButtonHold >= jCut.meleeHoldTime &&
 			jCut.meleeButtonHold <= jCut.meleeMaxHoldTime &&
-			(actionTimerNotTrickChange >= jCut.meleeHoldTime));
+			(actionTimerNotTrickChange >= jCut.meleeHoldTime ||
+				(s_jdcChargingFromRecovery[playerIndex][entityIndex] && actorData.action == 0)));
 
 		// JUST FRAME WINDOW ENTER
 		if (inJFWindow) {
@@ -2750,10 +2781,12 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		}
 	}
 	else {
+		const bool wasChargeInitialized = chargeInitialized[playerIndex][entityIndex];
+		s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 		chargeInitialized[playerIndex][entityIndex] = false;
 
 		// JUST FRAME RELEASE LOGIC
-		if (jCut.isJustFrameCharged && jCut.consecutiveJdcCount < jdcLimit && !actorData.dead) {
+		if (wasChargeInitialized && jCut.isJustFrameCharged && jCut.consecutiveJdcCount < jdcLimit && !actorData.dead) {
 			jCut.consecutiveJdcCount++;
 			pendingJustFrameJDC[playerIndex][entityIndex] = true;
 
@@ -2773,7 +2806,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 			
 		}
 		// REGULAR JDCS RELEASE LOGIC
-		else if (jCut.isAfterJustFrameCharged && actorData.action != YAMATO_JUDGEMENT_CUT_LEVEL_2 &&
+		else if (wasChargeInitialized && jCut.isAfterJustFrameCharged && actorData.action != YAMATO_JUDGEMENT_CUT_LEVEL_2 &&
 			actorData.action != YAMATO_JUDGEMENT_CUT_LEVEL_1 &&
 			actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] != newJudgementCutAir_pl021_00_3 &&
 			jCut.consecutiveJdcCount < jdcLimit && !actorData.dead) {
