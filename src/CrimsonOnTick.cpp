@@ -1190,9 +1190,11 @@ void PauseSFXWhenPaused() {
 
 		if (eventData.event == EVENT::PAUSE || actorData.dead || eventData.event != EVENT::MAIN) {
 			CrimsonSDL::PauseDTExplosionSFX(playerIndex);
+			CrimsonSDL::PauseJDCChargeSFX(playerIndex);
 		}
 		else {
 			CrimsonSDL::ResumeDTExplosionSFX(playerIndex);
+			CrimsonSDL::ResumeJDCChargeSFX(playerIndex);
 		}
 	}
 }
@@ -1772,6 +1774,7 @@ void CallGameplayFuncs() {
 		ForEachSpawnedPlayerActor([&](PlayerActorData& playerActor, NewActorData&, uint8, uint8, uint8) {
 			CrimsonGameplay::CalculateRotationTowardsEnemy(playerActor);
 			CrimsonGameplay::VergilTrackSwordFormationBuffer(playerActor);
+			CrimsonGameplay::TraceJdcInput(playerActor);
 		});
 		CharacterSwitchController();
 	}
@@ -1785,6 +1788,7 @@ void CallGameplayFuncs() {
 		CrimsonGameplay::CalculateRotationTowardsEnemy(playerActor);
 		CrimsonGameplay::CalculateRotationTowardsEnemy(playerActor.cloneActorBaseAddr);
 		CrimsonGameplay::VergilTrackSwordFormationBuffer(playerActor);
+		CrimsonGameplay::TraceJdcInput(playerActor);
 	}
 
 	CrimsonDetours::FasterSummonedSwords(activeCrimsonGameplay.Gameplay.General.extramoves &&

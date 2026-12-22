@@ -98,6 +98,8 @@ MIX_Audio* normalBlock;
 MIX_Audio* jdc;
 MIX_Audio* jdcJustFrame;
 MIX_Audio* jdcCharge;
+MIX_Audio* jdcChargeStartup;
+MIX_Audio* jdcChargeLoop;
 MIX_Audio* driveStart;
 MIX_Audio* driveLoop;
 MIX_Audio* driveLevelUp;
@@ -135,8 +137,8 @@ class SfxVoicePool {
 public:
     void Init(const char* poolName, int voicesPerGroup, int groupCount = PLAYER_COUNT, bool spatialized = true);
 
-    void Play(int group, MIX_Audio* audio, float volume, int loops = 0, int fadeInMs = 0);
-    void PlayVoice(int group, int voice, MIX_Audio* audio, float volume, int loops = 0, int fadeInMs = 0);
+    void Play(int group, MIX_Audio* audio, float volume, int loops = 0, int fadeInMs = 0, int loopStartMs = 0, int maxMs = -1);
+    void PlayVoice(int group, int voice, MIX_Audio* audio, float volume, int loops = 0, int fadeInMs = 0, int loopStartMs = 0, int maxMs = -1);
     void PlayFree(int group, MIX_Audio* audio, float volume, int angle = 0, int distance = 0, int fadeOthersMs = -1);
 
     bool IsAnyPlaying(int group) const;
@@ -181,6 +183,10 @@ SfxVoicePool poolRoyalBlock{};
 SfxVoicePool poolNormalBlock{};
 SfxVoicePool poolJdc{};
 SfxVoicePool poolJdcCharge{};
+SfxVoicePool poolJdcChargeStartup{};
+SfxVoicePool poolJdcChargeStartupClone{};
+SfxVoicePool poolJdcChargeLoop{};
+SfxVoicePool poolJdcChargeLoopClone{};
 SfxVoicePool poolSnap{};
 SfxVoicePool poolDrive{};
 SfxVoicePool poolDriveLevelUp{};
@@ -306,7 +312,7 @@ static bool TrackPlaying(MIX_Track* track) {
     return track != NULL && fn_MIX_TrackPlaying != NULL && fn_MIX_TrackPlaying(track);
 }
 
-static bool PlayOnTrack(MIX_Track* track, MIX_Audio* audio, int loops, int fadeInMs) {
+static bool PlayOnTrack(MIX_Track* track, MIX_Audio* audio, int loops, int fadeInMs, int loopStartMs = 0, int maxMs = -1) {
     if (track == NULL || audio == NULL || fn_MIX_SetTrackAudio == NULL || fn_MIX_PlayTrack == NULL) {
         return false;
     }
@@ -318,6 +324,9 @@ static bool PlayOnTrack(MIX_Track* track, MIX_Audio* audio, int loops, int fadeI
     if (g_playProperties != 0) {
         fn_SDL_SetNumberProperty(g_playProperties, MIX_PROP_PLAY_LOOPS_NUMBER, loops);
         fn_SDL_SetNumberProperty(g_playProperties, MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER, fadeInMs);
+        // max acts as EOF, so it's also the loop end
+        fn_SDL_SetNumberProperty(g_playProperties, MIX_PROP_PLAY_LOOP_START_MILLISECOND_NUMBER, loopStartMs);
+        fn_SDL_SetNumberProperty(g_playProperties, MIX_PROP_PLAY_MAX_MILLISECONDS_NUMBER, maxMs);
     }
 
     fn_MIX_SetTrackAudio(track, audio);
@@ -406,18 +415,18 @@ MIX_Track* SfxVoicePool::Track(int group, int voice) const {
     return tracks[index];
 }
 
-void SfxVoicePool::Play(int group, MIX_Audio* audio, float volume, int loops, int fadeInMs) {
-    PlayVoice(group, 0, audio, volume, loops, fadeInMs);
+void SfxVoicePool::Play(int group, MIX_Audio* audio, float volume, int loops, int fadeInMs, int loopStartMs, int maxMs) {
+    PlayVoice(group, 0, audio, volume, loops, fadeInMs, loopStartMs, maxMs);
 }
 
-void SfxVoicePool::PlayVoice(int group, int voice, MIX_Audio* audio, float volume, int loops, int fadeInMs) {
+void SfxVoicePool::PlayVoice(int group, int voice, MIX_Audio* audio, float volume, int loops, int fadeInMs, int loopStartMs, int maxMs) {
     MIX_Track* track = Track(group, voice);
     if (track == NULL || fn_MIX_SetTrackGain == NULL) {
         return;
     }
 
     fn_MIX_SetTrackGain(track, spatialized ? GainSpatialized(volume) : Gain(volume));
-    PlayOnTrack(track, audio, loops, fadeInMs);
+    PlayOnTrack(track, audio, loops, fadeInMs, loopStartMs, maxMs);
 }
 
 void SfxVoicePool::PlayFree(int group, MIX_Audio* audio, float volume, int angle, int distance, int fadeOthersMs) {
@@ -555,6 +564,10 @@ void InitAudioPools() {
     poolNormalBlock.Init("normalBlock", 5);
     poolJdc.Init("jdc", 10);
     poolJdcCharge.Init("jdcCharge", 1);
+    poolJdcChargeStartup.Init("jdcChargeStartup", 1);
+    poolJdcChargeStartupClone.Init("jdcChargeStartupClone", 1);
+    poolJdcChargeLoop.Init("jdcChargeLoop", 1);
+    poolJdcChargeLoopClone.Init("jdcChargeLoopClone", 1);
     poolSnap.Init("snap", 10);
     poolDrive.Init("drive", 1);
     poolDriveLevelUp.Init("driveLevelUp", 2);
@@ -778,6 +791,8 @@ darkslayerVO = LoadSfx(((std::string)Paths::sounds + "\\darkslayer.wav").c_str()
 		jdc = LoadSfx(((std::string)Paths::sounds + "\\jdc.wav").c_str());
 		jdcJustFrame = LoadSfx(((std::string)Paths::sounds + "\\jdc_justframe.wav").c_str());
 		jdcCharge = LoadSfx(((std::string)Paths::sounds + "\\jdc_charge.wav").c_str());
+		jdcChargeStartup = LoadSfx(((std::string)Paths::sounds + "\\jdc_charge_startup.wav").c_str());
+		jdcChargeLoop = LoadSfx(((std::string)Paths::sounds + "\\jdc_charge_loop.wav").c_str());
 		driveStart = LoadSfx(((std::string)Paths::sounds + "\\drive_start.wav").c_str());
 		driveLoop = LoadSfx(((std::string)Paths::sounds + "\\drive_loop.wav").c_str());
 		driveLevelUp = LoadSfx(((std::string)Paths::sounds + "\\drive_levelup.wav").c_str());
@@ -1872,6 +1887,10 @@ static SfxVoicePool* const kPositionedPools[] = {
     &poolNormalBlock,
     &poolJdc,
     &poolJdcCharge,
+    &poolJdcChargeStartup,
+    &poolJdcChargeStartupClone,
+    &poolJdcChargeLoop,
+    &poolJdcChargeLoopClone,
     &poolSnap,
     &poolDrive,
     &poolDriveLoop,
@@ -2046,10 +2065,24 @@ void PlayJDC(int playerIndex, bool justFrame, float delay) {
 	}
 }
 
-void PlayJDCCharge(int playerIndex) {
-    float slider = 10 / 100.0f;
-    int volume = (int)(65.0f * slider);
-    poolJdcCharge.Play(playerIndex, jdcCharge, (float)volume);
+void PlayJDCCharge(int playerIndex, float volume) {
+	poolJdcCharge.Play(playerIndex, jdcCharge, volume);
+}
+
+void PlayJDCChargeStartup(int playerIndex, int entityIndex, float volume) {
+	(entityIndex == 0 ? poolJdcChargeStartup : poolJdcChargeStartupClone).Play(playerIndex, jdcChargeStartup, volume, -1);
+}
+
+void PlayJDCChargeLoop(int playerIndex, int entityIndex, float volume, int loopStartMs, int loopEndMs) {
+	(entityIndex == 0 ? poolJdcChargeLoop : poolJdcChargeLoopClone).Play(playerIndex, jdcChargeLoop, volume, -1, 0, loopStartMs, loopEndMs > 0 ? loopEndMs : -1);
+}
+
+void StopJDCChargeStartup(int playerIndex, int entityIndex, int fadeMs) {
+	(entityIndex == 0 ? poolJdcChargeStartup : poolJdcChargeStartupClone).Stop(playerIndex, fadeMs);
+}
+
+void StopJDCChargeLoop(int playerIndex, int entityIndex, int fadeMs) {
+	(entityIndex == 0 ? poolJdcChargeLoop : poolJdcChargeLoopClone).Stop(playerIndex, fadeMs);
 }
 
 void PlayDevilTriggerReady(int playerIndex) {
@@ -2114,6 +2147,20 @@ void PauseDTExplosionSFX(int playerIndex) {
 void ResumeDTExplosionSFX(int playerIndex) {
 	poolDteStart.Resume(playerIndex);
 	poolDteLoop.Resume(playerIndex);
+}
+
+void PauseJDCChargeSFX(int playerIndex) {
+	poolJdcChargeStartup.Pause(playerIndex);
+	poolJdcChargeStartupClone.Pause(playerIndex);
+	poolJdcChargeLoop.Pause(playerIndex);
+	poolJdcChargeLoopClone.Pause(playerIndex);
+}
+
+void ResumeJDCChargeSFX(int playerIndex) {
+	poolJdcChargeStartup.Resume(playerIndex);
+	poolJdcChargeStartupClone.Resume(playerIndex);
+	poolJdcChargeLoop.Resume(playerIndex);
+	poolJdcChargeLoopClone.Resume(playerIndex);
 }
 
 

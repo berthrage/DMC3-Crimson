@@ -18,6 +18,7 @@
 #include <wrl/client.h>
 
 #include "CrimsonDetours.hpp"
+#include "CrimsonGameplay.hpp"
 #include "CrimsonSDL.hpp"
 #include "Config.hpp"
 #include "Speed.hpp"
@@ -1394,6 +1395,7 @@ public:
             return;
         }
 
+        CrimsonGameplay::RefreshJdcScabbardEffects();
         ApplyTrackedMatricesAtPresent();
 
         auto currentTime = std::chrono::high_resolution_clock::now();

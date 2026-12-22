@@ -15,8 +15,20 @@ extern EffekseerRefHandle risingStar_PoseHit_Handle;
 // JDC Charge
 extern const wchar_t* const jdcCharge_Path;
 extern const wchar_t* const jdcCharge_DT_Path;
+extern const wchar_t* const jdcChargeElecConstant_Path;
+extern const wchar_t* const jdcChargeElecConstant_DT_Path;
+extern const wchar_t* const jdcChargeConstant_Path;
+extern const wchar_t* const jdcChargeConstant_DT_Path;
+extern const wchar_t* const jdcFireScabbard_Path;
+extern const wchar_t* const jdcFireScabbard_DT_Path;
 extern EffekseerRefHandle jdcCharge_Handle;
 extern EffekseerRefHandle jdcCharge_DT_Handle;
+extern EffekseerRefHandle jdcChargeElecConstant_Handle;
+extern EffekseerRefHandle jdcChargeElecConstant_DT_Handle;
+extern EffekseerRefHandle jdcChargeConstant_Handle;
+extern EffekseerRefHandle jdcChargeConstant_DT_Handle;
+extern EffekseerRefHandle jdcFireScabbard_Handle;
+extern EffekseerRefHandle jdcFireScabbard_DT_Handle;
 
 // Just Frame JDC
 extern const wchar_t* const justFrameJDC_Path;

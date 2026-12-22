@@ -10,6 +10,7 @@
 #include "CrimsonConfigGameplay.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonDetours.hpp"
+#include "CrimsonGameplay.hpp"
 #include "CrimsonRevive.hpp"
 
 namespace DXGI {
@@ -73,6 +74,7 @@ void ClearActorData() {
     CrimsonDarkslayer::OnActorsCleared();
     CrimsonVibration::OnActorsCleared();
     CrimsonRevive::OnActorsCleared();
+    CrimsonGameplay::OnJdcActorsCleared();
 
     g_playerActorBaseAddrs.Clear();
 

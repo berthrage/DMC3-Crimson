@@ -468,6 +468,7 @@ void SpawnActors();
 void DecommissionDoppelgangers();
 void DeactivateDoppelganger(PlayerActorData& actorData);
 void ApplyHitModelEffect(byte8* actorBaseAddr, uint32 mode, int32 color, float param);
+bool IsMeleeWeaponReady(PlayerActorData& actorData, uint8 weapon);
 
 #pragma endregion
 

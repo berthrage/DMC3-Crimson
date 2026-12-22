@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <thread>
+#include <atomic>
 #include <chrono>
 #include <bit>
 #include <algorithm>
@@ -21,6 +22,7 @@
 #include "File.hpp"
 #include "Internal.hpp"
 #include "ActorBase.hpp"
+#include "Actor.hpp"
 
 // UNSTUPIFY(Disclaimer: by 5%)... POOOF
 #include "CrimsonGameplay.hpp"
@@ -2313,6 +2315,229 @@ static float s_aerialJdcPullMult[PLAYER_COUNT][ENTITY_COUNT] = {};
 static bool s_aerialJdcPullActive[PLAYER_COUNT][ENTITY_COUNT] = {};
 static uint8 s_aerialJdcLastMovePart[PLAYER_COUNT][ENTITY_COUNT] = {};
 
+struct JdcChargeFeedbackTuning {
+	bool elecOnWindowExit;   // false = elec starts with the glint, true = once the JF window has passed
+	float startupDelayFrames;
+	int fadeOutMs;
+	float startupVolume;
+	float chargeVolume;
+	float loopVolume;
+	int loopStartMs;
+	int loopEndMs;           // 0 = file end
+	float elecLoopStartFrame;
+	float elecRestartFrame;  // 0 = when the effect ends
+	float constLoopStartFrame;
+	float constRestartFrame; // 0 = when the effect ends
+	int constFadeOutMs;
+	float dtOffset[3];       // local offset on the DT blade
+};
+static constexpr JdcChargeFeedbackTuning kJdcChargeFeedbackDefaults = { true, 8.00f, 256, 19.40f, 6.50f, 25.00f, 900, 4450, 0.00f, 50.00f, 30.00f, 50.00f, 256, { 0.00f, 0.00f, 0.00f } };
+static JdcChargeFeedbackTuning s_jdcChargeFeedback = kJdcChargeFeedbackDefaults;
+
+struct JdcPairedOverlap {
+	CrimsonEfk::EffectVariantPair current;
+	CrimsonEfk::EffectVariantPair tail;
+};
+static bool JdcPairAnyLive(const CrimsonEfk::EffectVariantPair& pair) {
+	return (pair.primary >= 0 && CrimsonEfk::IsPlaying(pair.primary)) ||
+		(pair.alternate >= 0 && CrimsonEfk::IsPlaying(pair.alternate));
+}
+
+// Temporary opt-in [JDC Trace] diagnostics, runtime-only toggle in Vergil Aerial Tweaks.
+struct JdcInputTraceState {
+	const PlayerActorData* owner = nullptr;
+	bool seen = false;
+	bool held = false;
+	uint8 action = 0;
+	uint32 event = 0;
+	uint8 recover = 0;
+	uint32 queuedWeapon = 0;
+	uint32 activeWeapon = 0;
+	bool weaponLocked = false;
+};
+
+struct JdcChargeTraceState {
+	const PlayerActorData* owner = nullptr;
+	bool seen = false;
+	const char* reason = nullptr;
+	bool melee = false;
+	uint8 action = 0;
+	uint32 event = 0;
+	uint8 recover = 0;
+	bool initialized = false;
+	bool buffered = false;
+	bool bufferedHold = false;
+	bool jf = false;
+	bool late = false;
+	bool eligible = false;
+	uint32 count = 0;
+	uint32 limit = 0;
+	uint8 jdcState = 0;
+	uint32 queuedWeapon = 0;
+	uint32 activeWeapon = 0;
+	bool weaponLocked = false;
+	bool dead = false;
+	bool devil = false;
+	bool inAir = false;
+	std::chrono::steady_clock::time_point nextHeartbeat{};
+};
+
+struct JdcLoopTraceState {
+	const PlayerActorData* owner = nullptr;
+	bool seen = false;
+	bool wanted = false;
+	bool bone = false;
+	bool live = false;
+	bool shown = false;
+};
+
+static JdcInputTraceState s_jdcInputTrace[PLAYER_COUNT][ENTITY_COUNT];
+static JdcChargeTraceState s_jdcChargeTrace[PLAYER_COUNT][ENTITY_COUNT];
+static JdcLoopTraceState s_jdcConstTrace[PLAYER_COUNT][ENTITY_COUNT];
+static JdcLoopTraceState s_jdcElecTrace[PLAYER_COUNT][ENTITY_COUNT];
+
+static std::atomic_bool s_jdcTraceRequested{ false };
+static bool s_jdcTraceActive = false;
+
+static void ResetJdcTraceState() {
+	for (int playerIndex = 0; playerIndex < PLAYER_COUNT; ++playerIndex) {
+		for (int entityIndex = 0; entityIndex < ENTITY_COUNT; ++entityIndex) {
+			s_jdcInputTrace[playerIndex][entityIndex] = {};
+			s_jdcChargeTrace[playerIndex][entityIndex] = {};
+			s_jdcConstTrace[playerIndex][entityIndex] = {};
+			s_jdcElecTrace[playerIndex][entityIndex] = {};
+		}
+	}
+}
+
+static bool SyncJdcTraceEnabled() {
+	const bool requested = s_jdcTraceRequested.load(std::memory_order_relaxed);
+	if (requested != s_jdcTraceActive) {
+		s_jdcTraceActive = requested;
+		ResetJdcTraceState();
+		Log("[JDC Trace] %s", requested ? "begin" : "end");
+	}
+	return requested;
+}
+
+static void TraceJdcLoop(const char* kind, PlayerActorData& actorData, int playerIndex, int entityIndex,
+	JdcLoopTraceState& snap, bool wanted, EffekseerRefHandle asset, bool bone, bool shown,
+	const JdcPairedOverlap& loop) {
+	if (!s_jdcTraceActive) {
+		return;
+	}
+	const EffekseerHandle current = loop.current.TimingHandle();
+	const bool live = JdcPairAnyLive(loop.current);
+	const auto* owner = &actorData;
+	if (snap.seen && snap.owner == owner && snap.wanted == wanted && snap.bone == bone &&
+		snap.live == live && snap.shown == shown) {
+		return;
+	}
+	const EffekseerHandle tail = loop.tail.TimingHandle();
+	const bool tailLive = JdcPairAnyLive(loop.tail);
+	snap.owner = owner;
+	snap.seen = true;
+	snap.wanted = wanted;
+	snap.bone = bone;
+	snap.live = live;
+	snap.shown = shown;
+	Log("[JDC Trace] fx slot=%u/%u owner=%llX kind=%s wanted=%u asset=%llX bone=%u cur=%d curLive=%u tail=%d tailLive=%u shown=%u vis=%u",
+		static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+		static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(owner)), kind,
+		wanted ? 1u : 0u, static_cast<unsigned long long>(asset), bone ? 1u : 0u,
+		current, live ? 1u : 0u, tail, tailLive ? 1u : 0u,
+		shown ? 1u : 0u, (live && shown) ? 1u : 0u);
+}
+
+void TraceJdcInput(PlayerActorData& actorData) {
+	const bool trace = SyncJdcTraceEnabled();
+	if (!trace) {
+		return;
+	}
+	if (actorData.character != CHARACTER::VERGIL) {
+		return;
+	}
+	uint8 playerIndex = 0;
+	uint8 entityIndex = ENTITY::MAIN;
+	if (activeConfig.Actor.enable) {
+		playerIndex = actorData.newPlayerIndex;
+		entityIndex = actorData.newEntityIndex;
+		if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) {
+			return;
+		}
+		if (!IsActiveCharacterActor(actorData)) {
+			auto& snap = s_jdcInputTrace[playerIndex][entityIndex];
+			if (snap.owner == &actorData) {
+				snap = {};
+			}
+			return;
+		}
+	} else if (actorData.isClone) {
+		entityIndex = ENTITY::CLONE;
+	}
+
+	uint8 gamepadIndex = 0;
+	if (activeConfig.Actor.enable) {
+		gamepadIndex = actorData.newGamepad;
+	}
+	const bool clone = entityIndex == ENTITY::CLONE;
+	const byte16 rawButtons = clone ? actorData.buttons[0] : GetGamepad(gamepadIndex).buttons[0];
+	const byte16 meleeMask = GetBinding(BINDING::MELEE_ATTACK);
+	const bool meleeDown = (rawButtons & meleeMask) != 0;
+	const bool actorMelee = (actorData.buttons[0] & meleeMask) != 0;
+	const uint32 event = actorData.eventData[0].event;
+	const uint8 recover = actorData.recoverState[0];
+	auto& snap = s_jdcInputTrace[playerIndex][entityIndex];
+
+	auto logInput = [&](const char* edge) {
+		Log("[JDC Trace] input slot=%u/%u owner=%llX edge=%s rawMelee=%u actorMelee=%u raw=0x%X action=%u event=%u recover=%u motion=%u/%u queuedW=%u activeW=%u lock=%u dead=%u devil=%u inAir=%u",
+			static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+			static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)),
+			edge, meleeDown ? 1u : 0u, actorMelee ? 1u : 0u,
+			static_cast<unsigned>(rawButtons), static_cast<unsigned>(actorData.action),
+			static_cast<unsigned>(event), static_cast<unsigned>(recover),
+			static_cast<unsigned>(actorData.motionData[0].index), static_cast<unsigned>(actorData.motionData[0].group),
+			static_cast<unsigned>(actorData.queuedMeleeWeaponIndex), static_cast<unsigned>(actorData.activeMeleeWeaponIndex),
+			actorData.weaponSwitchLocked ? 1u : 0u, actorData.dead ? 1u : 0u, actorData.devil ? 1u : 0u,
+			(actorData.state & STATE::IN_AIR) ? 1u : 0u);
+	};
+
+	if (!snap.seen || snap.owner != &actorData) {
+		snap = {};
+		snap.owner = &actorData;
+		snap.seen = true;
+		snap.held = meleeDown;
+		snap.action = actorData.action;
+		snap.event = event;
+		snap.recover = recover;
+		snap.queuedWeapon = actorData.queuedMeleeWeaponIndex;
+		snap.activeWeapon = actorData.activeMeleeWeaponIndex;
+		snap.weaponLocked = actorData.weaponSwitchLocked;
+		if (!meleeDown) {
+			return;
+		}
+		logInput("held");
+		return;
+	}
+
+	const bool heldChanged = meleeDown != snap.held;
+	const bool stateChanged = snap.action != actorData.action || snap.event != event ||
+		snap.recover != recover || snap.queuedWeapon != actorData.queuedMeleeWeaponIndex ||
+		snap.activeWeapon != actorData.activeMeleeWeaponIndex || snap.weaponLocked != actorData.weaponSwitchLocked;
+	if (heldChanged) {
+		logInput(meleeDown ? "press" : "release");
+	} else if (meleeDown && stateChanged) {
+		logInput("change");
+	}
+	snap.held = meleeDown;
+	snap.action = actorData.action;
+	snap.event = event;
+	snap.recover = recover;
+	snap.queuedWeapon = actorData.queuedMeleeWeaponIndex;
+	snap.activeWeapon = actorData.activeMeleeWeaponIndex;
+	snap.weaponLocked = actorData.weaponSwitchLocked;
+}
+
 static constexpr float kAerialJdcFrameMin   = -1.0f;
 static constexpr float kAerialJdcFrameMax   = 200.0f;
 static constexpr float kAerialJdcInertiaMin = -100.0f;
@@ -2507,14 +2732,67 @@ void VergilAerialTweaksWindow(bool& open) {
 		drawSection("Just Frame Judgement Cut", s_aerialJdcJF, kAerialJdcPresets[s_aerialJdcPresetIndex].jf);
 		drawSection("Regular Judgement Cut", s_aerialJdcRegular, kAerialJdcPresets[s_aerialJdcPresetIndex].regular);
 
+		ImGui::PushID("Judgement Cut Charge FX");
+		ImGui::TextUnformatted("Judgement Cut Charge FX");
+		bool traceJdcCharge = s_jdcTraceRequested.load(std::memory_order_relaxed);
+		if (ImGui::Checkbox("Trace JdC charge", &traceJdcCharge)) {
+			s_jdcTraceRequested.store(traceJdcCharge, std::memory_order_relaxed);
+		}
+		int elecLoopMode = s_jdcChargeFeedback.elecOnWindowExit ? 1 : 0;
+		const char* const elecLoopModes[] = { "With the glint", "After the JF window" };
+		if (ImGui::Combo("Elec loop starts", &elecLoopMode, elecLoopModes, 2)) {
+			s_jdcChargeFeedback.elecOnWindowExit = elecLoopMode != 0;
+		}
+		ImGui::DragFloat("Startup delay (frames)", &s_jdcChargeFeedback.startupDelayFrames, 0.5f, 0.0f, 60.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragInt("Fade out (ms)", &s_jdcChargeFeedback.fadeOutMs, 1.0f, 0, 1000, "%d", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::SliderFloat("Startup volume", &s_jdcChargeFeedback.startupVolume, 0.0f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::SliderFloat("Just Frame charge volume", &s_jdcChargeFeedback.chargeVolume, 0.0f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::SliderFloat("Loop volume", &s_jdcChargeFeedback.loopVolume, 0.0f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragInt("Loop wav start (ms)", &s_jdcChargeFeedback.loopStartMs, 1.0f, 0, 5000, "%d", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragInt("Loop wav end (ms, 0 = file end)", &s_jdcChargeFeedback.loopEndMs, 1.0f, 0, 10000, "%d", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragFloat("Elec loop start frame", &s_jdcChargeFeedback.elecLoopStartFrame, 0.5f, 0.0f, 300.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragFloat("Elec restart frame (0 = on end)", &s_jdcChargeFeedback.elecRestartFrame, 0.5f, 0.0f, 600.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragFloat("Charge constant loop start frame", &s_jdcChargeFeedback.constLoopStartFrame, 0.5f, 0.0f, 300.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragFloat("Charge constant restart frame (0 = on end)", &s_jdcChargeFeedback.constRestartFrame, 0.5f, 0.0f, 600.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragInt("Charge constant fade out (ms)", &s_jdcChargeFeedback.constFadeOutMs, 1.0f, 0, 1000, "%d", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::DragFloat3("DT scabbard offset", s_jdcChargeFeedback.dtOffset, 0.1f, -100.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::PopID();
+		ImGui::Separator();
+
 		ImGui::PopItemWidth();
 		if (ImGui::Button("Reset to defaults")) {
 			const auto& preset = kAerialJdcPresets[s_aerialJdcPresetIndex];
 			s_aerialJdcJF = preset.jf;
 			s_aerialJdcRegular = preset.regular;
 			s_aerialJdcSkipDivisorOnChain = preset.skipDivisorOnChain;
+			s_jdcChargeFeedback = kJdcChargeFeedbackDefaults;
 			ClampAerialJdcTuning(s_aerialJdcJF, preset.jf);
 			ClampAerialJdcTuning(s_aerialJdcRegular, preset.regular);
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Copy settings as code")) {
+			char text[2048];
+			snprintf(text, sizeof(text),
+				"\t{ \"%s\",\n"
+				"\t\t{ %.3ff, %.2ff, %.3ff, %.3ff, %.2ff, %.3ff, %.2ff, %.2ff, %.3ff, %.3ff },\n"
+				"\t\t{ %.3ff, %.2ff, %.3ff, %.3ff, %.2ff, %.3ff, %.2ff, %.2ff, %.3ff, %.3ff },\n"
+				"\t\t%s },\n"
+				"static constexpr JdcChargeFeedbackTuning kJdcChargeFeedbackDefaults = { %s, %.2ff, %d, %.2ff, %.2ff, %.2ff, %d, %d, %.2ff, %.2ff, %.2ff, %.2ff, %d, { %.2ff, %.2ff, %.2ff } };\n",
+				kAerialJdcPresets[s_aerialJdcPresetIndex].name,
+				s_aerialJdcJF.popUpInertia, s_aerialJdcJF.popUpHoldFrame, s_aerialJdcJF.floatMultiplier, s_aerialJdcJF.floatMultiplierEnd,
+				s_aerialJdcJF.floatRampStartFrame, s_aerialJdcJF.freeFallMultiplier, s_aerialJdcJF.fallStartFrame,
+				s_aerialJdcJF.xInertiaCap, s_aerialJdcJF.xInertiaDivisor, s_aerialJdcJF.xInertiaMultiplier,
+				s_aerialJdcRegular.popUpInertia, s_aerialJdcRegular.popUpHoldFrame, s_aerialJdcRegular.floatMultiplier, s_aerialJdcRegular.floatMultiplierEnd,
+				s_aerialJdcRegular.floatRampStartFrame, s_aerialJdcRegular.freeFallMultiplier, s_aerialJdcRegular.fallStartFrame,
+				s_aerialJdcRegular.xInertiaCap, s_aerialJdcRegular.xInertiaDivisor, s_aerialJdcRegular.xInertiaMultiplier,
+				s_aerialJdcSkipDivisorOnChain ? "true" : "false",
+				s_jdcChargeFeedback.elecOnWindowExit ? "true" : "false",
+				s_jdcChargeFeedback.startupDelayFrames, s_jdcChargeFeedback.fadeOutMs,
+				s_jdcChargeFeedback.startupVolume, s_jdcChargeFeedback.chargeVolume, s_jdcChargeFeedback.loopVolume,
+				s_jdcChargeFeedback.loopStartMs, s_jdcChargeFeedback.loopEndMs, s_jdcChargeFeedback.elecLoopStartFrame, s_jdcChargeFeedback.elecRestartFrame,
+				s_jdcChargeFeedback.constLoopStartFrame, s_jdcChargeFeedback.constRestartFrame, s_jdcChargeFeedback.constFadeOutMs,
+				s_jdcChargeFeedback.dtOffset[0], s_jdcChargeFeedback.dtOffset[1], s_jdcChargeFeedback.dtOffset[2]);
+			ImGui::SetClipboardText(text);
 		}
 	}
 	ImGui::End();
@@ -2548,19 +2826,615 @@ void AirJDCJumpCancelVergil(byte8* actorBaseAddr) {
 	}
 }
 
+struct JdcChargeFeedbackState {
+	JdcPairedOverlap elecLoop;
+	JdcPairedOverlap constLoop;
+	JdcPairedOverlap constFading;
+	CrimsonEfk::EffectVariantPair fire;
+	bool elecLoopStarted = false;
+	bool constLoopStarted = false;
+	float dtMatrix[16] = {};
+	float dtSheathRel[16] = {};
+	bool dtSheathCached = false;
+	uint8 dtScabbardBone = 0x33;
+	float dtScabbardLocal[16] = {};
+	bool startupPlaying = false;
+	bool loopPlaying = false;
+	byte8* owner = nullptr; // the inactive character on the same player runs this too, so stops only touch what this actor started
+	bool baseFollowCached = false;
+	const float* baseFollowBone = nullptr;
+	bool baseFollowHasLocal = false;
+	float baseFollowLocal[16] = {};
+	bool fireFollowCached = false;
+	const float* fireFollowMatrix = nullptr;
+};
+static JdcChargeFeedbackState s_jdcChargeFeedbackState[PLAYER_COUNT][ENTITY_COUNT];
+
+static constexpr EffekseerRefHandle kInvalidJdcEfkRef = static_cast<EffekseerRefHandle>(-1);
+
+// LoadEffect failures stay -1; index 0 is a real effect ref.
+static bool IsJdcEfkRefLoaded(EffekseerRefHandle ref) {
+	return ref != kInvalidJdcEfkRef;
+}
+
+static bool JdcOverlapHasAny(const JdcPairedOverlap& loop) {
+	return loop.current.HasHandles() || loop.tail.HasHandles();
+}
+
+static bool JdcStateHasAnyHandles(const JdcChargeFeedbackState& state) {
+	return JdcOverlapHasAny(state.elecLoop) || JdcOverlapHasAny(state.constLoop) ||
+		JdcOverlapHasAny(state.constFading) || state.fire.HasHandles();
+}
+
+static bool JdcStateHasAnyBaseHandles(const JdcChargeFeedbackState& state) {
+	return JdcOverlapHasAny(state.elecLoop) || JdcOverlapHasAny(state.constLoop) ||
+		JdcOverlapHasAny(state.constFading);
+}
+
+static void StopJdcPairedOverlap(JdcPairedOverlap& loop) {
+	CrimsonEfk::StopEffectVariantPair(loop.current);
+	CrimsonEfk::StopEffectVariantPair(loop.tail);
+}
+
+static void ResetJdcFollowCache(JdcChargeFeedbackState& state) {
+	state.baseFollowCached = false;
+	state.baseFollowBone = nullptr;
+	state.baseFollowHasLocal = false;
+	state.fireFollowCached = false;
+	state.fireFollowMatrix = nullptr;
+}
+
+static void UpdateJdcPairedLoop(JdcPairedOverlap& loop, bool& started, EffekseerRefHandle humanAsset, EffekseerRefHandle dtAsset,
+	float* mat44, void* player, float loopStartFrame, float restartFrame, const float* localMat44) {
+	const bool assetsAvailable = IsJdcEfkRefLoaded(humanAsset) || IsJdcEfkRefLoaded(dtAsset);
+	if (!loop.current.HasHandles()) {
+		if (mat44 && assetsAvailable) {
+			const bool restart = started;
+			if (restart) {
+				CrimsonEfk::StopEffectVariantPair(loop.tail);
+			}
+			const int startFrame = restart ? static_cast<int>(loopStartFrame) : 0;
+			loop.current = CrimsonEfk::PlayEffectVariantsWithBaseMatrix(humanAsset, dtAsset, mat44, player, startFrame, localMat44);
+			if (loop.current.HasHandles()) {
+				started = true;
+			}
+		}
+		CrimsonEfk::PruneEffectVariantPair(loop.tail);
+		return;
+	}
+
+	if (!CrimsonEfk::PruneEffectVariantPair(loop.current)) {
+		if (mat44 && assetsAvailable) {
+			CrimsonEfk::StopEffectVariantPair(loop.tail);
+			const int startFrame = started ? static_cast<int>(loopStartFrame) : 0;
+			loop.current = CrimsonEfk::PlayEffectVariantsWithBaseMatrix(humanAsset, dtAsset, mat44, player, startFrame, localMat44);
+			if (loop.current.HasHandles()) {
+				started = true;
+			}
+		}
+		CrimsonEfk::PruneEffectVariantPair(loop.tail);
+		return;
+	}
+
+	if (restartFrame > 0.0f) {
+		const EffekseerHandle anchor = loop.current.TimingHandle();
+		if (anchor >= 0 && CrimsonEfk::GetEffectFrame(anchor) >= restartFrame && mat44 && assetsAvailable) {
+			CrimsonEfk::StopEffectVariantPair(loop.tail);
+			loop.tail = loop.current;
+			loop.current = CrimsonEfk::EffectVariantPair{};
+			loop.current = CrimsonEfk::PlayEffectVariantsWithBaseMatrix(humanAsset, dtAsset, mat44, player, static_cast<int>(loopStartFrame), localMat44);
+			if (loop.current.HasHandles()) {
+				started = true;
+			}
+		}
+	}
+
+	CrimsonEfk::PruneEffectVariantPair(loop.tail);
+}
+
+static bool IsVergilYamatoDrawn(PlayerActorData& actorData) {
+	return actorData.visibility != 0 && !(actorData.vanishTimer > 0.0f) && IsMeleeWeaponReady(actorData, WEAPON::YAMATO_VERGIL);
+}
+
+static float* GetVergilDevilJoint(PlayerActorData& actorData, uint8 bone) {
+	if (bone < 0x32) {
+		return nullptr;
+	}
+	auto* src = reinterpret_cast<DevilJointSource*>(actorData.devilJointSource);
+	if (!src) {
+		return nullptr;
+	}
+	const int32 idx = (int32)(bone - 0x32) + src->jointBase;
+	auto* node = *(src->joints + idx);
+	if (!node || !node->matrix) {
+		return nullptr;
+	}
+	return node->matrix;
+}
+
+static float* GetVergilScabbardBone(PlayerActorData& actorData, JdcChargeFeedbackState& state, const float*& localMat) {
+	localMat = nullptr;
+	auto* weapon = actorData.newWeaponDataAddr[0];
+	if (!weapon) {
+		return nullptr;
+	}
+	if (actorData.activeModelIndex != 0) {
+		// human sheath is hidden in DT, the blade hangs in the DT body's scabbard instead
+		auto* bones = weapon->weaponCDraw ? reinterpret_cast<Matrix44Ptr*>(weapon->weaponCDraw->bonesMatrixesPtr) : nullptr;
+		float* blade = bones ? bones[0].matrix1 : nullptr;
+		if (!blade) {
+			return nullptr;
+		}
+
+		// Seed from the game's DT sheathed attach so a blade drawn on DT entry still finds the scabbard
+		if (!state.dtSheathCached) {
+			YamatoAttachDef* def = CrimsonReversedCalls::YamatoAttachTable_14058F770()[YAMATO_POSE::DT_OFFSET + YAMATO_POSE::SHEATHED];
+			if (def && def->bladeBone >= YAMATO_POSE::DT_OFFSET) {
+				float local[16] = {
+					1.0f, 0.0f, 0.0f, 0.0f,
+					0.0f, 1.0f, 0.0f, 0.0f,
+					0.0f, 0.0f, 1.0f, 0.0f,
+					0.0f, 0.0f, 0.0f, 1.0f,
+				};
+				CrimsonReversedCalls::MatrixRotateEulerXYZ_sub_140330450(local, local, reinterpret_cast<const float*>(&def->bladeRotation));
+				local[12] += def->bladeOffset.x;
+				local[13] += def->bladeOffset.y;
+				local[14] += def->bladeOffset.z;
+				std::memcpy(state.dtSheathRel, local, sizeof(state.dtSheathRel));
+				state.dtScabbardBone = def->bladeBone;
+				state.dtSheathCached = true;
+			}
+		}
+
+		// Sheathed DT poses put the blade on a DT body joint, so cache the relation while it's there.
+		const uint8 bone = weapon->playerBoneAttachment;
+		if (bone >= 0x32) {
+			if (float* joint = GetVergilDevilJoint(actorData, bone)) {
+				float inv[16];
+				if (CrimsonFX::InvertMatrix(inv, joint)) {
+					state.dtScabbardBone = bone;
+					CrimsonFX::MultiplyMatrix(state.dtSheathRel, blade, inv);
+					state.dtSheathCached = true;
+				}
+			}
+		}
+
+		float dtLocal[16] = {
+			1.0f, 0.0f, 0.0f, 0.0f,
+			0.0f, 1.0f, 0.0f, 0.0f,
+			0.0f, 0.0f, 1.0f, 0.0f,
+			s_jdcChargeFeedback.dtOffset[0], s_jdcChargeFeedback.dtOffset[1], s_jdcChargeFeedback.dtOffset[2], 1.0f,
+		};
+		if (state.dtSheathCached) {
+			if (float* joint = GetVergilDevilJoint(actorData, state.dtScabbardBone)) {
+				CrimsonFX::MultiplyMatrix(state.dtScabbardLocal, dtLocal, state.dtSheathRel);
+				localMat = state.dtScabbardLocal;
+				return joint;
+			}
+		}
+
+		std::memcpy(state.dtScabbardLocal, dtLocal, sizeof(state.dtScabbardLocal));
+		localMat = state.dtScabbardLocal;
+		return blade;
+	}
+	if (!weapon->sheathCDraw) {
+		return nullptr;
+	}
+	auto* bones = reinterpret_cast<ModelData*>(weapon->sheathCDraw)->bonesMatrixesPtr;
+	return bones ? bones[0].matrix1 : nullptr;
+}
+
+static float* BuildVergilScabbardMatrix(PlayerActorData& actorData, JdcChargeFeedbackState& state, float* bone, const float* localMat) {
+	if (!bone) {
+		return nullptr;
+	}
+	if (actorData.activeModelIndex == 0) {
+		return bone;
+	}
+	if (localMat) {
+		CrimsonFX::MultiplyMatrix(state.dtMatrix, localMat, bone);
+	} else {
+		std::memcpy(state.dtMatrix, bone, sizeof(state.dtMatrix));
+	}
+	return state.dtMatrix;
+}
+
+static float* GetVergilScabbardMatrix(PlayerActorData& actorData, JdcChargeFeedbackState& state) {
+	const float* localMat = nullptr;
+	float* bone = GetVergilScabbardBone(actorData, state, localMat);
+	return BuildVergilScabbardMatrix(actorData, state, bone, localMat);
+}
+
+static bool JdcBaseFollowMatches(const JdcChargeFeedbackState& state, const float* bone, const float* local) {
+	if (!state.baseFollowCached || state.baseFollowBone != bone) {
+		return false;
+	}
+	if (state.baseFollowHasLocal != (local != nullptr)) {
+		return false;
+	}
+	if (local) {
+		for (int i = 0; i < 16; ++i) {
+			if (std::fabs(state.baseFollowLocal[i] - local[i]) > 0.0001f) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+static void RememberJdcBaseFollow(JdcChargeFeedbackState& state, const float* bone, const float* local) {
+	state.baseFollowCached = true;
+	state.baseFollowBone = bone;
+	state.baseFollowHasLocal = local != nullptr;
+	if (local) {
+		std::memcpy(state.baseFollowLocal, local, sizeof(state.baseFollowLocal));
+	}
+}
+
+static bool JdcFireFollowMatches(const JdcChargeFeedbackState& state, const float* matrix) {
+	return state.fireFollowCached && state.fireFollowMatrix == matrix;
+}
+
+static void RememberJdcFireFollow(JdcChargeFeedbackState& state, const float* matrix) {
+	state.fireFollowCached = true;
+	state.fireFollowMatrix = matrix;
+}
+
+static void ApplyJdcBaseFollow(JdcChargeFeedbackState& state, float* bone, const float* local) {
+	CrimsonEfk::SetBaseMatrix(state.elecLoop.current, bone, local);
+	CrimsonEfk::SetBaseMatrix(state.elecLoop.tail, bone, local);
+	CrimsonEfk::SetBaseMatrix(state.constLoop.current, bone, local);
+	CrimsonEfk::SetBaseMatrix(state.constLoop.tail, bone, local);
+	CrimsonEfk::SetBaseMatrix(state.constFading.current, bone, local);
+	CrimsonEfk::SetBaseMatrix(state.constFading.tail, bone, local);
+}
+
+static void HideAllJdcHandles(JdcChargeFeedbackState& state) {
+	CrimsonEfk::SetEffectVariant(state.elecLoop.current, false, false);
+	CrimsonEfk::SetEffectVariant(state.elecLoop.tail, false, false);
+	CrimsonEfk::SetEffectVariant(state.constLoop.current, false, false);
+	CrimsonEfk::SetEffectVariant(state.constLoop.tail, false, false);
+	CrimsonEfk::SetEffectVariant(state.constFading.current, false, false);
+	CrimsonEfk::SetEffectVariant(state.constFading.tail, false, false);
+	CrimsonEfk::SetEffectVariant(state.fire, false, false);
+}
+
+static void ClearAllJdcFollows(JdcChargeFeedbackState& state) {
+	CrimsonEfk::ClearEffectFollow(state.elecLoop.current);
+	CrimsonEfk::ClearEffectFollow(state.elecLoop.tail);
+	CrimsonEfk::ClearEffectFollow(state.constLoop.current);
+	CrimsonEfk::ClearEffectFollow(state.constLoop.tail);
+	CrimsonEfk::ClearEffectFollow(state.constFading.current);
+	CrimsonEfk::ClearEffectFollow(state.constFading.tail);
+	CrimsonEfk::ClearEffectFollow(state.fire);
+	ResetJdcFollowCache(state);
+}
+
+static void FadeOutJdcChargeConstant(JdcChargeFeedbackState& state) {
+	if (!state.constLoop.current.HasHandles() && !state.constLoop.tail.HasHandles()) {
+		return;
+	}
+	StopJdcPairedOverlap(state.constFading);
+	state.constFading.current = state.constLoop.current;
+	state.constFading.tail = state.constLoop.tail;
+	const float fadeMs = (float)s_jdcChargeFeedback.constFadeOutMs;
+	CrimsonEfk::FadeOutEffect(state.constFading.current, fadeMs);
+	CrimsonEfk::FadeOutEffect(state.constFading.tail, fadeMs);
+	state.constLoop.current = CrimsonEfk::EffectVariantPair{};
+	state.constLoop.tail = CrimsonEfk::EffectVariantPair{};
+	state.constLoopStarted = false;
+}
+
+static void ClearJdcChargeFeedbackState(JdcChargeFeedbackState& state, int playerIndex, int entityIndex) {
+	StopJdcPairedOverlap(state.elecLoop);
+	StopJdcPairedOverlap(state.constLoop);
+	StopJdcPairedOverlap(state.constFading);
+	CrimsonEfk::StopEffectVariantPair(state.fire);
+	state.elecLoopStarted = false;
+	state.constLoopStarted = false;
+	if (state.startupPlaying) {
+		CrimsonSDL::StopJDCChargeStartup(playerIndex, entityIndex, s_jdcChargeFeedback.fadeOutMs);
+		state.startupPlaying = false;
+	}
+	if (state.loopPlaying) {
+		CrimsonSDL::StopJDCChargeLoop(playerIndex, entityIndex, s_jdcChargeFeedback.fadeOutMs);
+		state.loopPlaying = false;
+	}
+	ResetJdcFollowCache(state);
+}
+
+static void StopJdcChargeLoops(PlayerActorData& actorData) {
+	int playerIndex = actorData.newPlayerIndex;
+	int entityIndex = actorData.newEntityIndex;
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT || entityIndex < 0 || entityIndex >= ENTITY_COUNT) {
+		return;
+	}
+	auto& state = s_jdcChargeFeedbackState[playerIndex][entityIndex];
+	if (state.owner != reinterpret_cast<byte8*>(&actorData)) {
+		return;
+	}
+	FadeOutJdcChargeConstant(state);
+	state.constLoopStarted = false;
+	StopJdcPairedOverlap(state.elecLoop);
+	state.elecLoopStarted = false;
+	if (state.startupPlaying) {
+		CrimsonSDL::StopJDCChargeStartup(playerIndex, entityIndex, s_jdcChargeFeedback.fadeOutMs);
+		state.startupPlaying = false;
+	}
+	if (state.loopPlaying) {
+		CrimsonSDL::StopJDCChargeLoop(playerIndex, entityIndex, s_jdcChargeFeedback.fadeOutMs);
+		state.loopPlaying = false;
+	}
+}
+
+static void StopJdcChargeFeedback(PlayerActorData& actorData) {
+	int playerIndex = actorData.newPlayerIndex;
+	int entityIndex = actorData.newEntityIndex;
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT || entityIndex < 0 || entityIndex >= ENTITY_COUNT) {
+		return;
+	}
+	auto& state = s_jdcChargeFeedbackState[playerIndex][entityIndex];
+	if (state.owner != reinterpret_cast<byte8*>(&actorData)) {
+		return;
+	}
+	ClearJdcChargeFeedbackState(state, playerIndex, entityIndex);
+	state.owner = nullptr;
+}
+
+static void StopJdcChargeFeedbackSlot(int playerIndex, int entityIndex) {
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT || entityIndex < 0 || entityIndex >= ENTITY_COUNT) {
+		return;
+	}
+	auto& state = s_jdcChargeFeedbackState[playerIndex][entityIndex];
+	ClearJdcChargeFeedbackState(state, playerIndex, entityIndex);
+	state.owner = nullptr;
+}
+
+static void TakeOverJdcChargeFeedbackSlot(PlayerActorData& actorData, int playerIndex, int entityIndex, JdcChargeFeedbackState& state) {
+	byte8* actorAddr = reinterpret_cast<byte8*>(&actorData);
+	if (state.owner == actorAddr) {
+		return;
+	}
+	ClearJdcChargeFeedbackState(state, playerIndex, entityIndex);
+	state.owner = actorAddr;
+}
+
+static void PlayJdcFireScabbard(PlayerActorData& actorData, int playerIndex, int entityIndex, bool trace) {
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT || entityIndex < 0 || entityIndex >= ENTITY_COUNT) {
+		return;
+	}
+	auto& state = s_jdcChargeFeedbackState[playerIndex][entityIndex];
+	const bool drawn = IsVergilYamatoDrawn(actorData);
+	const EffekseerRefHandle humanAsset = CrimsonEfkPreload::jdcFireScabbard_Handle;
+	const EffekseerRefHandle dtAsset = CrimsonEfkPreload::jdcFireScabbard_DT_Handle;
+	const bool anyAsset = IsJdcEfkRefLoaded(humanAsset) || IsJdcEfkRefLoaded(dtAsset);
+	const EffekseerRefHandle logAsset = IsJdcEfkRefLoaded(humanAsset) ? humanAsset : dtAsset;
+	auto traceFailure = [&](const char* reason, bool bone) {
+		if (!trace) {
+			return;
+		}
+		Log("[JDC Trace] fx slot=%u/%u owner=%llX kind=fire wanted=1 asset=%llX bone=%u spawn=-1 live=0 shown=%u reason=%s",
+			static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+			static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)),
+			static_cast<unsigned long long>(logAsset), bone ? 1u : 0u, drawn ? 1u : 0u, reason);
+	};
+	if (!drawn || !anyAsset) {
+		traceFailure(!drawn ? "not-drawn" : "no-asset", false);
+		return;
+	}
+	auto* scabbard = GetVergilScabbardMatrix(actorData, state);
+	if (!scabbard) {
+		traceFailure("no-bone", false);
+		return;
+	}
+	TakeOverJdcChargeFeedbackSlot(actorData, playerIndex, entityIndex, state);
+	CrimsonEfk::StopEffectVariantPair(state.fire);
+	state.fire = CrimsonEfk::PlayEffectVariantsAtMatrix(humanAsset, dtAsset, scabbard, &actorData, 0);
+	state.owner = reinterpret_cast<byte8*>(&actorData);
+	if (trace) {
+		const EffekseerHandle spawned = state.fire.TimingHandle();
+		const bool live = JdcPairAnyLive(state.fire);
+		Log("[JDC Trace] fx slot=%u/%u owner=%llX kind=fire wanted=1 asset=%llX bone=1 spawn=%d live=%u shown=%u",
+			static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+			static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)),
+			static_cast<unsigned long long>(logAsset), spawned, live ? 1u : 0u, drawn ? 1u : 0u);
+	}
+}
+
+static void UpdateJdcChargeFeedback(PlayerActorData& actorData, VergilJudgementCut& jCut, bool meleeDown, bool canCharge,
+	int playerIndex, int entityIndex, bool trace) {
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT || entityIndex < 0 || entityIndex >= ENTITY_COUNT) {
+		return;
+	}
+	auto& state = s_jdcChargeFeedbackState[playerIndex][entityIndex];
+	bool window = false;
+	bool after = false;
+	bool startup = false;
+	if (canCharge) {
+		window = meleeDown && jCut.isJustFrameCharged;
+		after = meleeDown && jCut.isAfterJustFrameCharged && !window;
+		startup = meleeDown && !window && !after && jCut.meleeButtonHold >= s_jdcChargeFeedback.startupDelayFrames / 60.0f;
+	}
+	const bool elecWanted = s_jdcChargeFeedback.elecOnWindowExit ? after : (window || after);
+	const bool wantsCharge = startup || after || elecWanted;
+	byte8* actorAddr = reinterpret_cast<byte8*>(&actorData);
+	if (state.owner != nullptr && state.owner != actorAddr) {
+		if (!wantsCharge) {
+			return;
+		}
+		TakeOverJdcChargeFeedbackSlot(actorData, playerIndex, entityIndex, state);
+	} else if (state.owner == nullptr && wantsCharge) {
+		state.owner = actorAddr;
+	}
+
+	auto traceAudio = [&](const char* request) {
+		if (!trace) {
+			return;
+		}
+		Log("[JDC Trace] fx slot=%u/%u owner=%llX kind=audio request=%s startupReq=%u lateReq=%u startupFlag=%u loopFlag=%u canCharge=%u",
+			static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+			static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)),
+			request, startup ? 1u : 0u, after ? 1u : 0u,
+			state.startupPlaying ? 1u : 0u, state.loopPlaying ? 1u : 0u, canCharge ? 1u : 0u);
+	};
+
+	if (startup && !state.startupPlaying) {
+		CrimsonSDL::PlayJDCChargeStartup(playerIndex, entityIndex, s_jdcChargeFeedback.startupVolume);
+		state.startupPlaying = true;
+		state.owner = reinterpret_cast<byte8*>(&actorData);
+		traceAudio("startup-start");
+	} else if (!startup && state.startupPlaying) {
+		CrimsonSDL::StopJDCChargeStartup(playerIndex, entityIndex, s_jdcChargeFeedback.fadeOutMs);
+		state.startupPlaying = false;
+		traceAudio("startup-stop");
+	}
+
+	if (after && !state.loopPlaying) {
+		CrimsonSDL::PlayJDCChargeLoop(playerIndex, entityIndex, s_jdcChargeFeedback.loopVolume, s_jdcChargeFeedback.loopStartMs, s_jdcChargeFeedback.loopEndMs);
+		state.loopPlaying = true;
+		state.owner = reinterpret_cast<byte8*>(&actorData);
+		traceAudio("late-start");
+	} else if (!after && state.loopPlaying) {
+		CrimsonSDL::StopJDCChargeLoop(playerIndex, entityIndex, s_jdcChargeFeedback.fadeOutMs);
+		state.loopPlaying = false;
+		traceAudio("late-stop");
+	}
+
+	if (startup) {
+		if (!state.constLoop.current.HasHandles() && !state.constLoopStarted && JdcOverlapHasAny(state.constFading)) {
+			StopJdcPairedOverlap(state.constFading);
+		}
+		const float* scabbardLocal = nullptr;
+		auto* scabbard = GetVergilScabbardBone(actorData, state, scabbardLocal);
+		UpdateJdcPairedLoop(state.constLoop, state.constLoopStarted,
+			CrimsonEfkPreload::jdcChargeConstant_Handle, CrimsonEfkPreload::jdcChargeConstant_DT_Handle,
+			scabbard, &actorData, s_jdcChargeFeedback.constLoopStartFrame, s_jdcChargeFeedback.constRestartFrame,
+			scabbardLocal);
+		const bool constShown = IsVergilYamatoDrawn(actorData);
+		if (trace) {
+			TraceJdcLoop("const", actorData, playerIndex, entityIndex, s_jdcConstTrace[playerIndex][entityIndex],
+				true, CrimsonEfkPreload::jdcChargeConstant_Handle, scabbard != nullptr, constShown, state.constLoop);
+		}
+	} else {
+		FadeOutJdcChargeConstant(state);
+		if (trace) {
+			TraceJdcLoop("const", actorData, playerIndex, entityIndex, s_jdcConstTrace[playerIndex][entityIndex],
+				false, CrimsonEfkPreload::jdcChargeConstant_Handle, false, false, state.constLoop);
+		}
+	}
+
+	if (elecWanted) {
+		const float* scabbardLocal = nullptr;
+		auto* scabbard = GetVergilScabbardBone(actorData, state, scabbardLocal);
+		UpdateJdcPairedLoop(state.elecLoop, state.elecLoopStarted,
+			CrimsonEfkPreload::jdcChargeElecConstant_Handle, CrimsonEfkPreload::jdcChargeElecConstant_DT_Handle,
+			scabbard, &actorData, s_jdcChargeFeedback.elecLoopStartFrame, s_jdcChargeFeedback.elecRestartFrame,
+			scabbardLocal);
+		const bool elecShown = IsVergilYamatoDrawn(actorData);
+		if (trace) {
+			TraceJdcLoop("elec", actorData, playerIndex, entityIndex, s_jdcElecTrace[playerIndex][entityIndex],
+				true, CrimsonEfkPreload::jdcChargeElecConstant_Handle, scabbard != nullptr, elecShown, state.elecLoop);
+		}
+	} else {
+		StopJdcPairedOverlap(state.elecLoop);
+		state.elecLoopStarted = false;
+		if (trace) {
+			TraceJdcLoop("elec", actorData, playerIndex, entityIndex, s_jdcElecTrace[playerIndex][entityIndex],
+				false, CrimsonEfkPreload::jdcChargeElecConstant_Handle, false, false, state.elecLoop);
+		}
+	}
+}
+
+void RefreshJdcScabbardEffects() {
+	for (int playerIndex = 0; playerIndex < PLAYER_COUNT; ++playerIndex) {
+		for (int entityIndex = 0; entityIndex < ENTITY_COUNT; ++entityIndex) {
+			auto& state = s_jdcChargeFeedbackState[playerIndex][entityIndex];
+			if (state.owner == nullptr) {
+				continue;
+			}
+			if (!JdcStateHasAnyHandles(state)) {
+				ResetJdcFollowCache(state);
+				continue;
+			}
+			auto& actorData = *reinterpret_cast<PlayerActorData*>(state.owner);
+			const bool yamatoDrawn = IsVergilYamatoDrawn(actorData);
+			const bool useDT = actorData.activeModelIndex != 0;
+
+			if (!yamatoDrawn) {
+				CrimsonEfk::StopEffectVariantPair(state.fire);
+			} else {
+				CrimsonEfk::PruneEffectVariantPair(state.fire);
+			}
+			CrimsonEfk::PruneEffectVariantPair(state.elecLoop.tail);
+			CrimsonEfk::PruneEffectVariantPair(state.constLoop.tail);
+			CrimsonEfk::PruneEffectVariantPair(state.constFading.current);
+			CrimsonEfk::PruneEffectVariantPair(state.constFading.tail);
+			if (!JdcStateHasAnyHandles(state)) {
+				ResetJdcFollowCache(state);
+				continue;
+			}
+
+			const float* scabbardLocal = nullptr;
+			float* scabbardBone = GetVergilScabbardBone(actorData, state, scabbardLocal);
+			if (!scabbardBone) {
+				HideAllJdcHandles(state);
+				ClearAllJdcFollows(state);
+				continue;
+			}
+
+			if (JdcStateHasAnyBaseHandles(state)) {
+				if (!JdcBaseFollowMatches(state, scabbardBone, scabbardLocal)) {
+					ApplyJdcBaseFollow(state, scabbardBone, scabbardLocal);
+					RememberJdcBaseFollow(state, scabbardBone, scabbardLocal);
+				}
+			}
+			if (state.fire.HasHandles()) {
+				float* scabbardMatrix = BuildVergilScabbardMatrix(actorData, state, scabbardBone, scabbardLocal);
+				if (scabbardMatrix && !JdcFireFollowMatches(state, scabbardMatrix)) {
+					CrimsonEfk::SetMatrix(state.fire, scabbardMatrix);
+					RememberJdcFireFollow(state, scabbardMatrix);
+				}
+			}
+
+			CrimsonEfk::SetEffectVariant(state.elecLoop.current, useDT, yamatoDrawn);
+			CrimsonEfk::SetEffectVariant(state.elecLoop.tail, useDT, yamatoDrawn);
+			CrimsonEfk::SetEffectVariant(state.constLoop.current, useDT, yamatoDrawn);
+			CrimsonEfk::SetEffectVariant(state.constLoop.tail, useDT, yamatoDrawn);
+			CrimsonEfk::SetEffectVariant(state.constFading.current, useDT, yamatoDrawn);
+			CrimsonEfk::SetEffectVariant(state.constFading.tail, useDT, yamatoDrawn);
+			CrimsonEfk::SetEffectVariant(state.fire, useDT, yamatoDrawn);
+		}
+	}
+}
+
 static bool s_jdcChargingFromRecovery[PLAYER_COUNT][ENTITY_COUNT] = { false };
+
+void OnJdcActorsCleared() {
+	for (int playerIndex = 0; playerIndex < PLAYER_COUNT; ++playerIndex) {
+		for (int entityIndex = 0; entityIndex < ENTITY_COUNT; ++entityIndex) {
+			StopJdcChargeFeedbackSlot(playerIndex, entityIndex);
+			s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
+		}
+	}
+}
 
 void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	using namespace ACTION_VERGIL;
 	using namespace NEXT_ACTION_REQUEST_POLICY;
+	const bool traceJdc = SyncJdcTraceEnabled();
 	if (!actorBaseAddr || (actorBaseAddr == g_playerActorBaseAddrs[0]) || (actorBaseAddr == g_playerActorBaseAddrs[1])) {
 		return;
 	}
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
-    if (!IsActiveCharacterActor(actorData)) return;
-
-	if (!ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1])
+	if (!IsActiveCharacterActor(actorData)) {
+		StopJdcChargeFeedback(actorData);
 		return;
+	}
+
+	if (!ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_1]) {
+		StopJdcChargeFeedback(actorData);
+		return;
+	}
 
 	CrimsonDetours::ToggleJudgementCutDetours(activeCrimsonGameplay.Gameplay.Vergil.judgementCutRework);
 	bool enable = activeCrimsonGameplay.Gameplay.Vergil.judgementCutRework;
@@ -2577,9 +3451,13 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		run = enable;
 	}
 	if (!enable || actorData.character != CHARACTER::VERGIL) {
+		StopJdcChargeFeedback(actorData);
 		return;
 	}
-	if (actorData.character != CHARACTER::VERGIL) return;
+	if (actorData.character != CHARACTER::VERGIL) {
+		StopJdcChargeFeedback(actorData);
+		return;
+	}
 	auto playerIndex = actorData.newPlayerIndex;
 	auto entityIndex = actorData.newEntityIndex;
 	auto& playerData = GetPlayerData(playerIndex);
@@ -2587,10 +3465,12 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 	if (actorData.newEntityIndex == ENTITY::MAIN) {
 		if (characterData[ENTITY::MAIN].character != CHARACTER::VERGIL) {
+			StopJdcChargeFeedback(actorData);
 			return; // Ensure the character is currently using Vergil
 		}
 	} else {
 		if (characterData[ENTITY::CLONE].character != CHARACTER::VERGIL) {
+			StopJdcChargeFeedback(actorData);
 			return;
 		}
 	}
@@ -2626,6 +3506,108 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	uint8 jdcLimit = (ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_JUDGEMENT_CUT_LEVEL_2]) ?
 		activeCrimsonGameplay.Cheats.Vergil.judgementCutCount[actorData.devil] + 1 : 1;
 
+	auto traceCharge = [&](const char* traceReason, bool allowHeartbeat) {
+		if (!traceJdc || playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) {
+			return;
+		}
+		const bool isJdcAction = (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1 || actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2);
+		const bool initialized = chargeInitialized[playerIndex][entityIndex];
+		const bool buffered = s_jdcChargingFromRecovery[playerIndex][entityIndex];
+		const bool bufferedHold = buffered && !initialized && isJdcAction;
+		const bool jf = jCut.isJustFrameCharged;
+		const bool late = jCut.isAfterJustFrameCharged;
+		const bool eligible = jCut.consecutiveJdcCount < jdcLimit && !actorData.dead;
+		const uint32 event = actorData.eventData[0].event;
+		const uint8 recover = actorData.recoverState[0];
+		auto& snap = s_jdcChargeTrace[playerIndex][entityIndex];
+		const bool changed = !snap.seen || snap.owner != &actorData ||
+			snap.reason != traceReason || snap.melee != meleeDown ||
+			snap.action != actorData.action || snap.event != event || snap.recover != recover ||
+			snap.initialized != initialized || snap.buffered != buffered || snap.bufferedHold != bufferedHold ||
+			snap.jf != jf || snap.late != late || snap.eligible != eligible ||
+			snap.count != jCut.consecutiveJdcCount || snap.limit != jdcLimit ||
+			snap.jdcState != jCut.state || snap.queuedWeapon != actorData.queuedMeleeWeaponIndex ||
+			snap.activeWeapon != actorData.activeMeleeWeaponIndex || snap.weaponLocked != actorData.weaponSwitchLocked ||
+			snap.dead != actorData.dead || snap.devil != actorData.devil || snap.inAir != inAir;
+		std::chrono::steady_clock::time_point now{};
+		bool heartbeat = false;
+		if (changed) {
+			now = std::chrono::steady_clock::now();
+			snap.owner = &actorData;
+			snap.seen = true;
+			snap.reason = traceReason;
+			snap.melee = meleeDown;
+			snap.action = actorData.action;
+			snap.event = event;
+			snap.recover = recover;
+			snap.initialized = initialized;
+			snap.buffered = buffered;
+			snap.bufferedHold = bufferedHold;
+			snap.jf = jf;
+			snap.late = late;
+			snap.eligible = eligible;
+			snap.count = jCut.consecutiveJdcCount;
+			snap.limit = jdcLimit;
+			snap.jdcState = jCut.state;
+			snap.queuedWeapon = actorData.queuedMeleeWeaponIndex;
+			snap.activeWeapon = actorData.activeMeleeWeaponIndex;
+			snap.weaponLocked = actorData.weaponSwitchLocked;
+			snap.dead = actorData.dead;
+			snap.devil = actorData.devil;
+			snap.inAir = inAir;
+		} else {
+			if (!meleeDown || !allowHeartbeat) {
+				snap.nextHeartbeat = {};
+				return;
+			}
+			now = std::chrono::steady_clock::now();
+			if (now < snap.nextHeartbeat) {
+				return;
+			}
+			heartbeat = true;
+		}
+		snap.nextHeartbeat = (meleeDown && allowHeartbeat) ? now + std::chrono::milliseconds(250) : std::chrono::steady_clock::time_point{};
+		Log("[JDC Trace] charge slot=%u/%u owner=%llX reason=%s hb=%u melee=%u init=%u buf=%u bufHold=%u jf=%u late=%u elig=%u count=%u/%u state=%u elapsed=%.3f min=%.3f max=%.3f age=%.3f trickAge=%.3f eventAge=%.3f action=%u event=%u recover=%u motion=%u/%u queuedW=%u activeW=%u lock=%u dead=%u devil=%u inAir=%u startAir=%u ind=%u pending=%u",
+			static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+			static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)),
+			traceReason, heartbeat ? 1u : 0u,
+			meleeDown ? 1u : 0u, initialized ? 1u : 0u, buffered ? 1u : 0u, bufferedHold ? 1u : 0u,
+			jf ? 1u : 0u, late ? 1u : 0u, eligible ? 1u : 0u,
+			static_cast<unsigned>(jCut.consecutiveJdcCount), static_cast<unsigned>(jdcLimit),
+			static_cast<unsigned>(jCut.state), jCut.meleeButtonHold, jCut.meleeHoldTime, jCut.meleeMaxHoldTime,
+			actionTimer, actionTimerNotTrickChange, actionTimerNotEventChange,
+			static_cast<unsigned>(actorData.action), static_cast<unsigned>(event), static_cast<unsigned>(recover),
+			static_cast<unsigned>(actorData.motionData[0].index), static_cast<unsigned>(actorData.motionData[0].group),
+			static_cast<unsigned>(actorData.queuedMeleeWeaponIndex), static_cast<unsigned>(actorData.activeMeleeWeaponIndex),
+			actorData.weaponSwitchLocked ? 1u : 0u, actorData.dead ? 1u : 0u, actorData.devil ? 1u : 0u,
+			inAir ? 1u : 0u, startedInAir[playerIndex][entityIndex] ? 1u : 0u,
+			indicatorFired[playerIndex][entityIndex] ? 1u : 0u,
+			pendingJustFrameJDC[playerIndex][entityIndex] ? 1u : 0u);
+	};
+	auto traceRelease = [&](const char* outcome, const char* denyReason) {
+		if (!traceJdc || playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) {
+			return;
+		}
+		const bool airArchive = actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] == newJudgementCutAir_pl021_00_3;
+		const bool isJdcAction = (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1 || actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2);
+		Log("[JDC Trace] release slot=%u/%u owner=%llX outcome=%s reason=%s init=%u buf=%u bufHold=%u jf=%u late=%u count=%u/%u elapsed=%.3f min=%.3f max=%.3f dead=%u devil=%u jdcAction=%u airArchive=%u action=%u event=%u recover=%u state=%u age=%.3f ind=%u pending=%u",
+			static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+			static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)),
+			outcome, denyReason ? denyReason : "",
+			chargeInitialized[playerIndex][entityIndex] ? 1u : 0u,
+			s_jdcChargingFromRecovery[playerIndex][entityIndex] ? 1u : 0u,
+			(s_jdcChargingFromRecovery[playerIndex][entityIndex] && !chargeInitialized[playerIndex][entityIndex] && isJdcAction) ? 1u : 0u,
+			jCut.isJustFrameCharged ? 1u : 0u, jCut.isAfterJustFrameCharged ? 1u : 0u,
+			static_cast<unsigned>(jCut.consecutiveJdcCount), static_cast<unsigned>(jdcLimit),
+			jCut.meleeButtonHold, jCut.meleeHoldTime, jCut.meleeMaxHoldTime,
+			actorData.dead ? 1u : 0u, actorData.devil ? 1u : 0u,
+			isJdcAction ? 1u : 0u, airArchive ? 1u : 0u,
+			static_cast<unsigned>(actorData.action), static_cast<unsigned>(actorData.eventData[0].event),
+			static_cast<unsigned>(actorData.recoverState[0]), static_cast<unsigned>(jCut.state),
+			actionTimer, indicatorFired[playerIndex][entityIndex] ? 1u : 0u,
+			pendingJustFrameJDC[playerIndex][entityIndex] ? 1u : 0u);
+	};
+
 	// FIX: consume persistent AIR_TRICK_END state so it only triggers once
 	static bool consumedAirTrickEnd[PLAYER_COUNT][ENTITY_COUNT] = { false };
 
@@ -2640,6 +3622,8 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	AirJDCJumpCancelVergil(actorData);
 
 	if (actorData.neroAngelo && actorData.devil) {
+		traceCharge("nelo", false);
+		StopJdcChargeFeedback(actorData);
 		return; // Disable Judgement Cuts in Nelo Angelo state
 	}
 
@@ -2649,6 +3633,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	}
 
 	if (actorData.queuedMeleeWeaponIndex != 0 && actorData.action != YAMATO_FORCE_EDGE_COMBO_PART_4) {
+		traceCharge("swap", false);
 		chargeInitialized[playerIndex][entityIndex] = false;
 		s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 		jCut.meleeButtonHold = 0.0f;
@@ -2667,10 +3652,12 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 		jCut.meleeHoldTime = startedInAir[playerIndex][entityIndex] ? MELEE_HOLD_TIME_AIR : MELEE_HOLD_TIME_GROUNDED;
 
+		StopJdcChargeLoops(actorData); // the fire stays, switching weapons after firing shouldn't cut it
 		return; // Ensure the character is currently using Yamato
 	}
 
 	if (actorData.eventData[0].event == ACTOR_EVENT::STAGGER) {
+		traceCharge("stagger", false);
 		chargeInitialized[playerIndex][entityIndex] = false;
 		s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 		jCut.meleeButtonHold = 0.0f;
@@ -2679,6 +3666,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		jCut.consecutiveJdcCount = 0;
        pendingJustFrameJDC[playerIndex][entityIndex] = false;
 		indicatorFired[playerIndex][entityIndex] = false;
+		StopJdcChargeLoops(actorData);
 		return;
 	}
 
@@ -2700,6 +3688,9 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	if (bufferedRecoveryHold) {
 		jCut.meleeButtonHold = 0.0f;
 		if (!meleeDown) {
+			if (traceJdc) {
+				traceRelease("buffered-cancel", "released-in-recovery");
+			}
 			s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 		}
 	}
@@ -2771,7 +3762,17 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 					CrimsonEfk::PlayEffectAtMatrix(CrimsonEfkPreload::jdcCharge_Handle, swordMatrix[0].matrix2, actorData); // using katana bone 2
 				
 				
-				CrimsonSDL::PlayJDCCharge(playerIndex); // Charge sound
+				if (traceJdc) {
+					const EffekseerHandle glintHandle = chargeParticle[playerIndex][entityIndex];
+					Log("[JDC Trace] fx slot=%u/%u owner=%llX kind=glint asset=%llX spawn=%d live=%u count=%u/%u elapsed=%.3f age=%.3f",
+						static_cast<unsigned>(playerIndex), static_cast<unsigned>(entityIndex),
+						static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)),
+						static_cast<unsigned long long>(CrimsonEfkPreload::jdcCharge_Handle),
+						glintHandle, (glintHandle >= 0 && CrimsonEfk::IsPlaying(glintHandle)) ? 1u : 0u,
+						static_cast<unsigned>(jCut.consecutiveJdcCount), static_cast<unsigned>(jdcLimit),
+						jCut.meleeButtonHold, actionTimer);
+				}
+				CrimsonSDL::PlayJDCCharge(playerIndex, s_jdcChargeFeedback.chargeVolume); // Charge sound
 			}
 		}
 
@@ -2782,6 +3783,37 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	}
 	else {
 		const bool wasChargeInitialized = chargeInitialized[playerIndex][entityIndex];
+		if (traceJdc && wasChargeInitialized) {
+			const bool jf = jCut.isJustFrameCharged;
+			const bool late = jCut.isAfterJustFrameCharged;
+			const bool dead = actorData.dead;
+			const bool cap = jCut.consecutiveJdcCount >= jdcLimit;
+			const bool airArchive = actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] == newJudgementCutAir_pl021_00_3;
+			const bool isJdcAction = (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1 || actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2);
+			const bool jfAccepted = jf && !dead && !cap;
+			const bool lateAccepted = !jfAccepted && late && !isJdcAction && !airArchive && !dead && !cap;
+			if (jfAccepted) {
+				traceRelease("accepted-jf", "");
+			} else if (lateAccepted) {
+				traceRelease("accepted-normal", "");
+			} else {
+				const char* denyReason = "awaiting-jf";
+				if (dead) {
+					denyReason = "dead";
+				} else if (cap) {
+					denyReason = "cap";
+				} else if (!jf && !late) {
+					denyReason = "early-release";
+				} else if (late && isJdcAction) {
+					denyReason = "still-jdc-action";
+				} else if (late && airArchive) {
+					denyReason = "air-archive";
+				} else if (jf) {
+					denyReason = "jf-guard";
+				}
+				traceRelease("denied", denyReason);
+			}
+		}
 		s_jdcChargingFromRecovery[playerIndex][entityIndex] = false;
 		chargeInitialized[playerIndex][entityIndex] = false;
 
@@ -2803,6 +3835,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 			jCut.isJustFrameCharged = false;
 			jCut.isAfterJustFrameCharged = false;
+			PlayJdcFireScabbard(actorData, playerIndex, entityIndex, traceJdc);
 			
 		}
 		// REGULAR JDCS RELEASE LOGIC
@@ -2832,6 +3865,9 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		jCut.isAfterJustFrameCharged = false;
 		indicatorFired[playerIndex][entityIndex] = false;
 	}
+
+	const bool canCharge = jCut.consecutiveJdcCount < jdcLimit && !actorData.dead;
+	UpdateJdcChargeFeedback(actorData, jCut, meleeDown && !bufferedRecoveryHold, canCharge, playerIndex, entityIndex, traceJdc);
 
 	// JUDGEMENT CUT SFX
 	if ((actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2 ||
@@ -2926,6 +3962,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 			rotatedWhileFiring[playerIndex][entityIndex] = true;
 		}
 	}
+	traceCharge("tick", true);
 }
 
 void VergilAirRisingSun(byte8* actorBaseAddr) {
@@ -5966,7 +7003,7 @@ void DanteDriveRework(byte8* actorBaseAddr) {
 
 						// Play JDC Charge SFX (only after charge is complete)
 						if (!drive.quickChargeSfxPlayed) {
-							CrimsonSDL::PlayJDCCharge(playerIndex);
+							CrimsonSDL::PlayJDCCharge(playerIndex, s_jdcChargeFeedback.chargeVolume);
 							drive.quickChargeSfxPlayed = true;
 						}
 					}

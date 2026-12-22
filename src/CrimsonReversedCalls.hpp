@@ -64,6 +64,7 @@ namespace CrimsonReversedCalls {
 	extern uintptr_t CPlFetchBoneMatrix_sub_1401FAA90(uintptr_t playerActorAddr, int boneIndex);
 	extern uint32 CPlGetActiveModelIndex_sub_1401FAA50(uintptr_t playerActorAddr);
 	extern void MatrixRotateY_sub_140030FC0(float* outMatrix, float* inMatrix, float yawRadians);
+	extern void MatrixRotateEulerXYZ_sub_140330450(float* outMatrix, float* inMatrix, const float* eulerRadians);
 	extern void ExecuteYamatoRaveCPl_sub_14021BDE0(uintptr_t playerActorAddr);
 	extern void ExecuteJDCMove_sub_14021C8A0(uintptr_t playerActorAddr);
 	extern void ShotgunFire_sub_140217FF0(PlayerActorData& actorData, uint8 mode = 8, uint32 unk3 = 0);

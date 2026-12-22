@@ -3668,6 +3668,22 @@ struct WeaponAnchor {
 static_assert(offsetof(WeaponAnchor, parentMatrix) == 0x108);
 static_assert(offsetof(WeaponAnchor, matrix) == 0x110);
 
+// CPlWpNewVergilSword_ApplyAttach_sub_14022DC60 reads the DT body joints (bone >= 0x32) through this.
+struct DevilJointNode {
+    _(0x110);
+    float* matrix; // 0x110
+};
+static_assert(offsetof(DevilJointNode, matrix) == 0x110);
+
+struct DevilJointSource {
+    _(0xA410);
+    DevilJointNode* joints[0x20A]; // 0xA410
+    _(4);
+    int32 jointBase; // 0xB464
+};
+static_assert(offsetof(DevilJointSource, joints) == 0xA410);
+static_assert(offsetof(DevilJointSource, jointBase) == 0xB464);
+
 struct WeaponData {
     _(20);
     float speed;           // 0x14
@@ -4269,7 +4285,8 @@ struct PlayerActorDataBase : ActorDataBase {
     _(96);
     float horizontalPull;           // 0x1C0
     float horizontalPullMultiplier; // 0x1C4
-    _(56);
+    byte8* devilJointSource; // 0x1C8
+    _(48);
     ModelData modelData[3];                           // 0x200
     PhysicsMetadata* modelPhysicsMetadataPool[4][24]; // 0x1880
     uint32 modelAllocationDataCount;                  // 0x1B80
@@ -4373,7 +4390,9 @@ struct PlayerActorDataBase : ActorDataBase {
     uint8 sumAttackCount; // 0x3FAE
     _(1);
     uint16 rotationOffset; // 0x3FB0
-    _(26);
+    _(2);
+    float vanishTimer; // 0x3FB4 counts down by speed, while > 0 the Yamato update skips drawing and collision is off (tricks)
+    _(20);
     float effectAnchor[3]; // 0x3FCC // position the effectMatrices are rebuilt around every frame
     _(20);
     byte32 activeExpertise[8]; // 0x3FEC
@@ -4468,6 +4487,7 @@ struct PlayerActorDataBase : ActorDataBase {
 static_assert(offsetof(PlayerActorDataBase, isClone) == 0x11C);static_assert(offsetof(PlayerActorDataBase, visibility) == 0x120);
 static_assert(offsetof(PlayerActorDataBase, horizontalPull) == 0x1C0);
 static_assert(offsetof(PlayerActorDataBase, horizontalPullMultiplier) == 0x1C4);
+static_assert(offsetof(PlayerActorDataBase, devilJointSource) == 0x1C8);
 static_assert(offsetof(PlayerActorDataBase, modelData) == 0x200);
 static_assert(offsetof(PlayerActorDataBase, modelPhysicsMetadataPool) == 0x1880);
 static_assert(offsetof(PlayerActorDataBase, modelAllocationDataCount) == 0x1B80);
@@ -4541,6 +4561,7 @@ static_assert(offsetof(PlayerActorDataBase, airGunAttackCount) == 0x3FAB);
 static_assert(offsetof(PlayerActorDataBase, airSwordAttackCount) == 0x3FAC);
 static_assert(offsetof(PlayerActorDataBase, sumAttackCount) == 0x3FAE);
 static_assert(offsetof(PlayerActorDataBase, rotationOffset) == 0x3FB0);
+static_assert(offsetof(PlayerActorDataBase, vanishTimer) == 0x3FB4);
 static_assert(offsetof(PlayerActorDataBase, effectAnchor) == 0x3FCC);
 static_assert(offsetof(PlayerActorDataBase, activeExpertise) == 0x3FEC);
 static_assert(offsetof(PlayerActorDataBase, ownedExpertise) == 0x400C);

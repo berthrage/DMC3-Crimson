@@ -178,6 +178,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x30FC0, void, float*, float*, float)(outMatrix, inMatrix, yawRadians);
 	}
 
+	void MatrixRotateEulerXYZ_sub_140330450(float* outMatrix, float* inMatrix, const float* eulerRadians) {
+		GAME_CALL_SAFE(0x330450, void, float*, float*, const float*)(outMatrix, inMatrix, eulerRadians);
+	}
+
 	void ExecuteYamatoRaveCPl_sub_14021BDE0(uintptr_t playerActorAddr) {
 		GAME_CALL_SAFE(0x21BDE0, void, uintptr_t)(playerActorAddr);
 	}	

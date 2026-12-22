@@ -12,8 +12,14 @@ const wchar_t* const risingStar_Sword_Path  = L"Crimson\\vfx\\yamato_sword.efkef
 const wchar_t* const risingStar_PoseHit_Path = L"Crimson\\vfx\\risingstar.efkefc";
 
 // JDC Charge
-const wchar_t* const jdcCharge_Path    = L"Crimson\\vfx\\jdc_charge.efkefc";
+const wchar_t* const jdcCharge_Path    = L"Crimson\\vfx\\judgementcut\\jdc_charge_glint.efkefc";
 const wchar_t* const jdcCharge_DT_Path = L"Crimson\\vfx\\jdc_charge_dt.efkefc";
+const wchar_t* const jdcChargeElecConstant_Path = L"Crimson\\vfx\\judgementcut\\jdc_charge_elec_constant.efkefc";
+const wchar_t* const jdcChargeElecConstant_DT_Path = L"Crimson\\vfx\\judgementcut\\jdc_charge_elec_constant_dt.efkefc";
+const wchar_t* const jdcChargeConstant_Path = L"Crimson\\vfx\\judgementcut\\jdc_charge_constant.efkefc";
+const wchar_t* const jdcChargeConstant_DT_Path = L"Crimson\\vfx\\judgementcut\\jdc_charge_constant_dt.efkefc";
+const wchar_t* const jdcFireScabbard_Path       = L"Crimson\\vfx\\judgementcut\\jdc_fire_scabbard.efkefc";
+const wchar_t* const jdcFireScabbard_DT_Path    = L"Crimson\\vfx\\judgementcut\\jdc_fire_scabbard_dt.efkefc";
 
 // Just Frame JDC
 const wchar_t* const justFrameJDC_Path = L"Crimson\\vfx\\judgementcut\\justframejdc.efkefc";
@@ -89,6 +95,12 @@ EffekseerRefHandle risingStar_PoseHit_Handle;
 // JDC Charge
 EffekseerRefHandle jdcCharge_Handle;
 EffekseerRefHandle jdcCharge_DT_Handle;
+EffekseerRefHandle jdcChargeElecConstant_Handle;
+EffekseerRefHandle jdcChargeElecConstant_DT_Handle;
+EffekseerRefHandle jdcChargeConstant_Handle;
+EffekseerRefHandle jdcChargeConstant_DT_Handle;
+EffekseerRefHandle jdcFireScabbard_Handle;
+EffekseerRefHandle jdcFireScabbard_DT_Handle;
 
 // Just Frame JDC
 EffekseerRefHandle justFrameJDC_Handle;
@@ -162,6 +174,12 @@ void PreloadAll() {
     // JDC Charge
     PRELOAD_LOG(jdcCharge_Handle,    jdcCharge_Path,    1.0f);
     PRELOAD_LOG(jdcCharge_DT_Handle, jdcCharge_DT_Path, 1.0f);
+    PRELOAD_LOG(jdcChargeElecConstant_Handle,    jdcChargeElecConstant_Path,    1.0f);
+    PRELOAD_LOG(jdcChargeElecConstant_DT_Handle, jdcChargeElecConstant_DT_Path, 1.0f);
+    PRELOAD_LOG(jdcChargeConstant_Handle,        jdcChargeConstant_Path,        1.0f);
+    PRELOAD_LOG(jdcChargeConstant_DT_Handle,     jdcChargeConstant_DT_Path,     1.0f);
+    PRELOAD_LOG(jdcFireScabbard_Handle,          jdcFireScabbard_Path,          1.0f);
+    PRELOAD_LOG(jdcFireScabbard_DT_Handle,       jdcFireScabbard_DT_Path,       1.0f);
 
     // Just Frame JDC
     PRELOAD_LOG(justFrameJDC_Handle, justFrameJDC_Path, kJudgementCutScale);
