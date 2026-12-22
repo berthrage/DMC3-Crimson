@@ -1278,7 +1278,7 @@ constexpr float JDC_PI = 3.14159265358979323846f;
 constexpr float JDC_TWO_PI = JDC_PI * 2.0f;
 constexpr float JDC_ROTATION_TO_RADIANS = JDC_TWO_PI / 65536.0f;
 
-static bool AimJDCAtLockOn(CPl021Shl02Actor& shlActorData, PlayerActorData& actorData) {
+static bool ComputeJDCLockOnTarget(PlayerActorData& actorData, vec3& out) {
 	if (actorData.lockOnData.targetState != 1) {
 		return false;
 	}
@@ -1287,7 +1287,7 @@ static bool AimJDCAtLockOn(CPl021Shl02Actor& shlActorData, PlayerActorData& acto
 	if (actorData.state & STATE::IN_AIR) {
 		heightOffset = 0.0f; // slightly higher spawn for airborne JDCs to avoid ground collision and look better visually
 	}
-	auto& charSettings2 = **reinterpret_cast<CharSettings2**>(shlActorData.playerActorAddr + 0x3DF8);
+	auto& charSettings2 = **reinterpret_cast<CharSettings2**>((uintptr_t)&actorData + 0x3DF8);
 
 	// Same lock-on point, cone and range rules as ExecuteJDCMove_sub_14021C8A0, with bigger limits
 	const auto& target = actorData.lockOnData.targetPosition;
@@ -1305,23 +1305,92 @@ static bool AimJDCAtLockOn(CPl021Shl02Actor& shlActorData, PlayerActorData& acto
 	if (std::fabs(dy) > JDC_REWORK_MAX_HEIGHT) {
 		const float pitch = std::atan2(dy - heightOffset, JDC_FORWARD_OFFSET);
 		const float flatOffset = JDC_FORWARD_OFFSET * std::cos(pitch);
-		shlActorData.position.x = actorData.position.x + (dx / flatDist) * flatOffset;
-		shlActorData.position.y = actorData.position.y + heightOffset + JDC_FORWARD_OFFSET * std::sin(pitch);
-		shlActorData.position.z = actorData.position.z + (dz / flatDist) * flatOffset;
+		out.x = actorData.position.x + (dx / flatDist) * flatOffset;
+		out.y = actorData.position.y + heightOffset + JDC_FORWARD_OFFSET * std::sin(pitch);
+		out.z = actorData.position.z + (dz / flatDist) * flatOffset;
 	}
 	else if (flatDist > JDC_REWORK_MAX_RANGE) {
 		const float scale = JDC_REWORK_MAX_RANGE / flatDist;
-		shlActorData.position.x = actorData.position.x + dx * scale;
-		shlActorData.position.y = actorData.position.y + heightOffset + (dy - heightOffset) * scale;
-		shlActorData.position.z = actorData.position.z + dz * scale;
+		out.x = actorData.position.x + dx * scale;
+		out.y = actorData.position.y + heightOffset + (dy - heightOffset) * scale;
+		out.z = actorData.position.z + dz * scale;
 	}
 	else {
-		shlActorData.position.x = target.x;
-		shlActorData.position.y = target.y;
-		shlActorData.position.z = target.z;
+		out.x = target.x;
+		out.y = target.y;
+		out.z = target.z;
 	}
 
 	return true;
+}
+
+static bool AimJDCAtLockOn(CPl021Shl02Actor& shlActorData, PlayerActorData& actorData) {
+	vec3 target;
+	if (!ComputeJDCLockOnTarget(actorData, target)) {
+		return false;
+	}
+	shlActorData.position.x = target.x;
+	shlActorData.position.y = target.y;
+	shlActorData.position.z = target.z;
+	return true;
+}
+
+static vec3 ComputeJDCForwardTarget(PlayerActorData& actorData) {
+	const float yaw = static_cast<float>(actorData.rotation) * JDC_ROTATION_TO_RADIANS;
+	const float forwardX = std::sin(yaw);
+	const float forwardZ = std::cos(yaw);
+	return {
+		actorData.position.x + forwardX * JDC_FORWARD_OFFSET,
+		actorData.position.y + 120.0f,
+		actorData.position.z + forwardZ * JDC_FORWARD_OFFSET
+	};
+}
+
+// CEfcPub_Init 0x8D, vanilla places the windup effect where an unlocked JDC lands (jdcDefaultDistance ahead), we shift it by the difference to the rework target
+static void RealignJDCWindupEffect(CEfcPub_t* pub) {
+	if (!pub || pub->kind != 0x8D || !pub->owner ||
+		pub->owner->character != CHARACTER::VERGIL || !activeCrimsonGameplay.Gameplay.Vergil.judgementCutRework) {
+		return;
+	}
+	CValue_t* effect = pub->firstEffect;
+	if (!effect || effect->group != 3 || !effect->spawnMatrix) {
+		return;
+	}
+	auto& owner = *pub->owner;
+	const uint8 playerIndex = owner.newPlayerIndex;
+	if (playerIndex >= PLAYER_COUNT) {
+		return;
+	}
+	auto& jCut = (owner.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].jCut : crimsonPlayer[playerIndex].jCutClone;
+	// one per cut, our own call and the archive's windup event can both fire
+	if (jCut.windupVFXRealigned) {
+		effect->hidden = 1;
+		return;
+	}
+
+	vec3 target;
+	if (!ComputeJDCLockOnTarget(owner, target)) {
+		target = ComputeJDCForwardTarget(owner);
+	}
+
+	alignas(16) static float s_jdcWindupMatrix[PLAYER_COUNT][2][16];
+	float* m = s_jdcWindupMatrix[playerIndex][owner.newEntityIndex == ENTITY::MAIN ? 0 : 1];
+	std::memcpy(m, effect->spawnMatrix, sizeof(float) * 16);
+	auto& charSettings2 = **reinterpret_cast<CharSettings2**>((uintptr_t)&owner + 0x3DF8);
+	const float yaw = static_cast<float>(owner.rotation) * JDC_ROTATION_TO_RADIANS;
+	const float vanillaX = owner.position.x + std::sin(yaw) * charSettings2.jdcDefaultDistance;
+	const float vanillaY = owner.position.y + 120.0f;
+	const float vanillaZ = owner.position.z + std::cos(yaw) * charSettings2.jdcDefaultDistance;
+	m[12] += target.x - vanillaX;
+	m[13] += target.y - vanillaY;
+	m[14] += target.z - vanillaZ;
+	effect->spawnMatrix = m;
+	jCut.windupVFXRealigned = true;
+}
+
+static void InitCEfcPub(CEfcPub_t* pub) {
+	CrimsonDarkslayer::InitRaveEffects(pub);
+	RealignJDCWindupEffect(pub);
 }
 
 void SetJDCPositionAtMatrix(uintptr_t shlAddr) {
@@ -1364,13 +1433,10 @@ void SetJDCPositionAtMatrix(uintptr_t shlAddr) {
 	}
 
 	auto SpawnJDCInFrontOfPlayer = [](CPl021Shl02Actor& shlActorData, PlayerActorData& actorData) {
-		const float yaw = static_cast<float>(actorData.rotation) * JDC_ROTATION_TO_RADIANS;
-		const float forwardX = std::sin(yaw);
-		const float forwardZ = std::cos(yaw);
-
-		shlActorData.position.x = actorData.position.x + forwardX * JDC_FORWARD_OFFSET;
-		shlActorData.position.y = actorData.position.y + 120.0f;
-		shlActorData.position.z = actorData.position.z + forwardZ * JDC_FORWARD_OFFSET;
+		const vec3 target = ComputeJDCForwardTarget(actorData);
+		shlActorData.position.x = target.x;
+		shlActorData.position.y = target.y;
+		shlActorData.position.z = target.z;
 		};
 
 	const bool aimed = AimJDCAtLockOn(shlActorData, actorData);
@@ -2738,7 +2804,7 @@ void InitDetours() {
 	static std::unique_ptr<Utility::Detour_t> darkslayerRaveEffectsHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x92CAC, &DarkslayerRaveEffectsDetour, 5);
 	g_DarkslayerRaveEffects_ReturnAddr = darkslayerRaveEffectsHook->GetReturnAddress();
-	g_DarkslayerRaveEffectsCall = &CrimsonDarkslayer::InitRaveEffects;
+	g_DarkslayerRaveEffectsCall = &InitCEfcPub;
 	if (!darkslayerRaveEffectsHook->Toggle(true)) {
 		Log("Darkslayer: couldn't hook Rave native effects");
 	}

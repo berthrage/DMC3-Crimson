@@ -3835,6 +3835,9 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 
 			jCut.isJustFrameCharged = false;
 			jCut.isAfterJustFrameCharged = false;
+			// back-to-back JFs restart the move without us seeing recoverState 0
+			jCut.windupVFXPlayed = false;
+			jCut.windupVFXRealigned = false;
 			PlayJdcFireScabbard(actorData, playerIndex, entityIndex, traceJdc);
 			
 		}
@@ -3870,32 +3873,41 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	UpdateJdcChargeFeedback(actorData, jCut, meleeDown && !bufferedRecoveryHold, canCharge, playerIndex, entityIndex, traceJdc);
 
 	// JUDGEMENT CUT SFX
-	if ((actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2 ||
-		actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1)) {
+	// recoverState[0] == 2 is the release part of ExecuteJDCMove_sub_14021C8A0, chained cuts loop inside it
+	// and only bump the chain count at 0x3E1A, so we re-arm on that instead of the motion index
+	if (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2 ||
+		actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1) {
+		const int16 chainCount = *reinterpret_cast<int16*>(&actorData.recoverState[0xA]);
+		if (actorData.recoverState[0] != 2 || chainCount != jCut.fireSoundChainCount) {
+			jCut.fireSound = true;
+			jCut.fireSoundChainCount = chainCount;
+		}
 
-		if (actorData.motionData[0].index == 14) {
-			// Playing at SetJDCPosAtMatrix at CrimsonDetours.cpp
-// 			if (actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] == newJudgementCutAirJF_pl021_00_3 ||
-// 				actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] == newJudgementCut_pl021_00_3) {
-// 				if (jCut.fireSound) {
-// 					CrimsonSDL::PlayJDC(playerIndex, true, 0);
-// 					CrimsonReversedCalls::PlaySFXWithPos_ByType_sub_140339930((uintptr_t)appBaseAddr + 0xD6DC90,
-// 						8, (uintptr_t)&actorData.position, 11);
-// 					jCut.fireSound = false;
-// 				}
-// 
-// 			}
-			if (actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] == newJudgementCutAir_pl021_00_3) {
-				if (jCut.fireSound) {
-					CrimsonReversedCalls::PlaySFXWithPos_ByType_sub_140339930((uintptr_t)appBaseAddr + 0xD6DC90,
-						8, (uintptr_t)&actorData.position, 11);
-					jCut.fireSound = false;
-				}
-			}
+		if (actorData.recoverState[0] == 0) {
+			jCut.windupVFXPlayed = false;
+			jCut.windupVFXRealigned = false;
 		}
-		else {
-			jCut.fireSound = true; // Reset sound trigger for next hit in the move
+		const auto* yamatoArchive = actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO];
+		// Our custom archives (air + JF) lack the windup event so we fire 0x8D ourselves, the CEfcPub_Init hook moves it onto the target and hides dupes
+		if (actorData.recoverState[0] == 1 && !jCut.windupVFXPlayed &&
+			(yamatoArchive == newJudgementCutAir_pl021_00_3 || yamatoArchive == newJudgementCutAirJF_pl021_00_3 ||
+				yamatoArchive == newJudgementCut_pl021_00_3)) {
+			CrimsonFX::PlayVanillaEffect(0x8D, CrimsonFX::GetModelPhysicsMatrix(actorData), actorData);
+			jCut.windupVFXPlayed = true;
 		}
+
+		// JF ones play at SetJDCPositionAtMatrix in CrimsonDetours.cpp
+		if (actorData.recoverState[0] == 2 && jCut.fireSound &&
+			actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] == newJudgementCutAir_pl021_00_3) {
+			CrimsonReversedCalls::PlaySFXWithPos_ByType_sub_140339930((uintptr_t)appBaseAddr + 0xD6DC90,
+				8, (uintptr_t)&actorData.position, 11);
+			jCut.fireSound = false;
+		}
+	}
+	else {
+		jCut.fireSound = true;
+		jCut.windupVFXPlayed = false;
+		jCut.windupVFXRealigned = false;
 	}
 
     bool isJudgementCutAction = (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2 || actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1);

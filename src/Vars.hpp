@@ -5313,7 +5313,7 @@ struct CValue_t { // 0x150, PlayVFX group 3 work object (CValue)
     void* owner; // 0x78
     float matrix[16]; // 0x80
     void* parentMatrix; // 0xC0
-    void* unk_C8; // 0xC8
+    float* spawnMatrix; // 0xC8 one-shot, composed into matrix on the first tick then cleared
     uint8 endAsLoop; // 0xD0
     _(7);
     uint32 attachFlag; // 0xD8 1 = native attachment
@@ -5344,6 +5344,7 @@ static_assert(offsetof(CValue_t, startDelay) == 0x70);
 static_assert(offsetof(CValue_t, owner) == 0x78);
 static_assert(offsetof(CValue_t, matrix) == 0x80);
 static_assert(offsetof(CValue_t, parentMatrix) == 0xC0);
+static_assert(offsetof(CValue_t, spawnMatrix) == 0xC8);
 static_assert(offsetof(CValue_t, endAsLoop) == 0xD0);
 static_assert(offsetof(CValue_t, attachFlag) == 0xD8);
 static_assert(offsetof(CValue_t, colorMode) == 0xDC);
@@ -7003,6 +7004,9 @@ struct VergilJudgementCut {
     bool isAfterJustFrameCharged = false;
     bool inJustFrameJDC = false;
     bool fireSound = true;
+    int16 fireSoundChainCount = 0;
+    bool windupVFXPlayed = false;
+    bool windupVFXRealigned = false;
     uint8 consecutiveJdcCount = 0;
 };
 
