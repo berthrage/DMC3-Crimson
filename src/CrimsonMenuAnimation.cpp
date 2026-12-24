@@ -24,6 +24,8 @@ extern "C" {
 	std::uint64_t g_FrameCounterStep_ReturnAddr;
 	int g_frameCounterStep;
 	int g_frameCounterCarry;
+
+	extern int16 g_ClassicWeaponHudAlphaDelta;
 }
 
 // The shared step helper already returns the speed channels scaled by 60 / fps, so it
@@ -72,6 +74,7 @@ static constexpr StepSite kFixedTimerSites[] = {
 	{ 0x28153A, 1.0f },  // CUIDComnBg: background model motion step
 	{ 0x2815AB, 1.0f },  // CUIDComnBg: background model motion step
 	{ 0x28B6B8, 1.0f },  // sub_14028AF70: model motion step
+	{ 0x280B94, 1.0f },  // CUIDCockpit02_WeaponSwitchAnim_sub_140280AA0: weapon frame motion steps and hold countdown
 };
 
 // Sine blink phases advance 3 degrees per frame: the DT-ready pulse, the cockpit
@@ -356,6 +359,7 @@ static bool s_playSeHooked = false;
 // Integer counters cannot carry a fractional step through an immediate, so the fraction
 // is carried across frames and only the whole part is applied.
 static float s_creditsAlphaCarry = 0.0f;
+static float s_classicWeaponHudAlphaCarry = 0.0f;
 
 void InitHooks() {
 	*Slot(kMenuTimerSlot) = 1.0f;
@@ -464,6 +468,12 @@ void OnTick() {
 	auto alphaStep = (int)s_creditsAlphaCarry;
 	s_creditsAlphaCarry -= (float)alphaStep;
 	g_creditsAlphaStep = alphaStep > 127 ? 127 : alphaStep;
+
+	// CUIDCockpit02 weapon frame alpha, 16 of 127 per frame; the game clamps it after the add.
+	s_classicWeaponHudAlphaCarry += 16.0f * fixedScale;
+	auto weaponAlphaStep = (int)s_classicWeaponHudAlphaCarry;
+	s_classicWeaponHudAlphaCarry -= (float)weaponAlphaStep;
+	g_ClassicWeaponHudAlphaDelta = (int16)(-std::min(weaponAlphaStep, 64));
 
 	if (!s_logged && CrimsonClock::Time() > 2.0) {
 		s_logged = true;

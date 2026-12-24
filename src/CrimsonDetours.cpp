@@ -837,6 +837,11 @@ bool g_JudgementCutVFXHookReady = false;
 		void SkipCutscenesFontLoadDetour();
 		void SkipCutscenesPlayDetour();
 		void SkipCutscenesEndDetour();
+
+		// ClassicWeaponHudAlpha
+		std::uint64_t g_ClassicWeaponHudAlpha_ReturnAddr;
+		int16 g_ClassicWeaponHudAlphaDelta = -16;
+		void ClassicWeaponHudAlphaDetour();
 }
 
 bool g_HoldToCrazyComboFuncA(PlayerActorData& actorData, uint16 stepBind) {
@@ -2955,6 +2960,18 @@ void InitDetours() {
     // static std::unique_ptr<Utility::Detour_t> VergilNeutralTrickHook = std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x0,
     // &VergilNeutralTrickDetour, 5); g_VergilNeutralTrick_ReturnAddr = VergilNeutralTrickHook->GetReturnAddress();
     // VergilNeutralTrickHook->Toggle(true);
+
+	// dmc3.exe+280C21 - 66 41 83 04 24 F0 - add word ptr [r12],-16
+	if (std::memcmp(appBaseAddr + 0x280C21, "\x66\x41\x83\x04\x24\xF0", 6) == 0) {
+		static std::unique_ptr<Utility::Detour_t> classicWeaponHudAlphaHook =
+			std::make_unique<Utility::Detour_t>((uintptr_t)appBaseAddr + 0x280C21, &ClassicWeaponHudAlphaDetour, 6);
+		g_ClassicWeaponHudAlpha_ReturnAddr = classicWeaponHudAlphaHook->GetReturnAddress();
+		if (!classicWeaponHudAlphaHook->Toggle(true)) {
+			Log("Menu animation: couldn't hook classic weapon HUD alpha step");
+		}
+	} else {
+		Log("Menu animation: unexpected classic weapon HUD alpha step, leaving stock alpha");
+	}
 }
 
 // Set when an Artemis shot move starts, consumed by the first fire of the air shot (ArtemisAirFireGate).

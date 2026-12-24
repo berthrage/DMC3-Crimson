@@ -75,6 +75,7 @@ set(MASM_SRC
     masm/FixCStaffRollCredits.asm
     masm/MenuAnimationStep.asm
     masm/CreditsAlphaStep.asm
+    masm/ClassicWeaponHudAlpha.asm
     masm/FrameCounterStep.asm
     masm/FixCStageSetSeal.asm
     masm/CheckTotalResultsScreen.asm
