@@ -3268,7 +3268,10 @@ void ActivateDoppelganger(PlayerActorData& actorData) {
         actorData.cloneRate = 0;
     }
     if (cloneActorData.character == CHARACTER::DANTE) {
-        cloneActorData.meleeWeaponIndex  = actorData.meleeWeaponIndex;
+        // Stock clones share the main's melee slot; advanced clones keep their own.
+        if (!activeCrimsonGameplay.Gameplay.Dante.advDoppelganger || !activeConfig.Actor.enable) {
+            cloneActorData.meleeWeaponIndex = actorData.meleeWeaponIndex;
+        }
         cloneActorData.rangedWeaponIndex = actorData.rangedWeaponIndex;
         crimsonPlayer[cloneActorData.newPlayerIndex].lockCloneStyle = false;
 
