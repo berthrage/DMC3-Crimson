@@ -395,6 +395,34 @@ bool DanteHUD2::OnDraw()
 	// Animation and group transforms only live for this draw, the HP updates keep re-translating sprites from the base layout.
 	std::vector<SavedSprite> saved;
 
+	if (m_StyleSwitchingOff)
+	{
+		auto saveAndHide = [&saved, this](size_t idx)
+		{
+			if (m_pSpriteBatch->GetOpacity(idx) <= 0.0f)
+				return;
+
+			saved.push_back({ idx, m_pSpriteBatch->GetTranslation(idx), m_pSpriteBatch->GetScale(idx),
+				m_pSpriteBatch->GetOpacity(idx), m_pSpriteBatch->GetBrightness(idx), m_pSpriteBatch->GetTint(idx) });
+			m_pSpriteBatch->SetOpacity(idx, 0.0f);
+		};
+
+		const CompassSlot_t activeSlot = GetStyleSlot(m_ActiveStyle);
+		for (size_t slot = 0; slot < (size_t)CompassSlot_t::SIZE; slot++)
+		{
+			if ((CompassSlot_t)slot == activeSlot)
+				continue;
+
+			saveAndHide(m_SpriteIndices.GetCompassNameSlotIdx((CompassSlot_t)slot));
+		}
+
+		if (m_ActiveStyle != Style_t::Royalguard)
+		{
+			saveAndHide(m_SpriteIndices.GetRoyalguardGaugeIdx());
+			saveAndHide(m_SpriteIndices.GetRoyalguardGaugeFrameIdx());
+		}
+	}
+
 	if (m_InactiveStyleLetterBrightness != 1.0f)
 	{
 		const CompassSlot_t activeSlot = GetStyleSlot(m_ActiveStyle);

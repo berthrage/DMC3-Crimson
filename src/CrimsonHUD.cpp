@@ -5500,6 +5500,7 @@ static ImVec2 DanteHUD2Origin(int view, const DanteHUD2Layout& layout) {
 
 static bool s_DanteHUD2FreezeValues = false;
 static float s_DanteHUD2InactiveStyleLetterBrightness = HUD::Dante::DanteHUD2::kDefaultInactiveStyleLetterBrightness;
+static bool s_DanteHUD2CompassNoStyleSwitch = true;
 static bool s_DanteHUD2UnselectedDarkslayerSlash = false;
 static bool s_DanteHUD2ClassicStyleLetters = false;
 static bool s_DanteHUD2ClassicDarkslayerLetter = false;
@@ -5660,6 +5661,7 @@ static void DanteHUD2RenderView(int view) {
 		DanteHUD2UpdateFromActor(instance, view, actor);
 	}
 	hud.SetInactiveStyleLetterBrightness(s_DanteHUD2InactiveStyleLetterBrightness);
+	hud.SetStyleSwitchingOff(s_DanteHUD2CompassNoStyleSwitch && !activeConfig.Actor.enable);
 	hud.SetUnselectedDarkslayerSlash(s_DanteHUD2UnselectedDarkslayerSlash);
 	hud.SetClassicStyleLetters(s_DanteHUD2ClassicStyleLetters);
 	hud.SetClassicDarkslayerLetter(s_DanteHUD2ClassicDarkslayerLetter);
@@ -6770,6 +6772,10 @@ void DanteHUD2TuningWindow(bool* open) {
 	ImGui::SliderFloat("Unselected style letter brightness (Dante)", &s_DanteHUD2InactiveStyleLetterBrightness, 0.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 	if (ImGui::IsItemHovered()) {
 		ImGui::SetTooltip("%.2f = default, 1.00 = no adjustment. The selected style letter is unaffected.", HUD::Dante::DanteHUD2::kDefaultInactiveStyleLetterBrightness);
+	}
+	ImGui::Checkbox("Only show the selected style on the compass without Style Switching (Dante)", &s_DanteHUD2CompassNoStyleSwitch);
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("Vanilla mode etc, hides the unselected style letters and the Royalguard gauge outside Royalguard.");
 	}
 	ImGui::Checkbox("Show unselected Darkslayer slash (Dante)", &s_DanteHUD2UnselectedDarkslayerSlash);
 	if (ImGui::Checkbox("Use old Qs/Dg/Ds letters (Dante)", &s_DanteHUD2ClassicStyleLetters)) {

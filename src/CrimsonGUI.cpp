@@ -8392,16 +8392,6 @@ void DebugSection() {
 
 			/*
 			ImGui::TableNextColumn();
-			if (GUI_Button("Darkslayer Dimension Slash")) {
-				showDarkslayerDimensionSlashWindow = true;
-			}
-
-			ImGui::TableNextColumn();
-			if (GUI_Button("Shooting Star")) {
-				showShootingStarWindow = true;
-			}
-
-			ImGui::TableNextColumn();
 			if (GUI_Button("Dante Aerial Tweaks")) {
 				showDanteAerialTweaksWindow = true;
 			}
@@ -8409,6 +8399,16 @@ void DebugSection() {
 			ImGui::TableNextColumn();
 			if (GUI_Button("Vergil Aerial Tweaks")) {
 				showVergilAerialTweaksWindow = true;
+			}
+
+			ImGui::TableNextColumn();
+			if (GUI_Button("Darkslayer Dimension Slash")) {
+				showDarkslayerDimensionSlashWindow = true;
+			}
+
+			ImGui::TableNextColumn();
+			if (GUI_Button("Shooting Star")) {
+				showShootingStarWindow = true;
 			}
 
 			ImGui::TableNextColumn();
@@ -18832,18 +18832,18 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	if (showDarkslayerAerialCleaveWindow && activeCrimsonGameplay.Debug.debugTools) {
 		// CrimsonDarkslayer::AerialCleaveDebugWindow(showDarkslayerAerialCleaveWindow);
 	}
+	if (showDanteAerialTweaksWindow && activeCrimsonGameplay.Debug.debugTools) {
+		CrimsonAerialTweaks::DrawDanteDebugWindow(showDanteAerialTweaksWindow);
+	}
+	if (showVergilAerialTweaksWindow && activeCrimsonGameplay.Debug.debugTools) {
+		CrimsonGameplay::VergilAerialTweaksWindow(showVergilAerialTweaksWindow);
+	}
 	/*
 	if (showDarkslayerDimensionSlashWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonDarkslayer::DimensionSlashDebugWindow(showDarkslayerDimensionSlashWindow);
 	}
 	if (showShootingStarWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonShootingStar::DebugWindow(showShootingStarWindow);
-	}
-	if (showDanteAerialTweaksWindow && activeCrimsonGameplay.Debug.debugTools) {
-		CrimsonAerialTweaks::DrawDanteDebugWindow(showDanteAerialTweaksWindow);
-	}
-	if (showVergilAerialTweaksWindow && activeCrimsonGameplay.Debug.debugTools) {
-		CrimsonGameplay::VergilAerialTweaksWindow(showVergilAerialTweaksWindow);
 	}
 	if (showEcstasyWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonGameplay::EcstasyDebugWindow(showEcstasyWindow);

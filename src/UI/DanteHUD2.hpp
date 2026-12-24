@@ -92,6 +92,7 @@ public: // Controls
 	static constexpr glm::vec2 kDefaultStyleLetterOffset{ -0.014f, 0.0f };
 	void SetInactiveStyleLetterBrightness(float brightness);
 	void SetUnselectedDarkslayerSlash(bool visible) { m_UnselectedDarkslayerSlash = visible; }
+	void SetStyleSwitchingOff(bool off) { m_StyleSwitchingOff = off; }
 	void SetClassicStyleLetters(bool classic) { m_ClassicStyleLetters = classic; }
 	void SetClassicDarkslayerLetter(bool classic) { m_ClassicDarkslayerLetter = classic; }
 	void SetStyleLetterOffset(glm::vec2 offset) { m_StyleLetterOffset = offset; }
@@ -272,6 +273,7 @@ private: // Members
 	size_t m_DoppelgangerDelay = 2;
 	bool m_DoppelgangerActive = false;
 	bool m_UnselectedDarkslayerSlash = false;
+	bool m_StyleSwitchingOff = false;
 	bool m_ClassicStyleLetters = false;
 	bool m_ClassicDarkslayerLetter = false;
 	glm::vec2 m_StyleLetterOffset{ kDefaultStyleLetterOffset };
