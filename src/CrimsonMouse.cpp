@@ -19,6 +19,9 @@ namespace {
 // PadDeviceRecords_1405D9070, four 0x2C records. Only slot 0 takes mouse input.
 constexpr uintptr_t PAD_DEVICE_RECORDS = 0x5D9070;
 
+// The game's DirectInput keyboard, XinputSomeUpdate_sub_140041BC0 reads its own snapshot from it.
+constexpr uintptr_t KEYBOARD_DEVICE = 0xC18B68;
+
 // XinputSomeUpdate_sub_140041BC0's mapping for the extra slots. mask == 0 is a stick byte, value is 0x00 negative / 0xFF positive.
 struct PadKeyEffect {
 	byte8 offset;
@@ -57,6 +60,15 @@ constexpr byte8 STICK_OFFSETS[4] = { 0x0E, 0x0F, 0x0C, 0x0D };
 
 int StickSlot(byte8 offset) {
 	return (offset == 0x0E) ? 0 : (offset == 0x0F) ? 1 : (offset == 0x0C) ? 2 : 3;
+}
+
+// The pad merge reads its own keyboard snapshot, our state from Present is a frame late.
+const byte8* ReadKeys(byte8* buf) {
+	const auto device = *reinterpret_cast<IDirectInputDevice8A**>(appBaseAddr + KEYBOARD_DEVICE);
+	if (device && device->GetDeviceState(sizeof(keyboard.state.keys), buf) == DI_OK) {
+		return buf;
+	}
+	return keyboard.state.keys;
 }
 
 
@@ -127,7 +139,7 @@ bool IsMenuSlot(uint32 value, int action) {
 }
 
 // True when this bind shares a key with a menu action that's down, so the menu keeps it.
-bool MenuBindOwns(const CrimsonInput::BindPair& bind) {
+bool MenuBindOwns(const CrimsonInput::BindPair& bind, const byte8* keys) {
 	const auto& menuBinds = GetRuntimeProfile(activeCrimsonInput).menuBinds;
 	for (int action = 0; action < NUM_MENU_BINDS; action++) {
 		if (action == CrimsonInput::MENU_BIND_PAUSE) {
@@ -138,7 +150,7 @@ bool MenuBindOwns(const CrimsonInput::BindPair& bind) {
 			if (value == 0 || (value != bind.slotA && value != bind.slotB)) {
 				continue;
 			}
-			if (RawBindDown(value)) {
+			if (CrimsonInput::IsKeyBind(value) ? (keys[value] & 0x80) != 0 : RawBindDown(value)) {
 				return true;
 			}
 		}
@@ -357,7 +369,8 @@ void InjectPadRecord(byte8* record) {
 
 	const bool mouseAllowed = GameplayAllowed();
 	const auto& profile = GetRuntimeProfile(activeCrimsonInput);
-	const auto& keys = keyboard.state.keys;
+	byte8 keyBuf[256];
+	const byte8* keys = ReadKeys(keyBuf);
 
 	uint16 buttonMask = 0;
 	int stickValue[4] = { -1, -1, -1, -1 }; // -1 = keep the byte the merge wrote
@@ -399,7 +412,7 @@ void InjectPadRecord(byte8* record) {
 		// Menu binds win over the game action while a menu is up.
 		for (int i = 0; i < NUM_KEYBINDS; i++) {
 			const PadKeyEffect& effect = PAD_KEY_EFFECTS[i];
-			if (effect.mask == 0 || !MenuBindOwns(profile.binds[i])) {
+			if (effect.mask == 0 || !MenuBindOwns(profile.binds[i], keys)) {
 				continue;
 			}
 			const uint16 bit = (effect.offset == 0x0A) ? effect.mask : static_cast<uint16>(effect.mask) << 8;
