@@ -88,6 +88,17 @@ const wchar_t* const styleSwitchNS_Swoosh_Path[7] = {
     L"Crimson\\vfx\\styleswitch\\nswitchvers\\darkslayer_swoosh.efkefc",
 };
 
+// StyleSwitch — text
+const wchar_t* const styleSwitchText_Path[7] = {
+    L"Crimson\\vfx\\styleswitch\\styleswitchtext\\swordmaster.efkefc",
+    L"Crimson\\vfx\\styleswitch\\styleswitchtext\\gunslinger.efkefc",
+    L"Crimson\\vfx\\styleswitch\\styleswitchtext\\trickster.efkefc",
+    L"Crimson\\vfx\\styleswitch\\styleswitchtext\\royalguard.efkefc",
+    L"Crimson\\vfx\\styleswitch\\styleswitchtext\\quicksilver.efkefc",
+    L"Crimson\\vfx\\styleswitch\\styleswitchtext\\doppelganger.efkefc",
+    L"Crimson\\vfx\\styleswitch\\styleswitchtext\\darkslayer.efkefc",
+};
+
 // Rising Star
 EffekseerRefHandle risingStar_Sword_Handle;
 EffekseerRefHandle risingStar_PoseHit_Handle;
@@ -134,6 +145,7 @@ EffekseerRefHandle styleSwitchCrimson_Main_Handle[7];
 EffekseerRefHandle styleSwitchCrimson_Swoosh_Handle[7];
 EffekseerRefHandle styleSwitchNS_Main_Handle[7];
 EffekseerRefHandle styleSwitchNS_Swoosh_Handle[7];
+EffekseerRefHandle styleSwitchText_Handle[7];
 
 const wchar_t* const darkslayer_FadeIn_Path  = L"Crimson\\vfx\\darkslayer\\yamato_fadein.efkefc";
 const wchar_t* const darkslayer_FadeOut_Path = L"Crimson\\vfx\\darkslayer\\yamato_fadeout.efkefc";
@@ -218,6 +230,11 @@ void PreloadAll() {
     for (int i = 0; i < 7; ++i) {
         PRELOAD_LOG(styleSwitchNS_Main_Handle[i],   styleSwitchNS_Main_Path[i],   40.0f);
         PRELOAD_LOG(styleSwitchNS_Swoosh_Handle[i], styleSwitchNS_Swoosh_Path[i], 40.0f);
+    }
+
+    // StyleSwitch — text
+    for (int i = 0; i < 7; ++i) {
+        PRELOAD_LOG(styleSwitchText_Handle[i], styleSwitchText_Path[i], 1.0f);
     }
 
     PRELOAD_LOG(darkslayer_FadeIn_Handle,  darkslayer_FadeIn_Path,  1.0f);

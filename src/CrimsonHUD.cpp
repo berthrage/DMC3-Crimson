@@ -31,7 +31,6 @@
 #include "SoundRelocations.hpp"
 #include "Speed.hpp"
 #include "Vars.hpp"
-#include "StyleSwitchFX.hpp"
 #include "Core/Macros.h"
 #include <deque>
 #include <algorithm>

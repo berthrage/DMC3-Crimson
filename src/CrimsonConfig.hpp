@@ -417,7 +417,9 @@ struct CrimsonConfig {
 		} Flux;
 
 		struct Text {
-			bool textEnabled = false;
+			bool textEnabled = true;
+			bool interruptPreviousText = false;
+			bool followCharacterRotation = true;
 			float maxAlpha = 0.9f;
 			float size = 1.0f;
 
@@ -438,6 +440,8 @@ struct CrimsonConfig {
 			static constexpr auto Metadata() {
 				return std::make_tuple(
 					std::make_pair("textEnabled", &Self::textEnabled),
+					std::make_pair("interruptPreviousText", &Self::interruptPreviousText),
+					std::make_pair("followCharacterRotation", &Self::followCharacterRotation),
 					std::make_pair("maxAlpha", &Self::maxAlpha),
 					std::make_pair("size", &Self::size),
                     std::make_pair("color", &Self::color)

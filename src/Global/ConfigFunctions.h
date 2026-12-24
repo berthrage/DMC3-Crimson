@@ -781,6 +781,9 @@ void LoadConfig()
 			queuedCrimsonConfig.HudOptions.selectedHUD = "Crimson HUD 2.0";
 		}
 		queuedCrimsonConfig.WeaponWheel.theme = "Crimson HUD 2.0";
+		if (queuedCrimsonConfig.VisualStyle.preset == VISUALSTYLEPRESETS::MODERN) {
+			queuedCrimsonConfig.StyleSwitchFX.Text.textEnabled = true;
+		}
 	}
 	queuedCrimsonConfig.HudOptions.crimsonHud2MigrationComplete = true;
 

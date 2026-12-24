@@ -6892,12 +6892,18 @@ struct StyleSwitchVFX {
     EffekseerHandle swooshHandles[10] = { 0 };
 };
 
+struct StyleSwitchTextEntry {
+    int handle = -1;
+    int style = 0;
+    float side = 0;       // screen right
+    float height = 0;     // above the root bone
+    float scale = 0;
+    float matrix[16] = {}; // base matrix the effect follows
+};
+
 struct StyleSwitchText {
-    float duration  = 0.45f;
-    float time[9] = { 0 };
-    float alpha[9] = { 0 };
-    float color[9][3];
-    float animSize = 0;
+    static constexpr int kEntryCount = 8;
+    StyleSwitchTextEntry entries[kEntryCount];
 };
 
 struct DTESFX {

@@ -9,7 +9,6 @@
 #include "../NvApiReflex.hpp"
 #include "../CrimsonSDL.hpp"
 #include "../CrimsonGUI.hpp"
-#include "../StyleSwitchFX.hpp"
 #include "../CrimsonMouseMenu.hpp"
 #include "../CrimsonCollisionDebug.hpp"
 
@@ -201,7 +200,6 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
         CreateRenderTarget();
 
         CrimsonHUD::InitTextures(m_device);
-        InitStyleSwitchFxTexture(m_device);
 
         DXGI_SWAP_CHAIN_DESC initDesc = {};
         if (SUCCEEDED(m_real->GetDesc(&initDesc))) {
@@ -304,7 +302,6 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
     // Overlay
     CrimsonSDL::InitSDL();
     GUI_Render(m_real);
-    DrawStyleSwitchFxTexture();
     ImGui::Render();
 
     // NVIDIA Reflex / PCL Stats: end simulation, begin render submission

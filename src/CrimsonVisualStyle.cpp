@@ -267,6 +267,7 @@ void SetVisualStylePreset(uint8 mode) {
 		} else {
 			ApplyCrimsonExtras(cfg, STYLESWITCHVFXTYPE::CRIMSON);
 			cfg.CrimsonHudAddons.bossHPBar = true;
+			cfg.StyleSwitchFX.Text.textEnabled = true;
 		}
 		// Only Crimson HUD 1.0 wants the repositioned elements.
 		cfg.CrimsonHudAddons.positionings       = CrimsonFiles::HudUsesPositionings(cfg.HudOptions.selectedHUD);

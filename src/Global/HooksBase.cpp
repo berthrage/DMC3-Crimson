@@ -12,7 +12,6 @@
 
 #include "../Core/DebugSwitch.hpp"
 #include "../CrimsonGUI.hpp"
-#include "../StyleSwitchFX.hpp"
 #include "../CrimsonEfk.hpp"
 #include "../CrimsonEfkPreload.hpp"
 #include "../CrimsonHUD.hpp"

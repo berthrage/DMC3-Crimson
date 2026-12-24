@@ -10501,8 +10501,7 @@ void DebugOverlayWindow(size_t defaultFontSize) {
             ImGui::Text("IN GUARD: %u", actorData.guard);
             ImGui::Text("IN COMBAT: %u", g_inCombat);
             ImGui::Text("FLUX TIME: %g", crimsonPlayer[0].fluxtime);
-            ImGui::Text("TRICKSTER TIME: %g", crimsonPlayer[0].styleSwitchText.time[0]);
-            ImGui::Text("TRICKSTER ALPHA: %g", crimsonPlayer[0].styleSwitchText.alpha[0]);
+            ImGui::Text("TRICKSTER TEXT HANDLE: %d", crimsonPlayer[0].styleSwitchText.entries[0].handle);
             // 					ImGui::Text("Trick Cooldown %g", crimsonPlayer[1].cancels.trickCooldown);
             // 					ImGui::Text("Guns Cooldown %g", crimsonPlayer[1].cancels.gunsCooldown);
             // 					ImGui::Text("Rainstorm Cooldown %g", crimsonPlayer[1].cancels.rainstormCooldown);
@@ -12805,6 +12804,30 @@ void VisualSection(size_t defaultFontSize) {
 	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
     GUI_Checkbox2("STYLE SWITCH TEXT", activeCrimsonConfig.StyleSwitchFX.Text.textEnabled, queuedCrimsonConfig.StyleSwitchFX.Text.textEnabled);
 	ImGui::PopFont();
+
+	{
+		const char* interruptNames[2] = { "No", "Yes" };
+		constexpr bool interruptMap[2] = { false, true };
+		ImGui::PushItemWidth(itemWidth * 0.45f);
+		UI::ComboMapValue2("Interrupt Previous Text", interruptNames, interruptMap,
+			activeCrimsonConfig.StyleSwitchFX.Text.interruptPreviousText,
+			queuedCrimsonConfig.StyleSwitchFX.Text.interruptPreviousText);
+		ImGui::PopItemWidth();
+		ImGui::SameLine();
+		TooltipHelper("(?)", "No: style texts overlap until each fades out.\nYes: a style switch replaces the previous text.");
+	}
+
+	{
+		const char* orientationNames[2] = { "Camera", "Character" };
+		constexpr bool orientationMap[2] = { false, true };
+		ImGui::PushItemWidth(itemWidth * 0.45f);
+		UI::ComboMapValue2("Text Orientation", orientationNames, orientationMap,
+			activeCrimsonConfig.StyleSwitchFX.Text.followCharacterRotation,
+			queuedCrimsonConfig.StyleSwitchFX.Text.followCharacterRotation);
+		ImGui::PopItemWidth();
+		ImGui::SameLine();
+		TooltipHelper("(?)", "Camera: Sword always on screen right, Gun on the left etc, whatever angle you see Dante from.\nCharacter: sides follow Dante's facing, so they swap when he turns around.");
+	}
 
 	for (int style = 0; style < 9; style++) {
 		if (style > 0) {

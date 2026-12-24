@@ -370,8 +370,6 @@ file(GLOB MAIN_SRC
     WebAPICalls.hpp
     Window.cpp
     Window.hpp
-    StyleSwitchFX.cpp
-    StyleSwitchFX.hpp
     CrimsonEfk.hpp
     CrimsonEfk.cpp
     CrimsonEfkPreload.cpp

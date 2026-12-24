@@ -505,38 +505,6 @@ void BackToForwardTimers() {
     }
 }
 
-void StyleSwitchTextTimers() {
-    for (int playerIndex = 0; playerIndex < PLAYER_COUNT; playerIndex++) {
-
-        auto* sstext = &crimsonPlayer[playerIndex].styleSwitchText;
-
-
-        for (int styleid = 0; styleid < 9; styleid++) {
-            
-			if (sstext->time[styleid] > 0) {
-                sstext->time[styleid] -= (CrimsonClock::DeltaTime() * crimsonPlayer[playerIndex].speed) / g_FrameRateTimeMultiplier;
-                sstext->animSize += ((CrimsonClock::DeltaTime() * crimsonPlayer[playerIndex].speed) / g_FrameRateTimeMultiplier) * 0.1f;
-
-				
-				
-                // animates fade in
-                if (sstext->alpha[styleid] < activeCrimsonConfig.StyleSwitchFX.Text.maxAlpha && sstext->time[styleid] > 0.3f) {
-                    sstext->alpha[styleid] += ((CrimsonClock::DeltaTime() * crimsonPlayer[playerIndex].speed) / g_FrameRateTimeMultiplier) * 8;
-                
-                }
-
-                //animates fade out
-				if (sstext->time[styleid] < 0.25f) {
-					sstext->alpha[styleid] -= ((CrimsonClock::DeltaTime() * crimsonPlayer[playerIndex].speed) / g_FrameRateTimeMultiplier) * 2.5f;
-				}
-            
-			}
-
-            
-        }
-    }
-}
-
 void StyleSwitchFluxTimers() {
 	for (int playerIndex = 0; playerIndex < PLAYER_COUNT; playerIndex++) {
 
@@ -630,7 +598,6 @@ void CallAllTimers() {
 	SprintTimer();
 	RoseSpawnTimers();
 	ImprovedCancelsTimers();
-	StyleSwitchTextTimers();
 	StyleSwitchFluxTimers();
 	DTEVFXTimers();
 	VergilDoppelgangerCooldownTimer();

@@ -86,6 +86,10 @@ extern const wchar_t* const styleSwitchNS_Swoosh_Path[7];
 extern EffekseerRefHandle styleSwitchNS_Main_Handle[7];
 extern EffekseerRefHandle styleSwitchNS_Swoosh_Handle[7];
 
+// StyleSwitch — text
+extern const wchar_t* const styleSwitchText_Path[7];
+extern EffekseerRefHandle styleSwitchText_Handle[7];
+
 // Darkslayer, Dante's Yamato. A missing file logs and gets skipped, the move still plays with its
 // original effect.
 namespace DARKSLAYER_MOVE_FX {

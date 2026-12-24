@@ -9,6 +9,7 @@
 #include "Core/DebugSwitch.hpp"
 #include "CrimsonConfigGameplay.hpp"
 #include "CrimsonDarkslayer.hpp"
+#include "CrimsonFX.hpp"
 #include "CrimsonDetours.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonRevive.hpp"
@@ -75,6 +76,8 @@ void ClearActorData() {
     CrimsonVibration::OnActorsCleared();
     CrimsonRevive::OnActorsCleared();
     CrimsonGameplay::OnJdcActorsCleared();
+
+    CrimsonFX::StopStyleSwitchText();
 
     g_playerActorBaseAddrs.Clear();
 

@@ -30,7 +30,8 @@ void StyleSwitchFluxCrimson(byte8* actorBaseAddr, EffekseerHandle* styleSwitchHa
 void StyleSwitchFluxNS(byte8* actorBaseAddr, EffekseerHandle* styleSwitchHandles, EffekseerHandle* swooshHandles, uint8 style, uint32_t color);
 void MoveStyleSwitchFluxes(byte8* actorBaseAddr, EffekseerHandle* styleSwitchHandles);
 void StyleSwitchFlux(byte8* actorBaseAddr);
-void StyleSwitchDrawText(byte8* actorBaseAddr);
+void UpdateStyleSwitchText(byte8* actorBaseAddr);
+void StopStyleSwitchText();
 void SetStyleSwitchDrawTextTime(int style, byte8* actorBaseAddr);
 void StartStyleSwitchOverlay(PlayerActorData& actorData, int styleColorIndex);
 // White flash for the loadout hotswap, allowed on Vergil too.

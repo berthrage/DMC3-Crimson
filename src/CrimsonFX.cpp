@@ -29,7 +29,6 @@
 #include "CrimsonProgression.hpp"
 #include "Global.hpp"
 #include "Vars.hpp"
-#include "StyleSwitchFX.hpp"
 
 #include "Core/Macros.h"
 #include <deque>
@@ -964,99 +963,258 @@ void StyleSwitchFlux(byte8* actorBaseAddr) {
 
 }
 
-void StyleSwitchDrawText(byte8* actorBaseAddr) {
+// Display style id -> legacy text colour index: {SWORD, GUN, TRICK, ROYAL, QUICK, DOPPEL}.
+static constexpr int kStyleTextColorIndex[6] = { 1, 2, 0, 3, 4, 5 };
+// Old 1080p overlay pixels per tanHalf unit (400 * 2 / 1080).
+static constexpr float kTextSidePixelsToWorld = 0.7407f;
+// World units per effect unit at 1:1 screen scale, old 250px footprint over a 5.69 unit wide target.
+static constexpr float kTextUnitsToWorld = 39.06f;
+// The text is fully faded out by frame 21, the rest of the effect is just an idle scale node.
+static constexpr float kStyleTextVisibleFrames = 21.0f;
+// Pushes every text in front of Dante, otherwise they sit behind his model.
+static constexpr float kStyleTextTowardCamera = 75.0f;
+static constexpr float kRotationToRadians = 6.2831853f / 65536.0f;
+
+static bool GetStyleTextEye(int playerIndex, float eye[3], float* tanHalf) {
+    auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC8FBD0);
+    if (!pool || !pool[147]) {
+        return false;
+    }
+    auto& cameraData = *reinterpret_cast<CameraData*>(pool[147]);
+    eye[0] = cameraData.data[0].x;
+    eye[1] = cameraData.data[0].y;
+    eye[2] = cameraData.data[0].z;
+    CrimsonSplitscreen::CameraEye(playerIndex, eye);
+    if (tanHalf) {
+        *tanHalf = tanf(cameraData.fov * 0.5f);
+    }
+    return true;
+}
+
+static void UpdateStyleTextMatrix(PlayerActorData& actorData, StyleSwitchTextEntry& entry, const float* eye) {
+    auto& draw = actorData.newModelData[actorData.activeModelIndexMirror];
+    auto* bones = reinterpret_cast<Matrix44Ptr*>(draw.bonesMatrixesPtr);
+
+    const float root[3] = {
+        bones ? bones->matrix1[12] : actorData.position.x,
+        bones ? bones->matrix1[13] : actorData.position.y,
+        bones ? bones->matrix1[14] : actorData.position.z,
+    };
+
+    float right[3] = { 1.0f, 0.0f, 0.0f };
+    float toCam[3] = { 0.0f, 0.0f, 0.0f };
+    if (eye) {
+        float fwd[3] = { root[0] - eye[0], 0.0f, root[2] - eye[2] };
+        const float fwdLen = sqrtf(fwd[0] * fwd[0] + fwd[2] * fwd[2]);
+        if (fwdLen >= 0.0001f) {
+            fwd[0] /= fwdLen;
+            fwd[2] /= fwdLen;
+            right[0] = -fwd[2];
+            right[2] = fwd[0];
+            toCam[0] = -fwd[0];
+            toCam[1] = 0.0f;
+            toCam[2] = -fwd[2];
+        }
+    }
+    const float probe[3] = {
+        root[0] + right[0] * 10.0f,
+        root[1],
+        root[2] + right[2] * 10.0f,
+    };
+    const auto rootScreen = debug_draw_world_to_screen_for_player(root, 1.0f, actorData.newPlayerIndex);
+    const auto probeScreen = debug_draw_world_to_screen_for_player(probe, 1.0f, actorData.newPlayerIndex);
+    if (probeScreen.x < rootScreen.x) {
+        right[0] = -right[0];
+        right[2] = -right[2];
+    }
+    if (activeCrimsonConfig.StyleSwitchFX.Text.followCharacterRotation) {
+        const float yaw = actorData.rotation * kRotationToRadians;
+        right[0] = -cosf(yaw);
+        right[1] = 0.0f;
+        right[2] = sinf(yaw);
+    }
+
+    const float pos[3] = {
+        root[0] + right[0] * entry.side + toCam[0] * kStyleTextTowardCamera,
+        root[1] + entry.height,
+        root[2] + right[2] * entry.side + toCam[2] * kStyleTextTowardCamera,
+    };
+    const float scale = entry.scale;
+
+    for (int i = 0; i < 16; i++) {
+        entry.matrix[i] = 0.0f;
+    }
+    entry.matrix[0] = scale;
+    entry.matrix[5] = scale;
+    entry.matrix[10] = scale;
+    entry.matrix[12] = pos[0];
+    entry.matrix[13] = pos[1];
+    entry.matrix[14] = pos[2];
+    entry.matrix[15] = 1.0f;
+}
+
+static void StopStyleTextEntry(StyleSwitchTextEntry& entry) {
+    if (entry.handle >= 0) {
+        CrimsonEfk::StopEffect(entry.handle);
+        entry.handle = -1;
+    }
+}
+
+// Returns true while the entry is still live and should be updated.
+static bool PruneStyleTextEntry(StyleSwitchTextEntry& entry) {
+    if (entry.handle < 0) {
+        return false;
+    }
+    if (!CrimsonEfk::IsPlaying(entry.handle)) {
+        entry.handle = -1;
+        return false;
+    }
+    if (CrimsonEfk::GetEffectFrame(entry.handle) >= kStyleTextVisibleFrames) {
+        StopStyleTextEntry(entry);
+        return false;
+    }
+    return true;
+}
+
+void UpdateStyleSwitchText(byte8* actorBaseAddr) {
     if (!actorBaseAddr) {
         return;
     }
-    auto& actorData  = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+    auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
     auto playerIndex = actorData.newPlayerIndex;
-    auto* sstext = &crimsonPlayer[playerIndex].styleSwitchText;
-    auto distanceClamped = crimsonPlayer[playerIndex].cameraPlayerDistanceClamped;
-	auto& worldSpaceBars = activeCrimsonConfig.MultiplayerBarsWorldSpace.show;
-	auto worldSpace1PBar = activeCrimsonConfig.MultiplayerBarsWorldSpace.show1PBar == HUDELEMENTSHOWSTATE::OFF ? false : true;
-	bool adjustRoyalWithWorldSpaceBar = playerIndex == 0 ? ((worldSpaceBars && worldSpace1PBar) ? true : false) : worldSpaceBars ?  true : false;
-	float royalAdjustment = adjustRoyalWithWorldSpaceBar ? 70.0f : 10.0f;
+    if (actorData.newEntityIndex != ENTITY::MAIN || playerIndex >= PLAYER_COUNT) {
+        return;
+    }
 
-    // This function draws the Style Switching Text near Dante when switching styles.
-
-    float stylesWorldPos[9][3] = { { actorData.position.x, actorData.position.y + 200.f, actorData.position.z }, // trick
-    { actorData.position.x, actorData.position.y + 130.f, actorData.position.z }, // sword
-    { actorData.position.x, actorData.position.y + 130.f, actorData.position.z }, // gun
-    { actorData.position.x, actorData.position.y - royalAdjustment, actorData.position.z }, // royal
-    { actorData.position.x, actorData.position.y - royalAdjustment - 20.0f, actorData.position.z }, // quick
-    { actorData.position.x, actorData.position.y + 130.f, actorData.position.z }, // dopp
-    { actorData.position.x, actorData.position.y + 130.f, actorData.position.z }, // dt
-    { actorData.position.x, actorData.position.y + 130.f, actorData.position.z }, // dte
-    { actorData.position.x, actorData.position.y + 200.f, actorData.position.z } }; // ready
-    
-    // Color conversion from ImGui Color (255, 255, 255, 255) to ddColor (1, 1, 1)    
-    for (int style = 0; style < 9; style++) {
-        for (int j = 0; j < 3; j++) {
-            sstext->color[style][j] = (float)activeCrimsonConfig.StyleSwitchFX.Text.color[style][j] / 255;
+    float eye[3];
+    const float* eyePtr = GetStyleTextEye(playerIndex, eye, nullptr) ? eye : nullptr;
+    for (auto& entry : crimsonPlayer[playerIndex].styleSwitchText.entries) {
+        if (PruneStyleTextEntry(entry)) {
+            UpdateStyleTextMatrix(actorData, entry, eyePtr);
         }
     }
-
-    // Adjusts size dynamically based on the distance between Camera and Player
-    auto sizeDistance = sstext->animSize * (1.0f / ((float)distanceClamped / 20));
-
-    for (int styleid = 0; styleid < 9; styleid++) {
-		if (sstext->time[styleid] > 0) {
-            float offset[2] = { 0 };
-
-            // Offsets to the sides of danter
-            if (styleid == 1) {
-                offset[0] = 200.0f * sizeDistance;
-            }
-            else if (styleid == 2) {
-                offset[0] = -200.0f * sizeDistance;
-            }
-            else if (styleid == STYLE::DOPPELGANGER) {
-                offset[0] = -250.0f * sizeDistance;
-            }
-			SetStyleSwitchFxWork((SsFxType) styleid, stylesWorldPos[styleid], sstext->color[styleid], sstext->alpha[styleid], offset, sstext->time[styleid], sizeDistance, playerIndex);
-		}
-    }
-    
 }
 
+void StopStyleSwitchText() {
+    for (int playerIndex = 0; playerIndex < PLAYER_COUNT; playerIndex++) {
+        for (auto& entry : crimsonPlayer[playerIndex].styleSwitchText.entries) {
+            StopStyleTextEntry(entry);
+        }
+    }
+}
+
+// Spawned on every switch, follows Dante's root bone, laid out relative to the camera so Sword is always on screen right etc.
 void SetStyleSwitchDrawTextTime(int style, byte8* actorBaseAddr) {
     if (!actorBaseAddr) {
         return;
     }
-    auto& actorData  = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+    auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
     auto playerIndex = actorData.newPlayerIndex;
-    auto* sstext = &crimsonPlayer[playerIndex].styleSwitchText;
+    if (actorData.character != CHARACTER::DANTE || actorData.newEntityIndex != ENTITY::MAIN ||
+        style < 0 || style >= STYLE_DISPLAY::MAX || playerIndex >= PLAYER_COUNT) {
+        return;
+    }
 
-    float* drawTextTimes[6] = { &sstext->time[1], &sstext->time[2],
-        &sstext->time[0], &sstext->time[3],
-        &sstext->time[4], &sstext->time[5] };
+    auto& entries = crimsonPlayer[playerIndex].styleSwitchText.entries;
+    for (auto& entry : entries) {
+        PruneStyleTextEntry(entry);
+    }
 
-	float* drawTextAlphas[6] = { &sstext->alpha[1], &sstext->alpha[2],
-		&sstext->alpha[0], &sstext->alpha[3],
-		&sstext->alpha[4], &sstext->alpha[5] };
-
-
-    if (actorData.character == CHARACTER::DANTE) {
-        // Darkslayer has no world-space style name yet, so it shows the HUD name only.
-        if (style == STYLE_DISPLAY::DANTE_DARKSLAYER) {
-            for (int i = 0; i < 6; i++) {
-                *drawTextTimes[i] = 0;
-                *drawTextAlphas[i] = activeCrimsonConfig.StyleSwitchFX.Text.maxAlpha;
-            }
-            return;
-        }
-        for (int i = 0; i < 6; i++) {
-            if (i == style) {
-                *drawTextTimes[i] = crimsonPlayer[playerIndex].styleSwitchText.duration;
-                sstext->animSize = 1.2f * activeCrimsonConfig.StyleSwitchFX.Text.size;
-                
-            } else {
-                *drawTextTimes[i] = 0;
-				*drawTextAlphas[i] = activeCrimsonConfig.StyleSwitchFX.Text.maxAlpha;
-          
-            }
+    if (activeCrimsonConfig.StyleSwitchFX.Text.interruptPreviousText) {
+        for (auto& entry : entries) {
+            StopStyleTextEntry(entry);
         }
     }
+
+    auto refHandle = CrimsonEfkPreload::styleSwitchText_Handle[style];
+    if (refHandle == static_cast<EffekseerRefHandle>(-1)) {
+        return;
+    }
+
+    float eye[3];
+    float tanHalf = 0.0f;
+    if (!GetStyleTextEye(playerIndex, eye, &tanHalf)) {
+        return;
+    }
+
+    const float size = activeCrimsonConfig.StyleSwitchFX.Text.size * 1.2f;
+
+    // Royal/Quick sit just above the feet, any lower and the floor's depth eats them.
+    static constexpr float kRoyalTextHeight = 80.0f;
+    static constexpr float kQuickTextHeight = 55.0f;
+
+    float anchorY = 130.0f;
+    float sidePixels = 0.0f;
+    if (style == STYLE::TRICKSTER) {
+        anchorY = 200.0f;
+    }
+    else if (style == STYLE::ROYALGUARD) {
+        anchorY = kRoyalTextHeight;
+    }
+    else if (style == STYLE::QUICKSILVER) {
+        anchorY = kQuickTextHeight;
+    }
+    else if (style == STYLE::SWORDMASTER) {
+        sidePixels = 200.0f;
+    }
+    else if (style == STYLE::GUNSLINGER) {
+        sidePixels = -200.0f;
+    }
+    else if (style == STYLE::DOPPELGANGER) {
+        sidePixels = -250.0f;
+    }
+    else if (style == STYLE_DISPLAY::DANTE_DARKSLAYER) {
+        sidePixels = 250.0f;
+    }
+
+    StyleSwitchTextEntry* entry = nullptr;
+    for (auto& candidate : entries) {
+        if (candidate.handle < 0) {
+            entry = &candidate;
+            break;
+        }
+    }
+    if (!entry) {
+        entry = &entries[0];
+        float oldestFrame = CrimsonEfk::GetEffectFrame(entry->handle);
+        for (auto& candidate : entries) {
+            const float frame = CrimsonEfk::GetEffectFrame(candidate.handle);
+            if (frame > oldestFrame) {
+                oldestFrame = frame;
+                entry = &candidate;
+            }
+        }
+        StopStyleTextEntry(*entry);
+    }
+
+    auto& draw = actorData.newModelData[actorData.activeModelIndexMirror];
+    auto* bones = reinterpret_cast<Matrix44Ptr*>(draw.bonesMatrixesPtr);
+    const float rootY = bones ? bones->matrix1[13] : actorData.position.y;
+
+    entry->style = style;
+    entry->side = sidePixels * size * tanHalf * kTextSidePixelsToWorld;
+    entry->height = actorData.position.y + anchorY - rootY;
+    entry->scale = kTextUnitsToWorld * tanHalf * size;
+    UpdateStyleTextMatrix(actorData, *entry, eye);
+
+    auto h = CrimsonEfk::PlayEffectWithBaseMatrix(refHandle, entry->matrix, &actorData);
+    if (h < 0) {
+        return;
+    }
+
+    uint8 r = 255;
+    uint8 g = 255;
+    uint8 b = 255;
+    if (style < 6) {
+        const auto& styleColor = activeCrimsonConfig.StyleSwitchFX.Text.color[kStyleTextColorIndex[style]];
+        r = styleColor[0];
+        g = styleColor[1];
+        b = styleColor[2];
+    }
+    uint32 alpha = static_cast<uint32>(std::clamp(activeCrimsonConfig.StyleSwitchFX.Text.maxAlpha, 0.0f, 1.0f) * 255.0f);
+    uint32 color = (alpha << 24) | (static_cast<uint32>(b) << 16) | (static_cast<uint32>(g) << 8) | r;
+    CrimsonEfk::SetAllColor(h, color);
+    entry->handle = h;
 }
 
 static constexpr uint32 kModelEffectModeIdle = 7;

@@ -3963,7 +3963,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		ExpConfig::SavePlayerActorExp(actorBaseAddr); // then store it in ExpData
 	}
 
-	CrimsonFX::StyleSwitchDrawText(actorBaseAddr);
+	CrimsonFX::UpdateStyleSwitchText(actorBaseAddr);
 	//ExpConfig::UpdateStylesExpertises(actorBaseAddr, actorData.style);
 
 	if (actorData.newEntityIndex == ENTITY::MAIN) {
