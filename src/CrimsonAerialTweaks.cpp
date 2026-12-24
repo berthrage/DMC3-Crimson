@@ -47,6 +47,7 @@ constexpr float kDefaultRampStartFrame = 30.0f;
 constexpr float kDefaultFallStartFrame = 40.0f;
 constexpr float kRepeatPopUpDrop = 5.0f;
 constexpr float kRepeatInputBufferWindow = 0.2f;
+constexpr float kGroundedResetDelay = 0.1f;
 constexpr float kDefaultAirTrickInertia = 10.100f;
 float g_airTrickInertia = kDefaultAirTrickInertia;
 bool s_tornadoCarryEnabled = true;
@@ -80,11 +81,11 @@ constexpr Tuning kDefaultVergilLunarPhase = {
 };
 constexpr Tuning kDefaultVergilAirStinger = {
 	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
-	0.0f, 1.0f, 0.0f, 1.10000002f, -1.0f, 1.0f,
+	0.0f, 1.0f, 0.0f, 1.1f, -1.0f, 1.0f,
 };
 constexpr Tuning kDefaultDanteAirStinger = {
 	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
-	0.0f, 1.0f, 0.0f, 1.10000002f, -1.0f, 1.0f,
+	0.0f, 1.0f, 0.0f, 1.1f, -1.0f, 1.0f,
 };
 
 constexpr Tuning kDefaults[kMoveCount] = {
@@ -216,6 +217,83 @@ constexpr bool RepeatBufferAllowsRemaining(float remaining) {
 	return remaining <= kRepeatInputBufferWindow;
 }
 
+struct RepeatRecoveryStatus {
+	bool blocked = false;
+	bool queueAllowed = true;
+	float remaining = 0.0f;
+};
+
+constexpr RepeatRecoveryStatus EvaluateRepeatTiming(const RecoveryTimer& timer, bool inProgress,
+	float now, float recovery) {
+	if (inProgress && recovery > 0.0f) {
+		return RepeatRecoveryStatus{true, false, recovery};
+	}
+	const bool blocked = timer.IsBlocked(now, recovery);
+	if (!blocked) {
+		return RepeatRecoveryStatus{};
+	}
+	const float left = timer.lastExecutionElapsed + recovery - now;
+	RepeatRecoveryStatus status{};
+	status.blocked = true;
+	status.remaining = left > 0.0f ? left : 0.0f;
+	status.queueAllowed = RepeatBufferAllowsRemaining(status.remaining);
+	return status;
+}
+
+constexpr bool AirStingerRecoveryScenarioPasses() {
+	constexpr float recovery = 1.125f;
+	constexpr float exitElapsed = 5.0f;
+
+	RecoveryTimer stale{};
+	stale.Record(0.0f);
+	const auto active = EvaluateRepeatTiming(stale, true, exitElapsed, recovery);
+	if (!active.blocked || active.queueAllowed || active.remaining != recovery) {
+		return false;
+	}
+
+	stale.Record(exitElapsed);
+	const auto exit = EvaluateRepeatTiming(stale, false, exitElapsed, recovery);
+	if (!exit.blocked || exit.queueAllowed || exit.remaining != recovery) {
+		return false;
+	}
+
+	const auto finalWindow = EvaluateRepeatTiming(stale, false,
+		exitElapsed + recovery - 0.1f, recovery);
+	if (!finalWindow.blocked || !finalWindow.queueAllowed) {
+		return false;
+	}
+
+	const auto early = EvaluateRepeatTiming(stale, false,
+		exitElapsed + recovery - 0.3f, recovery);
+	if (!early.blocked || early.queueAllowed) {
+		return false;
+	}
+
+	const auto expired = EvaluateRepeatTiming(stale, false, exitElapsed + recovery, recovery);
+	if (expired.blocked || expired.remaining != 0.0f || !expired.queueAllowed) {
+		return false;
+	}
+
+	stale.Reset();
+	const auto reset = EvaluateRepeatTiming(stale, false, exitElapsed, recovery);
+	if (reset.blocked) {
+		return false;
+	}
+
+	RecoveryTimer zero{};
+	zero.Record(exitElapsed);
+	const auto zeroActive = EvaluateRepeatTiming(zero, true, exitElapsed, 0.0f);
+	if (zeroActive.blocked || !zeroActive.queueAllowed || zeroActive.remaining != 0.0f) {
+		return false;
+	}
+	const auto zeroPost = EvaluateRepeatTiming(zero, false, exitElapsed, 0.0f);
+	if (zeroPost.blocked || !zeroPost.queueAllowed) {
+		return false;
+	}
+	return true;
+}
+static_assert(AirStingerRecoveryScenarioPasses(), "Air Stinger post-move recovery timing");
+
 constexpr bool ShouldArmRepeatBuffer(bool freshManagedPress, bool remapped, bool queueAllowed) {
 	return freshManagedPress && !remapped && queueAllowed;
 }
@@ -328,6 +406,7 @@ struct ActorState {
 	bool gravityRanInController = false;
 	bool jumpCancelLatched = false;
 	bool landingLatched = false;
+	float groundedSince = -1.0f;
 	bool lunarPhaseGrounded = false;
 	AerialMove exactScopeMove = AerialMove::Count;
 	bool exactScopeActive = false;
@@ -335,6 +414,8 @@ struct ActorState {
 	uint8 pendingAction = 0;
 	float pendingEntryHorizontalPull = 0.0f;
 	bool pendingEntryRising = false;
+	bool pendingRecorded = false;
+	AerialMove stingerInProgress = AerialMove::Count;
 	BufferedRepeatInput bufferedRepeat;
 	FreshRepeatInput freshRepeat;
 	RetryRepeatInput retryRepeat;
@@ -603,23 +684,23 @@ bool RepeatMoveGatesPass(const PlayerActorData& actorData, AerialMove move) {
 		MoveGatesPass(actorData, move, GetMoveCheckWeaponId(actorData));
 }
 
-bool IsRepeatRecoveryBlocked(const ActorState& state, AerialMove move, float* remaining) {
+RepeatRecoveryStatus EvaluateRepeatRecovery(const ActorState& state, AerialMove move) {
 	const uint8 moveIndex = static_cast<uint8>(move);
 	if (moveIndex >= kMoveCount) {
-		if (remaining) {
-			*remaining = 0.0f;
-		}
-		return true;
+		return RepeatRecoveryStatus{true, false, 0.0f};
 	}
 	ClampTuning(move);
 	const float recovery = g_tuning[moveIndex].repeatRecoveryTime;
-	const auto& timer = state.repeat[moveIndex].recovery;
-	const bool blocked = timer.IsBlocked(state.elapsed, recovery);
+	const bool inProgress = state.stingerInProgress == move;
+	return EvaluateRepeatTiming(state.repeat[moveIndex].recovery, inProgress, state.elapsed, recovery);
+}
+
+bool IsRepeatRecoveryBlocked(const ActorState& state, AerialMove move, float* remaining) {
+	const auto status = EvaluateRepeatRecovery(state, move);
 	if (remaining) {
-		const float left = blocked ? timer.lastExecutionElapsed + recovery - state.elapsed : 0.0f;
-		*remaining = left > 0.0f ? left : 0.0f;
+		*remaining = status.remaining;
 	}
-	return blocked;
+	return status.blocked;
 }
 
 bool IsDirectDragonSourceRecord(const PlayerActorData& actorData, const MoveRecord& record) {
@@ -627,6 +708,20 @@ bool IsDirectDragonSourceRecord(const PlayerActorData& actorData, const MoveReco
 		record.kind == MOVE_RECORD::KIND_COMMAND &&
 		record.action == ACTION_DANTE::BEOWULF_RISING_DRAGON_LAUNCH &&
 		record.weapon == WEAPON::BEOWULF_DANTE;
+}
+
+bool IsNativeStingerRecord(const PlayerActorData& actorData, const MoveRecord& record) {
+	if (actorData.character == CHARACTER::DANTE) {
+		return record.weapon == WEAPON::REBELLION &&
+			(record.action == ACTION_DANTE::REBELLION_STINGER_LEVEL_1 ||
+				record.action == ACTION_DANTE::REBELLION_STINGER_LEVEL_2);
+	}
+	if (actorData.character == CHARACTER::VERGIL) {
+		return record.weapon == kForceEdgeRecordWeapon &&
+			(record.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1 ||
+				record.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2);
+	}
+	return false;
 }
 
 bool IsNativeRecordForMove(const PlayerActorData& actorData, const MoveRecord& record, AerialMove move,
@@ -652,10 +747,10 @@ bool IsNativeRecordForMove(const PlayerActorData& actorData, const MoveRecord& r
 			record.action == ACTION_DANTE::BEOWULF_THE_HAMMER &&
 			record.weapon == WEAPON::BEOWULF_DANTE;
 	case AerialMove::DanteAirStinger:
-		return actorData.character == CHARACTER::DANTE &&
-			record.kind == MOVE_RECORD::KIND_MELEE &&
-			record.action == ACTION_DANTE::REBELLION_HELM_BREAKER &&
-			record.weapon == WEAPON::REBELLION;
+		// Lock-on + forward can also offer the stock Stinger command record in air, gate that too
+		return actorData.character == CHARACTER::DANTE && record.weapon == WEAPON::REBELLION &&
+			((record.kind == MOVE_RECORD::KIND_MELEE && record.action == ACTION_DANTE::REBELLION_HELM_BREAKER) ||
+				IsNativeStingerRecord(actorData, record));
 	case AerialMove::VergilRisingSun:
 	case AerialMove::VergilLunarPhase:
 		return actorData.character == CHARACTER::VERGIL &&
@@ -664,11 +759,11 @@ bool IsNativeRecordForMove(const PlayerActorData& actorData, const MoveRecord& r
 			(record.action == ACTION_VERGIL::BEOWULF_STARFALL_LEVEL_1 ||
 				record.action == ACTION_VERGIL::BEOWULF_STARFALL_LEVEL_2);
 	case AerialMove::VergilAirStinger:
-		return actorData.character == CHARACTER::VERGIL &&
-			record.kind == MOVE_RECORD::KIND_MELEE &&
-			record.weapon == kForceEdgeRecordWeapon &&
-			(record.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_1 ||
-				record.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_2);
+		return actorData.character == CHARACTER::VERGIL && record.weapon == kForceEdgeRecordWeapon &&
+			((record.kind == MOVE_RECORD::KIND_MELEE &&
+				 (record.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_1 ||
+					 record.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_2)) ||
+				IsNativeStingerRecord(actorData, record));
 	default:
 		return false;
 	}
@@ -685,7 +780,10 @@ bool IsSelectedSourceAction(const PlayerActorData& actorData, AerialMove move) {
 	case AerialMove::DanteTornado:
 		return actorData.character == CHARACTER::DANTE && action == ACTION_DANTE::BEOWULF_THE_HAMMER;
 	case AerialMove::DanteAirStinger:
-		return actorData.character == CHARACTER::DANTE && action == ACTION_DANTE::REBELLION_HELM_BREAKER;
+		return actorData.character == CHARACTER::DANTE &&
+			(action == ACTION_DANTE::REBELLION_HELM_BREAKER ||
+				action == ACTION_DANTE::REBELLION_STINGER_LEVEL_1 ||
+				action == ACTION_DANTE::REBELLION_STINGER_LEVEL_2);
 	case AerialMove::VergilRisingSun:
 	case AerialMove::VergilLunarPhase:
 		return actorData.character == CHARACTER::VERGIL &&
@@ -694,7 +792,9 @@ bool IsSelectedSourceAction(const PlayerActorData& actorData, AerialMove move) {
 	case AerialMove::VergilAirStinger:
 		return actorData.character == CHARACTER::VERGIL &&
 			(action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_1 ||
-				action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_2);
+				action == ACTION_VERGIL::YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_2 ||
+				action == ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1 ||
+				action == ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2);
 	default:
 		return false;
 	}
@@ -718,6 +818,10 @@ bool IsMoveForCharacter(uint8 character, AerialMove move) {
 
 bool IsExactEntryMove(AerialMove move) {
 	return move == AerialMove::DanteWhirlwind || move == AerialMove::DanteRisingDragon;
+}
+
+bool IsRemapConfirmedMove(AerialMove move) {
+	return move == AerialMove::DanteAirStinger || move == AerialMove::VergilAirStinger;
 }
 
 bool HasTrackedExactMoveState(const ActorState& state) {
@@ -793,6 +897,24 @@ AerialMove MoveForAction(uint8 character, uint8 action) {
 	return AerialMove::Count;
 }
 
+// Air Stinger recovery starts when the Stinger action ends, not at the remap.
+bool SyncAirStingerProgress(PlayerActorData& actorData, ActorState& state) {
+	if (state.stingerInProgress >= AerialMove::Count) {
+		return false;
+	}
+	const AerialMove move = state.stingerInProgress;
+	if (!IsRemapConfirmedMove(move)) {
+		state.stingerInProgress = AerialMove::Count;
+		return false;
+	}
+	if (MoveForAction(actorData.character, actorData.action) == move) {
+		return true;
+	}
+	state.stingerInProgress = AerialMove::Count;
+	state.repeat[static_cast<uint8>(move)].recovery.Record(state.elapsed);
+	return false;
+}
+
 bool IsRuntimeActiveForAction(PlayerActorData& actorData, const ActorState& state) {
 	const auto& runtime = state.active;
 	if (!runtime.active || runtime.move >= AerialMove::Count) {
@@ -864,6 +986,7 @@ void ResetRepeatCounts(ActorState& state) {
 		repeat.recovery.Reset();
 		repeat.ordinal = 0;
 	}
+	state.stingerInProgress = AerialMove::Count;
 	state.bufferedRepeat.Clear();
 }
 
@@ -876,6 +999,7 @@ void ResetRepeatHistory(ActorState& state) {
 	state.pendingAction = 0;
 	state.pendingEntryHorizontalPull = 0.0f;
 	state.pendingEntryRising = false;
+	state.pendingRecorded = false;
 	state.freshRepeat = FreshRepeatInput{};
 	state.retryRepeat = RetryRepeatInput{};
 	state.selectedAerial = SelectedAerialMoveState{};
@@ -912,6 +1036,7 @@ bool TryConfirmPendingExactMove(PlayerActorData& actorData, ActorState& state, A
 	state.pendingAction = 0;
 	state.pendingEntryHorizontalPull = 0.0f;
 	state.pendingEntryRising = false;
+	state.pendingRecorded = false;
 	if (!(actorData.state & STATE::IN_AIR)) {
 		return false;
 	}
@@ -1345,13 +1470,23 @@ bool MarkPending(PlayerActorData& actorData, AerialMove move, uint8 targetAction
 	}
 	ProcessEventResets(actorData, *state);
 	const uint8 moveIndex = static_cast<uint8>(move);
-	if (state->pendingMove == moveIndex && state->pendingAction == targetAction) {
+	const bool remapConfirmed = IsRemapConfirmedMove(move);
+	const bool samePending = state->pendingMove == moveIndex && state->pendingAction == targetAction;
+	if (samePending && (!remapConfirmed || state->stingerInProgress == move)) {
 		return false;
 	}
 	state->pendingMove = moveIndex;
 	state->pendingAction = targetAction;
 	state->pendingEntryHorizontalPull = actorData.horizontalPull;
 	state->pendingEntryRising = actorData.verticalPull > 0.0f;
+	if (remapConfirmed) {
+		// Stinger is a ground move fired in air, the controller confirm isn't reliable for it so we count it on remap
+		IncrementSaturating(state->repeat[moveIndex].ordinal);
+		state->stingerInProgress = move;
+		state->pendingRecorded = true;
+	} else {
+		state->pendingRecorded = false;
+	}
 	return true;
 }
 
@@ -1388,15 +1523,18 @@ void PrepareMovesController(byte8* actorBaseAddr) {
 		state->pendingAction = 0;
 		state->pendingEntryHorizontalPull = 0.0f;
 		state->pendingEntryRising = false;
+		state->pendingRecorded = false;
 		return;
 	}
 	const uint8 moveIndex = state->pendingMove;
 	const float entryHorizontalPull = state->pendingEntryHorizontalPull;
 	const bool entryRising = state->pendingEntryRising;
+	const bool alreadyRecorded = state->pendingRecorded;
 	state->pendingMove = kMoveCount;
 	state->pendingAction = 0;
 	state->pendingEntryHorizontalPull = 0.0f;
 	state->pendingEntryRising = false;
+	state->pendingRecorded = false;
 
 	state->active = ActiveRuntime{};
 	state->active.move = move;
@@ -1408,9 +1546,11 @@ void PrepareMovesController(byte8* actorBaseAddr) {
 	state->active.executionSerial = state->nextExecutionSerial;
 	state->active.entryHorizontalPull = entryHorizontalPull;
 	state->active.entryRising = entryRising;
-	auto& repeat = state->repeat[moveIndex];
-	repeat.recovery.Record(state->elapsed);
-	IncrementSaturating(repeat.ordinal);
+	if (!alreadyRecorded) {
+		auto& repeat = state->repeat[moveIndex];
+		repeat.recovery.Record(state->elapsed);
+		IncrementSaturating(repeat.ordinal);
+	}
 }
 
 void FinishMovesController(byte8* actorBaseAddr) {
@@ -1448,9 +1588,19 @@ void Update(byte8* actorBaseAddr) {
 		return;
 	}
 	ProcessEventResets(actorData, *state);
-	// Landing out of an attack can skip LandCPlayer, so grounded always clears the counts
-	if ((actorData.state & STATE::ON_FLOOR) && !(actorData.state & STATE::IN_AIR)) {
-		ResetRepeatCounts(*state);
+	// Landing out of an attack can skip LandCPlayer, but Air Stinger also flickers ON_FLOOR for a frame when it ends, so debounce it
+	const bool grounded = (actorData.state & STATE::ON_FLOOR) && !(actorData.state & STATE::IN_AIR);
+	if (grounded) {
+		if (state->groundedSince < 0.0f) {
+			state->groundedSince = state->elapsed;
+		} else if (state->elapsed - state->groundedSince >= kGroundedResetDelay) {
+			ResetRepeatCounts(*state);
+		}
+	} else {
+		if (state->groundedSince >= 0.0f && actorData.eventData[0].event == ACTOR_EVENT::JUMP) {
+			ResetRepeatCounts(*state);
+		}
+		state->groundedSince = -1.0f;
 	}
 	if (actorData.state & STATE::ON_FLOOR) {
 		state->lunarPhaseGrounded = true;
@@ -1473,6 +1623,7 @@ void Update(byte8* actorBaseAddr) {
 			}
 		}
 	}
+	SyncAirStingerProgress(actorData, *state);
 	if (actorData.character == CHARACTER::DANTE) {
 		const bool carrying = state->active.active &&
 			state->active.move == AerialMove::DanteTornado &&
@@ -1697,6 +1848,7 @@ void BeginRepeatInput(byte8* actorBaseAddr) {
 	state->retryRepeat = RetryRepeatInput{};
 	state->selectedAerial = SelectedAerialMoveState{};
 	ProcessEventResets(actorData, *state);
+	SyncAirStingerProgress(actorData, *state);
 	state->repeatInputScoped = true;
 
 	if (state->bufferedRepeat.IsExpired(state->elapsed)) {
@@ -1720,10 +1872,9 @@ void BeginRepeatInput(byte8* actorBaseAddr) {
 			state->freshRepeat.cooldownBlocked = false;
 			state->freshRepeat.queueAllowed = false;
 		} else {
-			float remaining = 0.0f;
-			state->freshRepeat.cooldownBlocked = IsRepeatRecoveryBlocked(*state, freshMove, &remaining);
-			state->freshRepeat.queueAllowed = !state->freshRepeat.cooldownBlocked ||
-				RepeatBufferAllowsRemaining(remaining);
+			const auto cooldown = EvaluateRepeatRecovery(*state, freshMove);
+			state->freshRepeat.cooldownBlocked = cooldown.blocked;
+			state->freshRepeat.queueAllowed = cooldown.queueAllowed;
 		}
 		return;
 	}
@@ -2013,9 +2164,23 @@ char __fastcall AerialTweaksTryTriggerMoveCallback(uintptr_t actorAddr, const Mo
 		return result;
 	};
 
+	PlayerActorData* actorDataPtr = nullptr;
+	ActorState* state = nullptr;
 	if (actorAddr && record) {
-		auto& actorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
-		auto* state = GetTrackedState(actorData, false);
+		actorDataPtr = reinterpret_cast<PlayerActorData*>(actorAddr);
+		auto& actorData = *actorDataPtr;
+		state = GetTrackedState(actorData, false);
+		if (state) {
+			SyncAirStingerProgress(actorData, *state);
+			// Command/lastMoveId candidates can offer Stinger without a fresh chord, gate those too.
+			if ((actorData.state & STATE::IN_AIR) && IsNativeStingerRecord(actorData, *record)) {
+				const AerialMove stingerMove = MoveForAction(actorData.character, record->action);
+				if (stingerMove < AerialMove::Count &&
+					IsRepeatRecoveryBlocked(*state, stingerMove, nullptr)) {
+					return 0;
+				}
+			}
+		}
 		if (state && state->repeatInputScoped &&
 			(state->freshRepeat.IsActive() || state->retryRepeat.IsActive())) {
 			if (state->freshRepeat.IsActive()) {
@@ -2058,8 +2223,30 @@ char __fastcall AerialTweaksTryTriggerMoveCallback(uintptr_t actorAddr, const Mo
 		}
 	}
 
+	// A stock Stinger entering in air outside the remap path still needs recovery armed.
+	bool armStockStinger = false;
+	AerialMove stockStingerMove = AerialMove::Count;
+	uint8 stockStingerOldAction = 0;
+	if (actorDataPtr && state && record && chainBuffered == 0 &&
+		(actorDataPtr->state & STATE::IN_AIR) && IsNativeStingerRecord(*actorDataPtr, *record)) {
+		const AerialMove move = MoveForAction(actorDataPtr->character, record->action);
+		if (move < AerialMove::Count && RepeatMoveGatesPass(*actorDataPtr, move) &&
+			actorDataPtr->action != record->action) {
+			armStockStinger = true;
+			stockStingerMove = move;
+			stockStingerOldAction = actorDataPtr->action;
+		}
+	}
+
 	const char result = trampoline(actorAddr, record, chainBuffered);
 	CrimsonDetours::ObserveArtemisShotCandidateResult(actorAddr, recordAddr, result);
+	if (armStockStinger && result != 0 &&
+		actorDataPtr->action == record->action &&
+		actorDataPtr->action != stockStingerOldAction &&
+		(actorDataPtr->state & STATE::IN_AIR) &&
+		actorDataPtr->eventData[0].event == ACTOR_EVENT::ATTACK) {
+		MarkPending(*actorDataPtr, stockStingerMove, record->action);
+	}
 	return result;
 }
 
@@ -2220,6 +2407,23 @@ bool GetMainVergilLunarPhaseGrounded() {
 	return false;
 }
 
+void GetPlayerMoveRecovery(AerialMove move, float& remaining, uint8& ordinal) {
+	remaining = 0.0f;
+	ordinal = 0;
+	const uint8 moveIndex = static_cast<uint8>(move);
+	if (moveIndex >= kMoveCount) {
+		return;
+	}
+	for (uint8 characterIndex = 0; characterIndex < CHARACTER_COUNT; ++characterIndex) {
+		const auto& state = s_states[0][characterIndex][ENTITY::MAIN];
+		if (state.owner && IsMoveForCharacter(state.owner->character, move)) {
+			ordinal = state.repeat[moveIndex].ordinal;
+			IsRepeatRecoveryBlocked(state, move, &remaining);
+			return;
+		}
+	}
+}
+
 void DrawMoveSection(AerialMove move, const char* name) {
 	const uint8 index = static_cast<uint8>(move);
 	if (index >= kMoveCount) {
@@ -2263,6 +2467,12 @@ void DrawMoveSection(AerialMove move, const char* name) {
 	ImGui::DragFloat("Inertia divisor", &tuning.xInertiaDivisor, 0.01f, kDivisorMin, kDivisorMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 	ImGui::DragFloat("X inertia decay (0 = off)", &tuning.xInertiaMultiplier, 0.005f, kDecayMin, kDecayMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 	ImGui::DragFloat("Repeat recovery (s)", &tuning.repeatRecoveryTime, 0.01f, kRecoveryMin, kRecoveryMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+	{
+		float recoveryLeft = 0.0f;
+		uint8 repeats = 0;
+		GetPlayerMoveRecovery(move, recoveryLeft, repeats);
+		ImGui::TextDisabled("Recovery left: %.2fs | Repeats: %u", recoveryLeft, static_cast<unsigned>(repeats));
+	}
 	ImGui::DragFloat("Cancel time (-1 = native)", &tuning.cancelTime, 0.01f, kCancelMin, kCancelMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 	if (SupportsRepeatFallMultiplier(move)) {
 		ImGui::TextDisabled("Executions this airtime: %u", static_cast<unsigned>(GetAirTimeRepeatOrdinal(move)));
