@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include "../ThirdParty/glm/glm.hpp"
 #include "Core/Core.hpp"
@@ -15,6 +16,7 @@
 #include "Global.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonClock.hpp"
+#include "CrimsonGameplay.hpp"
 #include "CrimsonUtil.hpp"
 #include "CrimsonDetours.hpp"
 #include "CrimsonPatches.hpp"
@@ -34,6 +36,7 @@ constexpr float kEnemyFocusFar = 900.0f;
 constexpr float kEnemyFocusWeight = 0.7f;
 constexpr float kPanoramicEnemyRange = 1000.0f;
 constexpr float kEnemyFrameRange = 900.0f;
+constexpr float kTargetHoldTime = 0.5f; // hold lost targets briefly so soft-target flicker doesn't swing focus
 constexpr float kEngageDwellTime = 0.3f;
 constexpr float kReleaseHoldTime = 0.4f;
 constexpr float kFramingSafety = 0.8f;
@@ -72,6 +75,16 @@ std::array<glm::vec3, 50> s_enemyPoints;
 std::size_t s_enemyPointCount = 0;
 glm::vec3 s_mainPosition(0.0f);
 
+struct TrackedTarget {
+	uintptr_t owner;
+	glm::vec3 position;
+	double lastSeen;
+};
+std::array<TrackedTarget, 8> s_targets;
+std::size_t s_targetCount = 0;
+std::array<uintptr_t, 8> s_lastTargets;
+std::size_t s_lastTargetCount = 0;
+
 std::array<uintptr_t, PLAYER_COUNT * 2> s_members;
 std::size_t s_memberCount = 0;
 std::array<uintptr_t, PLAYER_COUNT * 2> s_lastMembers;
@@ -80,6 +93,112 @@ std::size_t s_lastMemberCount = 0;
 bool ReadPosition(const vec4& position, glm::vec3& out) {
 	out = glm::vec3(position.x, position.y, position.z);
 	return std::isfinite(out.x) && std::isfinite(out.y) && std::isfinite(out.z);
+}
+
+bool IsFiniteLockOnPoint(const float point[3]) {
+	return std::isfinite(point[0]) && std::isfinite(point[1]) && std::isfinite(point[2]);
+}
+
+bool ReadLockOnEntryPosition(const byte8* entry, const byte8* owner, float out[3]) {
+	if (!entry || !owner) {
+		return false;
+	}
+	float point[3];
+	__try {
+		if (*reinterpret_cast<const byte8* const*>(entry + 0x8) != owner) {
+			return false;
+		}
+		std::memcpy(point, entry + 0x20, sizeof(point));
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+	if (!IsFiniteLockOnPoint(point)) {
+		return false;
+	}
+	std::memcpy(out, point, sizeof(point));
+	return true;
+}
+
+bool ReadLockOnTarget(const PlayerActorData& actor, uintptr_t& owner, glm::vec3& out) {
+	if (!actor.lockOnData.targetBaseAddr60) {
+		return false;
+	}
+	// targetBaseAddr60 covers hard and soft targets, owner is 0x60 back.
+	const uintptr_t ownerAddr = reinterpret_cast<uintptr_t>(actor.lockOnData.targetBaseAddr60) - 0x60;
+	owner = ownerAddr;
+	float point[3];
+	if (ReadLockOnEntryPosition(actor.lockOnData.targetEntry, reinterpret_cast<const byte8*>(ownerAddr), point)) {
+		out = glm::vec3(point[0], point[1], point[2]);
+		return true;
+	}
+	if (!CrimsonGameplay::IsEnemyActor(ownerAddr)) {
+		return false;
+	}
+	return ReadPosition(reinterpret_cast<EnemyActorData*>(ownerAddr)->position, out);
+}
+
+void UpsertTarget(uintptr_t owner, const glm::vec3& position, double now) {
+	for (std::size_t i = 0; i < s_targetCount; ++i) {
+		if (s_targets[i].owner == owner) {
+			s_targets[i].position = position;
+			s_targets[i].lastSeen = now;
+			return;
+		}
+	}
+	std::size_t index = s_targetCount;
+	if (index < s_targets.size()) {
+		++s_targetCount;
+	} else {
+		index = 0;
+		for (std::size_t i = 1; i < s_targetCount; ++i) {
+			if (s_targets[i].lastSeen < s_targets[index].lastSeen) {
+				index = i;
+			}
+		}
+	}
+	s_targets[index].owner = owner;
+	s_targets[index].position = position;
+	s_targets[index].lastSeen = now;
+}
+
+bool SyncTrackedTargets(double now, bool multiplayer) {
+	if (multiplayer) {
+		s_targetCount = 0;
+	} else {
+		std::size_t kept = 0;
+		for (std::size_t i = 0; i < s_targetCount; ++i) {
+			if (now - s_targets[i].lastSeen <= kTargetHoldTime) {
+				if (kept != i) {
+					s_targets[kept] = s_targets[i];
+				}
+				++kept;
+			}
+		}
+		s_targetCount = kept;
+	}
+
+	bool changed = (s_targetCount != s_lastTargetCount);
+	for (std::size_t i = 0; !changed && i < s_targetCount; ++i) {
+		bool found = false;
+		for (std::size_t j = 0; j < s_lastTargetCount; ++j) {
+			if (s_targets[i].owner == s_lastTargets[j]) {
+				found = true;
+				break;
+			}
+		}
+		changed = !found;
+	}
+	s_lastTargetCount = s_targetCount;
+	for (std::size_t i = 0; i < s_targetCount; ++i) {
+		s_lastTargets[i] = s_targets[i].owner;
+	}
+	return changed;
+}
+
+void ClearTrackedTargets() {
+	s_targetCount = 0;
+	s_lastTargetCount = 0;
+	s_lastTargets.fill(0);
 }
 
 float BaseDistance() {
@@ -136,13 +255,19 @@ float RequiredDistance(const CameraData& cameraData, const glm::vec3& frameFocus
 	for (std::size_t i = 0; i < s_playerPointCount; ++i) {
 		consider(s_playerPoints[i]);
 	}
-	for (std::size_t i = 0; i < s_enemyPointCount; ++i) {
-		bool inRange = glm::length(s_enemyPoints[i] - rangeCenter) < kEnemyFrameRange;
-		for (std::size_t p = 0; rangeFromPlayers && !inRange && p < s_playerPointCount; ++p) {
-			inRange = glm::length(s_enemyPoints[i] - s_playerPoints[p]) < kEnemyFrameRange;
+	if (s_mode == Mode::Shared && activeConfig.Actor.playerCount <= 1) {
+		for (std::size_t i = 0; i < s_targetCount; ++i) {
+			consider(s_targets[i].position);
 		}
-		if (inRange) {
-			consider(s_enemyPoints[i]);
+	} else {
+		for (std::size_t i = 0; i < s_enemyPointCount; ++i) {
+			bool inRange = glm::length(s_enemyPoints[i] - rangeCenter) < kEnemyFrameRange;
+			for (std::size_t p = 0; rangeFromPlayers && !inRange && p < s_playerPointCount; ++p) {
+				inRange = glm::length(s_enemyPoints[i] - s_playerPoints[p]) < kEnemyFrameRange;
+			}
+			if (inRange) {
+				consider(s_enemyPoints[i]);
+			}
 		}
 	}
 	return required;
@@ -221,6 +346,7 @@ void Reset() {
 	s_lastMemberCount = 0;
 	s_playerPointCount = 0;
 	s_enemyPointCount = 0;
+	ClearTrackedTargets();
 	s_distanceHold = 0.0f;
 	s_pullingIn = false;
 	g_isMPCamActive = false;
@@ -265,11 +391,15 @@ void Update() {
 		s_lastRoom = eventData.room;
 		s_focusValid = false;
 		s_blendStart = -1.0;
+		ClearTrackedTargets();
 	}
 
 	s_playerPointCount = 0;
 	s_enemyPointCount = 0;
 	s_memberCount = 0;
+
+	const bool multiplayer = activeConfig.Actor.playerCount > 1;
+	const double now = CrimsonClock::Time();
 
 	int alivePlayers = 0;
 	bool clonePresent = false;
@@ -296,6 +426,14 @@ void Update() {
 		s_playerPoints[s_playerPointCount++] = position;
 		s_members[s_memberCount++] = reinterpret_cast<uintptr_t>(newActorData.baseAddr);
 
+		if (!multiplayer) {
+			uintptr_t targetOwner = 0;
+			glm::vec3 targetPosition;
+			if (ReadLockOnTarget(actorData, targetOwner, targetPosition)) {
+				UpsertTarget(targetOwner, targetPosition, now);
+			}
+		}
+
 		if (actorData.doppelganger && actorData.cloneActorBaseAddr) {
 			auto& cloneData = *reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr);
 			glm::vec3 clonePosition;
@@ -303,9 +441,19 @@ void Update() {
 				clonePresent = true;
 				s_playerPoints[s_playerPointCount++] = clonePosition;
 				s_members[s_memberCount++] = reinterpret_cast<uintptr_t>(actorData.cloneActorBaseAddr);
+
+				if (!multiplayer) {
+					uintptr_t targetOwner = 0;
+					glm::vec3 targetPosition;
+					if (ReadLockOnTarget(cloneData, targetOwner, targetPosition)) {
+						UpsertTarget(targetOwner, targetPosition, now);
+					}
+				}
 			}
 		}
 	}
+
+	const bool targetsChanged = SyncTrackedTargets(now, multiplayer);
 
 	// Bloody Palace and the big boss arenas get more room before we drop out of Shared.
 	const bool largeArena = (eventData.room >= ROOM::BLOODY_PALACE_1 && eventData.room <= ROOM::BLOODY_PALACE_10) ||
@@ -346,25 +494,32 @@ void Update() {
 		focus += s_playerPoints[i];
 		totalWeight += 1.0f;
 	}
-	for (std::size_t i = 0; i < s_enemyPointCount; ++i) {
+	auto addFocusPoint = [&](const glm::vec3& point) {
 		float nearest = FLT_MAX;
 		for (std::size_t p = 0; p < s_playerPointCount; ++p) {
-			nearest = (std::min)(nearest, glm::length(s_enemyPoints[i] - s_playerPoints[p]));
+			nearest = (std::min)(nearest, glm::length(point - s_playerPoints[p]));
 		}
 		if (nearest < kEnemyFocusFar) {
 			const float weight = kEnemyFocusWeight * (1.0f - CrimsonUtil::smoothstep(kEnemyFocusNear, kEnemyFocusFar, nearest));
-			focus += s_enemyPoints[i] * weight;
+			focus += point * weight;
 			totalWeight += weight;
+		}
+	};
+	if (multiplayer) {
+		for (std::size_t i = 0; i < s_enemyPointCount; ++i) {
+			addFocusPoint(s_enemyPoints[i]);
+		}
+	} else {
+		for (std::size_t i = 0; i < s_targetCount; ++i) {
+			addFocusPoint(s_targets[i].position);
 		}
 	}
 	focus = (totalWeight > 0.0f) ? (focus / totalWeight) : s_mainPosition;
 
-	const bool multiplayer = activeConfig.Actor.playerCount > 1;
 	const bool sharedReady = multiplayer ? (alivePlayers >= 2) : (clonePresent && !mainActorData.dead);
 	const bool sharedWanted = Wanted();
 	const bool sharedAllowed = sharedWanted && sharedReady && withinRange;
 
-	const double now = CrimsonClock::Time();
 	const Mode previousMode = s_mode;
 
 	if (sharedAllowed) {
@@ -435,7 +590,8 @@ void Update() {
 		s_focusValid = true;
 		s_blendStart = -1.0;
 	} else {
-		if (s_mode != previousMode || (s_mode == Mode::Shared && membershipChanged)) {
+		if (s_mode != previousMode || (s_mode == Mode::Shared && membershipChanged) ||
+			(s_mode == Mode::Shared && !multiplayer && targetsChanged)) {
 			s_blendFrom = s_focus;
 			s_blendStart = now;
 		}
