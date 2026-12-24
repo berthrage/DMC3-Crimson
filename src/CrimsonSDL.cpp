@@ -244,6 +244,7 @@ SDL_FUNCTION_DECLRATION(SDL_LockJoysticks)                 = NULL;
 SDL_FUNCTION_DECLRATION(SDL_UnlockJoysticks)               = NULL;
 SDL_FUNCTION_DECLRATION(SDL_UpdateGamepads)               = NULL;
 SDL_FUNCTION_DECLRATION(SDL_GetGamepadName)               = NULL;
+SDL_FUNCTION_DECLRATION(SDL_GetGamepadType)               = NULL;
 SDL_FUNCTION_DECLRATION(SDL_IsGamepad)                    = NULL;
 SDL_FUNCTION_DECLRATION(SDL_RumbleGamepad)                = NULL;
 SDL_FUNCTION_DECLRATION(SDL_GetGamepadPath)               = NULL;
@@ -1259,6 +1260,14 @@ SDL_Gamepad* GetControllerForPlayer(int playerIndex) {
 	return NULL;
 }
 
+int ActiveGamepadType() {
+	SDL_Gamepad* pad = GetControllerForPlayer(0);
+	if (pad == NULL || fn_SDL_GetGamepadType == NULL) {
+		return -1;
+	}
+	return (int)fn_SDL_GetGamepadType(pad);
+}
+
 SDL_Gamepad* GetControllerByPhysicalSlot(int xiSlot) {
 	if (xiSlot < 0 || xiSlot >= 4) return NULL;
 	return sdlGamepadByXiSlot[xiSlot];
@@ -1400,6 +1409,7 @@ void InitSDL() {
         LOAD_SDL_FUNCTION(SDL_GetGamepadButton);
         LOAD_SDL_FUNCTION(SDL_IsGamepad);
         LOAD_SDL_FUNCTION(SDL_GetGamepadName);
+        LOAD_SDL_FUNCTION(SDL_GetGamepadType);
         LOAD_SDL_FUNCTION(SDL_RumbleGamepad);
         LOAD_SDL_FUNCTION(SDL_GetGamepadID);
         LOAD_SDL_FUNCTION(SDL_GetGamepadFromID);

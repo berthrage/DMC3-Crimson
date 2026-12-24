@@ -811,6 +811,11 @@ bool g_JudgementCutVFXHookReady = false;
 		std::uint64_t g_MenuTextRect_Call;
 		void MenuTextRectDetour();
 
+		// MenuTextSegmentBegin
+		std::uint64_t g_MenuTextSegmentBegin_ReturnAddr;
+		std::uint64_t g_MenuTextSegmentBegin_Call;
+		void MenuTextSegmentBeginDetour();
+
 		// MouseButtons
 		std::uint64_t g_MouseButtons_ReturnAddr;
 		std::uint64_t g_MouseButtons_Call;
@@ -2592,6 +2597,19 @@ void InitDetours() {
 	g_MenuTextRect_Call = (uintptr_t)&CrimsonMouseMenu::OnMenuTextSegment;
 	if (!menuTextRectHook->Toggle(true)) {
 		Log("Menu mouse: couldn't hook FlushMenuTextSegment");
+	}
+
+	// dmc3.exe+2F0EA0 - 40 56 - push rsi
+	// dmc3.exe+2F0EA2 - 57 - push rdi
+	// dmc3.exe+2F0EA3 - 41 54 - push r12
+	// dmc3.exe+2F0EA5 - 48 83 EC 20 - sub rsp,20h
+	// FlushMenuTextSegment_sub_1402F0EA0 entry, hides the ':label' segment after a button icon so ImGui draws it
+	static std::unique_ptr<Detour_t> menuTextSegmentBeginHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2F0EA0, &MenuTextSegmentBeginDetour, 9);
+	g_MenuTextSegmentBegin_ReturnAddr = menuTextSegmentBeginHook->GetReturnAddress();
+	g_MenuTextSegmentBegin_Call = (uintptr_t)&CrimsonButtonPrompts::OnMenuTextSegmentBegin;
+	if (!menuTextSegmentBeginHook->Toggle(true)) {
+		Log("Button prompts: couldn't hook FlushMenuTextSegment entry");
 	}
 
 	// dmc3_main, stock RenderFrame at loop top, we skip it and pace here instead, right before UpdatePostFrame polls input

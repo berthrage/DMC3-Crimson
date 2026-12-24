@@ -7156,6 +7156,7 @@ bool showShootingStarWindow = false;
 bool showDanteAerialTweaksWindow = false;
 bool showVergilAerialTweaksWindow = false;
 bool showEcstasyWindow = false;
+bool showButtonPromptsWindow = false;
 
 
 void ExpWindow() {
@@ -8418,6 +8419,11 @@ void DebugSection() {
 			*/
 
 			// ImGui::TableNextColumn();
+			// if (GUI_Button("Button Prompts")) {
+			//	showButtonPromptsWindow = true;
+			// }
+
+			// ImGui::TableNextColumn();
 			// if (GUI_Button("Revive Tuning")) {
 			//	showReviveTuningWindow = true;
 			// }
@@ -8453,6 +8459,7 @@ void DebugSection() {
 			showDanteAerialTweaksWindow = false;
 			showVergilAerialTweaksWindow = false;
 			showEcstasyWindow = false;
+			showButtonPromptsWindow = false;
 			CrimsonMouseMenu::g_showMenuRectsWindow = false;
 		}
 		ImGui::Text("");
@@ -11861,16 +11868,24 @@ void SystemSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			if (!CrimsonButtonPrompts::names.empty()) {
+				std::vector<std::string> promptPacks;
+				promptPacks.reserve(CrimsonButtonPrompts::names.size() + 1);
+				promptPacks.push_back("Auto");
+				promptPacks.insert(promptPacks.end(), CrimsonButtonPrompts::names.begin(), CrimsonButtonPrompts::names.end());
 				ImGui::PushItemWidth(itemWidth * 0.8f);
-				if (UI::ComboVectorString("Button Prompts", CrimsonButtonPrompts::names, queuedCrimsonConfig.System.buttonPrompts)) {
-					if (CrimsonButtonPrompts::Apply(queuedCrimsonConfig.System.buttonPrompts)) {
+				if (UI::ComboVectorString("Button Prompts", promptPacks, queuedCrimsonConfig.System.buttonPrompts)) {
+					const char* pack = queuedCrimsonConfig.System.buttonPrompts == "Auto"
+						? CrimsonButtonPrompts::AutoPackName()
+						: queuedCrimsonConfig.System.buttonPrompts.c_str();
+					if (CrimsonButtonPrompts::Apply(pack)) {
 						activeCrimsonConfig.System.buttonPrompts = queuedCrimsonConfig.System.buttonPrompts;
 					} else {
 						queuedCrimsonConfig.System.buttonPrompts = activeCrimsonConfig.System.buttonPrompts;
 					}
 				}
 				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Swaps the controller button prompts shown in the game's menus/tutorials.");
+					ImGui::SetTooltip("Swaps the controller button prompts shown in the game's menus/tutorials.\n"
+						"Auto follows the last used device.");
 				}
 				ImGui::PopItemWidth();
 			}
@@ -18849,7 +18864,9 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 		CrimsonGameplay::EcstasyDebugWindow(showEcstasyWindow);
 	}
 	*/
-
+	if (showButtonPromptsWindow && activeCrimsonGameplay.Debug.debugTools) {
+		CrimsonButtonPromptsDebug::Window(showButtonPromptsWindow);
+	}
 	if (showSplitscreenHudWindow) {
 		CrimsonSplitscreen::HudTuningWindow(&showSplitscreenHudWindow);
 	}

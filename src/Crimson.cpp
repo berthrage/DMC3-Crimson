@@ -136,7 +136,8 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
             activeCrimsonConfig.System.buttonPrompts = "PlayStation 4";
             queuedCrimsonConfig.System.buttonPrompts = "PlayStation 4";
         }
-        if (!CrimsonButtonPrompts::names.empty() &&
+        if (activeCrimsonConfig.System.buttonPrompts != "Auto" &&
+            !CrimsonButtonPrompts::names.empty() &&
             std::find(CrimsonButtonPrompts::names.begin(), CrimsonButtonPrompts::names.end(), activeCrimsonConfig.System.buttonPrompts) ==
                 CrimsonButtonPrompts::names.end()) {
             Log("Button prompts: %s isn't installed, falling back to %s", activeCrimsonConfig.System.buttonPrompts.c_str(),
@@ -144,7 +145,11 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
             activeCrimsonConfig.System.buttonPrompts = CrimsonButtonPrompts::names.front();
             queuedCrimsonConfig.System.buttonPrompts = activeCrimsonConfig.System.buttonPrompts;
         }
-        CrimsonButtonPrompts::Apply(activeCrimsonConfig.System.buttonPrompts);
+        if (activeCrimsonConfig.System.buttonPrompts == "Auto") {
+            CrimsonButtonPrompts::Apply(CrimsonButtonPrompts::AutoPackName());
+        } else {
+            CrimsonButtonPrompts::Apply(activeCrimsonConfig.System.buttonPrompts);
+        }
 
         CrimsonTitleScreen::CopyFiles();
 

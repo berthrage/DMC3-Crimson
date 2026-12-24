@@ -128,6 +128,11 @@ void TrackLastDevice() {
 		s_buttonWas[i] = down;
 	}
 
+	// Wheel deltas only exist on the frame they happened.
+	if (mouse.state.lZ != 0) {
+		used = true;
+	}
+
 	if (used) {
 		s_keyboardLastUsed = true;
 	}

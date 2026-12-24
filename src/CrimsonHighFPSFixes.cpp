@@ -18,6 +18,7 @@
 #include "Actor.hpp"
 #include "CrimsonHighFPSFixes.hpp"
 #include "CrimsonMenuAnimation.hpp"
+#include "CrimsonButtonPrompts.hpp"
 
 namespace CrimsonHighFPSFixes {
 
@@ -1775,6 +1776,7 @@ void MenuAnimationFixes(bool enable) {
 	}
 
 	CrimsonMenuAnimation::InitHooks();
+	CrimsonButtonPrompts::InitHooks();
 
 	run = true;
 }

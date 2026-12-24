@@ -218,8 +218,8 @@ struct CrimsonInput {
 		BindPair directWeaponBinds[NUM_DIRECT_WEAPON_BINDS] = {};
 		// Defaults live here so profiles saved before these existed still load with them.
 		BindPair menuBinds[NUM_MENU_BINDS] = {
-			{MOUSE_BIND + 0, DI8::KEY::E},
-			{MOUSE_BIND + 1, DI8::KEY::ESCAPE},
+			{DI8::KEY::E, MOUSE_BIND + 0},
+			{DI8::KEY::ESCAPE, MOUSE_BIND + 1},
 			{DI8::KEY::ESCAPE, 0},
 			{DI8::KEY::ONE, MOUSE_BIND + 3},
 			{DI8::KEY::THREE, MOUSE_BIND + 4},

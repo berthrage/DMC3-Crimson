@@ -10,6 +10,7 @@
 #include "../CrimsonSDL.hpp"
 #include "../CrimsonGUI.hpp"
 #include "../CrimsonMouseMenu.hpp"
+#include "../CrimsonButtonPrompts.hpp"
 #include "../CrimsonCollisionDebug.hpp"
 
 namespace {
@@ -298,6 +299,8 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
 
     // Menu text rects captured this frame, the list is swapped out every present.
     CrimsonMouseMenu::DrawDebugRects();
+    CrimsonButtonPrompts::DrawMenuFooter();
+    CrimsonButtonPrompts::DrawInlineIcons();
 
     // Overlay
     CrimsonSDL::InitSDL();

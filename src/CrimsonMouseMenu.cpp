@@ -15,6 +15,7 @@
 #include "../ThirdParty/ImGui/imgui.h"
 #include "Core/Core.hpp"
 #include "Global.hpp"
+#include "CrimsonButtonPrompts.hpp"
 #include "CrimsonMenuInput.hpp"
 #include "CrimsonMouse.hpp"
 #include "Vars.hpp"
@@ -450,16 +451,6 @@ constexpr int GENERIC_SCREEN_COUNT = static_cast<int>(sizeof(GENERIC_SCREENS) / 
 constexpr int MENU_SCREEN_TOTAL     = MENU_SCREEN_COUNT + GENERIC_SCREEN_COUNT;
 constexpr int MENU_ROW_MAX          = 24;
 constexpr int MENU_HIT_RECT_MAX     = MENU_ROW_MAX * 4;
-
-const char* ScreenName(int screen) {
-	if (screen >= 0 && screen < MENU_SCREEN_COUNT) {
-		return SCREEN_NAMES[screen];
-	}
-	if (screen >= MENU_SCREEN_COUNT && screen < MENU_SCREEN_TOTAL) {
-		return GENERIC_SCREENS[screen - MENU_SCREEN_COUNT].name;
-	}
-	return "none";
-}
 
 bool IsGenericScreen(int screen) {
 	return screen >= MENU_SCREEN_COUNT && screen < MENU_SCREEN_TOTAL;
@@ -1657,10 +1648,78 @@ void CapturePacket(int64 packetAddress) {
 using DrawMeshPacketFn = int64(__fastcall*)(int64);
 
 int64 __fastcall DrawMeshPacketHook(int64 packet) {
-	if (g_showMenuRectsWindow || g_showMenuMeshes || ScreenActiveRecently()) {
+	const int before = s_packetBuildingCount;
+	if (g_showMenuRectsWindow || g_showMenuMeshes || ScreenActiveRecently()
+		|| CrimsonButtonPrompts::g_captureMenuMeshes) {
 		CapturePacket(packet);
 	}
-	return s_drawMeshPacketHook->GetTrampoline<DrawMeshPacketFn>()(packet);
+
+	if (CrimsonButtonPrompts::g_replaceMeshGlyphs && s_packetBuildingCount > before) {
+		const DrawnPacket& entry = s_packetBuilding[before];
+		if (entry.meshIndex >= 0) {
+			const uintptr_t modelAddr = static_cast<uintptr_t>(entry.model);
+			for (int screen = 0; screen < MENU_SCREEN_TOTAL; screen++) {
+				const uintptr_t objectAddr = reinterpret_cast<uintptr_t>(s_screenObject[screen]);
+				if (!objectAddr || modelAddr < objectAddr || modelAddr >= objectAddr + 0x10000 || !IsScreenActive(screen)) {
+					continue;
+				}
+				const char* name = ScreenName(screen);
+				const int cell = CrimsonButtonPrompts::FindMeshGlyphCell(name, static_cast<uint32>(modelAddr - objectAddr), entry.meshIndex);
+				if (cell < 0) {
+					continue;
+				}
+				if (CrimsonButtonPrompts::ShouldDrawMeshGlyphAtNative(name)) {
+					CrimsonButtonPrompts::AddMeshGlyph(cell, entry.minX, entry.minY, entry.maxX, entry.maxY);
+				}
+				if (CrimsonButtonPrompts::g_captureMenuMeshes) {
+					const float rect[4] = { entry.minX, entry.minY, entry.maxX, entry.maxY };
+					CrimsonButtonPrompts::OnMeshPacketDrawn(packet, rect, entry.model, entry.meshIndex);
+				}
+				return 0;
+			}
+		}
+	}
+
+	const int64 result = s_drawMeshPacketHook->GetTrampoline<DrawMeshPacketFn>()(packet);
+
+	if (CrimsonButtonPrompts::g_captureMenuMeshes) {
+		if (s_packetBuildingCount > before) {
+			const DrawnPacket& entry = s_packetBuilding[before];
+			const float rect[4] = { entry.minX, entry.minY, entry.maxX, entry.maxY };
+			CrimsonButtonPrompts::OnMeshPacketDrawn(packet, rect, entry.model, entry.meshIndex);
+		}
+		else {
+			CrimsonButtonPrompts::OnMeshPacketDrawn(packet, nullptr, 0, -1);
+		}
+	}
+
+	if (((CrimsonButtonPrompts::g_drawPanelGlyphs && CrimsonButtonPrompts::HasPanelOverlays()) ||
+		CrimsonButtonPrompts::g_listPanelTextures) && s_packetBuildingCount > before) {
+		const DrawnPacket& entry = s_packetBuilding[before];
+		if (entry.meshIndex >= 0) {
+			const uintptr_t modelAddr = static_cast<uintptr_t>(entry.model);
+			for (int screen = 0; screen < MENU_SCREEN_TOTAL; screen++) {
+				const uintptr_t objectAddr = reinterpret_cast<uintptr_t>(s_screenObject[screen]);
+				if (!objectAddr || modelAddr < objectAddr || modelAddr >= objectAddr + 0x10000 || !IsScreenActive(screen)) {
+					continue;
+				}
+				// sRender+0x10, PS slot 0 still has the panel's texture after the draw call
+				ID3D11ShaderResourceView* srv = nullptr;
+				auto deviceContext = *reinterpret_cast<ID3D11DeviceContext**>(appBaseAddr + 0xC0B410 + 0x10);
+				if (deviceContext) {
+					deviceContext->PSGetShaderResources(0, 1, &srv);
+				}
+				const float rect[4] = { entry.minX, entry.minY, entry.maxX, entry.maxY };
+				CrimsonButtonPrompts::OnPanelPacketDrawn(ScreenName(screen), srv,
+					static_cast<uint32>(modelAddr - objectAddr), entry.meshIndex, rect);
+				if (srv) {
+					srv->Release();
+				}
+				break;
+			}
+		}
+	}
+	return result;
 }
 
 using LinkMeshPacketsFn = int64(__fastcall*)(int64, uint16);
@@ -2060,13 +2119,6 @@ int CollectTabRects(int screen, IndexedRect* out) {
 		}
 	}
 	return count;
-}
-
-uint32 ScreenShoulderBits(int screen) {
-	if (!IsGenericScreen(screen)) {
-		return 0;
-	}
-	return GENERIC_SCREENS[GenericIndex(screen)].shoulderBits;
 }
 
 bool ArrowScreenAtMouse(int& outScreen, bool& outVertical) {
@@ -3569,6 +3621,16 @@ void DrawRectEditor() {
 
 } // namespace
 
+ImVec2 PenToScreen(float x, float y, bool& ok) {
+	FrameProjection projection;
+	if (!ReadFrameProjection(projection)) {
+		ok = false;
+		return ImVec2(0.0f, 0.0f);
+	}
+	ok = true;
+	return FrameToScreen(projection, x, y);
+}
+
 namespace {
 
 struct MenuActionState {
@@ -3693,6 +3755,109 @@ void Update() {
 	}
 }
 
+int ScreenCount() {
+	return MENU_SCREEN_TOTAL;
+}
+
+const char* ScreenName(int screen) {
+	if (screen >= 0 && screen < MENU_SCREEN_COUNT) {
+		return SCREEN_NAMES[screen];
+	}
+	if (screen >= MENU_SCREEN_COUNT && screen < MENU_SCREEN_TOTAL) {
+		return GENERIC_SCREENS[screen - MENU_SCREEN_COUNT].name;
+	}
+	return "none";
+}
+
+uint8 ScreenShoulderBits(int screen) {
+	if (!IsGenericScreen(screen)) {
+		return 0;
+	}
+	return GENERIC_SCREENS[GenericIndex(screen)].shoulderBits;
+}
+
+ActiveFooterScreens GetActiveFooterScreens() {
+	ActiveFooterScreens active;
+	if (ImGuiMouseOpen()) {
+		return active;
+	}
+
+	if (IsScreenActive(MENU_SCREEN_MEMCARD_YESNO)) {
+		active.popup = MENU_SCREEN_MEMCARD_YESNO;
+	} else if (IsScreenActive(MENU_SCREEN_YESNO)) {
+		active.popup = MENU_SCREEN_YESNO;
+	}
+
+	auto pick = [&](int screen) {
+		if (active.screen >= 0 || !IsScreenActive(screen)) {
+			return;
+		}
+		if (active.popup < 0 && IsPromptSuppressed(screen)) {
+			return;
+		}
+		active.screen = screen;
+	};
+
+	// The options menu sits over the title screen, Options first like the old footer allowlist.
+	pick(MENU_SCREEN_OPTIONS);
+	pick(MENU_SCREEN_TITLE);
+	pick(MENU_SCREEN_PAUSE);
+	pick(MENU_SCREEN_PAUSE_CONFIRM);
+	for (int i = 0; i < GENERIC_SCREEN_COUNT; i++) {
+		pick(MENU_SCREEN_COUNT + i);
+	}
+
+	// The memory card popup owns its own prompts, not the screen's
+	if (active.popup == MENU_SCREEN_MEMCARD_YESNO && active.screen == MENU_SCREEN_COUNT + MEMCARD_GENERIC_INDEX) {
+		active.screen = -1;
+	}
+	return active;
+}
+
+int GetActiveRoleMeshes(RoleMeshInfo* out, int cap) {
+	RefreshPanelPicks();
+
+	if (!out || cap <= 0) {
+		return 0;
+	}
+
+	int count = 0;
+	for (int screen = 0; screen < MENU_SCREEN_TOTAL && count < cap; screen++) {
+		if (!IsScreenActive(screen)) {
+			continue;
+		}
+		const uintptr_t objectAddr = reinterpret_cast<uintptr_t>(s_screenObject[screen]);
+		for (int p = 0; p < s_panelPickCounts[screen] && count < cap; p++) {
+			const PanelPick& pick = s_panelPicks[screen][p];
+			if (!pick.mesh || !IsTabRole(pick.role)) {
+				continue;
+			}
+			RoleMeshInfo& info = out[count++];
+			info.screen     = ScreenName(screen);
+			info.role       = ROLE_SUFFIX[pick.role];
+			info.meshOffset = pick.meshOffset;
+			info.meshIndex  = pick.meshIndex;
+			info.drawn      = false;
+			for (int i = 0; i < 4; i++) {
+				info.rect[i] = 0.0f;
+			}
+			for (int i = 0; i < s_packetDrawnCount; i++) {
+				const DrawnPacket& drawn = s_packetDrawn[i];
+				if (!PickMatchesDrawn(pick, drawn, objectAddr)) {
+					continue;
+				}
+				info.drawn   = true;
+				info.rect[0] = drawn.minX;
+				info.rect[1] = drawn.minY;
+				info.rect[2] = drawn.maxX;
+				info.rect[3] = drawn.maxY;
+				break;
+			}
+		}
+	}
+	return count;
+}
+
 uint64_t HeldMask() {
 	if (!s_blockConfirm) {
 		return s_held;
@@ -3780,9 +3945,7 @@ int OptionsWheelPulse() {
 }
 
 void OnMenuTextSegment(int32_t startX, int32_t y, uintptr_t caller) {
-	if (s_capturedCount >= RECT_CAPACITY) {
-		return;
-	}
+	CrimsonButtonPrompts::OnMenuTextSegmentDrawn(startX, y);
 
 	const auto font = reinterpret_cast<GameFontObject*>(appBaseAddr + 0xCAC970);
 	if (font->drawEnabled != 1 || font->measureOnly != 0) {
@@ -3793,6 +3956,7 @@ void OnMenuTextSegment(int32_t startX, int32_t y, uintptr_t caller) {
 	if (width <= 0) {
 		return;
 	}
+	CrimsonButtonPrompts::OnMenuTextWords();
 
 	int32 height = (font->altSize != 0) ? font->altSizeY : font->sizeY;
 	if (font->fontType == 8) {
@@ -3802,8 +3966,15 @@ void OnMenuTextSegment(int32_t startX, int32_t y, uintptr_t caller) {
 		return;
 	}
 
+	if (const uintptr_t real = CrimsonButtonPrompts::MenuTextCaller()) {
+		caller = real;
+	}
 	const auto base = reinterpret_cast<uintptr_t>(appBaseAddr);
 	if (caller < base) {
+		return;
+	}
+
+	if (s_capturedCount >= RECT_CAPACITY) {
 		return;
 	}
 

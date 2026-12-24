@@ -576,6 +576,30 @@ static void MigrateInputProfiles(CrimsonInput& input, const rapidjson::Value& ro
 	migrate("vergilInputProfiles", input.vergilInputProfile);
 }
 
+// doppelSwitchBind was added with the swapped defaults, so its absence marks profiles from before the swap.
+static void MigrateMenuBindDefaults(CrimsonInput& input, const rapidjson::Value& root) {
+	using namespace rapidjson;
+	if (!root.HasMember("inputProfiles") || !root["inputProfiles"].IsArray()) return;
+
+	const auto& rawProfiles = root["inputProfiles"];
+	const auto defaults = CrimsonInput::MakeDefaultProfile();
+	const CrimsonInput::BindPair oldConfirm = { CrimsonInput::MOUSE_BIND + 0, DI8::KEY::E };
+	const CrimsonInput::BindPair oldBack = { CrimsonInput::MOUSE_BIND + 1, DI8::KEY::ESCAPE };
+	for (SizeType i = 0; i < rawProfiles.Size() && i < static_cast<SizeType>(input.inputProfiles.size()); ++i) {
+		const auto& raw = rawProfiles[i];
+		if (!raw.IsObject() || raw.HasMember("doppelSwitchBind")) continue;
+
+		auto& menuBinds = input.inputProfiles[i].menuBinds;
+		const auto& confirm = menuBinds[CrimsonInput::MENU_BIND_CONFIRM];
+		const auto& back = menuBinds[CrimsonInput::MENU_BIND_BACK];
+		if (confirm.slotA != oldConfirm.slotA || confirm.slotB != oldConfirm.slotB
+			|| back.slotA != oldBack.slotA || back.slotB != oldBack.slotB) continue;
+
+		menuBinds[CrimsonInput::MENU_BIND_CONFIRM] = defaults.menuBinds[CrimsonInput::MENU_BIND_CONFIRM];
+		menuBinds[CrimsonInput::MENU_BIND_BACK] = defaults.menuBinds[CrimsonInput::MENU_BIND_BACK];
+	}
+}
+
 // Configs from before player profiles hold a single "playerData" per player.
 // Seed both profile slots from it once, the next save writes "playerProfileData".
 static void SeedProfilesFromLegacyPlayerData() {
@@ -1055,6 +1079,7 @@ void LoadConfigInput() {
 			SeedProfilesFromLegacyInput(queuedCrimsonInput);
 		}
 	}
+	MigrateMenuBindDefaults(queuedCrimsonInput, crimsonInputRoot);
 	ValidateInputProfiles(queuedCrimsonInput);
 	if (!crimsonInputRoot.HasMember("controllerProfiles")) {
 		MigrateControllerProfiles(queuedCrimsonInput);

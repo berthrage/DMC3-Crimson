@@ -29,6 +29,7 @@ SDL_JoystickID GetRumbleDeviceForPlayer(int playerIndex);
 bool RumbleDevice(SDL_JoystickID instanceId, Uint16 low, Uint16 high, Uint32 durationMs);
 void RemapSdlControllers();
 SDL_Gamepad* GetControllerForPlayer(int playerIndex);
+int ActiveGamepadType();
 SDL_Gamepad* GetControllerByPhysicalSlot(int xiSlot);
 const char* GetControllerNameForXInputSlot(int xiSlot);
 bool IsNativeControllerConnected();

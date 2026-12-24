@@ -106,6 +106,7 @@ set(MASM_SRC
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm
     masm/MenuTextRect.asm
+    masm/MenuTextSegmentBegin.asm
     masm/MultiplayerGameOver.asm
     masm/MultiplayerLift.asm
     masm/MouseButtons.asm
