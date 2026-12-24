@@ -162,6 +162,8 @@ bool g_HoldToCrazyComboFuncA(PlayerActorData& actorData, uint16 stepBind);
 bool DisableStaggerCheck(PlayerActorData& actorData);
 void InitDetours();
 void ToggleArtemisInstantFullCharge(bool enable);
+bool ShouldBlockArtemisShotCandidate(uintptr_t actorAddr, uintptr_t recordAddr);
+void ObserveArtemisShotCandidateResult(uintptr_t actorAddr, uintptr_t recordAddr, char result);
 // Artemis missiles only register their collision once they fly, so a point-blank volley does not explode on the first frame.
 void ToggleArtemisFixCloseRange(bool enable);
 void ToggleGuardGravityAlteration(bool enable);

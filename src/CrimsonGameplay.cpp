@@ -55,6 +55,7 @@
 #include "CrimsonAnimation.hpp"
 #include "CrimsonYamato.hpp"
 #include "CrimsonShootingStar.hpp"
+#include "CrimsonAerialTweaks.hpp"
 #include "CrimsonOnTick.hpp"
 #include "CrimsonGUI.hpp"
 
@@ -1412,7 +1413,12 @@ void ImprovedCancelsDanteController(byte8* actorBaseAddr) {
 			policyTrick = BUFFER;
 			policyJump = BUFFER;
 			policy = BUFFER;
-			if (actionTimer > 0.10f) {
+            const bool customCancel = CrimsonAerialTweaks::HasCustomCancelForAction(actorData, actorData.action);
+            const float cancelThreshold = CrimsonAerialTweaks::GetCancelThresholdForAction(actorData, actorData.action, 0.10f);
+            const float cancelTime = customCancel
+                ? CrimsonAerialTweaks::GetAerialExecutionAge(actorData, actorData.action)
+                : actionTimer;
+			if (cancelTime > cancelThreshold) {
 				policyTrick = EXECUTE;
 				policyJump = EXECUTE;
 				policy = EXECUTE;
@@ -1441,7 +1447,14 @@ void ImprovedCancelsDanteController(byte8* actorBaseAddr) {
             || actorData.action == BEOWULF_THE_HAMMER || actorData.action == BEOWULF_TORNADO || 
             (actorData.action == REBELLION_STINGER_LEVEL_1 || actorData.action == REBELLION_STINGER_LEVEL_2 && actorData.state & STATE::IN_AIR)) {
             policyTrick = BUFFER;
-            if (doingAirTrick || doingSkyStar && actionTimer > 0.13f) {
+            if (actorData.action == BEOWULF_TORNADO &&
+                CrimsonAerialTweaks::HasCustomCancelForAction(actorData, actorData.action)) {
+                const float cancelThreshold = CrimsonAerialTweaks::GetCancelThresholdForAction(actorData, actorData.action, 0.13f);
+                const float cancelTime = CrimsonAerialTweaks::GetAerialExecutionAge(actorData, actorData.action);
+                if ((doingAirTrick || doingSkyStar) && cancelTime > cancelThreshold) {
+                    policyTrick = EXECUTE;
+                }
+            } else if (doingAirTrick || doingSkyStar && actionTimer > 0.13f) {
                 policyTrick = EXECUTE;
             }
         }
@@ -1674,7 +1687,12 @@ void DarkslayerCancelsVergilController(byte8* actorBaseAddr) {
 
 	if ((actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1 || actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2 && actorData.state & STATE::IN_AIR)) {
 		policyTrick = BUFFER;
-		if (styleButtonPressed && actionTimer > 0.13f && !isStaggered) {
+        const bool customCancel = CrimsonAerialTweaks::HasCustomCancelForAction(actorData, actorData.action);
+        const float cancelThreshold = CrimsonAerialTweaks::GetCancelThresholdForAction(actorData, actorData.action, 0.13f);
+        const float cancelTime = customCancel
+            ? CrimsonAerialTweaks::GetAerialExecutionAge(actorData, actorData.action)
+            : actionTimer;
+		if (styleButtonPressed && cancelTime > cancelThreshold && !isStaggered) {
 			actorData.permissions = 3080; // This is a soft version of Reset Permissions.
 			policyTrick = EXECUTE;
 		}
@@ -1715,7 +1733,12 @@ void AirStingerJumpCancel(byte8* actorBaseAddr) {
     } else if (actorData.character == CHARACTER::VERGIL) {
         if ((actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1 || actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2 && actorData.state & STATE::IN_AIR)) {
             policyJump = BUFFER;
-            if (doingJump && actionTimer > 0.10f) {
+            const bool customCancel = CrimsonAerialTweaks::HasCustomCancelForAction(actorData, actorData.action);
+            const float cancelThreshold = CrimsonAerialTweaks::GetCancelThresholdForAction(actorData, actorData.action, 0.10f);
+            const float cancelTime = customCancel
+                ? CrimsonAerialTweaks::GetAerialExecutionAge(actorData, actorData.action)
+                : actionTimer;
+            if (doingJump && cancelTime > cancelThreshold) {
                 actorData.permissions = 3080; // This cancels the ability
                 policyJump = EXECUTE;
             }
@@ -1732,6 +1755,7 @@ void ResetAirStingerOnLanding(PlayerActorData* actor) {
 		actor->newAirStingerCount = 0;
 	}
 	CrimsonShootingStar::OnLanding(*actor);
+    CrimsonAerialTweaks::OnLanding(*actor);
 }
 
 uint16 GetRotationTowardsEnemy(byte8* actorBaseAddr) {
@@ -2712,7 +2736,7 @@ void VergilAerialTweaksWindow(bool& open) {
 	ImGui::SetNextWindowSize(ImVec2(520, 640), ImGuiCond_FirstUseEver);
 	if (ImGui::Begin("Vergil Aerial Tweaks", &open)) {
 		ImGui::SetWindowFontScale(CrimsonGUI::scaleFactorY);
-		ImGui::TextDisabled("Runtime tuning for Vergil's air Judgement Cuts. Frames are 60 FPS frames. Applies live.");
+		ImGui::TextDisabled("Runtime tuning for Vergil's air Judgement Cuts and aerial moves. Frames are 60 FPS frames. Applies live.");
 		ImGui::Separator();
 		ImGui::PushItemWidth(220);
 		const char* const inertiaPresets[] = { kAerialJdcPresets[0].name, kAerialJdcPresets[1].name };
@@ -2724,7 +2748,7 @@ void VergilAerialTweaksWindow(bool& open) {
 		}
 		ImGui::Checkbox("Skip X divisor on chained JDC", &s_aerialJdcSkipDivisorOnChain);
 
-		auto drawSection = [](const char* name, AerialJdcTuning& tuning, const AerialJdcTuning& defaults) {
+		auto drawSection = [](const char* name, const char* codeName, AerialJdcTuning& tuning, const AerialJdcTuning& defaults) {
 			ClampAerialJdcTuning(tuning, defaults);
 			ImGui::PushID(name);
 			ImGui::TextUnformatted(name);
@@ -2740,12 +2764,25 @@ void VergilAerialTweaksWindow(bool& open) {
 			ImGui::DragFloat("Inertia cap", &tuning.xInertiaCap, 0.1f, kAerialJdcCapMin, kAerialJdcCapMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 			ImGui::DragFloat("Inertia divisor", &tuning.xInertiaDivisor, 0.01f, kAerialJdcDivisorMin, kAerialJdcDivisorMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 			ImGui::DragFloat("X Inertia Decay", &tuning.xInertiaMultiplier, 0.005f, kAerialJdcInertiaMin, kAerialJdcInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+			if (ImGui::Button("Reset section to defaults")) {
+				tuning = defaults;
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Copy section settings as code")) {
+				char text[1024];
+				snprintf(text, sizeof(text),
+					"static constexpr AerialJdcTuning kAerialJdc_%s = { %.3ff, %.2ff, %.3ff, %.3ff, %.2ff, %.3ff, %.2ff, %.2ff, %.3ff, %.3ff };\n",
+					codeName, tuning.popUpInertia, tuning.popUpHoldFrame, tuning.floatMultiplier, tuning.floatMultiplierEnd,
+					tuning.floatRampStartFrame, tuning.freeFallMultiplier, tuning.fallStartFrame,
+					tuning.xInertiaCap, tuning.xInertiaDivisor, tuning.xInertiaMultiplier);
+				ImGui::SetClipboardText(text);
+			}
 			ImGui::PopID();
 			ImGui::Separator();
 		};
 
-		drawSection("Just Frame Judgement Cut", s_aerialJdcJF, kAerialJdcPresets[s_aerialJdcPresetIndex].jf);
-		drawSection("Regular Judgement Cut", s_aerialJdcRegular, kAerialJdcPresets[s_aerialJdcPresetIndex].regular);
+		drawSection("Just Frame Judgement Cut", "jf", s_aerialJdcJF, kAerialJdcPresets[s_aerialJdcPresetIndex].jf);
+		drawSection("Regular Judgement Cut", "regular", s_aerialJdcRegular, kAerialJdcPresets[s_aerialJdcPresetIndex].regular);
 
 		ImGui::PushID("Judgement Cut Charge FX");
 		ImGui::TextUnformatted("Judgement Cut Charge FX");
@@ -2771,9 +2808,29 @@ void VergilAerialTweaksWindow(bool& open) {
 		ImGui::DragFloat("Charge constant restart frame (0 = on end)", &s_jdcChargeFeedback.constRestartFrame, 0.5f, 0.0f, 600.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::DragInt("Charge constant fade out (ms)", &s_jdcChargeFeedback.constFadeOutMs, 1.0f, 0, 1000, "%d", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::DragFloat3("DT scabbard offset", s_jdcChargeFeedback.dtOffset, 0.1f, -100.0f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+		if (ImGui::Button("Reset shared JDC/FX to defaults")) {
+			s_aerialJdcSkipDivisorOnChain = kAerialJdcPresets[s_aerialJdcPresetIndex].skipDivisorOnChain;
+			s_jdcChargeFeedback = kJdcChargeFeedbackDefaults;
+		}
+		ImGui::SameLine();
+		if (ImGui::Button("Copy shared JDC/FX settings as code")) {
+			char text[2048];
+			snprintf(text, sizeof(text),
+				"static constexpr bool kAerialJdcSkipDivisorOnChain = %s;\n"
+				"static constexpr JdcChargeFeedbackTuning kJdcChargeFeedbackDefaults = { %s, %.2ff, %d, %.2ff, %.2ff, %.2ff, %d, %d, %.2ff, %.2ff, %.2ff, %.2ff, %d, { %.2ff, %.2ff, %.2ff } };\n",
+				s_aerialJdcSkipDivisorOnChain ? "true" : "false",
+				s_jdcChargeFeedback.elecOnWindowExit ? "true" : "false",
+				s_jdcChargeFeedback.startupDelayFrames, s_jdcChargeFeedback.fadeOutMs,
+				s_jdcChargeFeedback.startupVolume, s_jdcChargeFeedback.chargeVolume, s_jdcChargeFeedback.loopVolume,
+				s_jdcChargeFeedback.loopStartMs, s_jdcChargeFeedback.loopEndMs, s_jdcChargeFeedback.elecLoopStartFrame, s_jdcChargeFeedback.elecRestartFrame,
+				s_jdcChargeFeedback.constLoopStartFrame, s_jdcChargeFeedback.constRestartFrame, s_jdcChargeFeedback.constFadeOutMs,
+				s_jdcChargeFeedback.dtOffset[0], s_jdcChargeFeedback.dtOffset[1], s_jdcChargeFeedback.dtOffset[2]);
+			ImGui::SetClipboardText(text);
+		}
 		ImGui::PopID();
 		ImGui::Separator();
 
+		CrimsonAerialTweaks::DrawVergilMoveSections();
 		ImGui::PopItemWidth();
 		if (ImGui::Button("Reset to defaults")) {
 			const auto& preset = kAerialJdcPresets[s_aerialJdcPresetIndex];
@@ -2783,31 +2840,6 @@ void VergilAerialTweaksWindow(bool& open) {
 			s_jdcChargeFeedback = kJdcChargeFeedbackDefaults;
 			ClampAerialJdcTuning(s_aerialJdcJF, preset.jf);
 			ClampAerialJdcTuning(s_aerialJdcRegular, preset.regular);
-		}
-		ImGui::SameLine();
-		if (ImGui::Button("Copy settings as code")) {
-			char text[2048];
-			snprintf(text, sizeof(text),
-				"\t{ \"%s\",\n"
-				"\t\t{ %.3ff, %.2ff, %.3ff, %.3ff, %.2ff, %.3ff, %.2ff, %.2ff, %.3ff, %.3ff },\n"
-				"\t\t{ %.3ff, %.2ff, %.3ff, %.3ff, %.2ff, %.3ff, %.2ff, %.2ff, %.3ff, %.3ff },\n"
-				"\t\t%s },\n"
-				"static constexpr JdcChargeFeedbackTuning kJdcChargeFeedbackDefaults = { %s, %.2ff, %d, %.2ff, %.2ff, %.2ff, %d, %d, %.2ff, %.2ff, %.2ff, %.2ff, %d, { %.2ff, %.2ff, %.2ff } };\n",
-				kAerialJdcPresets[s_aerialJdcPresetIndex].name,
-				s_aerialJdcJF.popUpInertia, s_aerialJdcJF.popUpHoldFrame, s_aerialJdcJF.floatMultiplier, s_aerialJdcJF.floatMultiplierEnd,
-				s_aerialJdcJF.floatRampStartFrame, s_aerialJdcJF.freeFallMultiplier, s_aerialJdcJF.fallStartFrame,
-				s_aerialJdcJF.xInertiaCap, s_aerialJdcJF.xInertiaDivisor, s_aerialJdcJF.xInertiaMultiplier,
-				s_aerialJdcRegular.popUpInertia, s_aerialJdcRegular.popUpHoldFrame, s_aerialJdcRegular.floatMultiplier, s_aerialJdcRegular.floatMultiplierEnd,
-				s_aerialJdcRegular.floatRampStartFrame, s_aerialJdcRegular.freeFallMultiplier, s_aerialJdcRegular.fallStartFrame,
-				s_aerialJdcRegular.xInertiaCap, s_aerialJdcRegular.xInertiaDivisor, s_aerialJdcRegular.xInertiaMultiplier,
-				s_aerialJdcSkipDivisorOnChain ? "true" : "false",
-				s_jdcChargeFeedback.elecOnWindowExit ? "true" : "false",
-				s_jdcChargeFeedback.startupDelayFrames, s_jdcChargeFeedback.fadeOutMs,
-				s_jdcChargeFeedback.startupVolume, s_jdcChargeFeedback.chargeVolume, s_jdcChargeFeedback.loopVolume,
-				s_jdcChargeFeedback.loopStartMs, s_jdcChargeFeedback.loopEndMs, s_jdcChargeFeedback.elecLoopStartFrame, s_jdcChargeFeedback.elecRestartFrame,
-				s_jdcChargeFeedback.constLoopStartFrame, s_jdcChargeFeedback.constRestartFrame, s_jdcChargeFeedback.constFadeOutMs,
-				s_jdcChargeFeedback.dtOffset[0], s_jdcChargeFeedback.dtOffset[1], s_jdcChargeFeedback.dtOffset[2]);
-			ImGui::SetClipboardText(text);
 		}
 	}
 	ImGui::End();
@@ -3992,46 +4024,6 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	traceCharge("tick", true);
 }
 
-void VergilAirRisingSun(byte8* actorBaseAddr) {
-	using namespace ACTION_VERGIL;
-
-	if (!actorBaseAddr || (actorBaseAddr == g_playerActorBaseAddrs[0]) || (actorBaseAddr == g_playerActorBaseAddrs[1])) {
-		return;
-	}
-
-	if (!ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_RISING_SUN_AIR] || !activeCrimsonGameplay.Gameplay.General.extramoves) {
-		return;
-	}
-	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
-   if (!IsActiveCharacterActor(actorData)) return;
-    if (actorData.character != CHARACTER::VERGIL) return;
-	auto playerIndex = actorData.newPlayerIndex;
-	auto entityIndex = actorData.newEntityIndex;
-	auto& playerData = GetPlayerData(playerIndex);
-	auto& gamepad = GetGamepad(actorData.newGamepad);
-	auto& actionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer :
-		crimsonPlayer[playerIndex].actionTimerClone;
-	auto tiltDirection = GetRelativeTiltDirection(actorData);
-	auto lockOn = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON));
-	auto& inRisingStar = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].inRisingStar :
-		crimsonPlayer[playerIndex].inRisingStarClone;
-
-
-	if (ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_RISING_SUN_AIR] && actionTimer > 0.05f && actionTimer < 0.2f && (actorData.action == BEOWULF_STARFALL_LEVEL_2 ||
-		actorData.action == BEOWULF_STARFALL_LEVEL_1)
-		&& lockOn && (tiltDirection == TILT_DIRECTION::DOWN) && actorData.newAirRisingSunCount < 1) {
-
-		if (ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_RISING_SUN]) {
-			actorData.action = BEOWULF_RISING_SUN;
-			actorData.recoverState[0] = 0;
-			actorData.newAirRisingSunCount++;
-			
-		}
-	}
-}
-
-
-
 bool startingFromGround[PLAYER_COUNT] = { true };
 bool risingSunActive[PLAYER_COUNT] = { false };
 
@@ -4824,11 +4816,7 @@ void InertiaController(byte8* actorBaseAddr) {
 	auto& lastAction = actorData.lastAction;
 	auto& motion = actorData.motionData[0].index;
 	auto& event = actorData.eventData[0].event;
-	auto& lastLastEvent =
-		(actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastLastEvent : crimsonPlayer[playerIndex].lastLastEventClone;
 	auto& state = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].state : crimsonPlayer[playerIndex].stateClone;
-	auto& lastLastState =
-		(actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].lastLastState : crimsonPlayer[playerIndex].lastLastStateClone;
 
 	bool inAttack = event == ACTOR_EVENT::ATTACK;
 
@@ -4855,12 +4843,6 @@ void InertiaController(byte8* actorBaseAddr) {
 			}
         }
 
-        // This mimic's DMC4's Air Trick Inertia Boost behaviour, uses LastEventStateQueue
-        if (event == ACTOR_EVENT::AIR_TRICK_END && (motion == 15) && 
-			lastLastEvent == ATTACK && lastLastState & STATE::IN_AIR) {
-            actorData.horizontalPull = 7.5f;
-        }
-		
         if (event == 17 && state & STATE::IN_AIR) { // Attacking in Air
 
             // Rainstorm

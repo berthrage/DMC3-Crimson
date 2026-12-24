@@ -39,6 +39,7 @@
 #include "CrimsonFastcallDetours.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonShootingStar.hpp"
+#include "CrimsonAerialTweaks.hpp"
 #include "CrimsonSDL.hpp"
 #include "CrimsonVibration.hpp"
 #include <cstring>
@@ -190,6 +191,14 @@ bool g_JudgementCutVFXHookReady = false;
 		void ShootingStarRavePerFrameDetour();
 		void ShootingStarRaveVfxDetour();
 		void ShootingStarYamatoCallDetour();
+
+		// Aerial Tweaks
+		void AerialTweaksVergilMovesControllerStub();
+		void AerialTweaksTriggerGravityStub();
+		void AerialTweaksWhirlwindLaunchStub();
+		void AerialTweaksRisingDragonLaunchStub();
+		void AerialTweaksTryTriggerMoveStub();
+		void AerialTweaksAirTrickStub();
 		void ShootingStarFallTransitionDetour();
 		void ShootingStarRaveAnimDetour();
 		void ShootingStarStartXDetour();
@@ -1961,6 +1970,10 @@ float InterceptingCollisions(byte8* metadataAddr, float radius) {
 
 float AirDragonGravityCalc(uintptr_t playerAddr) {
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
+	float trackedInertia = 0.0f;
+	if (CrimsonAerialTweaks::GetTrackedLaunchInertia(actorData, CrimsonAerialTweaks::AerialMove::DanteRisingDragon, trackedInertia)) {
+		return trackedInertia;
+	}
 	uint8 playerIndex = actorData.newPlayerIndex;
 
 	auto& airCounts = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].airCounts : crimsonPlayer[playerIndex].airCountsClone;
@@ -1970,6 +1983,10 @@ float AirDragonGravityCalc(uintptr_t playerAddr) {
 
 float AirWhirlwindGravityCalc(uintptr_t playerAddr) {
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
+	float trackedInertia = 0.0f;
+	if (CrimsonAerialTweaks::GetTrackedLaunchInertia(actorData, CrimsonAerialTweaks::AerialMove::DanteWhirlwind, trackedInertia)) {
+		return trackedInertia;
+	}
 	uint8 playerIndex = actorData.newPlayerIndex;
 
 	auto& airCounts = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].airCounts : crimsonPlayer[playerIndex].airCountsClone;
@@ -1985,21 +2002,10 @@ bool CheckIfCanExecuteAction(uintptr_t playerAddr, uint32 event) {
 	auto lockOn = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON));
 	auto& gamepad = GetGamepad(actorData.newGamepad);
 	auto tiltDirection = GetRelativeTiltDirection(actorData);
-	auto& animFrameUpper = actorData.newModelData[actorData.activeModelIndexMirror].Motion.timer[1];
 
 	// Here we can block certain actions from being performed.
 
 	if (CrimsonGameplay::IsEcstasyLocked(actorData) || CrimsonShootingStar::IsLocked(actorData)) {
-		return false;
-	}
-
-	if (actorData.lastAction == ACTION_DANTE::BEOWULF_RISING_DRAGON_LAUNCH && actorData.state & STATE::IN_AIR &&
-		actorData.action == ACTION_DANTE::BEOWULF_RISING_DRAGON_LAUNCH && animFrameUpper < 56.0f) {
-		return false;
-	}
-
-	if (actorData.lastAction == ACTION_DANTE::AGNI_RUDRA_WHIRLWIND_LAUNCH && actorData.state & STATE::IN_AIR &&
-		actorData.action == ACTION_DANTE::AGNI_RUDRA_WHIRLWIND_LAUNCH && animFrameUpper < 56.0f) {
 		return false;
 	}
 	
@@ -2437,6 +2443,68 @@ void InitDetours() {
     using namespace Utility;
     g_appBaseAddr = (uintptr_t)appBaseAddr;
     InitShootingStarDetours();
+
+	// dmc3.exe+219C50 - 0F B6 81 A4 3F 00 00 - movzx eax, byte ptr [rcx+3FA4h]
+	static std::unique_ptr<Detour_t> aerialVergilMovesHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x219C50, (uintptr_t)&AerialTweaksVergilMovesControllerStub, 0);
+	if (!aerialVergilMovesHook->Toggle(true)) {
+		Log("Aerial Tweaks: couldn't hook Vergil moves controller");
+	} else {
+		CrimsonAerialTweaks::SetVergilMovesControllerTrampoline((uintptr_t)aerialVergilMovesHook->GetTrampoline());
+	}
+
+	// dmc3.exe+1FB300 - 48 89 5C 24 08 - mov [rsp+08],rbx
+	static std::unique_ptr<Detour_t> aerialTriggerGravityHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1FB300, (uintptr_t)&AerialTweaksTriggerGravityStub, 0);
+	if (!aerialTriggerGravityHook->Toggle(true)) {
+		Log("Aerial Tweaks: couldn't hook TriggerCPlayerGravity");
+	} else {
+		CrimsonAerialTweaks::SetTriggerCPlayerGravityTrampoline((uintptr_t)aerialTriggerGravityHook->GetTrampoline());
+	}
+
+	// ExecuteWhirlwindLaunchMove_sub_1401FFFF0
+	// dmc3.exe+1FFFF0 - 40 53 - push rbx
+	// dmc3.exe+1FFFF2 - 48 83 EC 40 - sub rsp,40h
+	static std::unique_ptr<Detour_t> aerialWhirlwindLaunchHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1FFFF0, (uintptr_t)&AerialTweaksWhirlwindLaunchStub, 0);
+	if (!aerialWhirlwindLaunchHook->Toggle(true)) {
+		Log("Aerial Tweaks: couldn't hook Whirlwind launch entry");
+	} else {
+		CrimsonAerialTweaks::SetWhirlwindLaunchTrampoline((uintptr_t)aerialWhirlwindLaunchHook->GetTrampoline());
+	}
+
+	// ExecuteRisingDragonMove_sub_140202490
+	// dmc3.exe+202490 - 40 53 - push rbx
+	// dmc3.exe+202492 - 48 83 EC 40 - sub rsp,40h
+	static std::unique_ptr<Detour_t> aerialRisingDragonLaunchHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x202490, (uintptr_t)&AerialTweaksRisingDragonLaunchStub, 0);
+	if (!aerialRisingDragonLaunchHook->Toggle(true)) {
+		Log("Aerial Tweaks: couldn't hook Rising Dragon launch entry");
+	} else {
+		CrimsonAerialTweaks::SetRisingDragonLaunchTrampoline((uintptr_t)aerialRisingDragonLaunchHook->GetTrampoline());
+	}
+
+	// CPlTryTriggerMove_sub_1401E6300
+	// dmc3.exe+1E6300 - 48 89 5C 24 08 - mov [rsp+08h],rbx
+	static std::unique_ptr<Detour_t> aerialTryTriggerMoveHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E6300, (uintptr_t)&AerialTweaksTryTriggerMoveStub, 0);
+	if (!aerialTryTriggerMoveHook->Toggle(true)) {
+		Log("Aerial Tweaks: couldn't hook CPlTryTriggerMove candidate");
+	} else {
+		CrimsonAerialTweaks::SetTryTriggerMoveTrampoline((uintptr_t)aerialTryTriggerMoveHook->GetTrampoline());
+	}
+
+	// sub_1401F1EF0
+	// dmc3.exe+1F1EF0 - 40 57 - push rdi
+	// dmc3.exe+1F1EF2 - 48 81 EC 80 00 00 00 - sub rsp,80h
+	static std::unique_ptr<Detour_t> aerialAirTrickHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1F1EF0, (uintptr_t)&AerialTweaksAirTrickStub, 0);
+	aerialAirTrickHook->SetPostHookEnableCallback([](Detour_t* detour) {
+		CrimsonAerialTweaks::SetAirTrickTrampoline((uintptr_t)detour->GetTrampoline());
+	});
+	if (!aerialAirTrickHook->Toggle(true)) {
+		Log("Aerial Tweaks: couldn't hook Air Trick tick (sub_1401F1EF0)");
+	}
 
 	// dmc3.exe+1EC0C6 - E8 45 0A 01 00 - call CPlSetModelEffectMode_sub_1401FCB10 (clear)
 	// dmc3.exe+1ED0A4 - E8 67 FA 00 00 - call CPlSetModelEffectMode_sub_1401FCB10 (fade)
@@ -3057,57 +3125,57 @@ void ArtemisInstantChargeFill(PlayerActorDataDante* actorData) {
 // full-charge volleys, which the game never expected. The shot is refused while a Trickster move is the active event;
 // the trick itself stays free to use right after a shot.
 // CPlTryTriggerMove_sub_1401E6300(actor, record, flag): record+8 is the action the record starts.
-typedef char(__fastcall* CPlTryTriggerMoveFn)(uintptr_t, uint64_t, char);
-static std::unique_ptr<Utility::Detour_t> s_artemisShotCancelBlockHook;
+static bool s_artemisShotCancelBlockEnabled = false;
 
-static char __fastcall ArtemisShotCancelBlockHook(uintptr_t actorAddr, uint64_t record, char flag) {
-	const auto original = s_artemisShotCancelBlockHook->GetTrampoline<CPlTryTriggerMoveFn>();
-
-	if (actorAddr && record) {
-		auto& actorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
-		const uint8 recordAction = *reinterpret_cast<uint8*>(record + 8);
-		const bool artemisShot = recordAction >= ACTION_DANTE::ARTEMIS_NORMAL_SHOT && recordAction <= ACTION_DANTE::ARTEMIS_AIR_MULTI_LOCK_SHOT;
-		if (artemisShot && actorData.character == CHARACTER::DANTE) {
-			const uint32 event = actorData.eventData[0].event;
-			// Sky Star is deliberately not here: a shot right after it is fine.
-			const bool inTrickEvent = event == ACTOR_EVENT::TRICKSTER_AIR_TRICK ||
-			                          event == ACTOR_EVENT::TRICKSTER_GROUND_TRICK;
-			// After shot -> air trick in the air, only one more shot per second (see ArtemisAirLoopGuard).
-			const bool airLoopLocked = CrimsonGameplay::IsArtemisAirShotLocked(reinterpret_cast<byte8*>(actorAddr));
-			if (inTrickEvent || airLoopLocked) {
-				static uint32 logged = 0;
-				if (logged < 100) {
-					logged++;
-					Log("ArtemisShotCancelBlock player %u event %u refused shot %u (air loop lock %u)", actorData.newPlayerIndex, event,
-						recordAction, airLoopLocked);
-				}
-				return 0;
+bool ShouldBlockArtemisShotCandidate(uintptr_t actorAddr, uintptr_t record) {
+	if (!s_artemisShotCancelBlockEnabled || !actorAddr || !record) {
+		return false;
+	}
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
+	const uint8 recordAction = *reinterpret_cast<uint8*>(record + 8);
+	const bool artemisShot = recordAction >= ACTION_DANTE::ARTEMIS_NORMAL_SHOT && recordAction <= ACTION_DANTE::ARTEMIS_AIR_MULTI_LOCK_SHOT;
+	if (artemisShot && actorData.character == CHARACTER::DANTE) {
+		const uint32 event = actorData.eventData[0].event;
+		// Sky Star is deliberately not here: a shot right after it is fine.
+		const bool inTrickEvent = event == ACTOR_EVENT::TRICKSTER_AIR_TRICK ||
+		                          event == ACTOR_EVENT::TRICKSTER_GROUND_TRICK;
+		// After shot -> air trick in the air, only one more shot per second (see ArtemisAirLoopGuard).
+		const bool airLoopLocked = CrimsonGameplay::IsArtemisAirShotLocked(reinterpret_cast<byte8*>(actorAddr));
+		if (inTrickEvent || airLoopLocked) {
+			static uint32 logged = 0;
+			if (logged < 100) {
+				logged++;
+				Log("ArtemisShotCancelBlock player %u event %u refused shot %u (air loop lock %u)", actorData.newPlayerIndex, event,
+					recordAction, airLoopLocked);
 			}
+			return true;
 		}
 	}
+	return false;
+}
 
-	const char result = original(actorAddr, record, flag);
+void ObserveArtemisShotCandidateResult(uintptr_t actorAddr, uintptr_t record, char result) {
+	if (!s_artemisShotCancelBlockEnabled || result != 1 || !actorAddr || !record) {
+		return;
+	}
 
 	// Diagnostic for the "enemy glued to the player" report: which move starts, how close the soft target is, what the lock table holds.
-	if (result == 1 && actorAddr && record) {
-		const uint8 recordAction = *reinterpret_cast<uint8*>(record + 8);
-		if (recordAction >= ACTION_DANTE::ARTEMIS_NORMAL_SHOT && recordAction <= ACTION_DANTE::ARTEMIS_ACID_RAIN) {
-			static uint32 logged = 0;
-			if (logged < 200) {
-				logged++;
-				auto& actorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
-				const float* self = reinterpret_cast<const float*>(actorAddr + 0x80);
-				const float* soft = reinterpret_cast<const float*>(actorAddr + 0x6300);
-				const float dx = soft[0] - self[0], dy = soft[1] - self[1], dz = soft[2] - self[2];
-				auto* lockOn = reinterpret_cast<uint8*>(actorAddr) + 0x41C0;
-				Log("ArtemisMoveStart player %u record %u action %u event %u soft %u softDist %.0f locks %u candidates %u", actorData.newPlayerIndex,
-					recordAction, actorData.action, actorData.eventData[0].event, *reinterpret_cast<uint8*>(actorAddr + 0x6229),
-					sqrtf(dx * dx + dy * dy + dz * dz), reinterpret_cast<uint32(__fastcall*)(uint8*)>(appBaseAddr + 0x1BA690)(lockOn),
-					*reinterpret_cast<uint32*>(lockOn + 0x2048));
-			}
+	const uint8 recordAction = *reinterpret_cast<uint8*>(record + 8);
+	if (recordAction >= ACTION_DANTE::ARTEMIS_NORMAL_SHOT && recordAction <= ACTION_DANTE::ARTEMIS_ACID_RAIN) {
+		static uint32 logged = 0;
+		if (logged < 200) {
+			logged++;
+			auto& actorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
+			const float* self = reinterpret_cast<const float*>(actorAddr + 0x80);
+			const float* soft = reinterpret_cast<const float*>(actorAddr + 0x6300);
+			const float dx = soft[0] - self[0], dy = soft[1] - self[1], dz = soft[2] - self[2];
+			auto* lockOn = reinterpret_cast<uint8*>(actorAddr) + 0x41C0;
+			Log("ArtemisMoveStart player %u record %u action %u event %u soft %u softDist %.0f locks %u candidates %u", actorData.newPlayerIndex,
+				recordAction, actorData.action, actorData.eventData[0].event, *reinterpret_cast<uint8*>(actorAddr + 0x6229),
+				sqrtf(dx * dx + dy * dy + dz * dz), reinterpret_cast<uint32(__fastcall*)(uint8*)>(appBaseAddr + 0x1BA690)(lockOn),
+				*reinterpret_cast<uint32*>(lockOn + 0x2048));
 		}
 	}
-	return result;
 }
 
 // The air shot's fire branch (volley + hover lift) runs again every frame when the game's "already fired" byte keeps getting
@@ -3345,11 +3413,7 @@ void ToggleArtemisInstantFullCharge(bool enable) {
 	}
 	s_artemisMissileHitHook->Toggle(enable);
 
-	if (!s_artemisShotCancelBlockHook) {
-		s_artemisShotCancelBlockHook = std::make_unique<Detour_t>(
-			(uintptr_t)appBaseAddr + 0x1E6300, &ArtemisShotCancelBlockHook, 0, "CPlTryTriggerMove_sub_1401E6300");
-	}
-	s_artemisShotCancelBlockHook->Toggle(enable);
+	s_artemisShotCancelBlockEnabled = enable;
 
 	// CPlArtemisShotGround_sub_1402068D0, after the move's own single lock acquire
 	// dmc3.exe+206AA8 - 48 8D 8B C0410000 - lea rcx,[rbx+000041C0]

@@ -13,6 +13,7 @@
 #include "CrimsonFX.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonShootingStar.hpp"
+#include "CrimsonAerialTweaks.hpp"
 #include "CrimsonYamato.hpp"
 #include "Internal.hpp"
 #include "Memory.hpp"
@@ -5145,10 +5146,12 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
     CrimsonGameplay::UpdateCrimsonPlayerData();
     CrimsonGameplay::EcstasyLockController(actorBaseAddr);
     CrimsonShootingStar::Update(actorBaseAddr);
+    CrimsonAerialTweaks::Update(actorBaseAddr);
     if (actorData.character == CHARACTER::VERGIL && actorData.cloneActorBaseAddr) {
         // Mirage clone never comes through here on its own
         CrimsonAnimation::Update(actorData.cloneActorBaseAddr);
         CrimsonShootingStar::Update(actorData.cloneActorBaseAddr);
+        CrimsonAerialTweaks::Update(actorData.cloneActorBaseAddr);
     }
     CrimsonPatches::DisableHeightRestriction(activeCrimsonGameplay.Gameplay.General.disableHeightRestriction);
     CrimsonPatches::ImprovedBufferedReversals(activeCrimsonGameplay.Gameplay.General.improvedBufferedReversals);
@@ -5165,7 +5168,6 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
     CrimsonGameplay::VergilRisingStar(actorBaseAddr);
     CrimsonGameplay::VergilYamatoHighTime(actorBaseAddr);
 	CrimsonGameplay::VergilJudgementCutRework(actorBaseAddr);
-    CrimsonGameplay::VergilAirRisingSun(actorBaseAddr);
     CrimsonGameplay::VergilDownertia(actorBaseAddr);
     CrimsonGameplay::VergilRoundTripDuration(actorBaseAddr);
     CrimsonGameplay::LastEventStateQueue(actorBaseAddr);
@@ -11128,8 +11130,11 @@ void SetAction(byte8* actorBaseAddr) {
         }
 
 
+        const auto selectedAerialMove = CrimsonAerialTweaks::GetSelectedAerialMove(actorData);
+
 		// Swap Beowulf The Hammer and Volcano Inputs if Air Tornado is enabled
-        if (activeCrimsonGameplay.Gameplay.Dante.swapHammerVocalnoInputs && (activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES])) {
+        if (selectedAerialMove != CrimsonAerialTweaks::AerialMove::DanteTornado &&
+            activeCrimsonGameplay.Gameplay.Dante.swapHammerVocalnoInputs && (activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES])) {
 			if ((actorData.action == BEOWULF_THE_HAMMER) && lockOn && (actorData.buttons[0] & GetBinding(BINDING::STYLE_ACTION)) &&
 				(tiltDirection == TILT_DIRECTION::DOWN)) {
 
@@ -11143,55 +11148,35 @@ void SetAction(byte8* actorBaseAddr) {
 			}
 		}
 
-
         // Air Tornado  // Taking Swap Logic in mind
-        if ((actorData.action == BEOWULF_THE_HAMMER) && (actorData.style == STYLE::SWORDMASTER) &&
-            activeCrimsonGameplay.Gameplay.General.extramoves && 
-            ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES] &&
-            ExpConfig::missionExpDataDante.styleLevels[STYLE::SWORDMASTER] >= 2 &&
-            actorData.buttons[0] & GetBinding(BINDING::STYLE_ACTION) &&
-            airCounts.airTornado < 1) {
-
-			auto tiltDirectionExclusion = (activeCrimsonGameplay.Gameplay.Dante.swapHammerVocalnoInputs) ? TILT_DIRECTION::UP : TILT_DIRECTION::DOWN;
-
-            if ((lockOn && tiltDirection != tiltDirectionExclusion) || !lockOn) {
-
-                actorData.action = BEOWULF_TORNADO;
-                airCounts.airTornado++;
-                inAirTornado = true;
-                CrimsonPatches::ToggleKillTornadoCCEffects(true);
-            }
-		}
+        if (selectedAerialMove == CrimsonAerialTweaks::AerialMove::DanteTornado) {
+            actorData.action = BEOWULF_TORNADO;
+            CrimsonAerialTweaks::MarkSelectedAerialMoveApplied(actorData, CrimsonAerialTweaks::AerialMove::DanteTornado);
+            CrimsonAerialTweaks::MarkPending(actorData, CrimsonAerialTweaks::AerialMove::DanteTornado, BEOWULF_TORNADO);
+            inAirTornado = true;
+            CrimsonPatches::ToggleKillTornadoCCEffects(true);
+        }
 		else if (actorData.action != BEOWULF_TORNADO) {
             inAirTornado = false;
             CrimsonPatches::ToggleKillTornadoCCEffects(false);
         }
 
 		// Air Dragon
-		if ((actorData.action == BEOWULF_KILLER_BEE || actorData.action == BEOWULF_RISING_DRAGON_LAUNCH) && actorData.state & STATE::IN_AIR &&
-			actorData.buttons[0] & GetBinding(BINDING::MELEE_ATTACK) &&
-			activeCrimsonGameplay.Gameplay.General.extramoves &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::BEOWULF_RISING_DRAGON_AIR]) {
-
-            // Prevent two consecutive Launches in quick succession executing from near the ground
-            /*if (actorData.lastAction == BEOWULF_RISING_DRAGON_LAUNCH && actorData.state & STATE::IN_AIR) {
-                return;
-            }*/
-
-			if ((lockOn && tiltDirection == TILT_DIRECTION::DOWN)) {
-				actorData.action = BEOWULF_RISING_DRAGON_LAUNCH;
-				airCounts.airRisingSunLaunch++;
-			}
+		if (selectedAerialMove == CrimsonAerialTweaks::AerialMove::DanteRisingDragon) {
+            actorData.action = BEOWULF_RISING_DRAGON_LAUNCH;
+            CrimsonAerialTweaks::MarkSelectedAerialMoveApplied(actorData, CrimsonAerialTweaks::AerialMove::DanteRisingDragon);
+            if (CrimsonAerialTweaks::MarkPending(actorData, CrimsonAerialTweaks::AerialMove::DanteRisingDragon, BEOWULF_RISING_DRAGON_LAUNCH)) {
+                CrimsonAerialTweaks::IncrementSaturating(airCounts.airRisingSunLaunch);
+            }
 		}
 
         // Air Agni & Rudra Whirlwind
-		if ((actorData.action == AGNI_RUDRA_AERIAL_CROSS) &&
-			actorData.buttons[0] & GetBinding(BINDING::MELEE_ATTACK) &&
-			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::AGNI_RUDRA_WHIRLWIND_AIR]) {
-			if ((lockOn && tiltDirection == TILT_DIRECTION::DOWN)) {
-				actorData.action = AGNI_RUDRA_WHIRLWIND_LAUNCH;
-				airCounts.airAgniRudraWhirlwind++;
-			}
+		if (selectedAerialMove == CrimsonAerialTweaks::AerialMove::DanteWhirlwind) {
+                actorData.action = AGNI_RUDRA_WHIRLWIND_LAUNCH;
+                CrimsonAerialTweaks::MarkSelectedAerialMoveApplied(actorData, CrimsonAerialTweaks::AerialMove::DanteWhirlwind);
+                if (CrimsonAerialTweaks::MarkPending(actorData, CrimsonAerialTweaks::AerialMove::DanteWhirlwind, AGNI_RUDRA_WHIRLWIND_LAUNCH)) {
+                    CrimsonAerialTweaks::IncrementSaturating(airCounts.airAgniRudraWhirlwind);
+                }
 		}
 
         // Part of SkyDanceTweaks
@@ -11217,44 +11202,52 @@ void SetAction(byte8* actorBaseAddr) {
     case CHARACTER::VERGIL: {
         using namespace ACTION_VERGIL;
 
+        const auto selectedAerialMove = CrimsonAerialTweaks::GetSelectedAerialMove(actorData);
+
+        if (selectedAerialMove == CrimsonAerialTweaks::AerialMove::VergilRisingSun) {
+            auto& vergilMoves = (entityIndex == 0) ? crimsonPlayer[playerIndex].vergilMoves :
+                crimsonPlayer[playerIndex].vergilMovesClone;
+            actorData.action = BEOWULF_RISING_SUN;
+            vergilMoves.startingRisingSunFromGround = false;
+            vergilMoves.storedRisingSunPosY = actorData.position.y;
+            CrimsonAerialTweaks::MarkSelectedAerialMoveApplied(actorData, CrimsonAerialTweaks::AerialMove::VergilRisingSun);
+            if (CrimsonAerialTweaks::MarkPending(actorData, CrimsonAerialTweaks::AerialMove::VergilRisingSun, BEOWULF_RISING_SUN)) {
+                CrimsonAerialTweaks::IncrementSaturating(actorData.newAirRisingSunCount);
+            }
+        }
+
         // AIR LUNAR PHASE
-        if (activeCrimsonGameplay.Gameplay.General.extramoves && 
-            ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_AIR] && (actorData.action == BEOWULF_STARFALL_LEVEL_2 ||
-            actorData.action == BEOWULF_STARFALL_LEVEL_1) 
-            && lockOn && (tiltDirection == TILT_DIRECTION::UP) && airCounts.airLunarPhase < 1) {
+        if (selectedAerialMove == CrimsonAerialTweaks::AerialMove::VergilLunarPhase) {
+            const uint8 targetAction = ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2]
+                ? BEOWULF_LUNAR_PHASE_LEVEL_2
+                : BEOWULF_LUNAR_PHASE_LEVEL_1;
+            const bool groundChain = CrimsonAerialTweaks::IsSelectedAerialGroundChain(actorData);
+            actorData.action = targetAction;
+            CrimsonAerialTweaks::MarkSelectedAerialMoveApplied(actorData, CrimsonAerialTweaks::AerialMove::VergilLunarPhase);
 
-            CrimsonGameplay::StoreAirCountsVergil(actorData);
+            if (groundChain) {
+                inAirLunarPhase = false;
+            } else {
+                CrimsonAerialTweaks::MarkPending(actorData, CrimsonAerialTweaks::AerialMove::VergilLunarPhase, targetAction);
 
-            if (ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::BEOWULF_LUNAR_PHASE_LEVEL_2]) {
-				actorData.action = BEOWULF_LUNAR_PHASE_LEVEL_2;
+                CrimsonGameplay::StoreAirCountsVergil(actorData);
+
+                // For some god-forsaken reason this was cancelling Vergil's Trick Air Counts so this prevents it from happening
+                std::thread darkslayerCountsTracker(CrimsonGameplay::AirCancelCountsTrackerVergil, actorBaseAddr);
+                darkslayerCountsTracker.detach();
+
+                inAirLunarPhase = true;
             }
-            else {
-				actorData.action = BEOWULF_LUNAR_PHASE_LEVEL_1;
-            }
-
-            // For some god-forsaken reason this was cancelling Vergil's Trick Air Counts so this prevents it from happening
-			std::thread darkslayerCountsTracker(CrimsonGameplay::AirCancelCountsTrackerVergil, actorBaseAddr);
-            darkslayerCountsTracker.detach();
-
-			inAirLunarPhase = true;
-			airCounts.airLunarPhase++;
-        } 
-		else {
-			inAirLunarPhase = false;
-		}
+        }
+        else if (actorData.action != BEOWULF_LUNAR_PHASE_LEVEL_1 && actorData.action != BEOWULF_LUNAR_PHASE_LEVEL_2) {
+            inAirLunarPhase = false;
+        }
 		
         // FORCE EDGE AIR STINGER
-		if (activeCrimsonGameplay.Gameplay.General.extramoves && 
-            ExpConfig::missionExpDataVergil.unlocks[UNLOCK_VERGIL::YAMATO_FORCE_EDGE_STINGER_AIR] &&
-                   (actorData.state & STATE::IN_AIR) &&
-                   (actorData.newAirStingerCount < activeConfig.YamatoForceEdge.airStingerCount[index]) && lockOn &&
-                   (tiltDirection == TILT_DIRECTION::UP) &&
-			       (actorData.action == YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_1 ||
-				        actorData.action == YAMATO_FORCE_EDGE_HELM_BREAKER_LEVEL_2)) {
-
+        if (selectedAerialMove == CrimsonAerialTweaks::AerialMove::VergilAirStinger) {
             actorData.action = YAMATO_FORCE_EDGE_STINGER_LEVEL_2;
-
-            actorData.newAirStingerCount++;
+            CrimsonAerialTweaks::MarkSelectedAerialMoveApplied(actorData, CrimsonAerialTweaks::AerialMove::VergilAirStinger);
+            CrimsonAerialTweaks::MarkPending(actorData, CrimsonAerialTweaks::AerialMove::VergilAirStinger, YAMATO_FORCE_EDGE_STINGER_LEVEL_2);
         } 
         // ROUND TRIP TWEAKS
         else if (activeCrimsonGameplay.Gameplay.Vergil.roundTripTweaks &&

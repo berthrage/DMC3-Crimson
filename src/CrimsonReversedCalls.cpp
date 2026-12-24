@@ -162,6 +162,10 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x1E8470, bool, uintptr_t, float)(playerActorAddr, yInertia);
 	}
 
+	bool FloorRaycast_sub_14005E370(uintptr_t stageColl, vec4* rayStart, vec4* outHit, void* scratch, int mode) {
+		return GAME_CALL_SAFE(0x5E370, bool, uintptr_t, vec4*, vec4*, void*, int)(stageColl, rayStart, outHit, scratch, mode);
+	}
+
 	uintptr_t LandCPlayer_sub_1401E04A0(uintptr_t playerActorAddr) {
 		return GAME_CALL_SAFE(0x1E04A0, uintptr_t, uintptr_t)(playerActorAddr);
 	}

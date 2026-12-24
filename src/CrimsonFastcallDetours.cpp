@@ -21,6 +21,7 @@
 #include "CrimsonAnimation.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonShootingStar.hpp"
+#include "CrimsonAerialTweaks.hpp"
 #include "CrimsonYamato.hpp"
 #include "CrimsonGUI.hpp"
 #include "SoundRelocations.hpp"
@@ -243,6 +244,7 @@ namespace CrimsonFastcallDetours{
 	 const auto actorBaseAddr = actorAddr60 ? actorAddr60 - 0x60 : 0;
 	 auto* actorAddr = reinterpret_cast<byte8*>(actorBaseAddr);
 	 auto* playerActor = FindDamagePlayer(actorAddr);
+	 if (playerActor) CrimsonAerialTweaks::OnTornadoHit(*playerActor, CDamageCalcAddr);
 	 bool modified = false;
 	 DamageData newDmgData = *dmgData; // copy of the original DmgData pointer so we can modify it without affecting the original struct's parameters
 	 const bool shootingStarShl = CrimsonShootingStar::IsTrackedShlAddress(actorBaseAddr);
@@ -752,7 +754,15 @@ namespace CrimsonFastcallDetours{
      if (CrimsonDarkslayer::Dispatch(actorBaseAddr, movePart)) {
          return;
      }
+     // Native air move cases, Tornado included, only run on part 1.
+     const bool aerialPart = movePart == 1;
+     if (aerialPart) {
+         CrimsonAerialTweaks::PrepareMovesController(actorBaseAddr);
+     }
      trampoline(actorBaseAddr, movePart, a3);
+     if (aerialPart) {
+         CrimsonAerialTweaks::FinishMovesController(actorBaseAddr);
+     }
      CrimsonDarkslayer::AfterMovesController(actorBaseAddr, movePart);
  }
 
@@ -782,7 +792,11 @@ namespace CrimsonFastcallDetours{
 
      // Masking the action so CPlTriggerMoves doesn't treat us as Rave 1 and chain into Rave 2.
      uint8 masked = CrimsonShootingStar::BeginTriggerMoves(actorBaseAddr);
+     auto aerialScope = CrimsonAerialTweaks::BeginTriggerMoves(actorBaseAddr);
+     CrimsonAerialTweaks::BeginRepeatInput(actorBaseAddr);
      uint8 result = CrimsonDarkslayer::TriggerMoves(actorBaseAddr, trampoline);
+     CrimsonAerialTweaks::EndRepeatInput(actorBaseAddr);
+     CrimsonAerialTweaks::EndTriggerMoves(actorBaseAddr, aerialScope);
      CrimsonShootingStar::EndTriggerMoves(actorBaseAddr, masked, result);
      return result;
  }

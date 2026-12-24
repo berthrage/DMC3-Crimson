@@ -18,9 +18,9 @@ AdjustAirWhirlwindLaunchHeightDetour PROC
     PushAllRegs
     PushAllXmmExcept xmm2
     mov rcx, rbx
-    sub rsp, 28h ; Reserving shadow-space for the call
+    sub rsp, 20h ; Native frame already aligned
     call qword ptr [g_AdjustAirWhirlwindLaunchHeightCheckCall]
-    add rsp, 28h
+    add rsp, 20h
     movss xmm2, xmm0
     PopAllXmmExcept xmm2
     PopAllRegs

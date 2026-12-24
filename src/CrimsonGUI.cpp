@@ -23,6 +23,7 @@
 #include "CrimsonTitleScreen.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonShootingStar.hpp"
+#include "CrimsonAerialTweaks.hpp"
 #include "CrimsonCollisionDebug.hpp"
 #include "CrimsonUtil.hpp"
 #include "CrimsonFileHandling.hpp"
@@ -7155,6 +7156,7 @@ bool showSoundWindow = false;
 bool showDarkslayerAerialCleaveWindow = false;
 bool showDarkslayerDimensionSlashWindow = false;
 bool showShootingStarWindow = false;
+bool showDanteAerialTweaksWindow = false;
 bool showVergilAerialTweaksWindow = false;
 bool showEcstasyWindow = false;
 
@@ -8391,6 +8393,7 @@ void DebugSection() {
 				showBossHUD2Window = true;
 			}
 
+			/*
 			ImGui::TableNextColumn();
 			if (GUI_Button("Darkslayer Dimension Slash")) {
 				showDarkslayerDimensionSlashWindow = true;
@@ -8402,6 +8405,11 @@ void DebugSection() {
 			}
 
 			ImGui::TableNextColumn();
+			if (GUI_Button("Dante Aerial Tweaks")) {
+				showDanteAerialTweaksWindow = true;
+			}
+
+			ImGui::TableNextColumn();
 			if (GUI_Button("Vergil Aerial Tweaks")) {
 				showVergilAerialTweaksWindow = true;
 			}
@@ -8410,6 +8418,7 @@ void DebugSection() {
 			if (GUI_Button("Ecstasy")) {
 				showEcstasyWindow = true;
 			}
+			*/
 
 			// ImGui::TableNextColumn();
 			// if (GUI_Button("Revive Tuning")) {
@@ -8444,6 +8453,7 @@ void DebugSection() {
 			showDarkslayerAerialCleaveWindow = false;
 			showDarkslayerDimensionSlashWindow = false;
 			showShootingStarWindow = false;
+			showDanteAerialTweaksWindow = false;
 			showVergilAerialTweaksWindow = false;
 			showEcstasyWindow = false;
 			CrimsonMouseMenu::g_showMenuRectsWindow = false;
@@ -18825,11 +18835,15 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	if (showDarkslayerAerialCleaveWindow && activeCrimsonGameplay.Debug.debugTools) {
 		// CrimsonDarkslayer::AerialCleaveDebugWindow(showDarkslayerAerialCleaveWindow);
 	}
+	/*
 	if (showDarkslayerDimensionSlashWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonDarkslayer::DimensionSlashDebugWindow(showDarkslayerDimensionSlashWindow);
 	}
 	if (showShootingStarWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonShootingStar::DebugWindow(showShootingStarWindow);
+	}
+	if (showDanteAerialTweaksWindow && activeCrimsonGameplay.Debug.debugTools) {
+		CrimsonAerialTweaks::DrawDanteDebugWindow(showDanteAerialTweaksWindow);
 	}
 	if (showVergilAerialTweaksWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonGameplay::VergilAerialTweaksWindow(showVergilAerialTweaksWindow);
@@ -18837,6 +18851,7 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 	if (showEcstasyWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonGameplay::EcstasyDebugWindow(showEcstasyWindow);
 	}
+	*/
 
 	if (showSplitscreenHudWindow) {
 		CrimsonSplitscreen::HudTuningWindow(&showSplitscreenHudWindow);

@@ -8,6 +8,7 @@
 
 #include "Core/DebugSwitch.hpp"
 #include "CrimsonConfigGameplay.hpp"
+#include "CrimsonAerialTweaks.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonFX.hpp"
 #include "CrimsonDetours.hpp"
@@ -73,6 +74,7 @@ void ClearActorData() {
     LogFunction();
 
     CrimsonDarkslayer::OnActorsCleared();
+    CrimsonAerialTweaks::OnActorsCleared();
     CrimsonVibration::OnActorsCleared();
     CrimsonRevive::OnActorsCleared();
     CrimsonGameplay::OnJdcActorsCleared();

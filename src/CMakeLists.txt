@@ -95,6 +95,7 @@ set(MASM_SRC
     masm/KillWeaponMotionState.asm
     masm/KillWeaponMotionEffect.asm
     masm/ShootingStar.asm
+    masm/AerialTweaks.asm
     masm/AirTauntRoseSwingDetours.asm
     masm/FixNevanShlPlayerSpawn.asm
     masm/ScreenShakeDetours.asm
@@ -260,6 +261,8 @@ file(GLOB MAIN_SRC
     CrimsonDarkslayer.hpp
     CrimsonShootingStar.cpp
     CrimsonShootingStar.hpp
+    CrimsonAerialTweaks.cpp
+    CrimsonAerialTweaks.hpp
     CrimsonButtonPrompts.cpp
     CrimsonButtonPrompts.hpp
     CrimsonTitleScreen.cpp

@@ -60,6 +60,8 @@ namespace CrimsonReversedCalls {
 	extern void ApplyNewYInertiaCPl_sub_1401FD110(uintptr_t playerActorAddr, int index, float newYinertia, float newYInertiaMult);
 	extern void ApplyNewXInertiaCPl_sub_1401FD050(uintptr_t playerActorAddr, float newXInertia, float newXInertiaMult);
 	extern bool IsCPlGrounded_sub_1401E8470(uintptr_t playerActorAddr, float yInertia);
+	// Floor raycast used by IsCPlGrounded_sub_1401E8470, outHit.y is the floor height
+	extern bool FloorRaycast_sub_14005E370(uintptr_t stageColl, vec4* rayStart, vec4* outHit, void* scratch, int mode);
 	extern uintptr_t LandCPlayer_sub_1401E04A0(uintptr_t playerActorAddr);
 	extern uintptr_t CPlFetchBoneMatrix_sub_1401FAA90(uintptr_t playerActorAddr, int boneIndex);
 	extern uint32 CPlGetActiveModelIndex_sub_1401FAA50(uintptr_t playerActorAddr);
