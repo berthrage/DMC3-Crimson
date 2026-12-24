@@ -42,6 +42,8 @@ void DanteHUD2SplitTuningWindow(bool* open);
 bool DanteHUD2PlayerTagPlacement(int player, float& x, float& y, float& scale);
 // World-space bar and out-of-view icon of a player; one copy per splitscreen view when split.
 void WorldSpacePlayerIcons(const PlayerActorData& actorData, const char* label);
+// World-space revive arrows plus prompt text until the first hit revive (Gold Orbs don't count), one copy per splitscreen view.
+void RenderRevivePrompts();
 Texture2DD3D11 *getCrimsonGradient();
 Texture2DD3D11 *getRedOrbTexture();
 

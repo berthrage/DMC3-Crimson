@@ -67,6 +67,7 @@
 #include "CrimsonFX.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonSplitscreen.hpp"
+#include "images/hittorevive.hpp"
 #include "DebugDrawDX11.hpp"
 #define DEBUG_DRAW_EXPLICIT_CONTEXT
 #include "debug_draw.hpp"
@@ -294,6 +295,7 @@ static Texture2DD3D11* mirageGaugeDpadTexture{ nullptr };
 static Texture2DD3D11* mirageGaugeDpadActiveTexture{ nullptr };
 
 static Texture2DD3D11* crimsonTitleGradient{ nullptr };
+static Texture2DD3D11* s_hitToReviveTexture{ nullptr };
 
 void InitRedOrbTexture(ID3D11Device* pd3dDevice) {
 	//RedOrbTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "RedorbVanilla3.png").c_str(), pd3dDevice);
@@ -2782,10 +2784,7 @@ void LockOnWindows() {
 		CrimsonGameplay::GetLockedOnEnemyHitPoints(actorData, lockedEnemy);
 		float maxHealth = crimsonPlayer[playerIndex].lockedOnEnemyMaxHP;
 		float healthFraction = maxHealth > 0.0f ? crimsonPlayer[playerIndex].lockedOnEnemyHP / maxHealth : 0.0f;
-		float ringFill = healthFraction;
-		if (corpse) {
-			ringFill = CrimsonRevive::GetDisplayedProgress(corpse->newPlayerIndex).value_or(0.0f);
-		}
+		const float ringFill = corpse ? 1.0f : healthFraction;
 
 		const float fadeInDuration = 0.25f;
 		const float fadeOutDuration = 0.25f;
@@ -2803,14 +2802,11 @@ void LockOnWindows() {
 
 		if (lockOnFade[playerIndex].alpha > 0.01f) {
 			const bool spriteRing = LockOnTexture->IsValid();
-			const bool reverseFill = corpse != nullptr;
 			bool ringDrawn = false;
-			const bool drawMainRing = !reverseFill || ringFill > 0.0f;
 
-			if (drawMainRing && ringEffect && D3D11::deviceContext) {
+			if (ringEffect && D3D11::deviceContext) {
 				const LockOnHudDebug& d = HUD_LockOnDebug();
-				// A corpse always cuts the effect with the reverse code pie, so the effect itself stays full.
-				const bool codePie = reverseFill || d.ringEffectCodePie;
+				const bool codePie = d.ringEffectCodePie;
 				const float effectFill = codePie ? 1.0f : ringFill;
 				const float pieFill = codePie ? ringFill : 1.0f;
 				const glm::vec3 ringColor(poppedColor.x, poppedColor.y, poppedColor.z);
@@ -2832,15 +2828,14 @@ void LockOnWindows() {
 						ImVec2(textureWidth * drawScale, textureHeight * drawScale),
 						lockOnAngle[playerIndex],
 						ImColor(tint.x * fade, tint.y * fade, tint.z * fade, fade),
-						pieFill,
-						reverseFill
+						pieFill
 					);
 					drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 					ringDrawn = true;
 				}
 			}
 
-			if (drawMainRing && !ringDrawn) {
+			if (!ringDrawn) {
 				if (spriteRing) {
 					DrawRotatedImagePie(
 						LockOnTexture->GetTexture(),
@@ -2848,8 +2843,7 @@ void LockOnWindows() {
 						ImVec2(textureWidth, textureHeight),
 						lockOnAngle[playerIndex],
 						colorWithAlpha,
-						ringFill,
-						reverseFill
+						ringFill
 					);
 				} else {
 					ImGui::GetWindowDrawList()->AddRectFilled(texturePos, ImVec2(texturePos.x + textureWidth, texturePos.y + textureHeight), ImColor(1.0f, 1.0f, 1.0f, alpha));
@@ -2876,7 +2870,7 @@ void LockOnWindows() {
 			}
 
 			DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight), lockOnAngle[playerIndex],
-				ringFill, poppedColor, HUD_LockOnDebug().mainLintWhiteness, reverseFill);
+				ringFill, poppedColor, HUD_LockOnDebug().mainLintWhiteness, corpse != nullptr);
 		}
 
 		PopSplitscreenViewClip(viewClipped);
@@ -5232,6 +5226,91 @@ void WorldSpacePlayerIcons(const PlayerActorData& actorData, const char* label) 
 	}
 }
 
+// World-space revive arrows, one per splitscreen view. Prompt text shows on every revivable corpse except the
+// downed player's own split view, until a hit revive succeeds; Gold Orbs don't count.
+void RenderRevivePrompts() {
+	if (!InGame() || InCutscene() || InCredits() || g_inGameCutscene || g_inCredits || !CrimsonGameplay::IsMultiplayerDeathRules()) {
+		return;
+	}
+
+	const bool showPromptText = CrimsonRevive::ShouldShowPromptText();
+	const int viewCount = CrimsonSplitscreen::ViewCount();
+	const bool split = viewCount >= 2;
+	const int firstViewer = split ? 0 : -1;
+	const int endViewer = split ? viewCount : 0;
+
+	const float time = static_cast<float>(ImGui::GetTime());
+	const float wave = std::sin(time * (2.0f * 3.14159265358979323846f / 1.6f));
+
+	ImDrawList* drawList = ImGui::GetForegroundDrawList();
+	if (!drawList) {
+		return;
+	}
+
+	for (int viewer = firstViewer; viewer < endViewer; ++viewer) {
+		const WorldHudView view = MakeWorldHudView(viewer);
+		if (viewer >= 0 && (view.viewer != viewer || !CrimsonSplitscreen::CameraCopy(viewer))) {
+			continue;
+		}
+
+		const float scale = CrimsonGUI::scaleFactorY * view.scale;
+		if (!(scale > 0.0f)) {
+			continue;
+		}
+
+		drawList->PushClipRect(ImVec2(view.minX, view.minY), ImVec2(view.maxX, view.maxY), true);
+		for (uint8 playerIndex = 0; playerIndex < PLAYER_COUNT; ++playerIndex) {
+			PlayerActorData* actor = CrimsonRevive::GetActiveMainActor(playerIndex);
+			if (!actor || !CrimsonRevive::IsTarget(actor)) {
+				continue;
+			}
+
+			const float worldPos[3] = { actor->position.x, actor->position.y + 115.0f, actor->position.z };
+			const SimpleVec3 screen = viewer >= 0
+				? debug_draw_world_to_screen_for_player(worldPos, 1.0f, viewer)
+				: debug_draw_world_to_screen(worldPos, 1.0f);
+			if (!(screen.z > 0.0f)) {
+				continue;
+			}
+
+			const float brightness = 0.88f + 0.12f * wave;
+			const ImU32 arrowTint = IM_COL32(
+				static_cast<int>(brightness * 255.0f + 0.5f),
+				static_cast<int>(brightness * 255.0f + 0.5f),
+				static_cast<int>(brightness * 255.0f + 0.5f),
+				255);
+			const float arrowWidth = 40.0f * scale;
+			const bool arrowReady = s_hitToReviveTexture && s_hitToReviveTexture->IsValid();
+			const float arrowAspect = arrowReady
+				? static_cast<float>(s_hitToReviveTexture->GetHeight()) / static_cast<float>(s_hitToReviveTexture->GetWidth())
+				: 0.75f;
+			const float arrowHeight = arrowWidth * arrowAspect;
+			const float arrowTipY = screen.y + wave * 4.0f * scale;
+			const float arrowTop = arrowTipY - arrowHeight;
+
+			if (arrowReady) {
+				drawList->AddImage(s_hitToReviveTexture->GetTexture(),
+					ImVec2(screen.x - arrowWidth * 0.5f, arrowTop),
+					ImVec2(screen.x + arrowWidth * 0.5f, arrowTipY),
+					ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), arrowTint);
+			}
+
+			ImFont* font = UI::g_ImGuiFont_Benguiat256;
+			if (font && viewer != playerIndex && showPromptText) {
+				constexpr const char* kPrompt = "HIT TO REVIVE";
+				const float fontSize = 21.0f * scale;
+				const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, kPrompt);
+				const ImVec2 textPos(screen.x - textSize.x * 0.5f, arrowTop - 4.0f * scale - textSize.y);
+				const float shadowOffset = 2.0f * scale;
+				drawList->AddText(font, fontSize, ImVec2(textPos.x + shadowOffset, textPos.y + shadowOffset),
+					IM_COL32(0, 0, 0, 180), kPrompt);
+				drawList->AddText(font, fontSize, textPos, IM_COL32(255, 255, 255, 255), kPrompt);
+			}
+		}
+		drawList->PopClipRect();
+	}
+}
+
 #pragma endregion
 
 
@@ -5245,6 +5324,10 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 	InitStyleGlassTextures(pd3dDevice);
 	InitMirageGaugeTextures(pd3dDevice);
 	InitGradientTextures(pd3dDevice);
+	s_hitToReviveTexture = new Texture2DD3D11(kHitToRevivePng, kHitToRevivePngSize, pd3dDevice);
+	if (!s_hitToReviveTexture->IsValid()) {
+		Log("CrimsonHUD: revive marker texture failed to load: %s", s_hitToReviveTexture->GetLastError().c_str());
+	}
 	CrimsonMultiplayerBars::InitTextures(pd3dDevice);
 }
 

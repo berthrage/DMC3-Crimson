@@ -14,6 +14,8 @@ PlayerActorData* GetActiveMainActor(uint8 playerIndex);
 std::optional<float> GetDisplayedProgress(uint8 playerIndex);
 
 bool IsTarget(const PlayerActorData* actor);
+// True until a hit revive succeeds; Gold Orbs don't count.
+bool ShouldShowPromptText();
 // True if the hit added revive progress.
 bool OnHit(PlayerActorData& target, const PlayerActorData& attacker, float baseDamage);
 bool TryEnemyStep(PlayerActorData& actor);

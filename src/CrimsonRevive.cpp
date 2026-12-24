@@ -30,25 +30,28 @@ constexpr std::array<float, STYLE_RANK::COUNT> kDefaultRankMultipliers = {
     0.55f, 0.65f, 0.80f, 1.00f, 1.30f, 1.75f, 2.45f, 3.50f,
 };
 
+enum class ReviveRequest { None, External, Hit };
+
 struct ReviveSlot {
     PlayerActorData* actor = nullptr;
     float progress = 0.0f;
     float targetProgress = 0.0f;
     bool visible = false;
-    bool reviveRequested = false;
+    ReviveRequest reviveRequest = ReviveRequest::None;
     bool completionPending = false;
 };
 
 ReviveSlot s_slots[PLAYER_COUNT];
 std::array<float, STYLE_RANK::COUNT> s_rankMultipliers = kDefaultRankMultipliers;
 double s_lastUpdateTime = -1.0;
+bool s_hasCompletedHitRevive = false;
 
 void ResetSlot(ReviveSlot& slot) {
     slot = {};
 }
 
 bool HasPendingOrRequestedRevive(const ReviveSlot& slot) {
-    return slot.reviveRequested || slot.completionPending;
+    return slot.reviveRequest != ReviveRequest::None || slot.completionPending;
 }
 
 bool IsSettledDeath(const PlayerActorData* actor) {
@@ -130,7 +133,7 @@ bool IsCorpseLockOnCandidate(const PlayerActorData* actor) {
     }
     const ReviveSlot& slot = s_slots[playerIndex];
     // Keep lock-on while the revive ring finishes filling.
-    if (slot.actor == actor && slot.reviveRequested) {
+    if (slot.actor == actor && slot.reviveRequest != ReviveRequest::None) {
         return false;
     }
     return true;
@@ -387,6 +390,10 @@ bool IsTarget(const PlayerActorData* actor) {
     return IsSettledDeath(actor);
 }
 
+bool ShouldShowPromptText() {
+    return !s_hasCompletedHitRevive;
+}
+
 void PrepareLockOnCorpses(PlayerActorData* viewer) {
     if (!viewer) {
         return;
@@ -628,6 +635,9 @@ void Update() {
         }
 
         if (!actor->dead) {
+            if (slot.reviveRequest == ReviveRequest::Hit) {
+                s_hasCompletedHitRevive = true;
+            }
             ResetSlot(slot);
             slot.actor = actor;
             continue;
@@ -642,14 +652,17 @@ void Update() {
         }
 
         slot.visible = true;
-        if (slot.reviveRequested) {
+        if (slot.reviveRequest != ReviveRequest::None) {
             continue;
         }
         if (slot.completionPending) {
             slot.progress = 1.0f;
             slot.completionPending = false;
-            slot.reviveRequested = true;
+            slot.reviveRequest = ReviveRequest::Hit;
             CrimsonReversedCalls::RevivePlayerActor_sub_1401E1510(*actor, true);
+            if (GetActiveMainActor(playerIndex) == actor && !actor->dead) {
+                s_hasCompletedHitRevive = true;
+            }
             continue;
         }
 
@@ -681,7 +694,7 @@ bool MarkReviveRequested(uint8 playerIndex, PlayerActorData& actor) {
     if (HasPendingOrRequestedRevive(slot)) {
         return false;
     }
-    slot.reviveRequested = true;
+    slot.reviveRequest = ReviveRequest::External;
     slot.completionPending = false;
     return true;
 }

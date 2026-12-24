@@ -5294,9 +5294,6 @@ void RenderPlayerTag(int playerIndex, PlayerActorData& actorData) {
 		// Revive prompt of a fallen player.
 		if (actorData.dead) {
 			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[18.0f]);
-			if (CrimsonRevive::IsTarget(&actorData)) {
-				ImGui::Text("Teammate attacks revive");
-			}
 			if (CrimsonGameplay::CanBeRevived(static_cast<uint8>(playerIndex))) {
 				ImGui::Text("Hold start to revive");
 			}
@@ -18907,6 +18904,7 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
     CrimsonTimers::CallAllTimers();
 
     MultiplayerBars(pSwapChain);
+    CrimsonHUD::RenderRevivePrompts();
 	PreloadSpriteTextures(pSwapChain);
 	PreloadWeaponWheels(pSwapChain);
 	WeaponWheels1PController(pSwapChain);
