@@ -26,6 +26,8 @@ void Update();
 
 bool IsHeld(int button);
 
+bool DoppelSwitchBindDown();
+
 // From Hooked_XInputGetState, pad 0 only.
 void NotePadState(const XINPUT_GAMEPAD& pad);
 

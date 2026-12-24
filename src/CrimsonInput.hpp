@@ -226,6 +226,7 @@ struct CrimsonInput {
 			{DI8::KEY::F, 0}
 		};
 		BindPair styleBinds[NUM_STYLE_BINDS] = {};
+		BindPair doppelSwitchBind = {};
 
 		template <typename Self = InputProfile>
 		static constexpr auto Metadata() {
@@ -235,7 +236,8 @@ struct CrimsonInput {
 				std::make_pair("binds", &Self::binds),
 				std::make_pair("directWeaponBinds", &Self::directWeaponBinds),
 				std::make_pair("menuBinds", &Self::menuBinds),
-				std::make_pair("styleBinds", &Self::styleBinds)
+				std::make_pair("styleBinds", &Self::styleBinds),
+				std::make_pair("doppelSwitchBind", &Self::doppelSwitchBind)
 			);
 		}
 	};
@@ -285,6 +287,7 @@ struct CrimsonInput {
 			if (a.menuBinds[i].slotA != b.menuBinds[i].slotA || a.menuBinds[i].slotB != b.menuBinds[i].slotB) return false;
 		for (int i = 0; i < NUM_STYLE_BINDS; ++i)
 			if (a.styleBinds[i].slotA != b.styleBinds[i].slotA || a.styleBinds[i].slotB != b.styleBinds[i].slotB) return false;
+		if (a.doppelSwitchBind.slotA != b.doppelSwitchBind.slotA || a.doppelSwitchBind.slotB != b.doppelSwitchBind.slotB) return false;
 		return true;
 	}
 

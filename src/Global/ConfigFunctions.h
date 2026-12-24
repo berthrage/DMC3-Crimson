@@ -356,6 +356,8 @@ static void ValidateInputProfiles(CrimsonInput& input) {
 		for (auto& bind : profile.directWeaponBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
 		for (auto& bind : profile.menuBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
 		for (auto& bind : profile.styleBinds) { SanitizeBind(bind.slotA); SanitizeBind(bind.slotB); }
+		SanitizeBind(profile.doppelSwitchBind.slotA);
+		SanitizeBind(profile.doppelSwitchBind.slotB);
 	}
 }
 

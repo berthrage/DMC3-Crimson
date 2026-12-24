@@ -322,6 +322,24 @@ bool IsHeld(int button) {
 	return button >= 0 && button < ACTION_COUNT && GameplayAllowed() && s_held[button];
 }
 
+bool DoppelSwitchBindDown() {
+	if (!GameplayAllowed()) {
+		return false;
+	}
+	const CrimsonInput::BindPair& bind = GetRuntimeProfile(activeCrimsonInput).doppelSwitchBind;
+	for (int slot = 0; slot < 2; slot++) {
+		const uint32 value = (slot == 0) ? bind.slotA : bind.slotB;
+		if (CrimsonInput::IsKeyBind(value)) {
+			if (RawBindDown(value)) {
+				return true;
+			}
+		} else if (CrimsonInput::IsMouseBind(value) && IsHeld(static_cast<int>(value - CrimsonInput::MOUSE_BIND))) {
+			return true;
+		}
+	}
+	return false;
+}
+
 bool ConsumeStyleBind(int style) {
 	if (style < 0 || style >= NUM_STYLE_BINDS || !s_stylePending[style]) {
 		return false;

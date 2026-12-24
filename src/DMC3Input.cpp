@@ -240,6 +240,10 @@ bool IsControllerSwitchPressedImpl(uint8 playerIndex, uint8 characterIndex, uint
         playerIndex = 0;
     }
 
+    if (binding == BINDING::SWITCH_BUTTON && playerIndex == 0 && CrimsonMouse::DoppelSwitchBindDown()) {
+        return true;
+    }
+
     const auto characterSlot = GetCharacterBindSlot(character);
     const CrimsonInput::BindPair* binds = activeCrimsonInput.GamepadBinds(playerIndex, characterSlot);
     const CrimsonInput::BindPair& bind = binds[binding];
@@ -781,12 +785,15 @@ static const char* s_styleActionNames[NUM_STYLE_BINDS] = {
     "DARKSLAYER",
 };
 
-// The four M&K bind lists a bind can live in.
+static const char* s_doppelSwitchActionName = "DOPPEL SWITCH";
+
+// The M&K bind lists a bind can live in.
 enum {
     BIND_GROUP_KEYS,
     BIND_GROUP_DIRECT_WEAPON,
     BIND_GROUP_MENU,
     BIND_GROUP_STYLE,
+    BIND_GROUP_DOPPEL_SWITCH,
 };
 
 static const char* BindActionName(int group, int index) {
@@ -794,6 +801,7 @@ static const char* BindActionName(int group, int index) {
         case BIND_GROUP_DIRECT_WEAPON: return s_directWeaponActionNames[index];
         case BIND_GROUP_MENU: return s_menuActionNames[index];
         case BIND_GROUP_STYLE: return s_styleActionNames[index];
+        case BIND_GROUP_DOPPEL_SWITCH: return s_doppelSwitchActionName;
         default: return s_keybindActionNames[index];
     }
 }
@@ -803,6 +811,7 @@ static CrimsonInput::BindPair& BindAt(CrimsonInput::InputProfile& profile, int g
         case BIND_GROUP_DIRECT_WEAPON: return profile.directWeaponBinds[index];
         case BIND_GROUP_MENU: return profile.menuBinds[index];
         case BIND_GROUP_STYLE: return profile.styleBinds[index];
+        case BIND_GROUP_DOPPEL_SWITCH: return profile.doppelSwitchBind;
         default: return profile.binds[index];
     }
 }
@@ -876,6 +885,7 @@ static bool FindBindUsers(const CrimsonInput::InputProfile& profile, uint32 bind
         {BIND_GROUP_DIRECT_WEAPON, profile.directWeaponBinds, NUM_DIRECT_WEAPON_BINDS},
         {BIND_GROUP_MENU, profile.menuBinds, NUM_MENU_BINDS},
         {BIND_GROUP_STYLE, profile.styleBinds, NUM_STYLE_BINDS},
+        {BIND_GROUP_DOPPEL_SWITCH, &profile.doppelSwitchBind, 1},
     };
 
     const bool menuGroup = (group == BIND_GROUP_MENU);
@@ -1981,6 +1991,13 @@ void ShowButtonConfigWindow() {
 						drawBind(styleActiveBinds[i], styleQueuedBinds[i], i, BIND_GROUP_STYLE);
 						ImGui::PopID();
 					}
+					ImGui::PushID(3003);
+					ImGui::Text("%s", s_doppelSwitchActionName);
+					drawBind(activeProfile->doppelSwitchBind, queuedProfile->doppelSwitchBind, 0, BIND_GROUP_DOPPEL_SWITCH);
+					ImGui::PopID();
+					GUI_Checkbox2("Use Doppel Switch Button for Hotswap Action",
+						activeCrimsonInput.switchButtonCharSwitch[0],
+						queuedCrimsonInput.switchButtonCharSwitch[0]);
 				}
 				ImGui::EndChild();
 
