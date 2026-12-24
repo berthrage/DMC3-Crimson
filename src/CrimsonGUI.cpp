@@ -12411,8 +12411,8 @@ void TrainingSection() {
 #pragma region Training
 
 void SoundSection(size_t defaultFontSize) {
-	const char* changeGunNewNames[] = { "DMC3 Default", "DMC3/4" };
-	const char* changeDevilArmNewNames[] = { "DMC3 Default", "DMC3/4" };
+	const char* changeGunSoundNames[] = { "DMC3 Default", "DMC4/5" };
+	const char* changeDevilArmSoundNames[] = { "DMC3 Default", "DMC4/5" };
 
 	const char* styleSwitchNewNames[] = { "DMC3 Switch", "Crimson" };
 
@@ -12448,11 +12448,11 @@ void SoundSection(size_t defaultFontSize) {
 			ImGui::PopFont();
 
 			ImGui::PushItemWidth(itemWidth * smallerComboMult);
-			UI::Combo2<uint8>("Change Gun", changeGunNewNames, activeCrimsonConfig.SFX.changeGunNew, queuedCrimsonConfig.SFX.changeGunNew);
+			UI::Combo2<uint8>("Change Gun", changeGunSoundNames, activeCrimsonConfig.SFX.changeGunSound, queuedCrimsonConfig.SFX.changeGunSound);
 			ImGui::PopItemWidth();
 
 			ImGui::PushItemWidth(itemWidth * smallerComboMult);
-			UI::Combo2<uint8>("Change Devil Arm", changeDevilArmNewNames, activeCrimsonConfig.SFX.changeDevilArmNew, queuedCrimsonConfig.SFX.changeDevilArmNew);
+			UI::Combo2<uint8>("Change Devil Arm", changeDevilArmSoundNames, activeCrimsonConfig.SFX.changeDevilArmSound, queuedCrimsonConfig.SFX.changeDevilArmSound);
 			ImGui::PopItemWidth();
 
 			ImGui::PushItemWidth(itemWidth * smallerComboMult);

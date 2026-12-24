@@ -107,8 +107,8 @@ static void ApplyClassicExtras(CrimsonConfig& cfg) {
 		v = 0;
 	}
 	cfg.SFX.styleChangeNew = 1;
-	cfg.SFX.changeGunNew = 0;
-	cfg.SFX.changeDevilArmNew = 0;
+	cfg.SFX.changeGunSound = 0;
+	cfg.SFX.changeDevilArmSound = 0;
 	cfg.Visual.moreTauntsAnimations = false;
 	cfg.Visual.danteAmulet = DANTE_AMULET::OFF;
 	cfg.Sound.crimsonModeChangesMusic = false;
@@ -124,8 +124,6 @@ static bool HasClassicExtras(const CrimsonConfig& cfg) {
 		|| cfg.VFX.dtExplosionVFX != false
 		|| cfg.VFX.dtActivationVibration != false
 		|| cfg.SFX.styleChangeNew != 1
-		|| cfg.SFX.changeGunNew != 0
-		|| cfg.SFX.changeDevilArmNew != 0
 		|| cfg.Visual.moreTauntsAnimations != false
 		|| cfg.Visual.danteAmulet != DANTE_AMULET::OFF
 		|| cfg.Sound.crimsonModeChangesMusic != false
@@ -146,8 +144,8 @@ static void ApplyCrimsonExtras(CrimsonConfig& cfg, uint8 fluxType) {
 	cfg.VFX.dtExplosionVFX = true;
 	cfg.VFX.dtActivationVibration = true;
 	cfg.SFX.styleChangeNew = 1;
-	cfg.SFX.changeGunNew = 1;
-	cfg.SFX.changeDevilArmNew = 1;
+	cfg.SFX.changeGunSound = 0;
+	cfg.SFX.changeDevilArmSound = 0;
 	for (size_t i = 0; i < std::size(CLASSIC_MUTED_VOLUMES); ++i) {
 		auto& v = cfg.SFX.*CLASSIC_MUTED_VOLUMES[i];
 		if (v == 0) {
@@ -169,8 +167,6 @@ static bool HasCrimsonExtras(const CrimsonConfig& cfg, uint8 fluxType) {
 		|| !cfg.VFX.dtExplosionVFX
 		|| !cfg.VFX.dtActivationVibration
 		|| cfg.SFX.styleChangeNew != 1
-		|| cfg.SFX.changeGunNew != 1
-		|| cfg.SFX.changeDevilArmNew != 1
 		|| !cfg.Visual.moreTauntsAnimations
 		|| cfg.Visual.danteAmulet == DANTE_AMULET::OFF
 		|| !cfg.Sound.crimsonModeChangesMusic

@@ -3477,14 +3477,14 @@ void DoppDrain() {
 //Weapon switch SFX, shared by the manual weapon switch and the loadout hotswap.
 static void PlayWeaponSwitchSFX() {
     if (activeConfig.Actor.playerCount <= 1) {
-        if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+        if (activeCrimsonConfig.SFX.changeDevilArmSound == 1) {
             CrimsonSDL::PlayChangeDevilArm();
         } else {
             FMOD_PlaySound(0, 12);
         }
     }
     else {
-        if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+        if (activeCrimsonConfig.SFX.changeDevilArmSound == 1) {
             CrimsonSDL::PlayChangeDevilArmMP();
         } else {
             CrimsonSDL::PlayChangeWeaponDMC3MP();
@@ -4980,14 +4980,14 @@ template <typename T> void AnalogRangedWeaponSwitchController(T& actorData) {
 		if (characterData.character == CHARACTER::DANTE) {
 			if (activeConfig.Actor.playerCount <= 1) {
 
-				if (activeCrimsonConfig.SFX.changeGunNew == 1) {
+				if (activeCrimsonConfig.SFX.changeGunSound == 1) {
 					CrimsonSDL::PlayChangeGun();
 				} else {
 					FMOD_PlaySound(0, 12);
 				}
 
 			} else {
-				if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+				if (activeCrimsonConfig.SFX.changeDevilArmSound == 1) {
 					CrimsonSDL::PlayChangeGunMP();
 				} else {
 					CrimsonSDL::PlayChangeWeaponDMC3MP();
@@ -5068,13 +5068,13 @@ template <typename T> void DirectWeaponSwitchKeyboardController(T& actorData) {
     // Play the appropriate sound based on what kind of switch happened
     if (wasMelee) {
         if (activeConfig.Actor.playerCount <= 1) {
-            if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+            if (activeCrimsonConfig.SFX.changeDevilArmSound == 1) {
                 CrimsonSDL::PlayChangeDevilArm();
             } else {
                 FMOD_PlaySound(0, 12);
             }
         } else {
-            if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+            if (activeCrimsonConfig.SFX.changeDevilArmSound == 1) {
                 CrimsonSDL::PlayChangeDevilArmMP();
             } else {
                 CrimsonSDL::PlayChangeWeaponDMC3MP();
@@ -5084,13 +5084,13 @@ template <typename T> void DirectWeaponSwitchKeyboardController(T& actorData) {
         // Ranged switch — only for Dante (Vergil has no ranged)
         if constexpr (TypeMatch<T, PlayerActorDataDante>::value) {
             if (activeConfig.Actor.playerCount <= 1) {
-                if (activeCrimsonConfig.SFX.changeGunNew == 1) {
+                if (activeCrimsonConfig.SFX.changeGunSound == 1) {
                     CrimsonSDL::PlayChangeGun();
                 } else {
                     FMOD_PlaySound(0, 12);
                 }
             } else {
-                if (activeCrimsonConfig.SFX.changeDevilArmNew == 1) {
+                if (activeCrimsonConfig.SFX.changeDevilArmSound == 1) {
                     CrimsonSDL::PlayChangeGunMP();
                 } else {
                     CrimsonSDL::PlayChangeWeaponDMC3MP();

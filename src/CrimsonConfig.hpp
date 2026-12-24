@@ -622,8 +622,8 @@ struct CrimsonConfig {
 	} Memlimit;
 
 	struct SFX {
-		uint8 changeGunNew = 0;
-		uint8 changeDevilArmNew = 0;
+		uint8 changeGunSound = 0;
+		uint8 changeDevilArmSound = 0;
 		uint8 changeWeaponEffectVolume = 100;
 		uint8 styleChangeNew = 1;
 		uint8 styleChangeVolume = 100;
@@ -652,8 +652,8 @@ struct CrimsonConfig {
 		template <typename Self = SFX>
 		static constexpr auto Metadata() {
 			return std::make_tuple(
-				std::make_pair("changeGunNew", &Self::changeGunNew),
-                std::make_pair("changeDevilArmNew", &Self::changeDevilArmNew),
+				std::make_pair("changeGunSound", &Self::changeGunSound),
+                std::make_pair("changeDevilArmSound", &Self::changeDevilArmSound),
                 std::make_pair("changeWeaponEffectVolume", &Self::changeWeaponEffectVolume),
 				std::make_pair("styleChangeNew", &Self::styleChangeNew),
                 std::make_pair("styleChangeVolume", &Self::styleChangeVolume),
