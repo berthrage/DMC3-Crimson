@@ -1417,6 +1417,9 @@ void EndAerialCleave(PlayerActorData& actorData, DarkslayerState& state) {
 }
 
 bool IsYamatoVisible(PlayerActorData& actorData) {
+    if (!activeConfig.Actor.enable || !IsDarkslayerActor(actorData)) {
+        return false;
+    }
     auto& state = GetState(actorData);
     return state.yamatoState != DARKSLAYER_YAMATO_STATE::HIDDEN;
 }
@@ -2713,9 +2716,6 @@ bool ShouldDrawYamato(uintptr_t weaponAddr) {
 }
 
 bool IsYamatoShown(PlayerActorData& actorData) {
-    if (actorData.character != CHARACTER::DANTE || actorData.newPlayerIndex >= PLAYER_COUNT) {
-        return false;
-    }
     return IsYamatoVisible(actorData);
 }
 
@@ -2755,20 +2755,19 @@ bool GetWeaponModelOverride(uintptr_t weaponAddr, bool& swap, bool& visible) {
         return false;
     }
     auto& actorData = *reinterpret_cast<PlayerActorData*>(weapon->actorBaseAddr);
-    if (actorData.character != CHARACTER::DANTE || !IsYamatoVisible(actorData)) {
+    if (!IsYamatoVisible(actorData)) {
         return false;
     }
     if (weapon->weapon >= MELEE_WEAPON_COUNT_DANTE) {
         return false;
     }
-    auto* weaponSlots = activeConfig.Actor.enable ? actorData.newWeapons : actorData.weapons;
-    auto meleeIndex   = actorData.meleeWeaponIndex;
+    auto meleeIndex = actorData.meleeWeaponIndex;
     if (meleeIndex >= MELEE_WEAPON_COUNT_DANTE) {
         return false;
     }
     // Yamato owns the hand, so the melee weapon goes to the back and stays drawn there.
     swap    = true;
-    visible = weaponSlots[meleeIndex] == weapon->weapon;
+    visible = actorData.newWeapons[meleeIndex] == weapon->weapon;
     return true;
 }
 

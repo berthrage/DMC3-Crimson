@@ -2036,9 +2036,12 @@ bool CheckIfInAirTauntRose(uintptr_t playerAddr) {
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
 	if (actorData.character == CHARACTER::VERGIL) return CrimsonShootingStar::IsInSwing(actorData);
 	if (actorData.character != CHARACTER::DANTE) return false;
-	auto playerIndex = actorData.newPlayerIndex;
-	auto& inAirTauntRose = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[actorData.newPlayerIndex].inAirTauntRose
-		: crimsonPlayer[actorData.newPlayerIndex].inAirTauntRoseClone;
+	if (!activeConfig.Actor.enable) return false;
+	uint8 playerIndex = actorData.newPlayerIndex;
+	uint8 entityIndex = actorData.newEntityIndex;
+	if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) return false;
+	auto& inAirTauntRose = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inAirTauntRose
+		: crimsonPlayer[playerIndex].inAirTauntRoseClone;
 	if (inAirTauntRose) {
 		return true;
 	}
@@ -2065,8 +2068,9 @@ bool ScreenShakeCheck(uintptr_t playerAddr, uint8 preset) {
 }
 
 bool CheckIfInEcstasySwing(uintptr_t playerAddr) {
-	return CrimsonGameplay::IsInEcstasySwing(*reinterpret_cast<PlayerActorData*>(playerAddr)) ||
-		CrimsonShootingStar::IsInSwing(*reinterpret_cast<PlayerActorData*>(playerAddr));
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
+	return (activeConfig.Actor.enable && CrimsonGameplay::IsInEcstasySwing(actorData)) ||
+		CrimsonShootingStar::IsInSwing(actorData);
 }
 
 // Called from the swing detour once the Air Taunt Rose state is confirmed.
@@ -2124,14 +2128,21 @@ static std::unordered_set<uintptr_t> s_ecstasyRoseStopped;
 // the Shl struct and yielded heap garbage that pointed at a random
 // player/entity slot.
 bool CheckIfShouldMarkRoseShl(uintptr_t shlActorAddr) {
+	if (!activeConfig.Actor.enable) {
+		return false;
+	}
 	auto& shlActor = *reinterpret_cast<CPl000Shl10eActor*>(shlActorAddr);
 	auto playerAddr = shlActor.playerActorAddr;
 	if (!playerAddr) {
 		return false;
 	}
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
-	auto playerIndex = actorData.newPlayerIndex;
-	auto& roseSpawnInProgress = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].roseSpawnInProgress
+	uint8 playerIndex = actorData.newPlayerIndex;
+	uint8 entityIndex = actorData.newEntityIndex;
+	if (playerIndex >= PLAYER_COUNT || entityIndex >= ENTITY_COUNT) {
+		return false;
+	}
+	auto& roseSpawnInProgress = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].roseSpawnInProgress
 		: crimsonPlayer[playerIndex].roseSpawnInProgressClone;
 	bool shouldMark = roseSpawnInProgress ||
 		(CheckIfInAirTauntRose(playerAddr) && actorData.action == ACTION_DANTE::CERBERUS_SWING);
