@@ -606,34 +606,10 @@ void CameraLockOnDistanceController() {
 }
 
 void CameraTiltController(CameraData* cameraData, CameraControlMetadata& cameraMetadata) {
-  static CameraData* lastCameraData = nullptr;
-	static int lastVerticalTilt = -1;
-	static bool tiltApplied = false;
-
-	//if (!cameraData) {
-	//	lastCameraData = nullptr;
-	//	tiltApplied = false;
-	//	return;
-	//}
-
-	//if (lastCameraData != cameraData) {
-	//	lastCameraData = cameraData;
-	//	tiltApplied = false;
-	//}
-
-	//if (cameraMetadata.fixedCameraAddr != 0) {
- //       tiltApplied = false;
-	//	return; // Disable tilt adjustment when a fixed camera is active
-	//}
-
-	//if (lastVerticalTilt != activeCrimsonConfig.Camera.verticalTilt) {
-	//	lastVerticalTilt = activeCrimsonConfig.Camera.verticalTilt;
-	//	tiltApplied = false;
-	//}
-
-	//if (tiltApplied) {
-	//	return;
-	//}
+	// The tilt offset is a spline length on fixed rail cameras.
+	if (cameraMetadata.fixedCameraAddr != 0) {
+		return;
+	}
 
     if (activeCrimsonConfig.Camera.verticalTilt == 0) { // Original (Vanilla Default)
 		cameraData->tilt = 0.253073f;
@@ -642,8 +618,6 @@ void CameraTiltController(CameraData* cameraData, CameraControlMetadata& cameraM
     if (activeCrimsonConfig.Camera.verticalTilt == 1) { // Closer to Ground
         cameraData->tilt = 0.103073f;
     }
-
-	tiltApplied = true;
 }
 
 void DisableScreenShake(bool enable) {

@@ -3083,7 +3083,7 @@ static_assert(sizeof(CollisionDataActor) == 656);
 
 struct CameraControlMetadata {
 	_(1200);
-	uint32 fixedCameraAddr; // 0x4B0
+	uintptr_t fixedCameraAddr; // 0x4B0
 };  
 
 static_assert(offsetof(CameraControlMetadata, fixedCameraAddr) == 0x4B0);

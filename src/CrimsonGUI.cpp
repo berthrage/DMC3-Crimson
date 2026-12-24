@@ -10366,7 +10366,7 @@ void DebugOverlayWindow(size_t defaultFontSize) {
 			ImGui::Text("ACTION:  %u", actorData.action);
 			ImGui::Text("MovePart %u", actorData.recoverState[0]);
 			ImGui::Text("cameraLag: %g", cameraData.cameraLag);
-			ImGui::Text("fixedCamAddr: %x", cameraControlMetadata.fixedCameraAddr);
+			ImGui::Text("fixedCamAddr: %llX", static_cast<unsigned long long>(cameraControlMetadata.fixedCameraAddr));
 			ImGui::Text("in JustFrame JDC:  %u", crimsonPlayer[0].jCut.inJustFrameJDC);
 			ImGui::Text("bufferedAction:  %u", actorData.bufferedAction);
 			ImGui::Text("gunButtonTimer : % g", crimsonPlayer[0].bulletMagnetism.gunButtonTimer);
@@ -10436,7 +10436,7 @@ void DebugOverlayWindow(size_t defaultFontSize) {
 			ImGui::Text("savingInGameData.expertise[1]: %x", savingInGameData.expertise[1]);
 			ImGui::Text("missionData frameCount: %u", missionData.frameCount);
 			ImGui::Text("artemis Charge: %g", actorData.artemisCharge);
-			ImGui::Text("fixedCameraAddr: %x", cameraControlMetadata.fixedCameraAddr);
+			ImGui::Text("fixedCameraAddr: %llX", static_cast<unsigned long long>(cameraControlMetadata.fixedCameraAddr));
 			ImGui::Text("Starting From Ground: %u", crimsonPlayer[0].vergilMoves.startingRisingSunFromGround);
 // 			ImGui::Text("Enemy Speed: %g", enemyData.speed);
 // 			ImGui::Text("Enemy Base Addr: %x", enemyData.baseAddr);

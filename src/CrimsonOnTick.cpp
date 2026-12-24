@@ -965,8 +965,16 @@ void ForceThirdPersonCameraController() {
 	}
 }
 
-void FixInitialCameraRotation(EventData& eventData, PlayerActorData& mainActorData, CameraData* cameraData, bool& setCamPos) {
+void FixInitialCameraRotation(EventData& eventData, PlayerActorData& mainActorData, CameraData* cameraData, CameraControlMetadata& cameraControlMetadata, bool& setCamPos) {
 	if (!activeCrimsonConfig.Camera.thirdPersonCamera) {
+		return;
+	}
+	if (!cameraData) {
+		return;
+	}
+	// cameraData is the fixed camera object here, and placing the eye later when the free cam takes over would snap it
+	if (cameraControlMetadata.fixedCameraAddr != 0) {
+		setCamPos = true;
 		return;
 	}
 	if (!setCamPos) {
@@ -1061,7 +1069,7 @@ void GeneralCameraOptionsController() {
 
 	g_disableRightStickCenterCamera = (activeCrimsonConfig.Camera.rightStickCameraCentering == RIGHTSTICKCENTERCAM::OFF) ? true : false;
 
-	FixInitialCameraRotation(eventData, mainActorData, cameraData, setCamPos);
+	FixInitialCameraRotation(eventData, mainActorData, cameraData, cameraControlMetadata, setCamPos);
 	VajuraBugFix(cameraData, eventData);
 
 	CrimsonPatches::CameraSensController();
