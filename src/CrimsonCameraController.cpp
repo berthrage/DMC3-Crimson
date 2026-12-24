@@ -569,6 +569,13 @@ static bool PullEyeInFromWall(CameraData& camera) {
 
 	// CollisionMoveSlide_sub_1400601E0 loads its points as aligned vectors.
 	alignas(16) float focus[4] = { camera.camcoords1.x, camera.camcoords1.y, camera.camcoords1.z, 1.0f };
+	// Lock-on's lookat sits between player and enemy and can be on the far side of a wall, so we probe from the player.
+	if (camera.transitionToLockOnCam != 0 && camera.targetBaseAddr) {
+		const vec4 head = *reinterpret_cast<vec4*>(camera.targetBaseAddr + 0x80);
+		focus[0] = head.x;
+		focus[1] = head.y + camera.height;
+		focus[2] = head.z;
+	}
 	alignas(16) float freeEye[4] = { camera.camcoords1b.x, camera.camcoords1b.y, camera.camcoords1b.z, 1.0f };
 
 	const float dx = freeEye[0] - focus[0];
@@ -716,7 +723,7 @@ static void __fastcall sub_1400567E0(int64_t a1) {
 	sub_1400567E0 trampoline = (sub_1400567E0)trampoline_raw;
 
 	auto& camera = *reinterpret_cast<CameraData*>(a1);
-	if (activeCrimsonConfig.Camera.wallPullIn && camera.transitionToLockOnCam == 0) {
+	if (activeCrimsonConfig.Camera.wallPullIn) {
 		if (PullEyeInFromWall(camera)) {
 			return;
 		}
@@ -735,7 +742,7 @@ bool CrimsonCameraController::OrbitBegin(int64_t a1) {
 
 	auto& state = WallPullInView();
 	state.touched = false;
-	const bool restored = state.valid && camera.transitionToLockOnCam == 0 && SamePoint(camera.data[0], state.pulledEye);
+	const bool restored = state.valid && SamePoint(camera.data[0], state.pulledEye);
 	if (restored) {
 		SetPoint(camera.data[0], state.freeEye);
 	}
