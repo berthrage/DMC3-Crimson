@@ -280,10 +280,10 @@ float GetRepeatRecoveryTime() {
 	return ClampFinite(g_shootingStarTuning.repeatRecoveryTime, kRepeatRecoveryMin, kRepeatRecoveryMax, 0.85f);
 }
 
-// Cooldown since the last throw this air time, whatever came in between. Landing/JC clears it
-bool InRepeatRecovery(PlayerActorData& actorData) {
-	auto* state = GetState(actorData);
-	return state && state->thrownInAir && state->sinceThrow < GetRepeatRecoveryTime();
+// Cooldown since the last actual release, whatever came in between, plus the active windup
+bool IsRepeatBlocked(const EntityState& state) {
+	return (state.thrownInAir && state.sinceThrow < GetRepeatRecoveryTime()) ||
+		(state.active && !state.tossFired);
 }
 
 void OpenCancelWindow(PlayerActorData& actorData) {
@@ -557,7 +557,7 @@ bool CheckEnabled(uintptr_t playerAddr) {
 	if (!state) {
 		return false;
 	}
-	if (InRepeatRecovery(actorData)) {
+	if (IsRepeatBlocked(*state)) {
 		return false;
 	}
 	if (!activeCrimsonGameplay.Gameplay.General.extramoves ||
@@ -587,8 +587,6 @@ bool CheckEnabled(uintptr_t playerAddr) {
 	state->tossFired = false;
 	state->pendingInit = true;
 	state->tauntBuffered = false;
-	state->thrownInAir = true;
-	state->sinceThrow = 0.0f;
 	state->collisionDataAddr = reinterpret_cast<uintptr_t>(&actorData.collisionData);
 	ResetCancelInput(actorData);
 	actionTimer = 0.0f;
@@ -614,7 +612,7 @@ uint8 AirTauntGate(uintptr_t playerAddr) {
 	if (!state) {
 		return 1;
 	}
-	if (InRepeatRecovery(actorData)) {
+	if (IsRepeatBlocked(*state)) {
 		state->tauntBuffered = false;
 		return 0;
 	}
@@ -1130,7 +1128,9 @@ void Update(byte8* actorBaseAddr) {
 	auto pool_10371 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
 	if (pool_10371 && pool_10371[8] && reinterpret_cast<EventData*>(pool_10371[8])->event != EVENT::PAUSE) {
 		const float delta = CrimsonClock::DeltaTime() * (actorData.speed / g_FrameRateTimeMultiplier);
-		state.sinceThrow += delta;
+		if (state.thrownInAir) {
+			state.sinceThrow += delta;
+		}
 		// recoverState[0] == 2 is the JDC release part, same window the JDC melee/trick cancels use
 		if (IsAirJDC(actorData) && actorData.recoverState[0] >= 2) {
 			state.jdcReleaseTime += delta;
@@ -1194,6 +1194,8 @@ void Update(byte8* actorBaseAddr) {
 				bool spawned = SpawnSwords(actorData, state);
 				state.tossFired = true;
 				if (spawned) {
+					state.thrownInAir = true;
+					state.sinceThrow = 0.0f;
 					CrimsonSDL::PlayShootingStar(reinterpret_cast<uintptr_t>(&actorData), tuning.throwSfxVolume);
 				}
 			}
