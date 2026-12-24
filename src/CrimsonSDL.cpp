@@ -2828,6 +2828,34 @@ bool IsSwitcherMusicPlaying() {
     return TrackPlaying(g_switcherTracks[0]) || TrackPlaying(g_switcherTracks[1]);
 }
 
+// Both tracks: a crossfade can have the outgoing song fading beside the new one.
+void SetSwitcherMusicPaused(bool paused) {
+    if (!SDL3Init) {
+        return;
+    }
+
+    auto fn = paused ? fn_MIX_PauseTrack : fn_MIX_ResumeTrack;
+    if (fn == NULL) {
+        Log("CrimsonSDL: %s missing; cannot %s switcher music.", paused ? "MIX_PauseTrack" : "MIX_ResumeTrack",
+            paused ? "pause" : "resume");
+
+        return;
+    }
+
+    for (int i = 0; i < 2; ++i) {
+        if (g_switcherTracks[i] == NULL) {
+            continue;
+        }
+
+        if (!fn(g_switcherTracks[i])) {
+            const char* error = (fn_SDL_GetError != NULL) ? fn_SDL_GetError() : "unknown error";
+
+            Log("CrimsonSDL: %s failed on switcher track %d: %s", paused ? "MIX_PauseTrack" : "MIX_ResumeTrack", i,
+                error);
+        }
+    }
+}
+
 bool PlayPreviewMusic(const char* absolutePath, int32 startMs, int32 maxMs, int32 fadeInMs,
     int32 volume, float gainScale) {
     if (!SDL3Init || absolutePath == NULL || absolutePath[0] == '\0' || g_previewTrack == NULL) {

@@ -135,6 +135,10 @@ bool IsSwitcherMusicPlaying();
 void SetSwitcherMusicVolume(int32 volume);
 const char* SwitcherMusicPath();
 
+// Pauses or resumes the switcher tracks where they are, keeping the playback
+// cursor frozen. Unlike the pause-menu duck, this is not a gain change.
+void SetSwitcherMusicPaused(bool paused);
+
 // Pause duck, as a factor of the track's own gain. The correction itself is
 // fixed when a track starts; only the level slider and this duck move it.
 void SetSwitcherMusicDuck(float duck);

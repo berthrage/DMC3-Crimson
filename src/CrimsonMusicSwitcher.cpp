@@ -11,6 +11,8 @@
 #include <thread>
 #include <utility>
 
+#include "Actor.hpp"
+#include "Config.hpp"
 #include "Core/Core.hpp"
 #include "Core/Macros.h"
 #include "CrimsonConfig.hpp"
@@ -565,6 +567,8 @@ double g_nextProbeAt  = 0.0;
 double g_cueEndAt     = 0.0;
 // Set once the cue we cover has actually risen above silence.
 bool g_cueAudible = false;
+// Switcher tracks are frozen by Quicksilver until it lets go.
+bool g_quicksilverSuspended = false;
 // Playback fades: the cue comes in at once and tails off once the fight is over.
 constexpr int32 kFadeInMs  = 3000;
 constexpr int32 kFadeOutMs = 7500;
@@ -613,6 +617,23 @@ bool PausedNow() {
         return false;
     }
     }
+}
+
+// Crimson's Actor module owns the freeze flag when enabled; otherwise the
+// vanilla player actor carries it. UI calls can land outside playable scenes,
+// where that actor pool is not safe to read.
+bool QuicksilverActive() {
+    if (g_scene != SCENE::GAME && g_scene != SCENE::CUTSCENE) {
+        return false;
+    }
+
+    if (activeConfig.Actor.enable) {
+        return g_quicksilver;
+    }
+
+    PlayerActorData* actor = GetVanillaPlayerActor();
+
+    return actor != NULL && actor->quicksilver;
 }
 
 std::string ThemeName(const std::string& requestedPath) {
@@ -961,7 +982,7 @@ void StopPlayback(int32 fadeMs, const char* reason) {
 // Moves playback to another song of the pool in use. +1 is a skip, -1 goes back
 // through the songs that were played. Per Mission has no order to step through.
 bool StepSong(int direction) {
-    if (!g_playing || direction == 0) {
+    if (!g_playing || direction == 0 || g_quicksilverSuspended || QuicksilverActive()) {
         return false;
     }
 
@@ -1053,7 +1074,11 @@ void Tick() {
     if (!config.enabled) {
         if (g_playing) {
             StopPlayback(0, "disabled");
+        } else if (g_quicksilverSuspended) {
+            CrimsonSDL::StopSwitcherMusic(0);
         }
+
+        g_quicksilverSuspended = false;
 
         MuteGameMusic(false);
 
@@ -1063,13 +1088,43 @@ void Tick() {
     if (!inPlayableScene) {
         if (g_playing) {
             StopPlayback(0, "left game");
+        } else if (g_quicksilverSuspended) {
+            CrimsonSDL::StopSwitcherMusic(0);
         }
+
+        g_quicksilverSuspended = false;
 
         MuteGameMusic(false);
 
         g_cursor     = 0;
         g_lastPicked = -1;
 
+        return;
+    }
+
+    // Quicksilver freezes the switcher tracks in place. The health check would
+    // see a paused track as stopped, and cue timers must not run while frozen.
+    if (QuicksilverActive()) {
+        if (!g_quicksilverSuspended) {
+            CrimsonSDL::SetSwitcherMusicPaused(true);
+
+            g_quicksilverSuspended = true;
+        }
+
+        g_cueEndAt     = 0.0;
+        g_notPlayingAt = 0.0;
+
+        return;
+    }
+
+    if (g_quicksilverSuspended) {
+        CrimsonSDL::SetSwitcherMusicPaused(false);
+
+        g_quicksilverSuspended = false;
+        g_cueEndAt             = 0.0;
+        g_notPlayingAt         = 0.0;
+
+        // Resuming this tick would re-read the cue mid-transition.
         return;
     }
 
@@ -1614,7 +1669,7 @@ bool TogglePlayingLoop() {
 }
 
 bool CanStepSong() {
-    if (!g_playing) {
+    if (!g_playing || g_quicksilverSuspended || QuicksilverActive()) {
         return false;
     }
 
