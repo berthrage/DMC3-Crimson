@@ -9,6 +9,7 @@ enum class AerialMove : uint8 {
 	DanteWhirlwind,
 	DanteRisingDragon,
 	DanteTornado,
+	DanteAirStinger,
 	VergilRisingSun,
 	VergilLunarPhase,
 	VergilAirStinger,

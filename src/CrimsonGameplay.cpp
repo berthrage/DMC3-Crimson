@@ -798,17 +798,13 @@ void FixAirStingerCancelTime(byte8* actorBaseAddr) {
 	if (!actorBaseAddr) return;
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
    if (!IsActiveCharacterActor(actorData)) return;
-	auto& gamepad = GetGamepad(actorData.newGamepad);
-	auto tiltDirection = GetRelativeTiltDirection(actorData);
-	auto inAir = (actorData.state & STATE::IN_AIR);
-	auto lockOn = (actorData.buttons[0] & GetBinding(BINDING::LOCK_ON));
 	auto playerIndex = actorData.newPlayerIndex;
 	auto& actionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
 	auto& storedAirCounts = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].storedAirCounts : crimsonPlayer[playerIndex].storedAirCountsClone;
 	auto& airCounts = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].airCounts : crimsonPlayer[playerIndex].airCountsClone;
 
     if (actorData.character == CHARACTER::DANTE) {
-		if ((actorData.action == REBELLION_STINGER_LEVEL_2 || actorData.action == REBELLION_STINGER_LEVEL_1) && actorData.state & STATE::IN_AIR && crimsonPlayer[playerIndex].actionTimer > 0.4f
+		if ((actorData.action == REBELLION_STINGER_LEVEL_2 || actorData.action == REBELLION_STINGER_LEVEL_1) && actorData.state & STATE::IN_AIR && actionTimer > 0.4f
 			&& !storedAirCounts.cancelTrackerRunning) {
 
 			storedAirCounts.trickUp = actorData.newTrickUpCount;
@@ -826,7 +822,7 @@ void FixAirStingerCancelTime(byte8* actorBaseAddr) {
         }
     }
     else if (actorData.character == CHARACTER::VERGIL) {
-		if ((actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2 || actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1) && actorData.state & STATE::IN_AIR && crimsonPlayer[playerIndex].actionTimer > 0.4f
+		if ((actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2 || actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1) && actorData.state & STATE::IN_AIR && actionTimer > 0.4f
 			&& !storedAirCounts.cancelTrackerRunning) {
 
 			storedAirCounts.trickUp = actorData.newTrickUpCount;
@@ -1709,29 +1705,30 @@ void AirStingerJumpCancel(byte8* actorBaseAddr) {
 	}
     auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
 	if (!IsActiveCharacterActor(actorData)) return;
-	
+	if (!(actorData.state & STATE::IN_AIR)) return;
+
 	auto playerIndex = actorData.newPlayerIndex;
 
 	bool doingJump = (actorData.buttons[0] & GetBinding(BINDING::JUMP));
     auto& actionTimer = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
-	auto& closeToEnemy = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].isCloseToEnemy : crimsonPlayer[playerIndex].isCloseToEnemyClone;
 
-	auto& policy = actorData.nextActionRequestPolicy[MELEE_ATTACK];
-	auto& policyTrick = actorData.nextActionRequestPolicy[TRICKSTER_DARK_SLAYER];
 	auto& policyJump = actorData.nextActionRequestPolicy[JUMP_ROLL];
 
     if (actorData.character == CHARACTER::DANTE) {
-		if ((actorData.action == REBELLION_STINGER_LEVEL_1 || actorData.action == REBELLION_STINGER_LEVEL_2 && actorData.state & STATE::IN_AIR)) {
+		if (actorData.action == REBELLION_STINGER_LEVEL_1 || (actorData.action == REBELLION_STINGER_LEVEL_2 && (actorData.state & STATE::IN_AIR))) {
 			policyJump = BUFFER;
-			if (doingJump && actionTimer > 0.19f) {
+			const bool customCancel = CrimsonAerialTweaks::HasCustomCancelForAction(actorData, actorData.action);
+			const float cancelThreshold = CrimsonAerialTweaks::GetCancelThresholdForAction(actorData, actorData.action, 0.19f);
+			const float cancelTime = customCancel
+				? CrimsonAerialTweaks::GetAerialExecutionAge(actorData, actorData.action)
+				: actionTimer;
+			if (doingJump && cancelTime > cancelThreshold) {
 				actorData.permissions = 3080; // This cancels the ability
 				policyJump = EXECUTE;
 			}
 		}
-
-
     } else if (actorData.character == CHARACTER::VERGIL) {
-        if ((actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1 || actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2 && actorData.state & STATE::IN_AIR)) {
+        if (actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_1 || actorData.action == YAMATO_FORCE_EDGE_STINGER_LEVEL_2) {
             policyJump = BUFFER;
             const bool customCancel = CrimsonAerialTweaks::HasCustomCancelForAction(actorData, actorData.action);
             const float cancelThreshold = CrimsonAerialTweaks::GetCancelThresholdForAction(actorData, actorData.action, 0.10f);

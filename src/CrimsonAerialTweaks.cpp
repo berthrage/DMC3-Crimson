@@ -82,11 +82,16 @@ constexpr Tuning kDefaultVergilAirStinger = {
 	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
 	0.0f, 1.0f, 0.0f, 1.10000002f, -1.0f, 1.0f,
 };
+constexpr Tuning kDefaultDanteAirStinger = {
+	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
+	0.0f, 1.0f, 0.0f, 1.10000002f, -1.0f, 1.0f,
+};
 
 constexpr Tuning kDefaults[kMoveCount] = {
 	kDefaultDanteWhirlwind,
 	kDefaultDanteRisingDragon,
 	kDefaultDanteTornado,
+	kDefaultDanteAirStinger,
 	kDefaultVergilRisingSun,
 	kDefaultVergilLunarPhase,
 	kDefaultVergilAirStinger,
@@ -519,6 +524,10 @@ bool MoveGatesPass(const PlayerActorData& actorData, AerialMove move, uint8 weap
 			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::SWORDMASTER_MODDED_MOVES] &&
 			ExpConfig::missionExpDataDante.styleLevels[STYLE::SWORDMASTER] >= 2 &&
 			!CrimsonDarkslayer::IsActive(const_cast<PlayerActorData&>(actorData));
+	case AerialMove::DanteAirStinger:
+		return actorData.character == CHARACTER::DANTE && weapon == WEAPON::REBELLION &&
+			activeCrimsonGameplay.Gameplay.General.extramoves &&
+			ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::REBELLION_STINGER_AIR];
 	case AerialMove::VergilRisingSun:
 		return actorData.character == CHARACTER::VERGIL && weapon == WEAPON::BEOWULF_VERGIL &&
 			activeCrimsonGameplay.Gameplay.General.extramoves &&
@@ -555,6 +564,10 @@ AerialMove ClassifyFreshAerialMove(PlayerActorData& actorData, byte16 pressedBut
 			if (MoveGatesPass(actorData, AerialMove::DanteRisingDragon, weapon)) {
 				return AerialMove::DanteRisingDragon;
 			}
+		}
+		if (meleePressed && lockOn && tiltDirection == TILT_DIRECTION::UP &&
+			MoveGatesPass(actorData, AerialMove::DanteAirStinger, weapon)) {
+			return AerialMove::DanteAirStinger;
 		}
 		if (stylePressed && MoveGatesPass(actorData, AerialMove::DanteTornado, weapon)) {
 			const bool swapped = activeCrimsonGameplay.Gameplay.Dante.swapHammerVocalnoInputs;
@@ -638,6 +651,11 @@ bool IsNativeRecordForMove(const PlayerActorData& actorData, const MoveRecord& r
 			record.kind == MOVE_RECORD::KIND_STYLE &&
 			record.action == ACTION_DANTE::BEOWULF_THE_HAMMER &&
 			record.weapon == WEAPON::BEOWULF_DANTE;
+	case AerialMove::DanteAirStinger:
+		return actorData.character == CHARACTER::DANTE &&
+			record.kind == MOVE_RECORD::KIND_MELEE &&
+			record.action == ACTION_DANTE::REBELLION_HELM_BREAKER &&
+			record.weapon == WEAPON::REBELLION;
 	case AerialMove::VergilRisingSun:
 	case AerialMove::VergilLunarPhase:
 		return actorData.character == CHARACTER::VERGIL &&
@@ -666,6 +684,8 @@ bool IsSelectedSourceAction(const PlayerActorData& actorData, AerialMove move) {
 			(action == ACTION_DANTE::BEOWULF_KILLER_BEE || action == ACTION_DANTE::BEOWULF_RISING_DRAGON_LAUNCH);
 	case AerialMove::DanteTornado:
 		return actorData.character == CHARACTER::DANTE && action == ACTION_DANTE::BEOWULF_THE_HAMMER;
+	case AerialMove::DanteAirStinger:
+		return actorData.character == CHARACTER::DANTE && action == ACTION_DANTE::REBELLION_HELM_BREAKER;
 	case AerialMove::VergilRisingSun:
 	case AerialMove::VergilLunarPhase:
 		return actorData.character == CHARACTER::VERGIL &&
@@ -685,6 +705,7 @@ bool IsMoveForCharacter(uint8 character, AerialMove move) {
 	case AerialMove::DanteWhirlwind:
 	case AerialMove::DanteRisingDragon:
 	case AerialMove::DanteTornado:
+	case AerialMove::DanteAirStinger:
 		return character == CHARACTER::DANTE;
 	case AerialMove::VergilRisingSun:
 	case AerialMove::VergilLunarPhase:
@@ -748,6 +769,9 @@ AerialMove MoveForAction(uint8 character, uint8 action) {
 			return AerialMove::DanteRisingDragon;
 		case ACTION_DANTE::BEOWULF_TORNADO:
 			return AerialMove::DanteTornado;
+		case ACTION_DANTE::REBELLION_STINGER_LEVEL_1:
+		case ACTION_DANTE::REBELLION_STINGER_LEVEL_2:
+			return AerialMove::DanteAirStinger;
 		default:
 			return AerialMove::Count;
 		}
@@ -963,12 +987,13 @@ bool IsCarryPhase(const PlayerActorData& actorData, AerialMove move) {
 		return state <= 2;
 	case AerialMove::DanteTornado:
 		return state < 2;
+	case AerialMove::DanteAirStinger:
+	case AerialMove::VergilAirStinger:
+		return state == 1 || state == 2;
 	case AerialMove::VergilRisingSun:
 		return state <= 1;
 	case AerialMove::VergilLunarPhase:
 		return state < 4;
-	case AerialMove::VergilAirStinger:
-		return state == 1 || state == 2;
 	default:
 		return false;
 	}
@@ -1270,6 +1295,7 @@ Tuning g_tuning[kMoveCount] = {
 	kDefaultDanteWhirlwind,
 	kDefaultDanteRisingDragon,
 	kDefaultDanteTornado,
+	kDefaultDanteAirStinger,
 	kDefaultVergilRisingSun,
 	kDefaultVergilLunarPhase,
 	kDefaultVergilAirStinger,
@@ -2098,6 +2124,8 @@ const char* TuningConstName(AerialMove move) {
 		return "kDefaultDanteRisingDragon";
 	case AerialMove::DanteTornado:
 		return "kDefaultDanteTornado";
+	case AerialMove::DanteAirStinger:
+		return "kDefaultDanteAirStinger";
 	case AerialMove::VergilRisingSun:
 		return "kDefaultVergilRisingSun";
 	case AerialMove::VergilLunarPhase:
@@ -2296,6 +2324,7 @@ void DrawDanteDebugWindow(bool& open) {
 		DrawMoveSection(AerialMove::DanteWhirlwind, "Air Whirlwind");
 		DrawMoveSection(AerialMove::DanteRisingDragon, "Air Rising Dragon");
 		DrawMoveSection(AerialMove::DanteTornado, "Air Tornado");
+		DrawMoveSection(AerialMove::DanteAirStinger, "Air Stinger");
 		ImGui::TextUnformatted("Air Trick");
 		ImGui::TextDisabled("Requires Inertia; 0 = off, %.3f = default.", kDefaultAirTrickInertia);
 		ImGui::PushItemWidth(220);

@@ -3244,14 +3244,11 @@ void ApplyHitModelEffect(byte8* actorBaseAddr, uint32 mode, int32 color, float p
 
 void ActivateDoppelganger(PlayerActorData& actorData) {
     LogFunction(actorData.operator byte8*());
-    auto& characterData = GetCharacterData(actorData);
 
     if (!actorData.cloneActorBaseAddr) {
         return;
     }
-    auto& cloneActorData     = *reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr);
-    auto& cloneCharacterData = GetCharacterData(cloneActorData);
-    auto weapon              = GetMeleeWeapon(actorData);
+    auto& cloneActorData = *reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr);
 
     SetMemory(actorData.var_6438, 0, (actorData.var_6440 * 46));
     CrimsonHighFPSFixes::DoppelgangerInputHistoryReset(actorData.inputHistory);
@@ -3295,14 +3292,17 @@ void ActivateDoppelganger(PlayerActorData& actorData) {
         if (activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger && activeConfig.Actor.enable) {
             ApplyDoppelgangerOverlay(cloneActorData);
         }
-        cloneCharacterData.meleeWeaponCount = 3;
+
+        auto& cloneCharacterData = GetCharacterData(cloneActorData);
+        cloneCharacterData.meleeWeaponCount = MELEE_WEAPON_COUNT_VERGIL;
         cloneCharacterData.meleeWeapons[0] = WEAPON::YAMATO_VERGIL;
         cloneCharacterData.meleeWeapons[1] = WEAPON::BEOWULF_VERGIL;
         cloneCharacterData.meleeWeapons[2] = WEAPON::YAMATO_FORCE_EDGE;
-        cloneCharacterData.meleeWeaponIndex = characterData.meleeWeaponIndex;
+        cloneCharacterData.meleeWeaponIndex = static_cast<uint8>(actorData.activeMeleeWeaponIndex);
 
-        cloneActorData.queuedMeleeWeaponIndex = characterData.meleeWeaponIndex;
-        cloneActorData.activeMeleeWeaponIndex = characterData.meleeWeaponIndex;
+        auto& cloneVergilActorData = *reinterpret_cast<PlayerActorDataVergil*>(actorData.cloneActorBaseAddr);
+        UpdateMeleeWeapon(cloneVergilActorData);
+        cloneVergilActorData.activeMeleeWeaponIndex = cloneVergilActorData.queuedMeleeWeaponIndex;
     }
     cloneActorData.hitPoints = 20000;
     cloneActorData.dead = 0;
@@ -5152,6 +5152,10 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
         CrimsonAnimation::Update(actorData.cloneActorBaseAddr);
         CrimsonShootingStar::Update(actorData.cloneActorBaseAddr);
         CrimsonAerialTweaks::Update(actorData.cloneActorBaseAddr);
+        if (actorData.newEntityIndex == ENTITY::MAIN && actorData.doppelganger) {
+            CrimsonGameplay::FixAirStingerCancelTime(actorData.cloneActorBaseAddr);
+            CrimsonGameplay::AirStingerJumpCancel(actorData.cloneActorBaseAddr);
+        }
     }
     CrimsonPatches::DisableHeightRestriction(activeCrimsonGameplay.Gameplay.General.disableHeightRestriction);
     CrimsonPatches::ImprovedBufferedReversals(activeCrimsonGameplay.Gameplay.General.improvedBufferedReversals);
@@ -11026,6 +11030,7 @@ void SetAction(byte8* actorBaseAddr) {
 
     switch (actorData.character) {
     case CHARACTER::DANTE: {
+        const auto selectedAerialMove = CrimsonAerialTweaks::GetSelectedAerialMove(actorData);
 
         // Ecstasy cancelled by a new Swing
         if (inAirTauntRose && actorData.action == CERBERUS_SWING) {
@@ -11035,15 +11040,10 @@ void SetAction(byte8* actorBaseAddr) {
         }
 
         // AIR STINGER
-        if (ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::REBELLION_STINGER_AIR] &&
-            activeCrimsonGameplay.Gameplay.General.extramoves &&
-            (actorData.action == REBELLION_HELM_BREAKER) &&
-            (actorData.state & STATE::IN_AIR) &&
-            (actorData.newAirStingerCount < activeConfig.Rebellion.airStingerCount[index]) && lockOn &&
-            (tiltDirection == TILT_DIRECTION::UP)) {
+        if (selectedAerialMove == CrimsonAerialTweaks::AerialMove::DanteAirStinger) {
             actorData.action = REBELLION_STINGER_LEVEL_2;
-
-            actorData.newAirStingerCount++;
+            CrimsonAerialTweaks::MarkSelectedAerialMoveApplied(actorData, CrimsonAerialTweaks::AerialMove::DanteAirStinger);
+            CrimsonAerialTweaks::MarkPending(actorData, CrimsonAerialTweaks::AerialMove::DanteAirStinger, REBELLION_STINGER_LEVEL_2);
 
         // DRIVE
         } else if (activeCrimsonGameplay.Gameplay.Dante.driveRework &&
@@ -11129,8 +11129,6 @@ void SetAction(byte8* actorBaseAddr) {
             }
         }
 
-
-        const auto selectedAerialMove = CrimsonAerialTweaks::GetSelectedAerialMove(actorData);
 
 		// Swap Beowulf The Hammer and Volcano Inputs if Air Tornado is enabled
         if (selectedAerialMove != CrimsonAerialTweaks::AerialMove::DanteTornado &&
