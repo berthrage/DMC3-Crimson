@@ -59,6 +59,7 @@
 #include "CrimsonHUD.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonMultiplayerBars.hpp"
+#include "UI/HUD2DamageTrail.hpp"
 #include "UI/HUD2HealthLint.hpp"
 #include <unordered_map>
 #include "CrimsonGameplay.hpp"
@@ -5220,6 +5221,7 @@ static void RenderWorldSpacePlayerIcon(const PlayerActorData& actorData, const c
 
 // Splitscreen: every view gets its own copy of the player's bar and out-of-view icon.
 void WorldSpacePlayerIcons(const PlayerActorData& actorData, const char* label) {
+	CrimsonMultiplayerBars::UpdateWorldSpaceBarHealth(actorData);
 	const int views = CrimsonSplitscreen::ViewCount();
 	if (views < 2) {
 		RenderWorldSpacePlayerIcon(actorData, label, -1);
@@ -5253,14 +5255,11 @@ struct CrimsonHUD2Bars {
 	size_t lastHPLevel = 0;
 	size_t lastDTLevel = SIZE_MAX;
 	float lastDTFill = -1.0f;
-	float lastVitalityFill = -1.0f;
 	float lastHitPoints = -1.0f;
-	float lastDamageFill = -1.0f;
-	float damageSnapTimer = 0.0f;
+	HUD2DamageTrail::State damageTrail;
 	HUD2HealthLint::Fade hpLint;
 	// Room transitions re-create the player actor and HP settles to the carried-over value afterwards, which isn't damage.
 	byte8* lastActorAddr = nullptr;
-	float actorRestoreGraceTimer = 0.0f;
 };
 
 // One HUD per player (player 1's is also the single view's), each with the values it last applied.
@@ -5424,12 +5423,6 @@ static bool s_DanteHUD2ClassicDarkslayerLetter = false;
 static glm::vec2 s_DanteHUD2StyleLetterOffset = HUD::Dante::DanteHUD2::kDefaultStyleLetterOffset;
 static bool s_DanteHUD2ForceVisible = false;
 static bool s_DanteHUD2ShowBounds = false;
-
-static constexpr float kDamageBarDelay = 0.74f;
-// Red bar drain after the delay: eases toward vitality, never slower than the minimum (fill per second).
-static constexpr float kDamageBarDrainSpeed = 6.0f;
-static constexpr float kDamageBarMinDrain = 0.1f;
-static constexpr float kActorRestoreGraceDuration = 0.5f;
 
 static HUD::Dante::Style_t MapGameStyleToHUD(int style) {
 	switch (style) {
@@ -6975,48 +6968,27 @@ static void CrimsonHUD2UpdateBars(CrimsonHUD2Bars& bars, HUDType& hud, PlayerAct
 	hud.SetDTActive(actorData.devil);
 	hud.SetDTExplosionCharge(actorData.dtExplosionCharge);
 
-	// The red damage bar trails vitality and drains down to it kDamageBarDelay after the last hit.
+	// The red damage bar trails vitality, then drains after a short hold.
 	const float hpFraction = actorData.maxHitPoints > 0.0f ? actorData.hitPoints / actorData.maxHitPoints : 0.0f;
 	const float deltaTime = CrimsonClock::DeltaTime();
 
-	if (actorAddr != bars.lastActorAddr) {
+	const bool actorChanged = actorAddr != bars.lastActorAddr;
+	if (actorChanged) {
 		bars.lastActorAddr = actorAddr;
 		bars.hpLint = {};
-		bars.damageSnapTimer = 0.0f;
-		bars.actorRestoreGraceTimer = kActorRestoreGraceDuration;
 	}
-	if (bars.actorRestoreGraceTimer > 0.0f) {
-		bars.actorRestoreGraceTimer -= deltaTime;
-	}
-	if (hpFraction < bars.lastVitalityFill && bars.actorRestoreGraceTimer <= 0.0f) {
-		bars.damageSnapTimer = 0.0f;
-		if (bars.lastHitPoints >= 0.0f) {
-			hud.TriggerHPShake(bars.lastHitPoints - actorData.hitPoints);
-		}
+	const float previousVitality = bars.damageTrail.vitality;
+	const float previousDamage = bars.damageTrail.damage;
+	const bool hit = bars.damageTrail.Update(hpFraction, deltaTime, actorChanged);
+	if (hit && bars.lastHitPoints >= 0.0f) {
+		hud.TriggerHPShake(bars.lastHitPoints - actorData.hitPoints);
 	}
 	bars.lastHitPoints = actorData.hitPoints;
-	if (hpFraction != bars.lastVitalityFill) {
-		if (hpFraction > bars.lastVitalityFill) {
-			bars.actorRestoreGraceTimer = kActorRestoreGraceDuration;
-		}
-		if (hpFraction > bars.lastVitalityFill || bars.actorRestoreGraceTimer > 0.0f) {
-			bars.damageSnapTimer = 0.0f;
-			if (hpFraction != bars.lastDamageFill) {
-				bars.lastDamageFill = hpFraction;
-				hud.SetHPDamageAmount(hpFraction);
-			}
-		}
-		bars.lastVitalityFill = hpFraction;
-		hud.SetHPVitalityAmount(hpFraction);
+	if (bars.damageTrail.damage != previousDamage) {
+		hud.SetHPDamageAmount(bars.damageTrail.damage);
 	}
-	if (bars.lastVitalityFill >= 0.0f) {
-		bars.damageSnapTimer += deltaTime;
-		if (bars.damageSnapTimer >= kDamageBarDelay && hpFraction != bars.lastDamageFill) {
-			const float gap = bars.lastDamageFill - hpFraction;
-			const float drain = (std::max)(gap * (1.0f - std::exp(-kDamageBarDrainSpeed * deltaTime)), kDamageBarMinDrain * deltaTime);
-			bars.lastDamageFill = (gap <= drain) ? hpFraction : bars.lastDamageFill - drain;
-			hud.SetHPDamageAmount(bars.lastDamageFill);
-		}
+	if (bars.damageTrail.vitality != previousVitality) {
+		hud.SetHPVitalityAmount(bars.damageTrail.vitality);
 	}
 
 	const auto reviveProgress = CrimsonRevive::GetDisplayedProgress(playerIndex);

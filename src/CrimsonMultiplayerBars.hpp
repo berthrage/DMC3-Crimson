@@ -20,6 +20,8 @@ void DrawPlayerIcon(ImDrawList* drawList, ImVec2 center, float diameter, int pla
 
 ImVec2 MeasureGroup(int playerIndex, float screenScale, int distanceClamped, ImVec2& anchorOffset);
 
+void UpdateWorldSpaceBarHealth(const PlayerActorData& actorData);
+
 void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, ImVec2 screenPos, float screenScale,
 	int distanceClamped, float cameraPlayerDistance);
 

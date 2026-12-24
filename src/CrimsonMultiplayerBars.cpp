@@ -20,6 +20,7 @@
 #include "ImGuiExtra.hpp"
 #include "imgui_internal.h"
 #include "UI/DanteHUD2HardcodedData.hpp"
+#include "UI/HUD2DamageTrail.hpp"
 #include "UI/HUD2HealthLint.hpp"
 #include "UI/Texture2DD3D11.hpp"
 #include "UI/WeaponWheelAtlasData.hpp"
@@ -172,6 +173,7 @@ struct Sprite {
 
 Sprite s_Atlas[ATLAS_COUNT];
 Sprite s_Styles[STYLE_COUNT];
+Sprite s_DamageHP;
 Sprite s_QuicksilverSelected;
 Sprite s_HandSelected;
 Sprite s_DoppelgangerSelected;
@@ -193,6 +195,13 @@ struct WorldBarLint {
 	HUD2HealthLint::Fade fade;
 };
 WorldBarLint s_WorldBarLints[PLAYER_COUNT];
+
+struct WorldBarHealth {
+	const PlayerActorData* actor = nullptr;
+	int frame = -1;
+	HUD2DamageTrail::State damageTrail;
+};
+WorldBarHealth s_WorldBarHealth[PLAYER_COUNT];
 double s_QuicksilverClock[PLAYER_COUNT] = {};
 int s_QuicksilverClockFrame[PLAYER_COUNT] = { -1, -1, -1, -1 };
 bool s_ClassicStyleLetters = false;
@@ -688,6 +697,13 @@ void InitTextures(ID3D11Device* pd3dDevice) {
 		for (size_t i = 0; i < STYLE_COUNT; i++) {
 			LoadAtlasSprite(s_Styles[i], STYLE_RECTS[i], atlas, atlasWidth, atlasHeight, pd3dDevice);
 		}
+		const auto& damageRect = HUD::Dante::HC::Sprites::GetSpriteInfo(HUD::Dante::HC::Sprites::SpriteID_t::Dmg_HP).RegionRect;
+		LoadAtlasSprite(s_DamageHP, {
+			static_cast<int>(damageRect.L * HUD2_ATLAS_SIZE),
+			static_cast<int>(damageRect.T * HUD2_ATLAS_SIZE),
+			static_cast<int>(damageRect.R * HUD2_ATLAS_SIZE),
+			static_cast<int>(damageRect.B * HUD2_ATLAS_SIZE)
+		}, atlas, atlasWidth, atlasHeight, pd3dDevice);
 		const auto loadLayer = [&](Sprite& sprite, const CompassLetters::Layer& layer) {
 			const auto& r = layer.atlas;
 			LoadAtlasSprite(sprite, { static_cast<int>(r.x), static_cast<int>(r.y), static_cast<int>(r.z), static_cast<int>(r.w) },
@@ -809,6 +825,27 @@ void SetClassicDarkslayerLetter(bool classic) {
 	s_ClassicDarkslayerLetter = classic;
 }
 
+void UpdateWorldSpaceBarHealth(const PlayerActorData& actorData) {
+	const int playerIndex = actorData.newPlayerIndex;
+	if (playerIndex < 0 || playerIndex >= PLAYER_COUNT) {
+		return;
+	}
+
+	WorldBarHealth& health = s_WorldBarHealth[playerIndex];
+	const int frame = ImGui::GetFrameCount();
+	const bool actorChanged = health.actor != &actorData;
+	if (actorChanged || health.frame + 1 < frame) {
+		health.damageTrail = {};
+	}
+	if (!actorChanged && health.frame == frame) {
+		return;
+	}
+	health.actor = &actorData;
+	health.frame = frame;
+	const float hpFraction = actorData.maxHitPoints > 0.0f ? actorData.hitPoints / actorData.maxHitPoints : 0.0f;
+	health.damageTrail.Update(hpFraction, CrimsonClock::DeltaTime(), actorChanged);
+}
+
 void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, ImVec2 screenPos, float screenScale,
 	int distanceClamped, float cameraPlayerDistance) {
 	if (!drawList) {
@@ -871,6 +908,22 @@ void DrawWorldSpaceBar(ImDrawList* drawList, const PlayerActorData& actorData, I
 	auto fillRight = [&](float fraction) {
 		return geometry.frameMin.x + geometry.frameWidth * (layout.fillX0 + fraction * (layout.fillX1 - layout.fillX0));
 	};
+
+	if (!reviveProgress) {
+		const WorldBarHealth& health = s_WorldBarHealth[playerIndex];
+		if (health.actor == &actorData) {
+			const float damageFraction = Clamp01(health.damageTrail.damage);
+			if (damageFraction > hitFraction) {
+				const float damageRight = fillRight(damageFraction);
+				const float vitalityRight = hitFraction > 0.0f ? fillRight(hitFraction) : blockLeft;
+				if (damageRight > vitalityRight) {
+					drawList->PushClipRect(ImVec2(vitalityRight, hpTop), ImVec2(blockLeft + blockWidth, hpTop + hpHeight), true);
+					AddFillSprite(drawList, s_DamageHP, blockLeft, blockWidth, damageRight, hpTop, hpHeight, IM_COL32_WHITE);
+					drawList->PopClipRect();
+				}
+			}
+		}
+	}
 
 	AddFillSprite(drawList, s_Atlas[ATLAS_FILL_HP], blockLeft, blockWidth, fillRight(hitFraction), hpTop, hpHeight, Tint(hpColor));
 	AddFillSprite(drawList, s_Atlas[ATLAS_FILL_DT], blockLeft, blockWidth, fillRight(magicFraction), dtFillTop, dtFillHeight, Tint(dtColor));
