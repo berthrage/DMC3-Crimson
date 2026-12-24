@@ -14212,7 +14212,9 @@ void VergilGameplayOptions() {
 			"Press a different direction while it is out to change the delay, or the same direction to dismiss it.\n"
 			"Vergil's Doppelganger uses a separate resource called Mirage Gauge, indicated on his HUD as a white bar.\n"
 			"Mirage Gauge refills like DT (but is separate from it), and can be turned on/off at will, without a minimum amount required.\n"
-			"The clone uses Vergil's DT speed while he is transformed and benefits from Faster DT Rapid Slash when enabled.");
+			"The clone uses Vergil's DT speed while he is transformed and benefits from Faster DT Rapid Slash when enabled.\n"
+			"The clone deals 20% of Vergil's damage.\n"
+			"For clone Summoned Swords, see Mirage Trigger Summoned Swords under Vergil Character Cheats.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14353,6 +14355,25 @@ void VergilCheatOptions() {
 				activeCrimsonGameplayMask.Cheats.Vergil.infiniteRoundTrip)) {
 				ToggleYamatoForceEdgeInfiniteRoundTrip(activeCrimsonGameplay.Cheats.Vergil.infiniteRoundTrip);
 			}
+
+			ImGui::TableNextRow(0, rowHeight * 0.5f);
+			ImGui::TableNextColumn();
+
+			const bool disableMirageTriggerSummonedSwords = !activeConfig.Actor.enable ||
+				!activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger;
+			GUI_PushDisable(disableMirageTriggerSummonedSwords);
+			if (GUI_Checkbox2("Mirage Trigger Summoned Swords",
+				activeCrimsonGameplay.Cheats.Vergil.mirageTriggerSummonedSwords,
+				queuedCrimsonGameplay.Cheats.Vergil.mirageTriggerSummonedSwords,
+				activeCrimsonGameplayMask.Cheats.Vergil.mirageTriggerSummonedSwords)) {
+				CrimsonGameModes::TrackGameMode();
+			}
+			ImGui::SameLine();
+			GUI_CCSRequirementButton();
+			GUI_PopDisable(disableMirageTriggerSummonedSwords);
+			ImGui::SameLine();
+			TooltipHelper("(?)", "Allows Mirage Trigger's clone to fire Summoned Swords, including Sword Formations.\n"
+				"Requires Mirage Trigger. Enabling this switches the game mode to Custom Mode.");
 
 			ImGui::EndTable();
 		}

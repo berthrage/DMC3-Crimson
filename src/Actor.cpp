@@ -3685,21 +3685,27 @@ void ReplayDelayedInputToClone(PlayerActorData& mainActorData) {
     if (!mainActorData.cloneActorBaseAddr) {
         return;
     }
+    auto& cloneActorData = *reinterpret_cast<PlayerActorData*>(mainActorData.cloneActorBaseAddr);
 
     // 0x6410 is the engine's input history: +0x28 buffer, +0x3C ready flag.
     auto historyBuffer = *reinterpret_cast<byte8**>(mainActorData.inputHistory + 0x28);
     bool historyReady  = *reinterpret_cast<byte8*>(mainActorData.inputHistory + 0x3C) != 0;
-    if (!historyReady || !historyBuffer) {
-        return;
+    if (historyReady && historyBuffer) {
+        uint32 delayIndex = mainActorData.cloneRate;
+        if (delayIndex > 2) {
+            delayIndex = 0;
+        }
+        auto snapshot = CrimsonHighFPSFixes::DoppelgangerInputHistoryGetDelayed(
+            mainActorData.inputHistory, -static_cast<int32>(kDoppelgangerInputDelayFrames[delayIndex]));
+        memcpy(mainActorData.cloneActorBaseAddr + offsetof(PlayerActorData, buttons), snapshot, kDoppelgangerInputSnapshotSize);
     }
 
-    uint32 delayIndex = mainActorData.cloneRate;
-    if (delayIndex > 2) {
-        delayIndex = 0;
+    if (CrimsonGameplay::BlocksMirageCloneSummonedSwords(cloneActorData)) {
+        const auto shootBinding = GetBinding(BINDING::SHOOT);
+        for (auto& button : cloneActorData.buttons) {
+            button &= static_cast<byte16>(~shootBinding);
+        }
     }
-    auto snapshot = CrimsonHighFPSFixes::DoppelgangerInputHistoryGetDelayed(
-        mainActorData.inputHistory, -static_cast<int32>(kDoppelgangerInputDelayFrames[delayIndex]));
-    memcpy(mainActorData.cloneActorBaseAddr + 0x74E0, snapshot, kDoppelgangerInputSnapshotSize);
 }
 
 // Stands in for the calls to UpdatePlayerInput_sub_1401EBCF0 (dmc3.exe+1F84F1, +1F7C05). The clone's

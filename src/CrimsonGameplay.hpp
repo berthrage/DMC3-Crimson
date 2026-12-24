@@ -68,6 +68,7 @@ bool IsArtemisAirShotLocked(byte8* actorBaseAddr);
 void DarkslayerCancelsVergilController(byte8* actorBaseAddr);
 void AirStingerJumpCancel(byte8* actorBaseAddr);
 void ResetAirStingerOnLanding(PlayerActorData* actor);
+bool BlocksMirageCloneSummonedSwords(const PlayerActorData& actorData);
 void VergilTrackSwordFormationBuffer(byte8* actorBaseAddr);
 void VergilRisingStar(byte8* actorBaseAddr);
 void VergilYamatoHighTime(byte8* actorBaseAddr);

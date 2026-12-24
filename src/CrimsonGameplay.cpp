@@ -1752,6 +1752,18 @@ uint16 GetRotationTowardsEnemy(byte8* actorBaseAddr) {
 
 #pragma region VergilGameplay
 
+bool BlocksMirageCloneSummonedSwords(const PlayerActorData& actorData) {
+	if (!activeConfig.Actor.enable || actorData.character != CHARACTER::VERGIL) {
+		return false;
+	}
+	if (!actorData.newIsClone || actorData.newEntityIndex != ENTITY::CLONE) {
+		return false;
+	}
+	return !(activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger &&
+		activeCrimsonGameplay.Cheats.Vergil.mirageTriggerSummonedSwords &&
+		activeCrimsonGameplay.GameMode.preset == GAMEMODEPRESETS::CUSTOM);
+}
+
 void VergilTrackSwordFormationBuffer(byte8* actorBaseAddr) {
 	if (!actorBaseAddr || (uintptr_t)actorBaseAddr >= 0xFFFFFFFFFF) {
 		return;
@@ -1763,6 +1775,10 @@ void VergilTrackSwordFormationBuffer(byte8* actorBaseAddr) {
 	uint8 entityIndex = (activeConfig.Actor.enable) ? actorData.newEntityIndex : (actorData.isClone ? 1 : 0);
 	auto& sf = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].swordFormationTracker :
 		crimsonPlayer[playerIndex].swordFormationTrackerClone;
+	if (BlocksMirageCloneSummonedSwords(actorData)) {
+		sf = {};
+		return;
+	}
 	auto gamepad = GetGamepad(actorData.newGamepad);
 	auto tiltDirection = GetRelativeTiltDirection(actorData);
 	bool shootDown = (activeConfig.Actor.enable) ? (gamepad.buttons[0] & GetBinding(BINDING::SHOOT)) != 0 : 

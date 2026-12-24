@@ -349,6 +349,7 @@ struct CrimsonConfigGameplayMask {
 			bool quicksilverStyle = true;
 			bool chronoSwords = true;
 			bool infiniteRoundTrip = true;
+			bool mirageTriggerSummonedSwords = true;
 			bool airRisingSunCount = true;
 			bool judgementCutCount = true;
 
@@ -358,6 +359,7 @@ struct CrimsonConfigGameplayMask {
 					std::make_pair("quicksilverStyle", &Self::quicksilverStyle),
 					std::make_pair("chronoSwords", &Self::chronoSwords),
 					std::make_pair("infiniteRoundTrip", &Self::infiniteRoundTrip),
+					std::make_pair("mirageTriggerSummonedSwords", &Self::mirageTriggerSummonedSwords),
 					std::make_pair("airRisingSunCount", &Self::airRisingSunCount),
 					std::make_pair("judgementCutCount", &Self::judgementCutCount)
 				);

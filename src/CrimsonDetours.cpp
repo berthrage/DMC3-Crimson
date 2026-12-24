@@ -2282,6 +2282,10 @@ uint8 CheckSummonedSwordFormationShortcutInput(uintptr_t playerAddr, uintptr_t s
 	// case 0: Spiral Swords
 	*(BYTE*)(playerAddr + 0xB5E6) = CrimsonReversedCalls::CPlayerSetSwordFormationTargetIndex_sub_140224180(playerAddr);
 
+	if (CrimsonGameplay::BlocksMirageCloneSummonedSwords(actorData)) {
+		return 0;
+	}
+
 	if (spiralSwordsActive2 && sf.bufferedFormation == 0) {
 		if (actorData.lockOn && shootDown && tiltDirection == TILT_DIRECTION::UP) {
 			return
