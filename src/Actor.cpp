@@ -11309,6 +11309,11 @@ bool AirActionCheck(PlayerActorData& actorData) {
 			return true;
 		}
 
+        if ((actorData.state & STATE::IN_AIR) && (actorData.action == ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH) &&
+            (actorData.motionData[1].group == MOTION_GROUP_DANTE::DARKSLAYER)) {
+            return true;
+        }
+
         break;
     }
     case CHARACTER::VERGIL: {

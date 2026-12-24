@@ -579,6 +579,11 @@ bool g_JudgementCutVFXHookReady = false;
 		void DarkslayerDimensionSlashCancelDetour();
 		void* g_DimensionSlashCancel_RouteCall;
 
+		// Darkslayer aerial Dimension Slash ledge branch
+		std::uint64_t g_DimensionSlashLedge_ReturnAddr;
+		std::uint64_t g_DimensionSlashLedge_TakenAddr;
+		void DarkslayerDimensionSlashLedgeDetour();
+
 		// Darkslayer Dimension Slash JDC settings
 		byte8* g_DarkslayerJdcVergilCharSettings = nullptr;
 		byte8* g_DarkslayerJdcSpawnSettings = nullptr;
@@ -1249,9 +1254,8 @@ bool DispatchJudgementCutVFX(uintptr_t shlAddr, bool vergilReworkEnabled) {
 	auto& shlActorData = *reinterpret_cast<CPl021Shl02Actor*>(shlAddr - 0x60);
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(shlActorData.playerActorAddr);
 	if (actorData.character == CHARACTER::DANTE) {
-		const bool customVisual = CrimsonDarkslayer::PlayDimensionSlashJDCVFX(shlActorData);
-		const float visualSpeed = customVisual
-			? CrimsonDarkslayer::g_darkslayerDimensionSlashTuning.visualSpeed : 1.0f;
+		float visualSpeed = 1.0f;
+		const bool customVisual = CrimsonDarkslayer::PlayDimensionSlashJDCVFX(shlActorData, visualSpeed);
 		CrimsonSDL::ArmDimensionSlashTimeline(reinterpret_cast<uintptr_t>(&shlActorData),
 			reinterpret_cast<const float*>(&shlActorData.position), visualSpeed);
 		if (!customVisual) {
@@ -2780,6 +2784,7 @@ void InitDetours() {
 	// dmc3.exe+1E5D57 - 74 6B - jz dmc3.exe+1E5DC4
 	static_assert(CHARACTER::DANTE == 0, "Dimension Slash cancel detour expects Dante = 0");
 	static_assert(ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH == 0xDC, "Dimension Slash cancel detour expects action 0xDC");
+	static_assert(ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH == 0xDD, "Dimension Slash cancel detour expects action 0xDD");
 	static std::unique_ptr<Utility::Detour_t> darkslayerDimensionSlashCancelHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E5D4D, &DarkslayerDimensionSlashCancelDetour, 12);
 	g_DimensionSlashCancel_ReturnAddr = darkslayerDimensionSlashCancelHook->GetReturnAddress();
@@ -2790,6 +2795,18 @@ void InitDetours() {
 	g_DimensionSlashCancelHookReady = darkslayerDimensionSlashCancelHook->Toggle(true);
 	if (!g_DimensionSlashCancelHookReady) {
 		Log("Darkslayer: couldn't hook Dimension Slash attack cancels");
+	}
+
+	// dmc3.exe+1E2610 - 84 C0 - test al,al
+	// dmc3.exe+1E2612 - 0F 85 C5 01 00 00 - jnz dmc3.exe+1E27DD
+	static_assert(ACTOR_EVENT::ATTACK == 0x11, "Dimension Slash ledge detour expects ATTACK = 0x11");
+	static_assert(STATE::IN_AIR == 2, "Dimension Slash ledge detour expects IN_AIR = 2");
+	static std::unique_ptr<Utility::Detour_t> darkslayerDimensionSlashLedgeHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E2610, &DarkslayerDimensionSlashLedgeDetour, 8);
+	g_DimensionSlashLedge_ReturnAddr = darkslayerDimensionSlashLedgeHook->GetReturnAddress();
+	g_DimensionSlashLedge_TakenAddr = (uintptr_t)appBaseAddr + 0x1E27DD;
+	if (!darkslayerDimensionSlashLedgeHook->Toggle(true)) {
+		Log("Darkslayer: couldn't hook aerial Dimension Slash ledge branch");
 	}
 
 	// Always-on so Dante's Dimension Slash can replace the stock regular JDC VFX

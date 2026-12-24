@@ -97,20 +97,22 @@ struct DarkslayerDimensionSlashAudioTrack {
 };
 
 // Session-only Dimension Slash tuning, opened from the debug menu.
-// Starts on our defaults.
+// Ground and Air keep separate profiles; Air starts from the Ground defaults.
 struct DarkslayerDimensionSlashTuning {
     float hitOnsetFrames = 90.0f;
     float aoeRadius = 274.0f;
-    float damage = 300.0f;
+    float damage = 250.0f;
     float displacement = 300.0f;
     float angle = 10.0f;
     int reaction = 6;
     float hitStopDuration = 10.0f;
-    float styleMeterIncrease = 600.0f;
+    float styleMeterIncrease = 500.0f;
     float impactShakeStrength = 0.55f;
     int invulnFrames = 15;
     int cancelDelayFrames = 45;
+    int windupExtraFrames = 0;
     float visualSpeed = 0.5f;
+    float vfxScale = 1.0f;
     bool customCasterFlashColor = true;
     float casterFlashColor[3] = {1.0f, 1.0f, 1.0f};
     float fxStartFrame = 0.0f;
@@ -118,9 +120,9 @@ struct DarkslayerDimensionSlashTuning {
     DarkslayerDimensionSlashAudioTrack fire;
     DarkslayerDimensionSlashAudioTrack fx;
     DarkslayerDimensionSlashAudioTrack endFx;
-    float yamatoFadeOutVolume = 0.75f;
 };
 extern DarkslayerDimensionSlashTuning g_darkslayerDimensionSlashTuning;
+extern DarkslayerDimensionSlashTuning g_darkslayerDimensionSlashAirTuning;
 void DimensionSlashDebugWindow(bool& open);
 
 // Checks if the Darkslayer mode is unlocked/enabled
@@ -153,6 +155,8 @@ void PlayStyleSwitchAnimation(PlayerActorData& actorData);
 
 // Per frame, putting this on StyleSwitchController under Actor.cpp
 void Update(byte8* actorBaseAddr);
+// From the PlayAnimation detour, restores the aerial windup rate before a replacement clip.
+void OnPlayAnimation(byte8* actorBaseAddr);
 
 // From the CPlTriggerMoves fastcall detour
 //swaps in the move table with the Yamato records while Darkslayer is on.
@@ -160,7 +164,7 @@ uint8 TriggerMoves(byte8* actorBaseAddr, uint8(__fastcall* trampoline)(byte8*));
 // From the Dante moves controller detour. Returns true when the call is ours to answer.
 bool Dispatch(byte8* actorBaseAddr, int64 movePart);
 // Plays the Dimension Slash replacement VFX for a Dante-owned JDC shell; false falls back to the stock effect.
-bool PlayDimensionSlashJDCVFX(CPl021Shl02Actor& shlActorData);
+bool PlayDimensionSlashJDCVFX(CPl021Shl02Actor& shlActorData, float& visualSpeed);
 // From the Dimension Slash JDC collision detour.
 void OnDimensionSlashImpact(CPl021Shl02Actor& shlActorData);
 // From the same detour, right after the original call. Drives the Aerial Cleave blade and effects off the

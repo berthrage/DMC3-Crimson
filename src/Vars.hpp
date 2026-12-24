@@ -7137,6 +7137,12 @@ struct DarkslayerState {
     float dimensionSlashCancelRemainingFrames = 0.0f;
     uintptr_t dimensionSlashInvulnOwner = 0;
     bool dimensionSlashMovementArmed = false;
+    bool dimensionSlashAerial = false;       // the aerial variant, cancels once its shell spawned
+    bool dimensionSlashShellSpawned = false; // FireDimensionSlash actually spawned the shell this cast
+    // Owned aerial windup retiming, restored before another clip or once the cast ends.
+    uintptr_t dimensionSlashWindupRetimeOwner = 0;
+    float dimensionSlashWindupOriginalRate = 0.0f;
+    float dimensionSlashWindupAppliedRate = 0.0f;
     // Aerial Cleave, the Helm Breaker engine move running our clip in Rebellion's group
     bool aerialCleave = false;
     bool aerialCleaveClipChecked = false; // high-up variant word swapped back to clip 0xA

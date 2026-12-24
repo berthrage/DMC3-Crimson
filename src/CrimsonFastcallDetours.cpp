@@ -875,6 +875,7 @@ namespace CrimsonFastcallDetours{
      PlayAnimationTrampoline trampoline = (PlayAnimationTrampoline)trampoline_raw;
 
      CrimsonAnimation::OnPlayAnimation(actorBaseAddr, group, index);
+     CrimsonDarkslayer::OnPlayAnimation(actorBaseAddr);
      trampoline(actorBaseAddr, group, index, initialFrame, loopMode, blendFlag, blendFrames);
  }
 

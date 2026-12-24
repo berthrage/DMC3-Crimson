@@ -12,6 +12,8 @@ EXTERN g_DimensionSlashCancel_ReturnAddr:QWORD
 EXTERN g_DimensionSlashCancel_NeutralAddr:QWORD
 EXTERN g_DimensionSlashCancel_SkipAddr:QWORD
 EXTERN g_DimensionSlashCancel_TryMoveAddr:QWORD
+EXTERN g_DimensionSlashLedge_ReturnAddr:QWORD
+EXTERN g_DimensionSlashLedge_TakenAddr:QWORD
 EXTERN g_DimensionSlashImpactCall:QWORD
 EXTERN g_DimensionSlashImpact_ReturnAddr:QWORD
 
@@ -91,8 +93,12 @@ DarkslayerInvulnDetour ENDP
 DarkslayerDimensionSlashCancelDetour PROC
     cmp dword ptr [rbx+78h], 0
     jne DimensionSlashCancelOriginal
+    ; 0xDC ground Dimension Slash, 0xDD air Dimension Slash
     cmp byte ptr [rbx+3FA4h], 0DCh
+    je DimensionSlashCancelRoute
+    cmp byte ptr [rbx+3FA4h], 0DDh
     jne DimensionSlashCancelOriginal
+DimensionSlashCancelRoute:
 
     PushAllRegs
     PushAllXmm
@@ -131,6 +137,27 @@ DimensionSlashCancelBuffer:
     mov byte ptr [rsp+30h], 1
     jmp qword ptr [g_DimensionSlashCancel_TryMoveAddr]
 DarkslayerDimensionSlashCancelDetour ENDP
+
+; dmc3.exe+1E2610 - 84 C0 - test al,al
+; dmc3.exe+1E2612 - 0F 85 C5 01 00 00 - jnz dmc3.exe+1E27DD
+DarkslayerDimensionSlashLedgeDetour PROC
+    test al, al
+    jz DimensionSlashLedgeContinue
+    cmp dword ptr [rbx+78h], 0
+    jne DimensionSlashLedgeOriginal
+    cmp byte ptr [rbx+3FA4h], 0DDh ; air Dimension Slash
+    jne DimensionSlashLedgeOriginal
+    test dword ptr [rbx+3E64h], 2 ; IN_AIR
+    jz DimensionSlashLedgeOriginal
+    cmp dword ptr [rbx+3E00h], 11h ; ATTACK
+    jne DimensionSlashLedgeOriginal
+    xor al, al
+DimensionSlashLedgeContinue:
+    jmp qword ptr [g_DimensionSlashLedge_ReturnAddr]
+DimensionSlashLedgeOriginal:
+    test al, al
+    jmp qword ptr [g_DimensionSlashLedge_TakenAddr]
+DarkslayerDimensionSlashLedgeDetour ENDP
 
 ; dmc3.exe+1DC5F2 - F3 0F 10 57 14 - movss xmm2,[rdi+14h] - JDC collision
 DarkslayerDimensionSlashImpactDetour PROC

@@ -18826,7 +18826,7 @@ void GUI_Render(IDXGISwapChain* pSwapChain) {
 		// CrimsonDarkslayer::AerialCleaveDebugWindow(showDarkslayerAerialCleaveWindow);
 	}
 	if (showDarkslayerDimensionSlashWindow && activeCrimsonGameplay.Debug.debugTools) {
-		// CrimsonDarkslayer::DimensionSlashDebugWindow(showDarkslayerDimensionSlashWindow);
+		CrimsonDarkslayer::DimensionSlashDebugWindow(showDarkslayerDimensionSlashWindow);
 	}
 	if (showShootingStarWindow && activeCrimsonGameplay.Debug.debugTools) {
 		CrimsonShootingStar::DebugWindow(showShootingStarWindow);

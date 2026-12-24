@@ -38,8 +38,30 @@ extern "C" byte8* g_DarkslayerJdcSpawnSettings;
 
 namespace CrimsonDarkslayer {
 
+namespace {
+
+// Air inherits the Ground defaults and overrides its AoE, style meter, timing, VFX scale and audio.
+constexpr DarkslayerDimensionSlashTuning MakeAirDimensionSlashPreset() {
+    DarkslayerDimensionSlashTuning tuning{};
+    tuning.aoeRadius = 150.0f;
+    tuning.styleMeterIncrease = 385.0f;
+    tuning.cancelDelayFrames = 28;
+    tuning.windupExtraFrames = 0;
+    tuning.vfxScale = 0.70f;
+    tuning.fire.volume = 0.29f;
+    tuning.fx.volume = 0.29f;
+    tuning.endFx.volume = 0.29f;
+    return tuning;
+}
+
+constexpr DarkslayerDimensionSlashTuning kAirDimensionSlashPreset = MakeAirDimensionSlashPreset();
+
+} // namespace
+
 DarkslayerAerialCleaveDebug g_darkslayerAerialCleaveDebug;
 DarkslayerDimensionSlashTuning g_darkslayerDimensionSlashTuning;
+// Startup, variant-aware fallbacks and the Air stock reset all read this preset.
+DarkslayerDimensionSlashTuning g_darkslayerDimensionSlashAirTuning = kAirDimensionSlashPreset;
 
 namespace {
 
@@ -86,6 +108,8 @@ constexpr int   kInvulnDefault     = DarkslayerDimensionSlashTuning{}.invulnFram
 constexpr int   kCancelDelayMin    = 0;
 constexpr int   kCancelDelayMax    = 600;
 constexpr int   kCancelDelayDefault = DarkslayerDimensionSlashTuning{}.cancelDelayFrames;
+constexpr int   kAerialWindupExtraMin = 0;
+constexpr int   kAerialWindupExtraMax = 120;
 constexpr float kAudioVolumeMin    = 0.0f;
 constexpr float kAudioVolumeMax    = 4.0f;
 constexpr float kAudioVolumeDefault = DarkslayerDimensionSlashAudioTrack{}.volume;
@@ -96,8 +120,15 @@ constexpr float kAudioStartFrameMax = 600.0f;
 constexpr float kEndFxDefaultStartFrame = 36.0f;
 constexpr float kVisualSpeedMin    = 0.1f;
 constexpr float kVisualSpeedMax    = 4.0f;
+constexpr float kVfxScaleMin       = 0.1f;
+constexpr float kVfxScaleMax       = 4.0f;
+constexpr float kVfxScaleDefault   = 1.0f;
+constexpr float kYamatoFadeOutVolumeDefault = 0.75f;
 
 uintptr_t s_dimensionSlashSpawningShell = 0;
+const DarkslayerDimensionSlashTuning* s_dimensionSlashSpawningTuning = nullptr;
+bool s_dimensionSlashAirEnabled = true;
+float s_yamatoFadeOutVolume = 0.75f;
 float s_raveSlashColor[3] = { 1.0f, 1.0f, 1.0f };
 float s_raveFlashColor[3] = { 1.0f, 1.0f, 1.0f };
 
@@ -112,6 +143,10 @@ float ClipFinite(float value, float min, float max, float fallback) {
         return std::clamp(fallback, min, max);
     }
     return std::clamp(value, min, max);
+}
+
+DarkslayerDimensionSlashTuning& GetDimensionSlashTuning(bool aerial) {
+    return aerial ? g_darkslayerDimensionSlashAirTuning : g_darkslayerDimensionSlashTuning;
 }
 
 bool EnsureDimensionSlashTuningInitialized() {
@@ -130,16 +165,20 @@ bool EnsureDimensionSlashTuningInitialized() {
 struct DimensionSlashSpawnScope {
     uintptr_t previousShell;
     byte8* previousSettings;
+    const DarkslayerDimensionSlashTuning* previousTuning;
 
-    DimensionSlashSpawnScope(uintptr_t shell, byte8* settings)
-        : previousShell(s_dimensionSlashSpawningShell), previousSettings(g_DarkslayerJdcSpawnSettings) {
+    DimensionSlashSpawnScope(uintptr_t shell, byte8* settings, const DarkslayerDimensionSlashTuning& tuning)
+        : previousShell(s_dimensionSlashSpawningShell), previousSettings(g_DarkslayerJdcSpawnSettings),
+          previousTuning(s_dimensionSlashSpawningTuning) {
         s_dimensionSlashSpawningShell = shell;
         g_DarkslayerJdcSpawnSettings = settings;
+        s_dimensionSlashSpawningTuning = &tuning;
     }
 
     ~DimensionSlashSpawnScope() {
         s_dimensionSlashSpawningShell = previousShell;
         g_DarkslayerJdcSpawnSettings = previousSettings;
+        s_dimensionSlashSpawningTuning = previousTuning;
     }
 };
 
@@ -657,6 +696,13 @@ void BuildMoveTable() {
     dimensionSlash.conditions[0] = MOVE_RECORD::CONDITION_POLICY | 4;
     s_moveTable.push_back(dimensionSlash);
 
+    auto airDimensionSlash          = CrimsonMotionGraft::StyleRecord(ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH, 9, neutralChain);
+    airDimensionSlash.inputSource   = MOVE_RECORD::INPUT_COMMAND;
+    airDimensionSlash.command       = 2;
+    airDimensionSlash.airState      = MOVE_RECORD::AIR_AIR;
+    airDimensionSlash.conditions[0] = MOVE_RECORD::CONDITION_POLICY | 4;
+    s_moveTable.push_back(airDimensionSlash);
+
     auto upperSlash          = CrimsonMotionGraft::StyleRecord(ACTION_DANTE::DARKSLAYER_UPPER_SLASH, 9, neutralChain);
     upperSlash.inputSource   = MOVE_RECORD::INPUT_COMMAND;
     upperSlash.command       = 3;
@@ -760,10 +806,16 @@ bool CreateYamato(PlayerActorData& actorData, DarkslayerState& state) {
 // Vergil's Yamato bank on the unused Dante motion group. Actor setup only fills the groups the game
 // knows, so it goes back in before anything plays a Yamato clip.
 void EnsureMotionArchive(PlayerActorData& actorData) {
-    if (vergil_pl021_00_3) {
-        CrimsonAnimation::AssignArchive(
-            reinterpret_cast<byte8*>(&actorData), MOTION_GROUP_DANTE::DARKSLAYER, vergil_pl021_00_3);
+    if (!vergil_pl021_00_3) {
+        return;
     }
+    // The air Dimension Slash keeps its own bank in this group until the swap ends
+    if (newJudgementCutAir_pl021_00_3 &&
+        actorData.motionArchives[MOTION_GROUP_DANTE::DARKSLAYER] == newJudgementCutAir_pl021_00_3) {
+        return;
+    }
+    CrimsonAnimation::AssignArchive(
+        reinterpret_cast<byte8*>(&actorData), MOTION_GROUP_DANTE::DARKSLAYER, vergil_pl021_00_3);
 }
 
 // The instance is freed with the stage, so a stale pointer only happens after an actor teardown
@@ -874,8 +926,16 @@ bool IsDarkslayerActor(const PlayerActorData& actorData) {
            (actorData.newEntityIndex == ENTITY::MAIN || actorData.newEntityIndex == ENTITY::CLONE);
 }
 
+bool IsDimensionSlashAction(uint8 action) {
+    return action == ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH ||
+        action == ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH;
+}
+
 bool IsDimensionSlashCancelOpen(const DarkslayerState& state) {
-    return state.dimensionSlashWindupSampled && state.dimensionSlashCancelRemainingFrames <= 0.0f;
+    if (!state.dimensionSlashWindupSampled || state.dimensionSlashCancelRemainingFrames > 0.0f) {
+        return false;
+    }
+    return !state.dimensionSlashAerial || state.dimensionSlashShellSpawned;
 }
 
 bool HasActiveDimensionSlash(const PlayerActorData& actorData) {
@@ -908,7 +968,7 @@ bool HasActiveDimensionSlash(const PlayerActorData& actorData) {
 
 bool IsDimensionSlashAttack(const PlayerActorData& actorData) {
     return IsDarkslayerActor(actorData) &&
-        actorData.action == ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH &&
+        IsDimensionSlashAction(actorData.action) &&
         actorData.eventData[0].event == ACTOR_EVENT::ATTACK;
 }
 
@@ -933,6 +993,11 @@ void ClearDimensionSlashWindup(DarkslayerState& state) {
     state.dimensionSlashCancelRemainingFrames = 0.0f;
     state.dimensionSlashInvulnOwner = 0;
     state.dimensionSlashMovementArmed = false;
+    state.dimensionSlashAerial = false;
+    state.dimensionSlashShellSpawned = false;
+    state.dimensionSlashWindupRetimeOwner = 0;
+    state.dimensionSlashWindupOriginalRate = 0.0f;
+    state.dimensionSlashWindupAppliedRate = 0.0f;
 }
 
 void ExpireDimensionSlashInvulnerability(DarkslayerState& state) {
@@ -951,7 +1016,7 @@ void UpdateDimensionSlashInvulnerability(PlayerActorData& actorData, DarkslayerS
         state.ownerEntityIndex != actorData.newEntityIndex) {
         return;
     }
-    if (actorData.action != ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH ||
+    if (!IsDimensionSlashAction(actorData.action) ||
         actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
         ExpireDimensionSlashInvulnerability(state);
         return;
@@ -964,6 +1029,57 @@ void UpdateDimensionSlashInvulnerability(PlayerActorData& actorData, DarkslayerS
     if (state.dimensionSlashInvulnRemainingFrames <= 0.0f) {
         ExpireDimensionSlashInvulnerability(state);
     }
+}
+
+void RestoreDimensionSlashWindupRate(PlayerActorData& actorData, DarkslayerState& state) {
+    if (!state.dimensionSlashWindupRetimeOwner) {
+        return;
+    }
+    // Only restore if our multiplier is still on the live owner.
+    if (state.dimensionSlashWindupRetimeOwner == reinterpret_cast<uintptr_t>(&actorData) &&
+        actorData.motionSpeedMultiplier == state.dimensionSlashWindupAppliedRate) {
+        actorData.motionSpeedMultiplier = state.dimensionSlashWindupOriginalRate;
+        actorData.motionSpeed = actorData.speed * state.dimensionSlashWindupOriginalRate;
+    }
+    state.dimensionSlashWindupRetimeOwner = 0;
+    state.dimensionSlashWindupOriginalRate = 0.0f;
+    state.dimensionSlashWindupAppliedRate = 0.0f;
+}
+
+// Reapplied during the windup, the pre-controller resets the multiplier on clip changes.
+void ApplyDimensionSlashWindupRate(PlayerActorData& actorData, const DarkslayerState& state) {
+    if (state.dimensionSlashWindupRetimeOwner != reinterpret_cast<uintptr_t>(&actorData)) {
+        return;
+    }
+    actorData.motionSpeedMultiplier = state.dimensionSlashWindupAppliedRate;
+    actorData.motionSpeed = actorData.speed * state.dimensionSlashWindupAppliedRate;
+}
+
+void SampleDimensionSlashWindupRate(PlayerActorData& actorData, DarkslayerState& state,
+    const DarkslayerDimensionSlashTuning& tuning) {
+    const int extraFrames = std::clamp(tuning.windupExtraFrames, kAerialWindupExtraMin, kAerialWindupExtraMax);
+    if (extraFrames <= 0) {
+        return;
+    }
+    const float frame    = CrimsonAnimation::GetMotionFrame(reinterpret_cast<byte8*>(&actorData));
+    const float duration = CrimsonAnimation::GetMotionDuration(reinterpret_cast<byte8*>(&actorData));
+    const float span     = duration - frame;
+    const float baseRate = actorData.motionSpeedMultiplier;
+    float rate = 0.0f;
+    if (std::isfinite(span) && span > 0.0f && std::isfinite(baseRate) && baseRate > 0.0f) {
+        // Span / base becomes span / base + extraFrames once the rate slows down by the same ratio
+        rate = baseRate * span / (span + static_cast<float>(extraFrames) * baseRate);
+    }
+    if (!std::isfinite(rate) || rate <= 0.0f) {
+        Log("Darkslayer: aerial Dimension Slash windup retiming skipped, frame %.3f duration %.3f multiplier %.3f.",
+            frame, duration, baseRate);
+        return;
+    }
+    state.dimensionSlashWindupRetimeOwner = reinterpret_cast<uintptr_t>(&actorData);
+    state.dimensionSlashWindupOriginalRate = baseRate;
+    state.dimensionSlashWindupAppliedRate = rate;
+    actorData.motionSpeedMultiplier = rate;
+    actorData.motionSpeed = actorData.speed * rate;
 }
 
 void StartClip(PlayerActorData& actorData, uint32 clip) {
@@ -983,7 +1099,7 @@ void StartClip(PlayerActorData& actorData, uint32 clip) {
 
 // Vergil's native release uses pub 0x8E, which resolves to PlayVFX_sub_1402E7CA0(3, 0x349, null, 8).
 // We play that group/index directly with the root snapshot.
-void PlayDimensionSlashCasterFlash(PlayerActorData& actorData) {
+void PlayDimensionSlashCasterFlash(PlayerActorData& actorData, const DarkslayerDimensionSlashTuning& tuning) {
     auto* source = CrimsonFX::GetModelPhysicsMatrix(actorData);
     if (!source) {
         Log("Darkslayer: Dimension Slash caster flash matrix is unavailable.");
@@ -997,7 +1113,6 @@ void PlayDimensionSlashCasterFlash(PlayerActorData& actorData) {
         Log("Darkslayer: Dimension Slash caster flash allocation failed.");
         return;
     }
-    auto& tuning = g_darkslayerDimensionSlashTuning;
     if (tuning.customCasterFlashColor) {
         auto& value = *reinterpret_cast<CValue_t*>(effect);
         value.colorMode = 2;
@@ -1006,20 +1121,23 @@ void PlayDimensionSlashCasterFlash(PlayerActorData& actorData) {
     }
 }
 
-void FireDimensionSlash(PlayerActorData& actorData) {
+bool FireDimensionSlash(PlayerActorData& actorData) {
     if (!CrimsonDetours::g_DarkslayerJdcSettingsHooksReady) {
         Log("Darkslayer: Dimension Slash JDC settings hooks are not ready.");
-        return;
+        return false;
     }
     if (!EnsureDimensionSlashTuningInitialized()) {
         Log("Darkslayer: Dimension Slash stock tuning settings are unavailable.");
-        return;
+        return false;
     }
     auto* settings = reinterpret_cast<CharSettings2*>(File_staticFiles[pl021][11]);
     if (!settings) {
         Log("Darkslayer: Dimension Slash settings are unavailable.");
-        return;
+        return false;
     }
+
+    const bool aerial = actorData.action == ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH;
+    auto& tuning = GetDimensionSlashTuning(aerial);
 
     const float yaw      = static_cast<float>(actorData.rotation) * kRotationToRadians;
     const float forwardX = std::sin(yaw);
@@ -1053,17 +1171,19 @@ void FireDimensionSlash(PlayerActorData& actorData) {
     matrix[2] = forwardZ;
     matrix[3] = 0.0f;
 
-    auto& tuning = g_darkslayerDimensionSlashTuning;
     CrimsonSDL::DimensionSlashCastAudio audio;
     audio.fireEnabled     = tuning.fire.enabled;
-    audio.fireVolume      = ClipFinite(tuning.fire.volume, kAudioVolumeMin, kAudioVolumeMax, kAudioVolumeDefault);
+    audio.fireVolume      = ClipFinite(tuning.fire.volume, kAudioVolumeMin, kAudioVolumeMax,
+        aerial ? kAirDimensionSlashPreset.fire.volume : kAudioVolumeDefault);
     audio.fireSpeed       = ClipFinite(tuning.fire.speed, kAudioSpeedMin, kAudioSpeedMax, 1.0f);
     audio.fxEnabled       = tuning.fx.enabled;
-    audio.fxVolume        = ClipFinite(tuning.fx.volume, kAudioVolumeMin, kAudioVolumeMax, kAudioVolumeDefault);
+    audio.fxVolume        = ClipFinite(tuning.fx.volume, kAudioVolumeMin, kAudioVolumeMax,
+        aerial ? kAirDimensionSlashPreset.fx.volume : kAudioVolumeDefault);
     audio.fxSpeed         = ClipFinite(tuning.fx.speed, kAudioSpeedMin, kAudioSpeedMax, 1.0f);
     audio.fxStartFrame    = ClipFinite(tuning.fxStartFrame, kAudioStartFrameMin, kAudioStartFrameMax, 0.0f);
     audio.endFxEnabled    = tuning.endFx.enabled;
-    audio.endFxVolume     = ClipFinite(tuning.endFx.volume, kAudioVolumeMin, kAudioVolumeMax, kAudioVolumeDefault);
+    audio.endFxVolume     = ClipFinite(tuning.endFx.volume, kAudioVolumeMin, kAudioVolumeMax,
+        aerial ? kAirDimensionSlashPreset.endFx.volume : kAudioVolumeDefault);
     audio.endFxSpeed      = ClipFinite(tuning.endFx.speed, kAudioSpeedMin, kAudioSpeedMax, 1.0f);
     audio.endFxStartFrame = ClipFinite(tuning.endFxStartFrame, kAudioStartFrameMin, kAudioStartFrameMax,
         kEndFxDefaultStartFrame);
@@ -1073,7 +1193,7 @@ void FireDimensionSlash(PlayerActorData& actorData) {
         (uintptr_t)&position, (uintptr_t)matrix, (uintptr_t)&actorData, 10);
     if (!shell) {
         Log("Darkslayer: couldn't allocate the Dimension Slash shell.");
-        return;
+        return false;
     }
     CrimsonSDL::RegisterDimensionSlashCast(shell, audio);
 
@@ -1088,12 +1208,13 @@ void FireDimensionSlash(PlayerActorData& actorData) {
         s_dimensionSlashImpactPending[shell] = { reinterpret_cast<uintptr_t>(&actorData), impactShakeStrength };
     }
     {
-        DimensionSlashSpawnScope spawnScope(shell, reinterpret_cast<byte8*>(&localSettings));
+        DimensionSlashSpawnScope spawnScope(shell, reinterpret_cast<byte8*>(&localSettings), tuning);
         CrimsonReversedCalls::SpawnJDCShl_sub_1401DC320(shell + 0x60);
     }
     CrimsonSDL::StartDimensionSlashFire(shell, reinterpret_cast<const float*>(&actorData.position),
         reinterpret_cast<const float*>(&position));
-    PlayDimensionSlashCasterFlash(actorData);
+    PlayDimensionSlashCasterFlash(actorData, tuning);
+    return true;
 }
 
 // Vergil's moves call the weapon's vtable+0x70, which only writes this flag.
@@ -1256,7 +1377,7 @@ void HideYamato(DarkslayerState& state) {
                 if (auto* scabbard = GetScabbardBoneMatrix(weapon)) {
                     CrimsonSDL::PlayDarkslayerMoveSfx(reinterpret_cast<byte8*>(&actorData),
                         CrimsonSDL::DARKSLAYER_MOVE_SFX::YAMATO_FADE_OUT, &scabbard[12],
-                        g_darkslayerDimensionSlashTuning.yamatoFadeOutVolume);
+                        s_yamatoFadeOutVolume);
                 }
                 auto* boneMatrix = GetBladeBoneMatrix(weapon);
                 if (!boneMatrix || !CrimsonEfkPreload::darkslayer_FadeOut_Handle) {
@@ -1541,10 +1662,40 @@ void ExecuteRave(PlayerActorData& actorData, DarkslayerState& state, uint32 clip
     }
 }
 
+// Vergil's normal air JDC gravity/inertia from ApplyJDCFlyingArc, without the Just Frame launch
+void ApplyDimensionSlashAirArc(PlayerActorData& actorData) {
+    auto& playerData = crimsonPlayer[actorData.newPlayerIndex];
+    const float actionTimer = (actorData.newEntityIndex == ENTITY::MAIN)
+        ? playerData.actionTimer
+        : playerData.actionTimerClone;
+    CrimsonReversedCalls::TriggerCPlayerGravity_sub_1401FB300(
+        (uintptr_t)&actorData, actorData.inertiaRotation, 1.0f);
+    if (actionTimer <= 0.02f) {
+        actorData.verticalPullMultiplier = -1.5f;
+        CrimsonReversedCalls::ApplyNewXInertiaCPl_sub_1401FD050((uintptr_t)&actorData, 1.7f, -0.03f);
+    } else if (actionTimer <= 0.45f) {
+        CrimsonReversedCalls::ApplyNewYInertiaCPl_sub_1401FD110((uintptr_t)&actorData, 1, 1.5f, -0.27f);
+    } else if (actionTimer >= 0.62f) {
+        actorData.verticalPullMultiplier = -1.5f;
+    }
+}
+
 void ExecuteDimensionSlash(PlayerActorData& actorData, DarkslayerState& state) {
     UpdateDimensionSlashInvulnerability(actorData, state);
     if (actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
         return;
+    }
+    const bool aerial = actorData.action == ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH;
+    auto& tuning = GetDimensionSlashTuning(aerial);
+    if (aerial) {
+        ApplyDimensionSlashAirArc(actorData);
+        if (actorData.verticalPull < 0.0f &&
+            CrimsonReversedCalls::IsCPlGrounded_sub_1401E8470((uintptr_t)&actorData, actorData.verticalPull)) {
+            RestoreDimensionSlashWindupRate(actorData, state);
+            ClearDimensionSlashWindup(state);
+            CrimsonReversedCalls::LandCPlayer_sub_1401E04A0((uintptr_t)&actorData);
+            return;
+        }
     }
     auto& recoverState = actorData.recoverState[0];
     if (recoverState != 0 && state.dimensionSlashCancelRemainingFrames > 0.0f) {
@@ -1556,14 +1707,24 @@ void ExecuteDimensionSlash(PlayerActorData& actorData, DarkslayerState& state) {
     }
     switch (recoverState) {
     case 0: {
+        RestoreDimensionSlashWindupRate(actorData, state);
         ClearDimensionSlashWindup(state);
+        state.dimensionSlashAerial = aerial;
         if (!state.yamato) {
             Log("Darkslayer: couldn't create the Yamato for the Dimension Slash.");
         }
         CrimsonReversedCalls::CPlAddPermissions_sub_1401E0B60((uintptr_t)&actorData, PERMISSION::UPDATE);
         CrimsonReversedCalls::CPlSetFacing_sub_1401FAD70(
             (uintptr_t)&actorData, kFacingTurnSpeed, GetFacingFrames(actorData, 0x00), 0, 0);
+        if (aerial) {
+            CrimsonAnimation::SwapArchive(reinterpret_cast<byte8*>(&actorData),
+                MOTION_GROUP_DANTE::DARKSLAYER, newJudgementCutAir_pl021_00_3,
+                { ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH });
+        }
         StartClip(actorData, Clip::DIMENSION_SLASH_WINDUP);
+        if (aerial) {
+            SampleDimensionSlashWindupRate(actorData, state, tuning);
+        }
         auto& b2F          = GetBackToForward(actorData);
         b2F.backCommand    = false;
         b2F.backBuffer     = 0.0f;
@@ -1578,17 +1739,17 @@ void ExecuteDimensionSlash(PlayerActorData& actorData, DarkslayerState& state) {
     case 1: {
         if (!state.dimensionSlashWindupSampled) {
             state.dimensionSlashWindupSampled = true;
-            const int frames = std::clamp(g_darkslayerDimensionSlashTuning.invulnFrames, kInvulnMin, kInvulnMax);
+            const int frames = std::clamp(tuning.invulnFrames, kInvulnMin, kInvulnMax);
             if (frames > 0) {
                 state.dimensionSlashInvulnActive = true;
                 state.dimensionSlashInvulnRemainingFrames = static_cast<float>(frames);
                 state.dimensionSlashInvulnOwner = reinterpret_cast<uintptr_t>(&actorData);
             }
-            const int cancelFrames = std::clamp(
-                g_darkslayerDimensionSlashTuning.cancelDelayFrames, kCancelDelayMin, kCancelDelayMax);
+            const int cancelFrames = std::clamp(tuning.cancelDelayFrames, kCancelDelayMin, kCancelDelayMax);
             state.dimensionSlashCancelRemainingFrames = static_cast<float>(cancelFrames);
         }
         CrimsonReversedCalls::CPlUpdateFacing_sub_1401FA450((uintptr_t)&actorData);
+        ApplyDimensionSlashWindupRate(actorData, state);
         if (CrimsonReversedCalls::CPlUpdateMotion_sub_1401EF8E0((uintptr_t)&actorData) == 4) {
             StartClip(actorData, Clip::DIMENSION_SLASH_RELEASE);
             recoverState++;
@@ -1606,7 +1767,7 @@ void ExecuteDimensionSlash(PlayerActorData& actorData, DarkslayerState& state) {
         const bool cueAfter = actorData.weaponMotionState[6] == 1;
         const bool cue = cueBefore || cueAfter;
         if (cue) {
-            FireDimensionSlash(actorData);
+            state.dimensionSlashShellSpawned = FireDimensionSlash(actorData);
             if (ended) {
                 StartClip(actorData, Clip::DIMENSION_SLASH_RECOVERY);
                 recoverState += 2;
@@ -1635,6 +1796,7 @@ void ExecuteDimensionSlash(PlayerActorData& actorData, DarkslayerState& state) {
     }
     case 4: {
         if (CrimsonReversedCalls::CPlUpdateMotion_sub_1401EF8E0((uintptr_t)&actorData) == 4) {
+            RestoreDimensionSlashWindupRate(actorData, state);
             ClearDimensionSlashWindup(state);
             CrimsonReversedCalls::CPlReturnToNeutral_sub_1401E0030((uintptr_t)&actorData, 5);
         } else {
@@ -1645,7 +1807,7 @@ void ExecuteDimensionSlash(PlayerActorData& actorData, DarkslayerState& state) {
     }
     }
 
-    if (actorData.action == ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH &&
+    if (IsDimensionSlashAction(actorData.action) &&
         actorData.eventData[0].event == ACTOR_EVENT::ATTACK) {
         // Walking needs the stick back to neutral since entry, not the held opening direction.
         if (actorData.leftStickRadius <= LEFT_STICK_DEADZONE) {
@@ -1729,7 +1891,7 @@ void ExecuteUpperSlash(PlayerActorData& actorData, DarkslayerState& state) {
 
 } // namespace
 
-bool PlayDimensionSlashJDCVFX(CPl021Shl02Actor& shlActorData) {
+bool PlayDimensionSlashJDCVFX(CPl021Shl02Actor& shlActorData, float& visualSpeed) {
     const auto effectHandle =
         CrimsonEfkPreload::darkslayer_MoveFx_Handle[CrimsonEfkPreload::DARKSLAYER_MOVE_FX::DIMENSION_SLASH];
     if (effectHandle == 0 || effectHandle == static_cast<EffekseerRefHandle>(-1)) {
@@ -1740,8 +1902,25 @@ bool PlayDimensionSlashJDCVFX(CPl021Shl02Actor& shlActorData) {
     if (handle < 0) {
         return false;
     }
-    if (g_darkslayerDimensionSlashTuning.visualSpeed != 1.0f) {
-        CrimsonEfk::SetPlaybackSpeed(handle, g_darkslayerDimensionSlashTuning.visualSpeed);
+
+    const bool matched = reinterpret_cast<uintptr_t>(&shlActorData) == s_dimensionSlashSpawningShell &&
+        s_dimensionSlashSpawningTuning != nullptr;
+    const auto& tuning = matched ? *s_dimensionSlashSpawningTuning : g_darkslayerDimensionSlashTuning;
+    visualSpeed = ClipFinite(tuning.visualSpeed, kVisualSpeedMin, kVisualSpeedMax, 1.0f);
+    if (visualSpeed != 1.0f) {
+        CrimsonEfk::SetPlaybackSpeed(handle, visualSpeed);
+    }
+    if (&tuning == &g_darkslayerDimensionSlashAirTuning) {
+        const float scale = ClipFinite(tuning.vfxScale, kVfxScaleMin, kVfxScaleMax,
+            kAirDimensionSlashPreset.vfxScale);
+        if (scale != 1.0f) {
+            Effekseer::Matrix43 matrix;
+            matrix.Scaling(scale, scale, scale);
+            matrix.Value[3][0] = shlActorData.position.x;
+            matrix.Value[3][1] = shlActorData.position.y;
+            matrix.Value[3][2] = shlActorData.position.z;
+            CrimsonEfk::SetMatrix(handle, matrix);
+        }
     }
     return true;
 }
@@ -1774,11 +1953,14 @@ DamageData* GetDimensionSlashDamageData(uintptr_t shellBase, const DamageData& s
         return nullptr;
     }
     if (shellBase == 0 || shellBase != s_dimensionSlashSpawningShell ||
-        !EnsureDimensionSlashTuningInitialized()) {
+        !s_dimensionSlashSpawningTuning || !EnsureDimensionSlashTuningInitialized()) {
         return nullptr;
     }
 
-    auto& tuning = g_darkslayerDimensionSlashTuning;
+    const auto& tuning = *s_dimensionSlashSpawningTuning;
+    const float styleMeterDefault = &tuning == &g_darkslayerDimensionSlashAirTuning
+        ? kAirDimensionSlashPreset.styleMeterIncrease
+        : kStyleMeterDefault;
     DamageData edited = stock;
     edited.dmgValue          = ClipFinite(tuning.damage, kDamageMin, kDamageMax, stock.dmgValue);
     edited.displacement      = ClipFinite(tuning.displacement, kDisplacementMin, kDisplacementMax, stock.displacement);
@@ -1786,7 +1968,8 @@ DamageData* GetDimensionSlashDamageData(uintptr_t shellBase, const DamageData& s
     edited.attackReactionIdx = (tuning.reaction == 4 || tuning.reaction == 6)
         ? static_cast<uint32_t>(tuning.reaction) : stock.attackReactionIdx;
     edited.hitStopDuration   = ClipFinite(tuning.hitStopDuration, kHitStopMin, kHitStopMax, stock.hitStopDuration);
-    edited.styleMeterIncrease = ClipFinite(tuning.styleMeterIncrease, kStyleMeterMin, kStyleMeterMax, kStyleMeterDefault);
+    edited.styleMeterIncrease = ClipFinite(tuning.styleMeterIncrease, kStyleMeterMin, kStyleMeterMax,
+        styleMeterDefault);
     if (std::memcmp(&edited, &stock, sizeof(DamageData)) == 0) {
         return nullptr;
     }
@@ -1817,7 +2000,7 @@ bool ShouldBlockIncomingHit(byte8* actorBaseAddr) {
         state.ownerEntityIndex != actorData.newEntityIndex) {
         return false;
     }
-    return actorData.action == ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH &&
+    return IsDimensionSlashAction(actorData.action) &&
         actorData.eventData[0].event == ACTOR_EVENT::ATTACK;
 }
 
@@ -1850,7 +2033,7 @@ DimensionSlashCancelRoute GetDimensionSlashCancelRoute(PlayerActorData& actorDat
     if (!IsDimensionSlashCancelRecord(record)) {
         return DimensionSlashCancelRoute::Native;
     }
-    if (record.action == ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH) {
+    if (IsDimensionSlashAction(record.action)) {
         return DimensionSlashCancelRoute::Skip;
     }
     auto& state = GetState(actorData);
@@ -1946,6 +2129,22 @@ void Restore(byte8* actorBaseAddr) {
     state.aerialCleavePub  = 0;
 }
 
+// From the PlayAnimation_sub_1401EFB90 detour before the native call.
+void OnPlayAnimation(byte8* actorBaseAddr) {
+    if (!actorBaseAddr) {
+        return;
+    }
+    auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+    if (!IsDarkslayerActor(actorData)) {
+        return;
+    }
+    auto& state = GetState(actorData);
+    if (state.dimensionSlashWindupRetimeOwner != reinterpret_cast<uintptr_t>(actorBaseAddr)) {
+        return;
+    }
+    RestoreDimensionSlashWindupRate(actorData, state);
+}
+
 void Update(byte8* actorBaseAddr) {
     if (!actorBaseAddr) {
         return;
@@ -1956,6 +2155,16 @@ void Update(byte8* actorBaseAddr) {
     }
     auto& state      = GetState(actorData);
     const float deltaTime = CrimsonClock::DeltaTime() * (crimsonPlayer[actorData.newPlayerIndex].speed / g_FrameRateTimeMultiplier);
+
+    if (actorData.action != ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH ||
+        actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
+        RestoreDimensionSlashWindupRate(actorData, state);
+    }
+
+    // Cancel and shell-spawn state only belongs to the running Dimension Slash
+    if (!IsDimensionSlashAction(actorData.action)) {
+        ClearDimensionSlashWindup(state);
+    }
 
     if (!state.yamato && !IsActive(actorData)) {
         return;
@@ -2046,24 +2255,30 @@ static void UpdateMoveTable(byte8* actorBaseAddr) {
         actorData, s_moveTable.data(), CrimsonReversedCalls::DanteMoveTable_1405905B0(), active);
     if (active) {
         for (uint8 action = ACTION_DANTE::DARKSLAYER_COMBO_PART_1; action <= ACTION_DANTE::DARKSLAYER_AERIAL_CLEAVE; action++) {
-            if (action == ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH) {
+            if (IsDimensionSlashAction(action)) {
                 continue;
             }
             actorData.activeExpertise[action >> 5] |= 1u << (action & 0x1F);
         }
     }
-    const uint8 dimensionSlash  = ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH;
-    const byte32 dimensionMask  = 1u << (dimensionSlash & 0x1F);
-    auto& dimensionExpertise    = actorData.activeExpertise[dimensionSlash >> 5];
-    const bool dimensionReady   = active && CrimsonDetours::g_DarkslayerJdcSettingsHooksReady &&
-        actorData.lockOn && !(actorData.state & STATE::IN_AIR) &&
-        actorData.newPlayerIndex < PLAYER_COUNT && GetBackToForward(actorData).forwardCommand &&
-        File_staticFiles[pl021][11] != nullptr && !HasActiveDimensionSlash(actorData);
-    if (dimensionReady) {
-        dimensionExpertise |= dimensionMask;
-    } else {
-        dimensionExpertise &= ~dimensionMask;
-    }
+    const uint8 dimensionSlash    = ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH;
+    const uint8 airDimensionSlash = ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH;
+    const bool dimensionAllowed   = active && CrimsonDetours::g_DarkslayerJdcSettingsHooksReady &&
+        actorData.lockOn && actorData.newPlayerIndex < PLAYER_COUNT &&
+        GetBackToForward(actorData).forwardCommand && File_staticFiles[pl021][11] != nullptr &&
+        !HasActiveDimensionSlash(actorData);
+    const bool inAir              = (actorData.state & STATE::IN_AIR) != 0;
+    auto setDimensionExpertise    = [&](uint8 action, bool ready) {
+        const byte32 mask = 1u << (action & 0x1F);
+        auto& expertise   = actorData.activeExpertise[action >> 5];
+        if (ready) {
+            expertise |= mask;
+        } else {
+            expertise &= ~mask;
+        }
+    };
+    setDimensionExpertise(dimensionSlash, dimensionAllowed && !inAir);
+    setDimensionExpertise(airDimensionSlash, dimensionAllowed && inAir && s_dimensionSlashAirEnabled);
 }
 
 uint8 TriggerMoves(byte8* actorBaseAddr, uint8(__fastcall* trampoline)(byte8*)) {
@@ -2168,6 +2383,7 @@ bool Dispatch(byte8* actorBaseAddr, int64 movePart) {
         ExecuteUpperSlash(actorData, state);
         break;
     case ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH:
+    case ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH:
         ExecuteDimensionSlash(actorData, state);
         break;
     default:
@@ -2992,37 +3208,53 @@ void DimensionSlashDebugWindow(bool& open) {
     if (!open) {
         return;
     }
-    auto& tuning = g_darkslayerDimensionSlashTuning;
+    static int tuningVariant = 0;
     const bool initialized = EnsureDimensionSlashTuningInitialized();
     const auto* stockSettings = reinterpret_cast<const CharSettings2*>(File_staticFiles[pl021][11]);
     const auto& stockDamage = *reinterpret_cast<const DamageData*>(appBaseAddr + damageDataOffsets.jdcShl);
     const bool stockSettingsAvailable = initialized && stockSettings != NULL;
     const bool stockReactionSelectable = stockDamage.attackReactionIdx == 4 || stockDamage.attackReactionIdx == 6;
 
-    tuning.hitOnsetFrames = ClipFinite(tuning.hitOnsetFrames, kHitOnsetMin, kHitOnsetMax,
-        kHitOnsetDefault);
-    tuning.aoeRadius = ClipFinite(tuning.aoeRadius, kAoeRadiusMin, kAoeRadiusMax,
-        stockSettingsAvailable ? stockSettings->jdcRadius : kAoeRadiusMin);
-    tuning.damage = ClipFinite(tuning.damage, kDamageMin, kDamageMax, stockDamage.dmgValue);
-    tuning.displacement = ClipFinite(tuning.displacement, kDisplacementMin, kDisplacementMax, stockDamage.displacement);
-    tuning.angle = ClipFinite(tuning.angle, kAngleMin, kAngleMax, stockDamage.angle);
-    tuning.hitStopDuration = ClipFinite(tuning.hitStopDuration, kHitStopMin, kHitStopMax, stockDamage.hitStopDuration);
-    tuning.styleMeterIncrease = ClipFinite(tuning.styleMeterIncrease, kStyleMeterMin, kStyleMeterMax, kStyleMeterDefault);
-    tuning.impactShakeStrength = ClipFinite(tuning.impactShakeStrength, kImpactShakeMin, kImpactShakeMax,
-        kImpactShakeDefault);
-    if (tuning.reaction != 4 && tuning.reaction != 6) {
-        tuning.reaction = stockReactionSelectable ? static_cast<int>(stockDamage.attackReactionIdx) : 0;
-    }
-    tuning.invulnFrames = std::clamp(tuning.invulnFrames, kInvulnMin, kInvulnMax);
-    tuning.cancelDelayFrames = std::clamp(tuning.cancelDelayFrames, kCancelDelayMin, kCancelDelayMax);
-    tuning.visualSpeed = ClipFinite(tuning.visualSpeed, kVisualSpeedMin, kVisualSpeedMax, 1.0f);
-    tuning.fxStartFrame = ClipFinite(tuning.fxStartFrame, kAudioStartFrameMin, kAudioStartFrameMax, 0.0f);
-    tuning.endFxStartFrame = ClipFinite(tuning.endFxStartFrame, kAudioStartFrameMin, kAudioStartFrameMax,
-        kEndFxDefaultStartFrame);
-
     ImGui::SetNextWindowSize(ImVec2(580, 680), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Darkslayer Dimension Slash", &open)) {
         ImGui::SetWindowFontScale(CrimsonGUI::scaleFactorY);
+        ImGui::RadioButton("Ground", &tuningVariant, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("Air", &tuningVariant, 1);
+        ImGui::SameLine();
+        ImGui::Checkbox("Air enable", &s_dimensionSlashAirEnabled);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Allows starting new aerial Dimension Slash casts. Ongoing casts, cancels, ledge bypass and live shells are unaffected.");
+        }
+        ImGui::PushID(tuningVariant);
+        const bool airProfile = tuningVariant == 1;
+        auto& tuning = GetDimensionSlashTuning(airProfile);
+        const float styleMeterDefault = airProfile ? kAirDimensionSlashPreset.styleMeterIncrease : kStyleMeterDefault;
+        const float vfxScaleDefault = airProfile ? kAirDimensionSlashPreset.vfxScale : kVfxScaleDefault;
+        tuning.hitOnsetFrames = ClipFinite(tuning.hitOnsetFrames, kHitOnsetMin, kHitOnsetMax,
+            kHitOnsetDefault);
+        tuning.aoeRadius = ClipFinite(tuning.aoeRadius, kAoeRadiusMin, kAoeRadiusMax,
+            stockSettingsAvailable ? stockSettings->jdcRadius : kAoeRadiusMin);
+        tuning.damage = ClipFinite(tuning.damage, kDamageMin, kDamageMax, stockDamage.dmgValue);
+        tuning.displacement = ClipFinite(tuning.displacement, kDisplacementMin, kDisplacementMax, stockDamage.displacement);
+        tuning.angle = ClipFinite(tuning.angle, kAngleMin, kAngleMax, stockDamage.angle);
+        tuning.hitStopDuration = ClipFinite(tuning.hitStopDuration, kHitStopMin, kHitStopMax, stockDamage.hitStopDuration);
+        tuning.styleMeterIncrease = ClipFinite(tuning.styleMeterIncrease, kStyleMeterMin, kStyleMeterMax,
+            styleMeterDefault);
+        tuning.impactShakeStrength = ClipFinite(tuning.impactShakeStrength, kImpactShakeMin, kImpactShakeMax,
+            kImpactShakeDefault);
+        if (tuning.reaction != 4 && tuning.reaction != 6) {
+            tuning.reaction = stockReactionSelectable ? static_cast<int>(stockDamage.attackReactionIdx) : 0;
+        }
+        tuning.invulnFrames = std::clamp(tuning.invulnFrames, kInvulnMin, kInvulnMax);
+        tuning.cancelDelayFrames = std::clamp(tuning.cancelDelayFrames, kCancelDelayMin, kCancelDelayMax);
+        tuning.windupExtraFrames = std::clamp(tuning.windupExtraFrames,
+            kAerialWindupExtraMin, kAerialWindupExtraMax);
+        tuning.visualSpeed = ClipFinite(tuning.visualSpeed, kVisualSpeedMin, kVisualSpeedMax, 1.0f);
+        tuning.vfxScale = ClipFinite(tuning.vfxScale, kVfxScaleMin, kVfxScaleMax, vfxScaleDefault);
+        tuning.fxStartFrame = ClipFinite(tuning.fxStartFrame, kAudioStartFrameMin, kAudioStartFrameMax, 0.0f);
+        tuning.endFxStartFrame = ClipFinite(tuning.endFxStartFrame, kAudioStartFrameMin, kAudioStartFrameMax,
+            kEndFxDefaultStartFrame);
         ImGui::TextDisabled("Stock values are read-only from pl021 JDC settings and the jdcShl damage row.");
         if (!stockSettingsAvailable) {
             ImGui::TextDisabled("Stock pl021 JDC settings unavailable; settings stock values and reset are unavailable.");
@@ -3085,7 +3317,8 @@ void DimensionSlashDebugWindow(bool& open) {
         ImGui::TextDisabled("stock %.3f", stockDamage.hitStopDuration);
         ImGui::DragFloat("Style Meter dmg", &tuning.styleMeterIncrease, 1.0f, kStyleMeterMin, kStyleMeterMax, "%.1f",
             ImGuiSliderFlags_AlwaysClamp);
-        tuning.styleMeterIncrease = ClipFinite(tuning.styleMeterIncrease, kStyleMeterMin, kStyleMeterMax, kStyleMeterDefault);
+        tuning.styleMeterIncrease = ClipFinite(tuning.styleMeterIncrease, kStyleMeterMin, kStyleMeterMax,
+            styleMeterDefault);
         ImGui::SameLine();
         ImGui::TextDisabled("stock %.1f", stockDamage.styleMeterIncrease);
         ImGui::DragFloat("Impact shake strength", &tuning.impactShakeStrength, 0.01f, kImpactShakeMin, kImpactShakeMax,
@@ -3099,12 +3332,25 @@ void DimensionSlashDebugWindow(bool& open) {
         ImGui::TextDisabled("default %.2f", kImpactShakeDefault);
         ImGui::InputInt("Windup i-frames (60 FPS, 0 off)", &tuning.invulnFrames);
         tuning.invulnFrames = std::clamp(tuning.invulnFrames, kInvulnMin, kInvulnMax);
-        ImGui::InputInt("Cancel delay (60 FPS, 0 immediate)", &tuning.cancelDelayFrames);
+        ImGui::InputInt(airProfile
+            ? "Aerial cancel delay (60 FPS, from start)"
+            : "Cancel delay (60 FPS, 0 immediate)", &tuning.cancelDelayFrames);
         tuning.cancelDelayFrames = std::clamp(tuning.cancelDelayFrames, kCancelDelayMin, kCancelDelayMax);
+        if (airProfile && ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Frames from the aerial move start before cancels open, and never before its shell spawns. Applies to the next cast.");
+        }
+        if (airProfile) {
+            ImGui::InputInt("Extra aerial windup (60 FPS)", &tuning.windupExtraFrames);
+            tuning.windupExtraFrames = std::clamp(tuning.windupExtraFrames,
+                kAerialWindupExtraMin, kAerialWindupExtraMax);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Extra frames stretched into the aerial windup at 60 FPS, 0 keeps stock playback. Applies to the next cast.");
+            }
+        }
         ImGui::TextDisabled("Melee, gun and style inputs can queue during the cancel delay.");
         ImGui::TextDisabled("0 i-frames means no invulnerability. Both apply to the next cast.");
         if (stockSettingsAvailable) {
-            ImGui::TextDisabled("Stock active duration %.0f stays native.", stockSettings->jdcDelay2);
+            ImGui::TextDisabled("Stock active duration %.0f stays native for both profiles.", stockSettings->jdcDelay2);
         } else {
             ImGui::TextDisabled("Stock active duration unavailable.");
         }
@@ -3118,11 +3364,20 @@ void DimensionSlashDebugWindow(bool& open) {
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip("Multiplier for the Dimension Slash visual effect. Applies to the next cast.");
         }
+        if (airProfile) {
+            ImGui::DragFloat("Slash VFX scale (x)", &tuning.vfxScale, 0.01f, kVfxScaleMin, kVfxScaleMax,
+                "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            tuning.vfxScale = ClipFinite(tuning.vfxScale, kVfxScaleMin, kVfxScaleMax, vfxScaleDefault);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("Uniform scale for the custom aerial Dimension Slash VFX. 1.0 is the original effect size, %.2f is the starting value. Applies to the next cast.", kAirDimensionSlashPreset.vfxScale);
+            }
+        }
         ImGui::Checkbox("Custom caster flash color", &tuning.customCasterFlashColor);
         if (tuning.customCasterFlashColor) {
             ImGui::ColorEdit3("Caster flash color", tuning.casterFlashColor);
             ImGui::TextDisabled("Caster flash color applies to the next cast.");
         }
+        ImGui::TextDisabled("Shared non-slash controls:");
         ImGui::ColorEdit3("Yamato Rave 1/2 slash color", s_raveSlashColor);
         ImGui::TextDisabled("Yamato Rave 1/2 slash color applies to Dante's next Rave.");
         ImGui::ColorEdit3("Yamato Rave 1 flash color", s_raveFlashColor);
@@ -3131,14 +3386,15 @@ void DimensionSlashDebugWindow(bool& open) {
         ImGui::Separator();
 
         ImGui::TextUnformatted("Audio (volume and speed multipliers)");
-        auto audioTrack = [](const char* id, const char* label, DarkslayerDimensionSlashAudioTrack& track) {
+        auto audioTrack = [](const char* id, const char* label, DarkslayerDimensionSlashAudioTrack& track,
+            float defaultVolume) {
             ImGui::PushID(id);
             ImGui::Checkbox(label, &track.enabled);
             ImGui::SameLine();
             ImGui::PushItemWidth(120);
             ImGui::DragFloat("Volume", &track.volume, 0.01f, kAudioVolumeMin, kAudioVolumeMax, "%.2f",
                 ImGuiSliderFlags_AlwaysClamp);
-            track.volume = ClipFinite(track.volume, kAudioVolumeMin, kAudioVolumeMax, kAudioVolumeDefault);
+            track.volume = ClipFinite(track.volume, kAudioVolumeMin, kAudioVolumeMax, defaultVolume);
             ImGui::SameLine();
             ImGui::DragFloat("Speed", &track.speed, 0.01f, kAudioSpeedMin, kAudioSpeedMax, "%.2f",
                 ImGuiSliderFlags_AlwaysClamp);
@@ -3146,12 +3402,16 @@ void DimensionSlashDebugWindow(bool& open) {
             ImGui::PopItemWidth();
             ImGui::PopID();
         };
-        audioTrack("Fire", "Fire", tuning.fire);
-        audioTrack("FX", "FX", tuning.fx);
-        audioTrack("EndFX", "End FX", tuning.endFx);
-        ImGui::DragFloat("Yamato fade-out volume", &tuning.yamatoFadeOutVolume, 0.01f,
+        audioTrack("Fire", "Fire", tuning.fire,
+            airProfile ? kAirDimensionSlashPreset.fire.volume : kAudioVolumeDefault);
+        audioTrack("FX", "FX", tuning.fx,
+            airProfile ? kAirDimensionSlashPreset.fx.volume : kAudioVolumeDefault);
+        audioTrack("EndFX", "End FX", tuning.endFx,
+            airProfile ? kAirDimensionSlashPreset.endFx.volume : kAudioVolumeDefault);
+        ImGui::DragFloat("Yamato fade-out volume (shared)", &s_yamatoFadeOutVolume, 0.01f,
             kAudioVolumeMin, kAudioVolumeMax, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        tuning.yamatoFadeOutVolume = ClipFinite(tuning.yamatoFadeOutVolume, kAudioVolumeMin, kAudioVolumeMax, 0.75f);
+        s_yamatoFadeOutVolume = ClipFinite(s_yamatoFadeOutVolume, kAudioVolumeMin, kAudioVolumeMax,
+            kYamatoFadeOutVolumeDefault);
         ImGui::Separator();
         ImGui::TextUnformatted("VFX timeline start frames (next cast)");
         ImGui::PushItemWidth(200);
@@ -3186,25 +3446,45 @@ void DimensionSlashDebugWindow(bool& open) {
             tuning.reaction = stockReactionSelectable ? static_cast<int>(stockDamage.attackReactionIdx) : 0;
             tuning.hitStopDuration = stockDamage.hitStopDuration;
             tuning.styleMeterIncrease = stockDamage.styleMeterIncrease;
-            tuning.impactShakeStrength = kImpactShakeDefault;
-            tuning.invulnFrames = kInvulnDefault;
-            tuning.cancelDelayFrames = kCancelDelayDefault;
+            if (airProfile) {
+                tuning.impactShakeStrength = kAirDimensionSlashPreset.impactShakeStrength;
+                tuning.invulnFrames = kAirDimensionSlashPreset.invulnFrames;
+                tuning.cancelDelayFrames = kAirDimensionSlashPreset.cancelDelayFrames;
+                tuning.windupExtraFrames = kAirDimensionSlashPreset.windupExtraFrames;
+                tuning.vfxScale = kAirDimensionSlashPreset.vfxScale;
+                tuning.customCasterFlashColor = kAirDimensionSlashPreset.customCasterFlashColor;
+                tuning.casterFlashColor[0] = kAirDimensionSlashPreset.casterFlashColor[0];
+                tuning.casterFlashColor[1] = kAirDimensionSlashPreset.casterFlashColor[1];
+                tuning.casterFlashColor[2] = kAirDimensionSlashPreset.casterFlashColor[2];
+                tuning.fxStartFrame = kAirDimensionSlashPreset.fxStartFrame;
+                tuning.endFxStartFrame = kAirDimensionSlashPreset.endFxStartFrame;
+                tuning.fire = kAirDimensionSlashPreset.fire;
+                tuning.fx = kAirDimensionSlashPreset.fx;
+                tuning.endFx = kAirDimensionSlashPreset.endFx;
+            } else {
+                tuning.impactShakeStrength = kImpactShakeDefault;
+                tuning.invulnFrames = kInvulnDefault;
+                tuning.cancelDelayFrames = kCancelDelayDefault;
+                tuning.customCasterFlashColor = true;
+                tuning.casterFlashColor[0] = 1.0f;
+                tuning.casterFlashColor[1] = 1.0f;
+                tuning.casterFlashColor[2] = 1.0f;
+                tuning.fxStartFrame = 0.0f;
+                tuning.endFxStartFrame = kEndFxDefaultStartFrame;
+                tuning.fire = {};
+                tuning.fx = {};
+                tuning.endFx = {};
+            }
             tuning.visualSpeed = 1.0f;
-            tuning.customCasterFlashColor = true;
-            tuning.casterFlashColor[0] = 1.0f;
-            tuning.casterFlashColor[1] = 1.0f;
-            tuning.casterFlashColor[2] = 1.0f;
-            std::fill_n(s_raveSlashColor, 3, 1.0f);
-            std::fill_n(s_raveFlashColor, 3, 1.0f);
-            tuning.fxStartFrame = 0.0f;
-            tuning.endFxStartFrame = kEndFxDefaultStartFrame;
-            tuning.fire = {};
-            tuning.fx = {};
-            tuning.endFx = {};
         }
         if (ImGui::IsItemHovered() && stockSettingsAvailable) {
-            ImGui::SetTooltip("Restores stock gameplay values, %d i-frames, %d cancel delay frames, impact shake strength %.2f, visual playback at 1.0, audio at %.2f volume / 1.0 speed, FX start frame 0, End FX start frame 36, and white defaults for caster flash, Yamato Rave 1/2 slash and Yamato Rave 1 flash.", kInvulnDefault, kCancelDelayDefault, kImpactShakeDefault, kAudioVolumeDefault);
+            if (airProfile) {
+                ImGui::SetTooltip("Restores stock combat values plus the Air custom defaults: %d aerial cancel delay frames, %d extra aerial windup frames, %.2f VFX scale, %d i-frames, impact shake strength %.2f, visual playback at 1.0, audio tracks at %.2f volume / 1.0 speed, FX start frame 0, End FX start frame 36, and white caster flash defaults. Leaves shared Rave colors, shared Yamato fade-out volume, Air enable and Ground tuning unchanged.", kAirDimensionSlashPreset.cancelDelayFrames, kAirDimensionSlashPreset.windupExtraFrames, kAirDimensionSlashPreset.vfxScale, kAirDimensionSlashPreset.invulnFrames, kAirDimensionSlashPreset.impactShakeStrength, kAirDimensionSlashPreset.fire.volume);
+            } else {
+                ImGui::SetTooltip("Restores the Ground profile: stock gameplay values, %d i-frames, %d cancel delay frames, impact shake strength %.2f, visual playback at 1.0, audio at %.2f volume / 1.0 speed, FX start frame 0, End FX start frame 36, and white caster flash defaults. Leaves shared Rave colors, shared Yamato fade-out volume, Air enable and Air tuning unchanged.", kInvulnDefault, kCancelDelayDefault, kImpactShakeDefault, kAudioVolumeDefault);
+            }
         }
+        ImGui::PopID();
     }
     ImGui::End();
 }} // namespace CrimsonDarkslayer
