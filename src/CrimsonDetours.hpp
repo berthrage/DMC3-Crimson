@@ -192,6 +192,7 @@ extern bool g_DimensionSlashDamageHookReady;
 extern bool g_DimensionSlashImpactHookReady;
 extern bool g_JudgementCutVFXHookReady;
 void ToggleJudgementCutDetours(bool enable);
+bool IsJDCReworkDamageData(const DamageData* d);
 void ToggleFixSecretMissionTimerFPS(bool enable);
 void ToggleCerberusCrashFix(bool enable);
 void ToggleVergilM3CrashFix(bool enable);

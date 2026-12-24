@@ -36,6 +36,7 @@
 #include "CrimsonAnimation.hpp"
 #include "Internal.hpp"
 #include "CrimsonDetours.hpp"
+#include "CrimsonFastcallDetours.hpp"
 #include "CrimsonDarkslayer.hpp"
 #include "CrimsonShootingStar.hpp"
 #include "CrimsonSDL.hpp"
@@ -744,6 +745,11 @@ bool g_JudgementCutVFXHookReady = false;
 		std::uint64_t g_SplitScreenShakeUpdate_ReturnAddr;
 		void* g_SplitScreenShakeUpdate_Call;
 		void SplitScreenShakeUpdateDetour();
+
+		// VergilHitDamage
+		std::uint64_t g_VergilHitDamage_ReturnAddr;
+		decltype(&CrimsonFastcallDetours::DispatchVergilHitDamage) g_VergilHitDamage_Call;
+		void VergilHitDamageDetour();
 
 		// BossHUD2Capture
 		std::uint64_t g_BossHUD2Capture_ReturnAddr;
@@ -1585,6 +1591,10 @@ void UpdateJDCShl(uintptr_t shlActorAddr) {
 
 static DamageData s_jdcReworkDmgNormal;
 static DamageData s_jdcReworkDmgJustFrame;
+
+bool IsJDCReworkDamageData(const DamageData* d) {
+	return d == &s_jdcReworkDmgNormal || d == &s_jdcReworkDmgJustFrame;
+}
 
 // From the SpawnJDCShl damage pick, swap the JDC DamageData for our reduced copies
 void SetJDCReworkDamageData(uintptr_t shlAddr) {
@@ -2448,6 +2458,17 @@ void InitDetours() {
 	CrimsonSplitscreen::SetScreenShakeHookReady(shakeUpdateReady);
 	if (!shakeUpdateReady) {
 		Log("Splitscreen: couldn't hook screen shake update");
+	}
+
+	// CollisionReceiveAttack_sub_14004C9E0
+	// dmc3.exe+4CA85 - FF 50 10 - call qword ptr [rax+10h]
+	// dmc3.exe+4CA88 - 48 8D 8B D0 00 00 00 - lea rcx,[rbx+0D0h]
+	static std::unique_ptr<Detour_t> vergilHitDamageHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x4CA85, &VergilHitDamageDetour, 10);
+	g_VergilHitDamage_ReturnAddr = vergilHitDamageHook->GetReturnAddress();
+	g_VergilHitDamage_Call = &CrimsonFastcallDetours::DispatchVergilHitDamage;
+	if (!vergilHitDamageHook->Toggle(true)) {
+		Log("Vergil damage: couldn't hook collision receiver damage");
 	}
 
 	// dmc3.exe+27FF75 - E8 06 6D 0A 00 - call dmc3.exe+326C80

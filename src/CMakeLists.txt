@@ -99,6 +99,7 @@ set(MASM_SRC
     masm/FixNevanShlPlayerSpawn.asm
     masm/ScreenShakeDetours.asm
     masm/SplitScreenShakeUpdate.asm
+    masm/VergilHitDamage.asm
     masm/BossHUD2Capture.asm
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm

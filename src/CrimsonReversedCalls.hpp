@@ -132,6 +132,8 @@ namespace CrimsonReversedCalls {
 		float computedDamage, float styleWeight, float styleMultiplier, uint8 doubled);
 	extern void CallActorHitStyleCallback(byte8* actorAddr, const DamageData* damageData,
 		float computedDamage, float styleWeight, float styleMultiplier, uint8 doubled);
+	// receiver vtable +0x10
+	extern void CallCollisionReceiverDamage(uintptr_t receiver, DamageData* damageData, uintptr_t actorAddr60, vec4* hitPos);
 	extern byte8* GetKnownProjectileHitStyleOwner(byte8* actorAddr);
 	extern uint8 CollisionTestShape_sub_14005A980(void* ctx, const CollisionDataMetadata* attack,
 		const CollisionDataMetadata* sphere, vec4* hitPos);

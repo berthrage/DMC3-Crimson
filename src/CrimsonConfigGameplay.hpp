@@ -174,6 +174,7 @@ struct CrimsonConfigGameplay {
 			bool noAirLunarPhaseLift = true;
 			uint8 swordFormationsShortcut = SWORDFORMATIONSHORTCUT::ON;
 			bool stormSwordsDownedEnemyFix = true;
+			bool damageNerf = true;
 
 			template <typename Self = Vergil>
 			static constexpr auto Metadata() {
@@ -193,7 +194,8 @@ struct CrimsonConfigGameplay {
 					std::make_pair("trickUpNoLockOn", &Self::trickUpNoLockOn),
 					std::make_pair("noAirLunarPhaseLift", &Self::noAirLunarPhaseLift),
 					std::make_pair("swordFormationsShortcut", &Self::swordFormationsShortcut),
-					std::make_pair("stormSwordsDownedEnemyFix", &Self::stormSwordsDownedEnemyFix)
+					std::make_pair("stormSwordsDownedEnemyFix", &Self::stormSwordsDownedEnemyFix),
+					std::make_pair("damageNerf", &Self::damageNerf)
 				);
 			}
         } Vergil;

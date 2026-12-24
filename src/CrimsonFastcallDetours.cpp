@@ -14,6 +14,7 @@
 #include "Vars.hpp"
 #include "Actor.hpp"
 #include "CrimsonConfig.hpp"
+#include "CrimsonDetours.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonClock.hpp"
 #include "CrimsonGameplay.hpp"
@@ -152,6 +153,17 @@ namespace CrimsonFastcallDetours{
  static std::unique_ptr<Utility::Detour_t> s_PlaySFXWithPosHook;
  static std::unique_ptr<Utility::Detour_t> s_UpdateActorLightHook;
 
+ static constexpr float kMirageDamageScale = 0.20f;
+ static constexpr float kVergilDamageNerfScale = 0.80f;
+
+ struct ScaledHitDamage {
+	 DamageData* original;
+	 DamageData scaled;
+	 float scale;
+ };
+
+ static thread_local ScaledHitDamage* s_activeScaledHit = nullptr;
+
  static PlayerActorData* FindDamagePlayer(byte8* actorBaseAddr) {
 	 if (!actorBaseAddr) {
 		 return nullptr;
@@ -179,10 +191,41 @@ namespace CrimsonFastcallDetours{
 	 return player;
  }
 
+ void DispatchVergilHitDamage(uintptr_t receiver, DamageData* dmgData, uintptr_t actorAddr60, vec4* hitPos) {
+	 if (!dmgData || !actorAddr60) {
+		 CrimsonReversedCalls::CallCollisionReceiverDamage(receiver, dmgData, actorAddr60, hitPos);
+		 return;
+	 }
+	 auto* actorAddr = reinterpret_cast<byte8*>(actorAddr60 - 0x60);
+	 auto* owner = FindDamagePlayer(actorAddr);
+	 if (!owner) {
+		 owner = FindDamagePlayer(CrimsonReversedCalls::GetKnownProjectileHitStyleOwner(actorAddr));
+	 }
+	 float scale = 1.0f;
+	 if (owner && owner->character == CHARACTER::VERGIL && !(IsArkham2Actor(*owner) && !arkhamFightData.dantePartner)) {
+		 const bool mirageClone = activeConfig.Actor.enable && activeCrimsonGameplay.Gameplay.Vergil.mirageTrigger &&
+			 owner->newEntityIndex == ENTITY::CLONE && owner->newIsClone;
+		 if (mirageClone) {
+			 scale = kMirageDamageScale;
+		 } else if (activeCrimsonGameplay.Gameplay.Vergil.damageNerf && !CrimsonDetours::IsJDCReworkDamageData(dmgData)) {
+			 scale = kVergilDamageNerfScale;
+		 }
+	 }
+	 if (scale != 1.0f) {
+		 ScaledHitDamage hit{ dmgData, *dmgData, scale };
+		 hit.scaled.dmgValue *= scale;
+		 auto* previousHit = s_activeScaledHit;
+		 s_activeScaledHit = &hit;
+		 CrimsonReversedCalls::CallCollisionReceiverDamage(receiver, &hit.scaled, actorAddr60, hitPos);
+		 s_activeScaledHit = previousHit;
+		 return;
+	 }
+	 CrimsonReversedCalls::CallCollisionReceiverDamage(receiver, dmgData, actorAddr60, hitPos);
+ }
 
  static void __fastcall ApplyDamageCalc_sub_140088190(
      uintptr_t CDamageCalcAddr,
-     DamageData* dmgData,
+     DamageData* incomingDmgData,
      uintptr_t actorAddr60,
      uintptr_t floatArray) {
 	 // This function is called when the game applies the damage calculation for an attack hit.
@@ -191,6 +234,10 @@ namespace CrimsonFastcallDetours{
 	 typedef void(__fastcall* DamageCalcTrampoline)(uintptr_t, DamageData*, uintptr_t, uintptr_t);
 	 uintptr_t trampoline_raw = s_DamageCalcHook->GetTrampoline();
      DamageCalcTrampoline trampoline = (DamageCalcTrampoline)trampoline_raw;
+
+	 auto* scope = s_activeScaledHit;
+	 const bool scaledHit = scope && &scope->scaled == incomingDmgData;
+	 DamageData* dmgData = scaledHit ? scope->original : incomingDmgData;
 
 	 // The attacker interface can belong to a projectile, not just a player.
 	 const auto actorBaseAddr = actorAddr60 ? actorAddr60 - 0x60 : 0;
@@ -355,6 +402,11 @@ namespace CrimsonFastcallDetours{
 
 	 if (shootingStarShl) {
 		 CrimsonShootingStar::ApplyDamage(actorBaseAddr, *dmgData, newDmgData);
+		 modified = true;
+	 }
+
+	 if (scaledHit) {
+		 newDmgData.dmgValue *= scope->scale;
 		 modified = true;
 	 }
 

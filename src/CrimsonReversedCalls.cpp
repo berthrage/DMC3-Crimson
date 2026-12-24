@@ -380,6 +380,11 @@ namespace CrimsonReversedCalls {
 		}
 	}
 
+	void CallCollisionReceiverDamage(uintptr_t receiver, DamageData* damageData, uintptr_t actorAddr60, vec4* hitPos) {
+		auto vtbl = *reinterpret_cast<uintptr_t**>(receiver);
+		reinterpret_cast<void(__fastcall*)(uintptr_t, DamageData*, uintptr_t, vec4*)>(vtbl[0x10 / 8])(receiver, damageData, actorAddr60, hitPos);
+	}
+
 	byte8* GetKnownProjectileHitStyleOwner(byte8* actorAddr) {
 		if (!actorAddr) {
 			return nullptr;

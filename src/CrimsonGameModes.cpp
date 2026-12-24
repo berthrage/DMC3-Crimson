@@ -588,6 +588,7 @@ CrimsonConfigGameplay CreateVanillaPreset() {
 	vergil.noAirLunarPhaseLift = false;
 	vergil.swordFormationsShortcut = false;
 	vergil.stormSwordsDownedEnemyFix = false;
+	vergil.damageNerf = false;
 
 
 	// Cheats: disabled
@@ -662,6 +663,7 @@ CrimsonConfigGameplay CreateStyleSwitcherPreset() {
 	vergil.noAirLunarPhaseLift = false;
 	vergil.swordFormationsShortcut = false;
 	vergil.stormSwordsDownedEnemyFix = false;
+	vergil.damageNerf = false;
 
 	// Cheats section
 	preset.Cheats.General = defaultCrimsonGameplay.Cheats.General;
@@ -748,6 +750,7 @@ CrimsonConfigGameplay CreateCrimsonPreset() {
 	vergil.noAirLunarPhaseLift = true;
 	vergil.swordFormationsShortcut = true;
 	vergil.stormSwordsDownedEnemyFix = true;
+	vergil.damageNerf = true;
 
 	preset.Cheats.General = defaultCrimsonGameplay.Cheats.General;
 	preset.Cheats.Damage = defaultCrimsonGameplay.Cheats.Damage;
