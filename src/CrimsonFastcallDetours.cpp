@@ -12,6 +12,7 @@
 #include "imgui.h"
 #include <cassert>
 #include "Vars.hpp"
+#include "Actor.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "CrimsonClock.hpp"
@@ -151,6 +152,33 @@ namespace CrimsonFastcallDetours{
  static std::unique_ptr<Utility::Detour_t> s_PlaySFXWithPosHook;
  static std::unique_ptr<Utility::Detour_t> s_UpdateActorLightHook;
 
+ static PlayerActorData* FindDamagePlayer(byte8* actorBaseAddr) {
+	 if (!actorBaseAddr) {
+		 return nullptr;
+	 }
+	 auto* player = reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+	 bool known = false;
+	 if (activeConfig.Actor.enable) {
+		 for (uint64 i = 0; i < g_playerActorBaseAddrs.count; ++i) {
+			 if (g_playerActorBaseAddrs[i] == actorBaseAddr) {
+				 known = true;
+				 break;
+			 }
+		 }
+	 } else if (auto* pool = CrimsonReversedCalls::GetActorPool(); pool && pool[3]) {
+		 auto* main = reinterpret_cast<PlayerActorData*>(pool[3]);
+		 known = player == main || main->cloneActorBaseAddr == actorBaseAddr;
+	 }
+	 if (!known) {
+		 return nullptr;
+	 }
+	 if (player->newPlayerIndex >= PLAYER_COUNT || player->newEntityIndex >= ENTITY_COUNT) {
+		 DebugLog("Damage hook: invalid player identity (%u, %u)", unsigned(player->newPlayerIndex), unsigned(player->newEntityIndex));
+		 return nullptr;
+	 }
+	 return player;
+ }
+
 
  static void __fastcall ApplyDamageCalc_sub_140088190(
      uintptr_t CDamageCalcAddr,
@@ -164,21 +192,14 @@ namespace CrimsonFastcallDetours{
 	 uintptr_t trampoline_raw = s_DamageCalcHook->GetTrampoline();
      DamageCalcTrampoline trampoline = (DamageCalcTrampoline)trampoline_raw;
 
-	 auto& actorData = *reinterpret_cast<PlayerActorData*>(actorAddr60 - 0x60);
-	 auto playerIndex = actorData.newPlayerIndex;
-	 auto entityIndex = actorData.newEntityIndex;
-	 auto& inRisingStar = (entityIndex == 0) ? crimsonPlayer[playerIndex].inRisingStar :
-		 crimsonPlayer[playerIndex].inRisingStarClone;
-	 auto& inYamatoHighTime = (entityIndex == 0) ? crimsonPlayer[playerIndex].inYamatoHighTime :
-		 crimsonPlayer[playerIndex].inYamatoHighTimeClone;
-	 auto& backslide = (entityIndex == 0) ? crimsonPlayer[playerIndex].backslide :
-		 crimsonPlayer[playerIndex].backslideClone;
-	 auto& skyLaunch = (entityIndex == 0) ? crimsonPlayer[playerIndex].skyLaunch :
-		 crimsonPlayer[playerIndex].skyLaunchClone;
+	 // The attacker interface can belong to a projectile, not just a player.
+	 const auto actorBaseAddr = actorAddr60 ? actorAddr60 - 0x60 : 0;
+	 auto* actorAddr = reinterpret_cast<byte8*>(actorBaseAddr);
+	 auto* playerActor = FindDamagePlayer(actorAddr);
 	 bool modified = false;
 	 DamageData newDmgData = *dmgData; // copy of the original DmgData pointer so we can modify it without affecting the original struct's parameters
-	 const bool shootingStarShl = CrimsonShootingStar::IsTrackedShlAddress(actorAddr60 - 0x60);
-	 if (CrimsonDarkslayer::AdjustDamage(actorData, dmgData, newDmgData)) {
+	 const bool shootingStarShl = CrimsonShootingStar::IsTrackedShlAddress(actorBaseAddr);
+	 if (playerActor && CrimsonDarkslayer::AdjustDamage(*playerActor, dmgData, newDmgData)) {
 		 modified = true;
 	 }
 
@@ -209,12 +230,16 @@ namespace CrimsonFastcallDetours{
 	 }
 
 	 // BACKSLIDE 
-	 if (backslide.performing) {
-		 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.shotgunShl)) {
-
-			 newDmgData.displacement = 27.0f; // default is 7.0f
-			 newDmgData.dmgValue = 20.0f; // default is 5.0f
-			 modified = true;
+	 if (dmgData == reinterpret_cast<DamageData*>(appBaseAddr + damageDataOffsets.shotgunShl)) {
+		 auto* owner = playerActor ? playerActor : FindDamagePlayer(CrimsonReversedCalls::GetKnownProjectileHitStyleOwner(actorAddr));
+		 if (owner && owner->character == CHARACTER::DANTE) {
+			 const auto& player = crimsonPlayer[owner->newPlayerIndex];
+			 const auto& backslide = owner->newEntityIndex == ENTITY::MAIN ? player.backslide : player.backslideClone;
+			 if (backslide.performing) {
+				 newDmgData.displacement = 27.0f;
+				 newDmgData.dmgValue = 20.0f;
+				 modified = true;
+			 }
 		 }
 	 }
 
@@ -231,8 +256,10 @@ namespace CrimsonFastcallDetours{
 	 }
 
 	 // SKY LAUNCH
-	 if (skyLaunch.executing) {
-		 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.goldRoyalRelease)) {
+	 if (playerActor && (uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.goldRoyalRelease)) {
+		 const auto& player = crimsonPlayer[playerActor->newPlayerIndex];
+		 const auto& skyLaunch = playerActor->newEntityIndex == ENTITY::MAIN ? player.skyLaunch : player.skyLaunchClone;
+		 if (skyLaunch.executing) {
 			 newDmgData.hitStopDuration = 7.0f;
 			 newDmgData.stun = 80.0f; // default is 600.0f
 			 newDmgData.displacement = 60.0f; // default is 60.0f
@@ -241,13 +268,9 @@ namespace CrimsonFastcallDetours{
 	 }
 
 	 // DRIVE & OVERDRIVE SHL (REWORK)
-	 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.driveShl) && activeCrimsonGameplay.Gameplay.Dante.driveRework) {
-		 auto& shlActorData = *reinterpret_cast<CPl000Shl02Actor*>(actorAddr60 - 0x60);
-		 auto& playerActorDataShl = *reinterpret_cast<PlayerActorData*>(shlActorData.playerActorAddr);
-		 auto playerIndexShl = playerActorDataShl.newPlayerIndex;
-		 auto entityIndexShl = playerActorDataShl.newEntityIndex;
-		 auto& drive = (entityIndexShl == 0) ? crimsonPlayer[playerIndexShl].drive :
-			 crimsonPlayer[playerIndexShl].driveClone;
+	 if (actorAddr && (uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.driveShl) && activeCrimsonGameplay.Gameplay.Dante.driveRework) {
+		 auto& shlActorData = *reinterpret_cast<CPl000Shl02Actor*>(actorAddr);
+		 auto* owner = FindDamagePlayer(CrimsonReversedCalls::GetKnownProjectileHitStyleOwner(actorAddr));
 
 		 // Cache the damage level on first hit so subsequent hits on the same projectile
 		 // reuse the cached value. damageLevel == 0 means uninitialized.
@@ -257,60 +280,54 @@ namespace CrimsonFastcallDetours{
 		 //   3 = Level 3          (timer >= 5.0s)  -> projectile 700, physical 70
 		 //   4 = QuickDrive       (no OverDrive)  -> projectile 200, physical 60
 		 //   5 = QuickDrive+OD    (Part 2/3)      -> projectile  80, physical 60
-		 if (shlActorData.damageLevel == 0) {
+		 if (shlActorData.damageLevel == 0 && owner) {
+			 const auto& player = crimsonPlayer[owner->newPlayerIndex];
+			 const auto& drive = owner->newEntityIndex == ENTITY::MAIN ? player.drive : player.driveClone;
 			 if (drive.quickInPart2 || drive.quickInPart3)
-				 shlActorData.damageLevel = 5; // QuickDrive + OverDrive
+				 shlActorData.damageLevel = 5;
 			 else if (drive.inQuickDrive)
-				 shlActorData.damageLevel = 4; // QuickDrive no OverDrive
+				 shlActorData.damageLevel = 4;
 			 else if (drive.levelTimer >= 5.0f)
-				 shlActorData.damageLevel = 3; // Level 3
+				 shlActorData.damageLevel = 3;
 			 else if (drive.levelTimer >= 2.0f)
-				 shlActorData.damageLevel = 2; // Level 2
+				 shlActorData.damageLevel = 2;
 			 else
-				 shlActorData.damageLevel = 1; // Level 1
+				 shlActorData.damageLevel = 1;
 		 }
 
-		 // Apply damage based on cached level
-		 switch (shlActorData.damageLevel) {
-		 case 5: newDmgData.dmgValue = 112.0f;  break;
-		 case 4: newDmgData.dmgValue = 200.0f; break;
-		 case 3: newDmgData.dmgValue = 700.0f; break;
-		 case 2: newDmgData.dmgValue = 300.0f; break;
-		 default: newDmgData.dmgValue = 200.0f; break; // Level 1
+		 if (shlActorData.damageLevel != 0) {
+			 switch (shlActorData.damageLevel) {
+			 case 5: newDmgData.dmgValue = 112.0f; break;
+			 case 4: newDmgData.dmgValue = 200.0f; break;
+			 case 3: newDmgData.dmgValue = 700.0f; break;
+			 case 2: newDmgData.dmgValue = 300.0f; break;
+			 default: newDmgData.dmgValue = 200.0f; break; // Level 1
+			 }
+			 modified = true;
 		 }
-		 modified = true;
 	 }
 
 	 // DRIVE PHYSICAL HIT (DRIVE REWORK)
-	 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.drivePhysicalHit) && activeCrimsonGameplay.Gameplay.Dante.driveRework) {
-		 auto& playerDataPhys = *reinterpret_cast<PlayerActorData*>(actorAddr60 - 0x60);
-		 auto playerIndexPhys = playerDataPhys.newPlayerIndex;
-		 auto entityIndexPhys = playerDataPhys.newEntityIndex;
-		 auto& drivePhys = (entityIndexPhys == 0) ? crimsonPlayer[playerIndexPhys].drive :
-			 crimsonPlayer[playerIndexPhys].driveClone;
+	 if (playerActor && (uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.drivePhysicalHit) && activeCrimsonGameplay.Gameplay.Dante.driveRework) {
+		 const auto& player = crimsonPlayer[playerActor->newPlayerIndex];
+		 const auto& drivePhys = playerActor->newEntityIndex == ENTITY::MAIN ? player.drive : player.driveClone;
 
 		 newDmgData.dmgValue = drivePhys.inQuickDrive ? 60.0f : 70.0f;
 		 modified = true;
 	 }
 
-	 // RISING STAR
-	 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.risingSunHit1)) {
-		 if (inRisingStar) {
+	 if (playerActor) {
+		 const auto& player = crimsonPlayer[playerActor->newPlayerIndex];
+		 const bool main = playerActor->newEntityIndex == ENTITY::MAIN;
+		 const bool inRisingStar = main ? player.inRisingStar : player.inRisingStarClone;
+		 const bool inYamatoHighTime = main ? player.inYamatoHighTime : player.inYamatoHighTimeClone;
+		 if (inRisingStar &&
+			 ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.risingSunHit1) ||
+			  (uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.risingSunHit2))) {
 			 newDmgData.hitStopDuration = 2.0f;
 			 modified = true;
 		 }
-	 }
-	 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.risingSunHit2)) {
-		 if (inRisingStar) {
-			 //newDmgData.stun = 700.0f; // default value is 100.0f, we increase this to guarantee the second hit will lift up DT'ed enemies.
-			 newDmgData.hitStopDuration = 2.0f;
-			 modified = true;
-		 }
-	 }
-
-	 // YAMATO HIGH TIME
-	 if ((uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.forceEdgeHighTimeHit)) {
-		 if (inYamatoHighTime) {
+		 if (inYamatoHighTime && (uintptr_t)dmgData == (uintptr_t)(appBaseAddr + damageDataOffsets.forceEdgeHighTimeHit)) {
 			 newDmgData.hitStopDuration = 1.0f;
 			 modified = true;
 		 }
@@ -337,7 +354,7 @@ namespace CrimsonFastcallDetours{
 	 }
 
 	 if (shootingStarShl) {
-		 CrimsonShootingStar::ApplyDamage(actorAddr60 - 0x60, *dmgData, newDmgData);
+		 CrimsonShootingStar::ApplyDamage(actorBaseAddr, *dmgData, newDmgData);
 		 modified = true;
 	 }
 
@@ -359,9 +376,12 @@ namespace CrimsonFastcallDetours{
 	 if (!actorAddr60) {
 		 return res;
 	 }
-	 auto& playerActorData = *reinterpret_cast<PlayerActorData*>(actorAddr60 - 0x60);
-	 auto playerIndex = playerActorData.newPlayerIndex;
-	 auto entityIndex = playerActorData.newEntityIndex;
+	 auto* playerActor = FindDamagePlayer(reinterpret_cast<byte8*>(actorAddr60 - 0x60));
+	 if (!playerActor) {
+		 return trampoline(actorAddr60, dmgData, enemyActorAddr, coords);
+	 }
+	 auto playerIndex = playerActor->newPlayerIndex;
+	 auto entityIndex = playerActor->newEntityIndex;
 	 auto& inRisingStar = (entityIndex == 0) ? crimsonPlayer[playerIndex].inRisingStar :
 		 crimsonPlayer[playerIndex].inRisingStarClone;
 	 auto& inYamatoHighTime = (entityIndex == 0) ? crimsonPlayer[playerIndex].inYamatoHighTime :
