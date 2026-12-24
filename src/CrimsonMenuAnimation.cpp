@@ -88,6 +88,7 @@ static constexpr StepSite kBlinkSites[] = {
 	{ 0x27ECDA, 3.0f },  // CUIDCockpit00_UpdateStyle
 	{ 0x2A34F8, 3.0f },  // sub_1402A3420: result screen prompt pulse
 	{ 0x2A5ABB, 3.0f },  // sub_1402A59F0: result BP prompt pulse
+	{ 0x2B8D24, 3.0f },  // CUIDStyleSelect_Input_sub_1402B8A10: style selection pulse
 };
 
 // Menu screens: 1.0 per frame timers, follow the frame rate and the Menu Speed slider.
