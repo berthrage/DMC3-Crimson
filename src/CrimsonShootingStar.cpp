@@ -1054,7 +1054,8 @@ void BufferCancelInput(PlayerActorData& actorData) {
 		slot.owner = &actorData;
 	}
 
-	const byte16 cancelButtons = GetCancelButtons();
+	// Jump passes straight through, air moves stay jump cancellable from the first frame
+	const byte16 cancelButtons = GetCancelButtons() & ~GetBinding(BINDING::JUMP);
 	auto& actionTimer = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].actionTimer
 		: crimsonPlayer[playerIndex].actionTimerClone;
 	const bool isThrow = IsAttackSwing(actorData);
@@ -1186,20 +1187,6 @@ void Update(byte8* actorBaseAddr) {
 	}
 
 	if (state.active && actorData.action == ACTION_VERGIL::YAMATO_AERIAL_RAVE_PART_1) {
-		if (!state.tossFired) {
-			float frame = CrimsonAnimation::GetMotionFrame(actorBaseAddr);
-			const bool inThrowAnim = actorData.motionData[0].group == MOTION_GROUP_VERGIL::YAMATO &&
-				actorData.motionData[0].index == 6;
-			if (inThrowAnim && frame >= tuning.tossFrame) {
-				bool spawned = SpawnSwords(actorData, state);
-				state.tossFired = true;
-				if (spawned) {
-					state.thrownInAir = true;
-					state.sinceThrow = 0.0f;
-					CrimsonSDL::PlayShootingStar(reinterpret_cast<uintptr_t>(&actorData), tuning.throwSfxVolume);
-				}
-			}
-		}
 		// Enemy step spheres are tiny and the pop up carries us out of them, so we force the step when anything's close
 		if ((actorData.state & STATE::IN_AIR) &&
 			event == ACTOR_EVENT::ATTACK &&
@@ -1214,6 +1201,20 @@ void Update(byte8* actorBaseAddr) {
 					CrimsonReversedCalls::CPlRequestEvent_sub_1401E09D0(
 						reinterpret_cast<uintptr_t>(&actorData), static_cast<uint32>(ACTOR_EVENT::JUMP_CANCEL));
 					return;
+				}
+			}
+		}
+		if (!state.tossFired) {
+			float frame = CrimsonAnimation::GetMotionFrame(actorBaseAddr);
+			const bool inThrowAnim = actorData.motionData[0].group == MOTION_GROUP_VERGIL::YAMATO &&
+				actorData.motionData[0].index == 6;
+			if (inThrowAnim && frame >= tuning.tossFrame) {
+				bool spawned = SpawnSwords(actorData, state);
+				state.tossFired = true;
+				if (spawned) {
+					state.thrownInAir = true;
+					state.sinceThrow = 0.0f;
+					CrimsonSDL::PlayShootingStar(reinterpret_cast<uintptr_t>(&actorData), tuning.throwSfxVolume);
 				}
 			}
 		}

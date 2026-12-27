@@ -6819,7 +6819,8 @@ void BufferEcstasyCancelInput(PlayerActorData& actorData) {
 		slot.owner = &actorData;
 	}
 
-	const byte16 cancelButtons = GetEcstasyCancelButtons();
+	// Jump passes straight through, air moves stay jump cancellable from the first frame
+	const byte16 cancelButtons = GetEcstasyCancelButtons() & ~GetBinding(BINDING::JUMP);
 	auto& actionTimer = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].actionTimer
 		: crimsonPlayer[playerIndex].actionTimerClone;
 	const bool isEcstasy = IsEcstasyAttackSwing(actorData);
@@ -6888,10 +6889,9 @@ void EcstasyLockController(byte8* actorBaseAddr) {
 	}
 
 	// 0 is NEXT_ACTION_REQUEST_POLICY::IGNORE, shadowed by the Win32 IGNORE macro.
-	// Jump keeps its policy outside the buffered Ecstasy, jump cancelling stays available, it just won't throw the rose.
-	bool preserveJumpPolicy = !(UsesEcstasyCancelWindow(actorData) && IsEcstasyAttackSwing(actorData));
+	// Jump keeps its policy, jump cancelling stays available the whole swing, it just won't throw the rose.
 	for (uint8 i = NEXT_ACTION_REQUEST_POLICY::MELEE_ATTACK; i < NEXT_ACTION_REQUEST_POLICY::END; ++i) {
-		if (i == NEXT_ACTION_REQUEST_POLICY::JUMP_ROLL && preserveJumpPolicy) {
+		if (i == NEXT_ACTION_REQUEST_POLICY::JUMP_ROLL) {
 			continue;
 		}
 		actorData.nextActionRequestPolicy[i] = 0;
