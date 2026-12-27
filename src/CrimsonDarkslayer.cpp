@@ -891,11 +891,6 @@ float GetFacingFrames(PlayerActorData& actorData, uint32 offset) {
     return *reinterpret_cast<float*>(charSettings + offset);
 }
 
-BackToForward& GetBackToForward(PlayerActorData& actorData) {
-    auto& playerData = crimsonPlayer[actorData.newPlayerIndex];
-    return actorData.newEntityIndex == ENTITY::MAIN ? playerData.b2F : playerData.b2FClone;
-}
-
 // The anchor the blade joints hang from, Yamato vtable+0x38 with part 1
 float* GetYamatoSlashMatrix(DarkslayerState& state) {
     if (!state.yamato) {
@@ -1728,11 +1723,7 @@ void ExecuteDimensionSlash(PlayerActorData& actorData, DarkslayerState& state) {
         if (aerial) {
             SampleDimensionSlashWindupRate(actorData, state, tuning);
         }
-        auto& b2F          = GetBackToForward(actorData);
-        b2F.backCommand    = false;
-        b2F.backBuffer     = 0.0f;
-        b2F.forwardCommand = false;
-        b2F.forwardBuffer  = 0.0f;
+        CrimsonGameplay::ConsumeBackToForward(actorData);
         state.bladePose       = YAMATO_POSE::SHEATHED;
         state.sheathJointFlag = 0;
         state.currentMove     = actorData.action;
@@ -2268,7 +2259,7 @@ static void UpdateMoveTable(byte8* actorBaseAddr) {
     const uint8 airDimensionSlash = ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH;
     const bool dimensionAllowed   = active && CrimsonDetours::g_DarkslayerJdcSettingsHooksReady &&
         actorData.lockOn && actorData.newPlayerIndex < PLAYER_COUNT &&
-        GetBackToForward(actorData).forwardCommand && File_staticFiles[pl021][11] != nullptr &&
+        CrimsonGameplay::IsBackToForward(actorData) && File_staticFiles[pl021][11] != nullptr &&
         !HasActiveDimensionSlash(actorData);
     const bool inAir              = (actorData.state & STATE::IN_AIR) != 0;
     auto setDimensionExpertise    = [&](uint8 action, bool ready) {

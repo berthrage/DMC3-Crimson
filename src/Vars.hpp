@@ -6877,14 +6877,9 @@ struct ImprovedCancels {
 };
 
 struct BackToForward {
-    bool backCommand             = false;
-    float backDuration           = 0.16f;
-    float backBuffer             = backDuration;
-    bool backDirectionChanged    = true;
-    bool forwardDirectionChanged = true;
-    bool forwardCommand          = false;
-    float forwardDuration        = 0.2f;
-    float forwardBuffer          = forwardDuration;
+    uint8 step        = 0; // 0 = wait neutral, 1 = wait back, 2 = wait forward
+    float stepTimer   = 0.0f;
+    float activeTimer = 0.0f; // > 0 while B2F is live for the melee press
 };
 
 struct StyleSwitchVFX {

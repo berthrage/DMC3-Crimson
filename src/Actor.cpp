@@ -9977,7 +9977,6 @@ void UpdateActorSpeed(byte8* baseAddr) {
                     CrimsonGameplay::StopSprintAbility(actorBaseAddr);
                 }
                 // InertiaController(actorData.cloneActorBaseAddr);
-                CrimsonGameplay::BackToForwardInputs(actorBaseAddr);
                 CrimsonGameplay::VergilAdjustAirMovesPos(actorBaseAddr);
                 CrimsonGameplay::GravityCorrections(actorBaseAddr);
 
@@ -11000,7 +10999,6 @@ void SetAction(byte8* actorBaseAddr) {
 	auto entityIndex = actorData.newEntityIndex;
     auto& actionTimer =
         (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].actionTimer : crimsonPlayer[playerIndex].actionTimerClone;
-    auto& b2F = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].b2F : crimsonPlayer[playerIndex].b2FClone;
 	auto& airCounts = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].airCounts : crimsonPlayer[playerIndex].airCountsClone;
     auto& gamepad = GetGamepad(actorData.newGamepad);
     auto& action = actorData.action;
@@ -11054,13 +11052,9 @@ void SetAction(byte8* actorBaseAddr) {
             && !wasRebellionAttack &&
                    (actorData.action == REBELLION_STINGER_LEVEL_2 || actorData.action == REBELLION_STINGER_LEVEL_1 || 
                        action == REBELLION_COMBO_1_PART_1) &&
-                   b2F.forwardCommand) {
+                   CrimsonGameplay::IsBackToForward(actorData)) {
 
-            // Prevent consecutive Drives
-            if (actorData.lastAction == REBELLION_DRIVE_1) {
-                return;
-            }
-
+            CrimsonGameplay::ConsumeBackToForward(actorData);
             CrimsonGameplay::ToggleRebellionHoldDrive(true);
             actorData.action = REBELLION_DRIVE_1;
             CrimsonAnimation::SwapArchive(actorBaseAddr, MOTION_GROUP_DANTE::REBELLION, newDrivePart1_pl000_00_3,
@@ -11085,7 +11079,8 @@ void SetAction(byte8* actorBaseAddr) {
             (wasRebellionAttack) && (demo_pl000_00_3 != 0) &&
             (actorData.action == REBELLION_STINGER_LEVEL_2 || actorData.action == REBELLION_STINGER_LEVEL_1 || 
             action == REBELLION_COMBO_1_PART_1 ||  action == REBELLION_COMBO_1_PART_2) &&
-            b2F.forwardCommand) {
+            CrimsonGameplay::IsBackToForward(actorData)) {
+            CrimsonGameplay::ConsumeBackToForward(actorData);
             actorData.action = REBELLION_DRIVE_1;
 
             drive.inQuickDrive = true;
@@ -11258,7 +11253,8 @@ void SetAction(byte8* actorBaseAddr) {
                        actorData.action == YAMATO_FORCE_EDGE_COMBO_PART_2 ||
                        actorData.action == YAMATO_FORCE_EDGE_COMBO_PART_3 ||
                        actorData.action == YAMATO_FORCE_EDGE_COMBO_PART_4) &&
-                   crimsonPlayer[playerIndex].b2F.forwardCommand) {
+                   CrimsonGameplay::IsBackToForward(actorData)) {
+            CrimsonGameplay::ConsumeBackToForward(actorData);
             actorData.action = YAMATO_FORCE_EDGE_ROUND_TRIP;
         }
         // GROUNDED YAMATO HIGH TIME (AFTER UPPER SLASH 1)

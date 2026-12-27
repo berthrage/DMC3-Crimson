@@ -10456,12 +10456,12 @@ void DebugOverlayWindow(size_t defaultFontSize) {
 			ImGui::Text("Air Trick Count : %u", actorData.newAirTrickCount);
 			ImGui::Text("rainstorm cached inertia:  %g", crimsonPlayer[0].inertia.rainstorm.cachedPull);
 			ImGui::Text("AIR SWORD COUNT: %u", actorData.airSwordAttackCount);
-			ImGui::Text("Back Buffer: %g", crimsonPlayer[0].b2F.backBuffer);
-			ImGui::Text("Forward Buffer: %g", crimsonPlayer[0].b2F.forwardBuffer);
-			ImGui::Text("Forward Command: %u", crimsonPlayer[0].b2F.forwardCommand);
-			ImGui::Text("Back Buffer Clone: %g", crimsonPlayer[0].b2FClone.backBuffer);
-			ImGui::Text("Forward Buffer Clone: %g", crimsonPlayer[0].b2FClone.forwardBuffer);
-			ImGui::Text("Forward Command Clone: %u", crimsonPlayer[0].b2FClone.forwardCommand);
+			ImGui::Text("B2F Step: %u", crimsonPlayer[0].b2F.step);
+			ImGui::Text("B2F Step Timer: %g", crimsonPlayer[0].b2F.stepTimer);
+			ImGui::Text("B2F Active Timer: %g", crimsonPlayer[0].b2F.activeTimer);
+			ImGui::Text("B2F Step Clone: %u", crimsonPlayer[0].b2FClone.step);
+			ImGui::Text("B2F Step Timer Clone: %g", crimsonPlayer[0].b2FClone.stepTimer);
+			ImGui::Text("B2F Active Timer Clone: %g", crimsonPlayer[0].b2FClone.activeTimer);
 			ImGui::Text("Royal Block: %u", actorData.royalBlock);
 			ImGui::Text("Guard: %u", actorData.guard);
 			ImGui::Text("maxDT: %g", actorData.maxMagicPoints);

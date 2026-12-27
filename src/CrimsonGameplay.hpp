@@ -101,6 +101,8 @@ void AdjustDMC4MobilitySettings();
 void StyleMeterDoppelganger(byte8* actorBaseAddr);
 void InCombatDetection();
 void BackToForwardInputs(byte8* actorBaseAddr);
+bool IsBackToForward(PlayerActorData& actorData);
+void ConsumeBackToForward(PlayerActorData& actorData);
 void SprintAbility(byte8* actorBaseAddr);
 void StopSprintAbility(byte8* actorBaseAddr);
 void DTInfusedRoyalguardController(byte8* actorBaseAddr);

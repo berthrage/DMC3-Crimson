@@ -1781,6 +1781,8 @@ void CallGameplayFuncs() {
 	if (activeConfig.Actor.enable) {
 		ForEachSpawnedPlayerActor([&](PlayerActorData& playerActor, NewActorData&, uint8, uint8, uint8) {
 			CrimsonGameplay::CalculateRotationTowardsEnemy(playerActor);
+			// Once per frame, UpdateActorSpeed also runs per weapon and would drain the timers several times
+			CrimsonGameplay::BackToForwardInputs(reinterpret_cast<byte8*>(&playerActor));
 			CrimsonGameplay::VergilTrackSwordFormationBuffer(playerActor);
 			CrimsonGameplay::TraceJdcInput(playerActor);
 		});

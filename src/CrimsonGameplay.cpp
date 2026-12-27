@@ -5463,58 +5463,76 @@ void InCombatDetection() {
 }
 
 
+constexpr float kB2FWindow = 15.0f / 60.0f; // 15 frames at 60
+constexpr uint16 kB2FRadius = 100;
+
 void BackToForwardInputs(byte8* actorBaseAddr) {
     if (!actorBaseAddr) {
         return;
     }
     auto& actorData = *reinterpret_cast<PlayerActorData*>(actorBaseAddr);
 
-    auto lockOn        = actorData.lockOn;
-    auto tiltDirection = GetRelativeTiltDirection(actorData);
-    auto playerIndex   = actorData.newPlayerIndex;
-    auto radius        = GetActorLeftStickRadius(actorData);
-    uint8 deadzone = 100;
-    auto& b2F = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].b2F : crimsonPlayer[playerIndex].b2FClone;
-
     if (actorData.character != CHARACTER::DANTE && actorData.character != CHARACTER::VERGIL) {
         return;
     }
 
-    if (b2F.backBuffer <= 0) {
-        b2F.backCommand = false;
+    // Standby characters share crimsonPlayer's b2F, they'd reset it every frame
+    if (!IsActiveCharacterActor(actorBaseAddr)) {
+        return;
     }
 
-    if (b2F.backBuffer <= 0 && b2F.backDirectionChanged) {
-        b2F.backBuffer = b2F.backDuration;
-    }
+    auto playerIndex = actorData.newPlayerIndex;
+    auto& b2F = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].b2F : crimsonPlayer[playerIndex].b2FClone;
+    float dt = CrimsonClock::DeltaTime() * (g_FrameRateTimeMultiplier > 0 ? actorData.speed / g_FrameRateTimeMultiplier : 1.0f); // windows scale with this character's speed
 
-    if (b2F.forwardBuffer <= 0) {
-        b2F.forwardCommand = false;
-    }
+    auto tiltDirection = GetTargetRelativeTiltDirection(actorData);
+    bool fullTilt = GetActorLeftStickRadius(actorData) > kB2FRadius;
 
-    if (b2F.forwardBuffer <= 0 && b2F.forwardDirectionChanged) {
-        b2F.forwardBuffer = b2F.forwardDuration;
+    if (!actorData.lockOn) {
+        b2F = {};
+        return;
     }
-
-    if (lockOn && tiltDirection == TILT_DIRECTION::DOWN && (radius > deadzone)) {
-        if (b2F.backBuffer > 0) {
-            b2F.backCommand          = true;
-            b2F.backDirectionChanged = false;
+    if (b2F.activeTimer > 0) { // no new matching while live
+        b2F.activeTimer -= dt;
+        if (b2F.activeTimer <= 0) {
+            b2F.activeTimer = 0;
         }
-    } else if (tiltDirection != TILT_DIRECTION::DOWN) {
-        b2F.backDirectionChanged = true;
+        return;
     }
-
-
-    if (lockOn && tiltDirection == TILT_DIRECTION::UP && (radius > deadzone) && b2F.backCommand) {
-        if (b2F.forwardBuffer > 0) {
-            b2F.forwardCommand          = true;
-            b2F.forwardDirectionChanged = false;
+    if (b2F.step == 2) {
+        b2F.stepTimer -= dt;
+        if (b2F.stepTimer <= 0) {
+            b2F = {}; // took too long, needs neutral again
         }
-    } 
-    else if (!(lockOn && tiltDirection == TILT_DIRECTION::UP && (radius > deadzone))) {
-        b2F.forwardDirectionChanged = true;
     }
+
+    if (b2F.step == 0) {
+        if (tiltDirection == TILT_DIRECTION::NEUTRAL) {
+            b2F.step = 1;
+        }
+    } else if (b2F.step == 1) {
+        if (tiltDirection == TILT_DIRECTION::DOWN && fullTilt) {
+            b2F.step = 2;
+            b2F.stepTimer = kB2FWindow;
+        }
+    } else if (b2F.step == 2) {
+        if (tiltDirection == TILT_DIRECTION::UP && fullTilt) {
+            b2F = {};
+            b2F.activeTimer = kB2FWindow;
+        }
+    }
+}
+
+bool IsBackToForward(PlayerActorData& actorData) {
+    auto& b2F = (actorData.newEntityIndex == 0) ? crimsonPlayer[actorData.newPlayerIndex].b2F :
+        crimsonPlayer[actorData.newPlayerIndex].b2FClone;
+    return b2F.activeTimer > 0;
+}
+
+void ConsumeBackToForward(PlayerActorData& actorData) {
+    auto& b2F = (actorData.newEntityIndex == 0) ? crimsonPlayer[actorData.newPlayerIndex].b2F :
+        crimsonPlayer[actorData.newPlayerIndex].b2FClone;
+    b2F = {};
 }
 
 
@@ -7788,15 +7806,15 @@ void GroundTrickFlagSet(byte8* actorBaseAddr) {
 	if (!IsActiveCharacterActor(actorData)) return;
 	
 	auto playerIndex = actorData.newPlayerIndex;
-	auto& b2F = (actorData.newEntityIndex == 0) ? crimsonPlayer[playerIndex].b2F : crimsonPlayer[playerIndex].b2FClone;
 	auto& playerData = GetPlayerData(playerIndex);
 	auto entityIndex = actorData.newEntityIndex; 
     auto& newActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, entityIndex);
 	
 	if (actorData.character != CHARACTER::DANTE) return;
 
-    if (actorData.eventData[0].event == ACTOR_EVENT::TRICKSTER_AIR_TRICK && b2F.forwardCommand) {
+    if (actorData.eventData[0].event == ACTOR_EVENT::TRICKSTER_AIR_TRICK && IsBackToForward(actorData)) {
 		if (!(activeCrimsonGameplay.Gameplay.General.extramoves && ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::TRICKSTER_MODDED_MOVES])) return;
+        ConsumeBackToForward(actorData);
         actorData.eventData[0].event = ACTOR_EVENT::TRICKSTER_GROUND_TRICK; // set g. trick flag for the detour
         newActorData.visibility = 2; // hide dante's model
     }

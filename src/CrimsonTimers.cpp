@@ -488,23 +488,6 @@ void ImprovedCancelsTimers() {
 }
 
 
-void BackToForwardTimers() {
-    old_for_all(uint8, playerIndex, PLAYER_COUNT) {
-        old_for_all(uint8, entityIndex, ENTITY_COUNT) {
-            auto& b2F = (entityIndex == 0) ? crimsonPlayer[playerIndex].b2F : crimsonPlayer[playerIndex].b2FClone;
-
-			if (b2F.backCommand) {
-				b2F.backBuffer -= CrimsonClock::DeltaTime();
-			}
-
-			if (b2F.forwardCommand) {
-				b2F.forwardBuffer -= CrimsonClock::DeltaTime();
-			}
-
-        }
-    }
-}
-
 void StyleSwitchFluxTimers() {
 	for (int playerIndex = 0; playerIndex < PLAYER_COUNT; playerIndex++) {
 
@@ -586,7 +569,6 @@ void StyleRankAnnouncerCDTimers() {
 
 
 void CallAllTimers() {
-	BackToForwardTimers();
     MissionTimer();
 	ActionTimers();
 	AnimTimers();

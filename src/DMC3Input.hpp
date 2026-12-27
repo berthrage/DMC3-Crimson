@@ -156,7 +156,7 @@ inline uint16 GetRelativeTilt(PlayerActorData& actorData) {
     return relativeTilt;
 }
 
-inline uint8 GetRelativeTiltDirection(PlayerActorData& actorData) {
+inline uint8 GetRelativeTiltDirection(PlayerActorData& actorData, uint16 baseDirection) {
     uint16 relativeTilt = 0;
     using namespace ACTION_DANTE;
 
@@ -164,7 +164,7 @@ inline uint8 GetRelativeTiltDirection(PlayerActorData& actorData) {
         return TILT_DIRECTION::NEUTRAL;
     }
 
-    relativeTilt = (actorData.actorCameraDirection - GetActorLeftStickPosition(actorData));
+    relativeTilt = (baseDirection - GetActorLeftStickPosition(actorData));
 
     {
         uint16 value = (relativeTilt - 0x6000);
@@ -194,6 +194,17 @@ inline uint8 GetRelativeTiltDirection(PlayerActorData& actorData) {
 
     return TILT_DIRECTION::NEUTRAL;
 }
+
+inline uint8 GetRelativeTiltDirection(PlayerActorData& actorData) {
+    return GetRelativeTiltDirection(actorData, actorData.actorCameraDirection);
+}
+
+// Relative to the lock-on target, or facing when there's no target. Ignores the lock-on direction option
+inline uint8 GetTargetRelativeTiltDirection(PlayerActorData& actorData) {
+    uint16 base = (actorData.lockOnData.targetState == 1) ? actorData.lockOnData.rotationTowardsTarget : actorData.rotation;
+    return GetRelativeTiltDirection(actorData, static_cast<uint16>(base - actorData.cameraDirection));
+}
+
 void ShowCoopControllerRemapWindow();
 
 void StoreHDCKeybinds();
