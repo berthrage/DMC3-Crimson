@@ -6841,9 +6841,12 @@ void BufferEcstasyCancelInput(PlayerActorData& actorData) {
 		// Keep the latest press, the chord itself is left to the game's priority when it replays.
 		const byte16 pressed = actorData.buttons[2] & cancelButtons;
 		if (pressed) slot.pending = pressed;
-		for (auto& buttons : actorData.buttons) {
-			buttons &= ~cancelButtons;
-		}
+		// Shoot stays held so the gun charge carries through, only its press/release get eaten
+		const byte16 heldCancelButtons = cancelButtons & ~GetBinding(BINDING::SHOOT);
+		actorData.buttons[0] &= ~heldCancelButtons;
+		actorData.buttons[1] &= ~heldCancelButtons;
+		actorData.buttons[2] &= ~cancelButtons;
+		actorData.buttons[3] &= ~cancelButtons;
 		return;
 	}
 
