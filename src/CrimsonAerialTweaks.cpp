@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <intrin.h>
 #include <string>
 
 #include "Actor.hpp"
@@ -48,7 +49,8 @@ constexpr float kDefaultFallStartFrame = 40.0f;
 constexpr float kRepeatPopUpDrop = 5.0f;
 constexpr float kRepeatInputBufferWindow = 0.2f;
 constexpr float kGroundedResetDelay = 0.1f;
-constexpr float kDefaultAirTrickInertia = 10.100f;
+constexpr float kDefaultAirTrickInertia = 8.5f;
+constexpr float kNativeDecay = 0.98f;
 float g_airTrickInertia = kDefaultAirTrickInertia;
 bool s_tornadoCarryEnabled = true;
 float s_tornadoCarryStrength = 1.0f;
@@ -2116,6 +2118,28 @@ void __fastcall AerialTweaksRisingDragonLaunchCallback(byte8* actorBaseAddr) {
 	EndExactMoveCall(actorBaseAddr, AerialMove::DanteRisingDragon);
 }
 
+// Shared by the phase 3 boost and the native fall recovery gravity call.
+float GetAirTrickInertia(PlayerActorData& actorData) {
+	if (actorData.character != CHARACTER::DANTE ||
+		actorData.eventData[0].event != ACTOR_EVENT::AIR_TRICK_END ||
+		!(actorData.state & STATE::IN_AIR) ||
+		(actorData.state & STATE::ON_FLOOR) ||
+		!activeCrimsonGameplay.Gameplay.General.inertia) {
+		return 0.0f;
+	}
+	uint8 playerIndex = 0;
+	uint8 characterIndex = 0;
+	uint8 entityIndex = 0;
+	if (!ResolveTrackedIndices(actorData, playerIndex, characterIndex, entityIndex)) {
+		return 0.0f;
+	}
+	if (activeConfig.Actor.enable &&
+		!CrimsonGameplay::IsActiveCharacterActor(reinterpret_cast<byte8*>(&actorData))) {
+		return 0.0f;
+	}
+	return ClampFinite(g_airTrickInertia, 0.0f, kInertiaMax, kDefaultAirTrickInertia);
+}
+
 void __fastcall AerialTweaksTriggerGravityCallback(byte8* actorBaseAddr, uint16 angle, float horizontalInertiaMultiplier) {
 	auto* trampoline = s_triggerGravityTrampoline;
 	if (!trampoline) {
@@ -2134,9 +2158,25 @@ void __fastcall AerialTweaksTriggerGravityCallback(byte8* actorBaseAddr, uint16 
 	auto* state = GetStateOrExactOwnedForMove(actorData, actionMove, playerIndex, characterIndex, entityIndex);
 	NativeGravityContext context{};
 	const bool tuned = state && PrepareNativeGravity(actorData, *state, context);
+	const float step = g_FrameRateTimeMultiplier;
+	// Native fall recovery: CPlAirTrickFallUpdate_sub_1401F2330 calls gravity at dmc3.exe+1F238D, returning at +1F2392.
+	const bool airTrickFall = reinterpret_cast<uintptr_t>(_ReturnAddress()) ==
+			reinterpret_cast<uintptr_t>(appBaseAddr) + 0x1F2392 &&
+		actorData.eventData[0].lastEvent == ACTOR_EVENT::TRICKSTER_AIR_TRICK;
+	float airTrickLoss = 0.0f;
+	if (airTrickFall && std::isfinite(step) && step > 0.0f && step != 1.0f &&
+		GetAirTrickInertia(actorData) > 0.0f) {
+		// Recovery multiplies horizontalPull by 0.98 after gravity at dmc3.exe+1F23AB; step-scale the loss and paired movement to keep the 60Hz distance.
+		airTrickLoss = -std::expm1(std::log(kNativeDecay) * step);
+		horizontalInertiaMultiplier *= airTrickLoss / ((1.0f - kNativeDecay) * step);
+	}
 	trampoline(actorBaseAddr, angle, horizontalInertiaMultiplier);
 	if (tuned) {
 		FinishNativeGravity(actorData, context);
+	}
+	if (airTrickLoss > 0.0f) {
+		// Pre-compensate the recovery handler's pending 0.98 multiply so the pull leaves gravity at kNativeDecay^step.
+		actorData.horizontalPull *= (1.0f - airTrickLoss) / kNativeDecay;
 	}
 }
 
@@ -2264,24 +2304,10 @@ void __fastcall AerialTweaksAirTrickCallback(byte8* actorBaseAddr) {
 		actorData.eventData[0].event == ACTOR_EVENT::TRICKSTER_AIR_TRICK &&
 		actorData.recoverState[0] == 3;
 	trampoline(actorBaseAddr);
-	if (!airTrickRecovery ||
-		actorData.eventData[0].event != ACTOR_EVENT::AIR_TRICK_END ||
-		!(actorData.state & STATE::IN_AIR) ||
-		(actorData.state & STATE::ON_FLOOR) ||
-		!activeCrimsonGameplay.Gameplay.General.inertia) {
+	if (!airTrickRecovery) {
 		return;
 	}
-	uint8 playerIndex = 0;
-	uint8 characterIndex = 0;
-	uint8 entityIndex = 0;
-	if (!ResolveTrackedIndices(actorData, playerIndex, characterIndex, entityIndex)) {
-		return;
-	}
-	if (activeConfig.Actor.enable &&
-		!CrimsonGameplay::IsActiveCharacterActor(reinterpret_cast<byte8*>(&actorData))) {
-		return;
-	}
-	const float airTrickInertia = ClampFinite(g_airTrickInertia, 0.0f, kInertiaMax, kDefaultAirTrickInertia);
+	const float airTrickInertia = GetAirTrickInertia(actorData);
 	if (airTrickInertia > 0.0f) {
 		// Native phase 3 transition replaces horizontal pull, so raise it after the tick.
 		actorData.horizontalPull = std::max(actorData.horizontalPull, airTrickInertia);
