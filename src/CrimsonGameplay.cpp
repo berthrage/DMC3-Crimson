@@ -6433,7 +6433,7 @@ constexpr float kEcstasyFallMultiplierMin  = -10.0f;
 constexpr float kEcstasyFallMultiplierMax  = 0.0f;
 
 struct EcstasyTuning {
-	float roseSpeedScale        = 1.5f;
+	float roseSpeedScale        = 1.3f;
 	float yInertiaCap           = 3.0f;
 	float yInertiaDecay         = -1.5f;
 	float xInertiaCap           = 10.0f;
