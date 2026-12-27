@@ -130,6 +130,8 @@ void EcstasyDebugWindow(bool& open);
 void ToggleRebellionHoldDrive(bool enable);
 void DanteDriveRework(byte8* actorBaseAddr);
 void DanteShotgunBackslide(byte8* actorBaseAddr);
+bool HasFastShotgunCharge(const PlayerActorData& actorData);
+void SyncShotgunChargeFlash(CEfcPub_t* pub);
 void GroundTrickFlagSet(byte8* actorBaseAddr);
 bool CanBeRevived(uint8 playerIndex);
 void RevivePlayer(uint8 playerIndex, bool ignoreGorbCost = true);

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <math.h>
 #include <cmath>
+#include <limits>
 #include <cstring>
 #include "../ThirdParty/glm/glm.hpp"
 #include "../ThirdParty/ImGui/imgui.h"
@@ -8059,6 +8060,43 @@ void CharSwitchTeleportController(byte8* actorBaseAddr) {
 				}
 			}
 		}
+	}
+}
+
+bool HasFastShotgunCharge(const PlayerActorData& actorData) {
+	if (actorData.character != CHARACTER::DANTE) {
+		return false;
+	}
+	const bool actorEnabled = activeConfig.Actor.enable;
+	const uint8* weapons = actorEnabled ? actorData.newWeapons : actorData.weapons;
+	const size_t weaponCount = actorEnabled
+		? std::size(actorData.newWeapons)
+		: std::size(actorData.weapons);
+
+	return activeCrimsonGameplay.Gameplay.Dante.chargedShotgunLaunches &&
+		actorData.rangedWeaponIndex < weaponCount &&
+		weapons[actorData.rangedWeaponIndex] == WEAPON::SHOTGUN;
+}
+
+void SyncShotgunChargeFlash(CEfcPub_t* pub) {
+	if (!pub || (pub->kind != 0x19 && pub->kind != 0x6B) ||
+		!pub->owner || !HasFastShotgunCharge(*pub->owner)) {
+		return;
+	}
+	if ((pub->owner->inputData[7].flags[5] & 1) == 0) {
+		return;
+	}
+	CValue_t* effect = pub->firstEffect;
+	if (!effect || effect->group != 3 || effect->index != 0x15B || !effect->dataRecord ||
+		effect->state != 1) {
+		return;
+	}
+	// Second child is the visible flash; native ticks it on a strict elapsed > delay, so land just past it
+	int16 delayFrames = 0;
+	std::memcpy(&delayFrames, static_cast<const uint8*>(effect->dataRecord) + 0x34, sizeof(delayFrames));
+	const float delay = static_cast<float>(delayFrames);
+	if (effect->elapsed <= delay) {
+		effect->elapsed = std::nextafter(delay, std::numeric_limits<float>::infinity());
 	}
 }
 

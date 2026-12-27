@@ -81,6 +81,7 @@ set(MASM_SRC
     masm/CheckTotalResultsScreen.asm
     masm/FixSummonedSwordsInitialTravel.asm
     masm/ChargeMechanicsCPlayer.asm
+    masm/SyncShotgunChargeFlash.asm
     masm/CItemOrbPickupAllPlayers.asm
     masm/FasterSummonedSwords.asm
     masm/SummonedSwordsFormationShortcuts.asm

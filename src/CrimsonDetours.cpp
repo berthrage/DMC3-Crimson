@@ -667,6 +667,12 @@ bool g_JudgementCutVFXHookReady = false;
 		void ChargeMechanicsCPlayerDetour();
 		void* g_ChargeMechanicsCPlayerCheckCall;
 
+		// Shotgun charge flash
+		std::uint64_t g_SyncShotgunChargeFlash_ReturnAddr;
+		std::uint64_t g_SyncShotgunChargeFlash_SkipAddr;
+		decltype(&CrimsonGameplay::SyncShotgunChargeFlash) g_SyncShotgunChargeFlashCall;
+		void SyncShotgunChargeFlashDetour();
+
 		// CItemOrbPickupAllPlayers
 		std::uint64_t g_CItemOrbPickupAllPlayers_ReturnAddr;
 		std::uint64_t g_CItemOrbPickupAllPlayers_ReturnAddr2;
@@ -2248,14 +2254,9 @@ void PlayEcstasyRoseHitFX(uintptr_t shlActorAddr) {
 
 uint8 CheckChargeMechanics(uintptr_t playerAddr) {
 	auto& actorData = *reinterpret_cast<PlayerActorData*>(playerAddr);
-	auto playerIndex = actorData.newPlayerIndex;
 
-	if (actorData.character == CHARACTER::DANTE) {
-
-		if (activeCrimsonGameplay.Gameplay.Dante.chargedShotgunLaunches &&
-			actorData.activeRangedWeapon == WEAPON::SHOTGUN) {
-			return 1;
-		}
+	if (CrimsonGameplay::HasFastShotgunCharge(actorData)) {
+		return 1;
 	}
 	else if (actorData.character == CHARACTER::VERGIL) {
 		if (actorData.buttons[0] & GetBinding(BINDING::SHOOT) && 
@@ -2983,6 +2984,17 @@ void InitDetours() {
 	g_DarkslayerRaveEffectsCall = &InitCEfcPub;
 	if (!darkslayerRaveEffectsHook->Toggle(true)) {
 		Log("Darkslayer: couldn't hook Rave native effects");
+	}
+
+	// dmc3.exe+9050F - 0F 83 2E 24 00 00 - jnb dmc3.exe+92943
+	// dmc3.exe+90515 - BB 01 00 00 00 - mov ebx,1
+	static std::unique_ptr<Utility::Detour_t> syncShotgunChargeFlashHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x9050F, &SyncShotgunChargeFlashDetour, 11);
+	g_SyncShotgunChargeFlash_ReturnAddr = syncShotgunChargeFlashHook->GetReturnAddress();
+	g_SyncShotgunChargeFlash_SkipAddr = (uintptr_t)appBaseAddr + 0x92943;
+	g_SyncShotgunChargeFlashCall = &CrimsonGameplay::SyncShotgunChargeFlash;
+	if (!syncShotgunChargeFlashHook->Toggle(true)) {
+		Log("Shotgun: couldn't hook charge flash");
 	}
 
     // VergilNeutralTrick // func is already detoured, Crimson.MobilityFunction<27>+B1
@@ -4721,7 +4733,7 @@ void ChargeMechanicsCPlayer(bool enable) {
 		return;
 	}
 
-	// From DMC3_sub_1401EB3D0:
+	// From EvalInputCommandStep_sub_1401EB3D0:
 	// dmc3.exe+1EB6F7 - 0F 2F 05 D2 BB 2D 00 - comiss xmm0,[dmc3.exe+4C72D0] { (10000.00) }
 	static std::unique_ptr<Utility::Detour_t> chargeMechanicsCPlayerHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1EB6F7, &ChargeMechanicsCPlayerDetour, 7);
