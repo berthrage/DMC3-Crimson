@@ -576,11 +576,12 @@ public:
 	char pad_0010[8]; //0x0010
 	float N00000052; //0x0018
 	char pad_001C[11812]; //0x001C
-	uint8_t N0000062C; //0x2E40
+	uint8_t visible; //0x2E40
 	uint8_t cursor; //0x2E41
 	uint8_t N000020DC; //0x2E42
 	uint8_t N000020DF; //0x2E43
 }; //Size: 0x2E44
+static_assert(offsetof(CUIDControl, visible) == 0x2E40);
 
 CUIDControl* g_control_ui = nullptr;
 
@@ -1128,7 +1129,11 @@ void ShowButtonConfigWindow() {
 	// Which character each player's controller panel is editing, 0 = Dante, 1 = Vergil.
 	static int s_gpCharacterSlots[PLAYER_COUNT] = {};
 
-	bool isOpen = (IsControlUIOpen() || g_showControllerRemap || g_showKeyboardConfig);
+	const bool gameOpen = IsControlUIOpen();
+	// CUIDControl_Update keeps +0x2E40 set during the exit fade, CUIDControlHost_Update_sub_1401C85A0 clears it or destroys the object once the fade is done
+	const bool gameVisible = g_control_ui && g_control_ui->visible == 1;
+	const bool standalone = g_showControllerRemap || g_showKeyboardConfig;
+	bool isOpen = gameOpen || standalone;
 
 	if (isOpen != s_wasOpen) {
 		s_wasOpen = isOpen;
@@ -1141,18 +1146,28 @@ void ShowButtonConfigWindow() {
 		s_gpCapture.open = false;
 		s_gpCapture.actionIndex = -1;
 		s_gpCapture.playerIndex = -1;
+		if (!isOpen && gameVisible) {
+			s_bindCapture.open = false;
+			s_bindCapture.index = -1;
+			s_bindCapture.group = BIND_GROUP_KEYS;
+			s_bindCapture.warning[0] = '\0';
+		}
 		s_profileError[0] = '\0';
 		for (int i = 0; i < PLAYER_COUNT; ++i) {
 			s_gpProfileError[i][0] = '\0';
 		}
 	}
 
-	if (!isOpen) {
+	if (!gameVisible && !standalone) {
 		return;
 	}
 
+	const bool interactive = gameVisible ? gameOpen : standalone;
+
 	// Poll gamepad capture state while window is open
-	UpdateGamepadConfigCapture();
+	if (interactive) {
+		UpdateGamepadConfigCapture();
+	}
 
 	// If opened specifically via g_showKeyboardConfig, start on the mouse & keyboard tab.
 	static int s_tab = 0; // 0 = Controller, 1 = Mouse & Keyboard
@@ -1176,6 +1191,11 @@ void ShowButtonConfigWindow() {
 	float width             = g_uiSize.x / 1.40f;
 	float height            = g_uiSize.y / 1.10f;
 
+	const float fadeAlpha = gameVisible ? 1.0f - GetScreenFadeBlackness() : 1.0f;
+	if (fadeAlpha <= 0.0f) {
+		return;
+	}
+	ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * fadeAlpha);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,  ImVec2(20.0f * scaleF, 20.0f * scaleF));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 20.0f * scaleF);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
@@ -1185,7 +1205,8 @@ void ShowButtonConfigWindow() {
 	ImGui::SetNextWindowSize(ImVec2(width, height));
 	ImGui::SetNextWindowPos(ImVec2(g_uiSize.x * 0.5f, g_uiSize.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
 
-	ImGui::Begin("Button Configuration", &shouldClose, ImGuiWindowFlags_NoTitleBar); {
+	ImGui::Begin("Button Configuration", &shouldClose,
+		ImGuiWindowFlags_NoTitleBar | (interactive ? 0 : ImGuiWindowFlags_NoInputs)); {
 		ImGui::SetWindowFontScale(scaleY);
 
 		// Background faded text (like the "Divinity Statue" text in the shop)
@@ -1202,12 +1223,13 @@ void ShowButtonConfigWindow() {
 			ImGui::GetWindowDrawList()->AddText(
 				fadedFont, fadedFontSize,
 				ImVec2(x, y),
-				UI::SwapColorEndianness(0xFFFFFF10),
+				ImGui::GetColorU32(UI::SwapColorEndianness(0xFFFFFF10)),
 				fadedText
 			);
 		}
 
-		if (GUI_CloseX() || ImGuiBackFor(IMGUI_BACK::BUTTON_CONFIG)) {
+		const bool closeClicked = GUI_CloseX();
+		if (interactive && (closeClicked || ImGuiBackFor(IMGUI_BACK::BUTTON_CONFIG))) {
 			if (IsControlUIOpen()) {
 				CUIDControl_Close();
 			}
@@ -1240,7 +1262,7 @@ void ShowButtonConfigWindow() {
 			const float gpSlotButtonW = 172.5f * scaleY;
 			const float gpClearButtonW = 22.0f * scaleY;
 
-			ImGui::BeginChild("##gp_scroll", ImVec2(0, 0), false); {
+			ImGui::BeginChild("##gp_scroll", ImVec2(0, 0), false, interactive ? 0 : ImGuiWindowFlags_NoInputs); {
 
 		ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(20.0f * scaleF, 20.0f * scaleF));
 			if (ImGui::BeginTable("##players", 2, ImGuiTableFlags_BordersInnerV)) {
@@ -1957,7 +1979,7 @@ void ShowButtonConfigWindow() {
 					}
 				};
 
-				ImGui::BeginChild("##binds_scroll", ImVec2(0, bindListHeight), false); {
+				ImGui::BeginChild("##binds_scroll", ImVec2(0, bindListHeight), false, interactive ? 0 : ImGuiWindowFlags_NoInputs); {
 					for (int i = 0; i < NUM_KEYBINDS; i++) {
 						ImGui::PushID(i);
 						ImGui::Text("%s", s_keybindActionNames[i]);
@@ -2100,7 +2122,7 @@ void ShowButtonConfigWindow() {
 	ImGui::PopStyleColor();
 
 	// Bind capture popup (shown above the main window when capturing a bind)
-	if (s_bindCapture.open && s_bindCapture.index >= 0) {
+	if (interactive && s_bindCapture.open && s_bindCapture.index >= 0) {
 		const float popupScale = scaleF;
 		float popupWidth  = 500.0f * popupScale;
 		float popupHeight = 280.0f * popupScale;
@@ -2173,7 +2195,7 @@ void ShowButtonConfigWindow() {
 	}
 
 	// Gamepad capture popup (shown above the main window when capturing a button)
-	if (s_gpCapture.open && s_gpCapture.actionIndex >= 0 && s_gpCapture.playerIndex >= 0) {
+	if (interactive && s_gpCapture.open && s_gpCapture.actionIndex >= 0 && s_gpCapture.playerIndex >= 0) {
 		const float popupScale = scaleF;
 		float popupWidth  = 420.0f * popupScale;
 		float popupHeight = 200.0f * popupScale;
@@ -2234,6 +2256,8 @@ void ShowButtonConfigWindow() {
 			s_gpCapture.playerIndex   = -1;
 		}
 	}
+
+	ImGui::PopStyleVar(1);
 
 	if (shouldClose) {
 		if (IsControlUIOpen()) {
