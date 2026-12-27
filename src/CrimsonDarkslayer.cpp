@@ -1608,8 +1608,11 @@ void ExecuteRave(PlayerActorData& actorData, DarkslayerState& state, uint32 clip
         if (clip == Clip::RAVE_1) {
             SetBladeTip(state, true);
         }
-        CrimsonFX::PlayVanillaEffect(clip == Clip::RAVE_1 ? EffectId::RAVE_1 : EffectId::RAVE_2,
+        auto ravePub = CrimsonFX::PlayVanillaEffectPub(clip == Clip::RAVE_1 ? EffectId::RAVE_1 : EffectId::RAVE_2,
             CrimsonFX::StartYawEffectMatrix(actorData), actorData);
+        if (!ravePub) {
+            Log("Darkslayer: Rave %d slash allocation failed.", clip == Clip::RAVE_1 ? 1 : 2);
+        }
         PlayMoveEfkEffect(state, clip == Clip::RAVE_1 ? CrimsonEfkPreload::DARKSLAYER_MOVE_FX::RAVE1
                                                      : CrimsonEfkPreload::DARKSLAYER_MOVE_FX::RAVE2,
             actorData);

@@ -1494,12 +1494,21 @@ float* GetModelPhysicsMatrix(PlayerActorData& actorData) {
     return metadata && metadata->physicsData ? reinterpret_cast<float*>(metadata->physicsData) : nullptr;
 }
 
+void UpdateYawEffectMatrix(PlayerActorData& actorData);
+
 float* StartYawEffectMatrix(PlayerActorData& actorData) {
     actorData.effectMatrixIndex = (actorData.effectMatrixIndex - 1) & 1;
     auto matrix                 = actorData.effectMatrices[actorData.effectMatrixIndex];
     auto source                 = GetModelPhysicsMatrix(actorData);
     if (source) {
         std::memcpy(matrix, source, sizeof(float) * 16);
+    } else {
+        Log("Darkslayer: Rave model matrix is unavailable, using the actor position.");
+        actorData.effectAnchor[0] = actorData.position.x;
+        actorData.effectAnchor[1] = actorData.position.y;
+        actorData.effectAnchor[2] = actorData.position.z;
+        UpdateYawEffectMatrix(actorData);
+        return matrix;
     }
     actorData.effectAnchor[0] = matrix[12];
     actorData.effectAnchor[1] = matrix[13];
