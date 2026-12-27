@@ -139,6 +139,7 @@ enum class DimensionSlashCancelRoute : uint8 {
     Neutral = 1,
     Skip = 2,
     Buffer = 3,
+    TryMove = 4,
 };
 // From the CPlTriggerMoves selector detour, picks native, neutral, skip, or buffer for one move record.
 DimensionSlashCancelRoute GetDimensionSlashCancelRoute(PlayerActorData& actorData, const MoveRecord& record);

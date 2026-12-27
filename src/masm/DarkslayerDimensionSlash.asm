@@ -92,11 +92,20 @@ DarkslayerInvulnDetour ENDP
 ; dmc3.exe+1E5D57 - 74 6B - jz dmc3.exe+1E5DC4
 DarkslayerDimensionSlashCancelDetour PROC
     cmp dword ptr [rbx+78h], 0
-    jne DimensionSlashCancelOriginal
+    jne DimensionSlashCancelCheckVergil
     ; 0xDC ground Dimension Slash, 0xDD air Dimension Slash
     cmp byte ptr [rbx+3FA4h], 0DCh
     je DimensionSlashCancelRoute
     cmp byte ptr [rbx+3FA4h], 0DDh
+    je DimensionSlashCancelRoute
+    jmp DimensionSlashCancelOriginal
+DimensionSlashCancelCheckVergil:
+    cmp dword ptr [rbx+78h], 3
+    jne DimensionSlashCancelOriginal
+    ; 0x26 Stinger level 1, 0x27 Stinger level 2
+    cmp byte ptr [rbx+3FA4h], 26h
+    je DimensionSlashCancelRoute
+    cmp byte ptr [rbx+3FA4h], 27h
     jne DimensionSlashCancelOriginal
 DimensionSlashCancelRoute:
 
@@ -113,6 +122,8 @@ DimensionSlashCancelRoute:
     je DimensionSlashCancelSkip
     cmp al, 3 ; Buffer
     je DimensionSlashCancelBuffer
+    cmp al, 4 ; TryMove
+    je DimensionSlashCancelTryMove
 
     PopAllXmm
     PopAllRegs
@@ -136,6 +147,10 @@ DimensionSlashCancelBuffer:
     PopAllRegs
     mov byte ptr [rsp+30h], 1
     jmp qword ptr [g_DimensionSlashCancel_TryMoveAddr]
+DimensionSlashCancelTryMove:
+    PopAllXmm
+    PopAllRegs
+    jmp qword ptr [g_DimensionSlashCancel_TryMoveAddr]
 DarkslayerDimensionSlashCancelDetour ENDP
 
 ; dmc3.exe+1E2610 - 84 C0 - test al,al
@@ -143,14 +158,24 @@ DarkslayerDimensionSlashCancelDetour ENDP
 DarkslayerDimensionSlashLedgeDetour PROC
     test al, al
     jz DimensionSlashLedgeContinue
-    cmp dword ptr [rbx+78h], 0
-    jne DimensionSlashLedgeOriginal
-    cmp byte ptr [rbx+3FA4h], 0DDh ; air Dimension Slash
-    jne DimensionSlashLedgeOriginal
     test dword ptr [rbx+3E64h], 2 ; IN_AIR
     jz DimensionSlashLedgeOriginal
     cmp dword ptr [rbx+3E00h], 11h ; ATTACK
     jne DimensionSlashLedgeOriginal
+    cmp dword ptr [rbx+78h], 0
+    jne DimensionSlashLedgeCheckVergil
+    cmp byte ptr [rbx+3FA4h], 0DDh ; air Dimension Slash
+    jne DimensionSlashLedgeOriginal
+    jmp DimensionSlashLedgeClear
+DimensionSlashLedgeCheckVergil:
+    cmp dword ptr [rbx+78h], 3
+    jne DimensionSlashLedgeOriginal
+    ; A ledge hit here skips the move selector, so Air Stinger never gets its sword shots
+    cmp byte ptr [rbx+3FA4h], 26h
+    je DimensionSlashLedgeClear
+    cmp byte ptr [rbx+3FA4h], 27h
+    jne DimensionSlashLedgeOriginal
+DimensionSlashLedgeClear:
     xor al, al
 DimensionSlashLedgeContinue:
     jmp qword ptr [g_DimensionSlashLedge_ReturnAddr]

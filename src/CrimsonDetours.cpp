@@ -2460,6 +2460,14 @@ static void InitShootingStarDetours() {
 	}
 }
 
+static CrimsonDarkslayer::DimensionSlashCancelRoute RouteDimensionSlashCancel(
+	PlayerActorData& actorData, const MoveRecord& record) {
+	if (CrimsonAerialTweaks::ShouldFireSummonedSwordsDuringAirStinger(actorData, record)) {
+		return CrimsonDarkslayer::DimensionSlashCancelRoute::TryMove;
+	}
+	return CrimsonDarkslayer::GetDimensionSlashCancelRoute(actorData, record);
+}
+
 void InitDetours() {
     using namespace Utility;
     g_appBaseAddr = (uintptr_t)appBaseAddr;
@@ -2885,18 +2893,21 @@ void InitDetours() {
 	// dmc3.exe+1E5D4D - F7 83 64 3E 00 00 00 00 01 00 - test dword ptr [rbx+3E64h], 10000h
 	// dmc3.exe+1E5D57 - 74 6B - jz dmc3.exe+1E5DC4
 	static_assert(CHARACTER::DANTE == 0, "Dimension Slash cancel detour expects Dante = 0");
+	static_assert(CHARACTER::VERGIL == 3, "Dimension Slash cancel detour expects Vergil = 3");
 	static_assert(ACTION_DANTE::DARKSLAYER_DIMENSION_SLASH == 0xDC, "Dimension Slash cancel detour expects action 0xDC");
 	static_assert(ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH == 0xDD, "Dimension Slash cancel detour expects action 0xDD");
+	static_assert(ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_1 == 0x26, "Dimension Slash cancel detour expects Stinger level 1 = 0x26");
+	static_assert(ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2 == 0x27, "Dimension Slash cancel detour expects Stinger level 2 = 0x27");
 	static std::unique_ptr<Utility::Detour_t> darkslayerDimensionSlashCancelHook =
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x1E5D4D, &DarkslayerDimensionSlashCancelDetour, 12);
 	g_DimensionSlashCancel_ReturnAddr = darkslayerDimensionSlashCancelHook->GetReturnAddress();
 	g_DimensionSlashCancel_NeutralAddr = (uintptr_t)appBaseAddr + 0x1E5DC4;
 	g_DimensionSlashCancel_SkipAddr = (uintptr_t)appBaseAddr + 0x1E5E2E;
 	g_DimensionSlashCancel_TryMoveAddr = (uintptr_t)appBaseAddr + 0x1E5E18;
-	g_DimensionSlashCancel_RouteCall = &CrimsonDarkslayer::GetDimensionSlashCancelRoute;
+	g_DimensionSlashCancel_RouteCall = &RouteDimensionSlashCancel;
 	g_DimensionSlashCancelHookReady = darkslayerDimensionSlashCancelHook->Toggle(true);
 	if (!g_DimensionSlashCancelHookReady) {
-		Log("Darkslayer: couldn't hook Dimension Slash attack cancels");
+		Log("Darkslayer: couldn't hook Dimension Slash and Air Stinger attack cancels");
 	}
 
 	// dmc3.exe+1E2610 - 84 C0 - test al,al

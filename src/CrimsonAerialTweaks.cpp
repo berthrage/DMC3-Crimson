@@ -1763,6 +1763,25 @@ void OnActorsCleared() {
 	}
 }
 
+// Normal sword shots don't need to wait for the Stinger cancel window.
+bool ShouldFireSummonedSwordsDuringAirStinger(PlayerActorData& actorData, const MoveRecord& record) {
+	if (record.kind != MOVE_RECORD::KIND_SHOOT ||
+		record.action < ACTION_VERGIL::SUMMONED_SWORDS_SHOOT - 2 ||
+		record.action > ACTION_VERGIL::SUMMONED_SWORDS_SHOOT ||
+		MoveForAction(actorData.character, actorData.action) != AerialMove::VergilAirStinger ||
+		!(actorData.state & STATE::IN_AIR) ||
+		actorData.eventData[0].event != ACTOR_EVENT::ATTACK ||
+		CrimsonGameplay::BlocksMirageCloneSummonedSwords(actorData)) {
+		return false;
+	}
+	uint8 playerIndex = 0;
+	uint8 characterIndex = 0;
+	uint8 entityIndex = 0;
+	auto* state = GetStateOrExactOwnedForMove(actorData, AerialMove::VergilAirStinger,
+		playerIndex, characterIndex, entityIndex);
+	return state && state->stingerInProgress == AerialMove::VergilAirStinger;
+}
+
 TriggerPolicyScope BeginTriggerMoves(byte8* actorBaseAddr) {
 	TriggerPolicyScope scope{};
 	if (!actorBaseAddr || reinterpret_cast<uintptr_t>(actorBaseAddr) >= 0xFFFFFFFFFFull) {
