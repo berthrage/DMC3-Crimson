@@ -99,6 +99,8 @@ namespace CrimsonReversedCalls {
 	// The weapon object owns its models, motion player and attach table; the game ticks and draws it from the
 	// work manager. Not added to the actor's weapon slots, so nothing treats it as equipped.
 	extern uintptr_t CPlWpNewVergilSword_Create_sub_14022D960(uintptr_t playerActorAddr, uint32 weaponId);
+	// Registers an effect archive (PNST, script + data subfiles) into the effect tables, mode 1 is the weapon mode.
+	extern void EffectArchiveLoadFile_sub_1402C04C0(byte8* archive, uint32 mode);
 	extern bool CPlayerWeapon_IsEquipped_sub_1401FD610(uintptr_t weaponAddr);
 	// Builds the attach matrix for one part (0 blade, 1 sheath) from the table at weapon+0x128, pose index.
 	extern void CPlayerWeapon_BuildAttachMatrix2_sub_1401FD8F0(uintptr_t weaponAddr, uintptr_t matrixPtr, uint8 pose, uint8 part);

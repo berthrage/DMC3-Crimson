@@ -2676,6 +2676,34 @@ void OnActorsCleared() {
     }
 }
 
+// The effect tables are capped and our Yamato only loads its effects on the first Darkslayer move, by then
+// enemies have filled them. Vergil's Yamato gets in at spawn, so we do the same. Already registered ids are skipped.
+void OnActorsSpawned() {
+    if (!IsEnabled()) {
+        return;
+    }
+    bool hasDante = false;
+    old_for_each(uint64, actorIndex, 2, g_playerActorBaseAddrs.count) {
+        auto actorBaseAddr = g_playerActorBaseAddrs[actorIndex];
+        if (!actorBaseAddr) {
+            continue;
+        }
+        auto* actorData = reinterpret_cast<PlayerActorData*>(actorBaseAddr);
+        if (actorData->character == CHARACTER::DANTE) {
+            hasDante = true;
+            break;
+        }
+    }
+    if (!hasDante) {
+        return;
+    }
+    byte8* archive = File_staticFiles[plwp_newvergilsword][7];
+    if (!archive) {
+        return;
+    }
+    CrimsonReversedCalls::EffectArchiveLoadFile_sub_1402C04C0(archive, 1);
+}
+
 bool IsYamatoWeapon(uintptr_t weaponAddr) {
     return FindStateByWeapon(weaponAddr) != nullptr;
 }

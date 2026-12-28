@@ -282,6 +282,10 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x22D960, uintptr_t, uintptr_t, uint32)(playerActorAddr, weaponId);
 	}
 
+	void EffectArchiveLoadFile_sub_1402C04C0(byte8* archive, uint32 mode) {
+		GAME_CALL_SAFE(0x2C04C0, void, byte8*, uint32)(archive, mode);
+	}
+
 	void UnlinkUIObject_sub_140326800(uintptr_t managerAddr, uintptr_t objectAddr) {
 		GAME_CALL_SAFE(0x326800, void, uintptr_t, uintptr_t)(managerAddr, objectAddr);
 	}

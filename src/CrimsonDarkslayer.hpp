@@ -186,6 +186,8 @@ bool ShouldBlockIncomingHit(byte8* actorBaseAddr);
 
 
 void OnActorsCleared();
+// From EventMain right after SpawnActors, before the enemies load theirs.
+void OnActorsSpawned();
 
 bool IsYamatoWeapon(uintptr_t weaponAddr);
 bool ShouldDrawYamato(uintptr_t weaponAddr);

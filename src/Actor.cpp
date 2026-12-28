@@ -15421,6 +15421,7 @@ void EventMain() {
     LogFunction();
 
     SpawnActors();
+    CrimsonDarkslayer::OnActorsSpawned();
 
     [&]() {
         if (!activeConfig.enemyAutoSpawn) {
