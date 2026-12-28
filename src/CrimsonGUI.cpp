@@ -12400,7 +12400,7 @@ void TrainingSection() {
 				CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
 			}
 			ImGui::SameLine();
-			TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 70%.");
+			TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%.");
 			
 			if (activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters) {
 				ImGui::TableNextColumn();
@@ -13853,7 +13853,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			TooltipHelper("(?)", "Makes Artemis' Multi-Lock and Normal Shot charge instantly.\n"
-				"Reduces Artemis' Multi-Lock and Normal Shot projectile damage to 22% of normal to compensate.");
+				"Reduces Artemis' Multi-Lock and Normal Shot projectile damage to 16% of normal (8 instead of 50) to compensate.");
 
 			ImGui::TableNextColumn();
 
@@ -15718,7 +15718,7 @@ void TrainingWindow() {
 					CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
 				}
 				ImGui::SameLine();
-				TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 70%.");
+				TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%.");
 				//GUI_Checkbox("turn on void - debug, variable might be removed", CrimsonTrainingRoom::trainingRoomEnabled);
 				//CrimsonTrainingRoom::DrawShopWidget();
 
