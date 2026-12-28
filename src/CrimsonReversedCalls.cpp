@@ -150,6 +150,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x1FB300, void, uintptr_t, uint16, float)(playerActorAddr, angle, a3);
 	}
 
+	uintptr_t CPlApplyActionTravel_sub_1401FB540(uintptr_t playerActorAddr, int mode) {
+		return GAME_CALL_SAFE(0x1FB540, uintptr_t, uintptr_t, int)(playerActorAddr, mode);
+	}
+
 	void ApplyNewYInertiaCPl_sub_1401FD110(uintptr_t playerActorAddr, int index, float newYinertia, float newYinertiaMult) {
 		GAME_CALL_SAFE(0x1FD110, void, uintptr_t, int, float, float)(playerActorAddr, index, newYinertia, newYinertiaMult);
 	}

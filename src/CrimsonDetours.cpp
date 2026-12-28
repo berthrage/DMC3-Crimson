@@ -194,6 +194,7 @@ bool g_JudgementCutVFXHookReady = false;
 
 		// Aerial Tweaks
 		void AerialTweaksVergilMovesControllerStub();
+		void AerialTweaksRisingSunTravelStub();
 		void AerialTweaksTriggerGravityStub();
 		void AerialTweaksWhirlwindLaunchStub();
 		void AerialTweaksRisingDragonLaunchStub();
@@ -2481,6 +2482,17 @@ void InitDetours() {
 		Log("Aerial Tweaks: couldn't hook Vergil moves controller");
 	} else {
 		CrimsonAerialTweaks::SetVergilMovesControllerTrampoline((uintptr_t)aerialVergilMovesHook->GetTrampoline());
+	}
+
+	// dmc3.exe+21DD80 - BA 03 00 00 00 - mov edx,3
+	// dmc3.exe+21DD85 - 48 8B CB       - mov rcx,rbx
+	// dmc3.exe+21DD88 - 48 83 C4 40    - add rsp,40h
+	// dmc3.exe+21DD8C - 5B             - pop rbx
+	// dmc3.exe+21DD8D - E9 AE D7 FD FF - jmp CPlApplyActionTravel_sub_1401FB540
+	static std::unique_ptr<Detour_t> aerialRisingSunTravelHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x21DD80, &AerialTweaksRisingSunTravelStub, 5);
+	if (!aerialRisingSunTravelHook->Toggle(true)) {
+		Log("Aerial Tweaks: couldn't hook Rising Sun travel");
 	}
 
 	// dmc3.exe+1FB300 - 48 89 5C 24 08 - mov [rsp+08],rbx

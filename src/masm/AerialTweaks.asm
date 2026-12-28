@@ -1,5 +1,6 @@
 .DATA
 EXTERN g_AerialTweaksVergilMovesControllerCallback:QWORD
+EXTERN g_AerialTweaksRisingSunTravelCallback:QWORD
 EXTERN g_AerialTweaksTriggerGravityCallback:QWORD
 EXTERN g_AerialTweaksWhirlwindLaunchCallback:QWORD
 EXTERN g_AerialTweaksRisingDragonLaunchCallback:QWORD
@@ -11,6 +12,14 @@ EXTERN g_AerialTweaksAirTrickCallback:QWORD
 AerialTweaksVergilMovesControllerStub PROC
     jmp qword ptr [g_AerialTweaksVergilMovesControllerCallback]
 AerialTweaksVergilMovesControllerStub ENDP
+
+AerialTweaksRisingSunTravelStub PROC
+    mov edx, 3
+    mov rcx, rbx
+    add rsp, 40h
+    pop rbx
+    jmp qword ptr [g_AerialTweaksRisingSunTravelCallback]
+AerialTweaksRisingSunTravelStub ENDP
 
 ; TriggerCPlayerGravity_sub_1401FB300
 AerialTweaksTriggerGravityStub PROC

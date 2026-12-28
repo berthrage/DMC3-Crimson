@@ -57,6 +57,7 @@ namespace CrimsonReversedCalls {
 	extern void CPlRequestEvent_sub_1401E09D0(uintptr_t playerActorAddr, uint32 event);
 	extern void CPlSetEvent_sub_1401E0A20(uintptr_t playerActorAddr, uint32 event);
 	extern void TriggerCPlayerGravity_sub_1401FB300(uintptr_t playerActorAddr, uint16 angle, float a3 = 0.0f);
+	extern uintptr_t CPlApplyActionTravel_sub_1401FB540(uintptr_t playerActorAddr, int mode);
 	extern void ApplyNewYInertiaCPl_sub_1401FD110(uintptr_t playerActorAddr, int index, float newYinertia, float newYInertiaMult);
 	extern void ApplyNewXInertiaCPl_sub_1401FD050(uintptr_t playerActorAddr, float newXInertia, float newXInertiaMult);
 	extern bool IsCPlGrounded_sub_1401E8470(uintptr_t playerActorAddr, float yInertia);

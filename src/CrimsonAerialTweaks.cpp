@@ -42,6 +42,7 @@ constexpr float kCancelMin = -1.0f;
 constexpr float kCancelMax = 3.0f;
 constexpr float kRepeatFallMin = 0.0f;
 constexpr float kRepeatFallMax = 10.0f;
+constexpr float kRiseHeightMaxPercent = 200.0f;
 
 constexpr float kRecoveryOther = 0.85f;
 constexpr float kDefaultRampStartFrame = 30.0f;
@@ -74,8 +75,9 @@ constexpr Tuning kDefaultDanteTornado = {
 	1.79999995f,
 };
 constexpr Tuning kDefaultVergilRisingSun = {
-	-1.95000005f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
+	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
 	0.0f, 1.0f, 0.0f, 1.74000001f, -1.0f, 1.0f,
+	0.0f, 58.0f, 16.0f,
 };
 constexpr Tuning kDefaultVergilLunarPhase = {
 	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
@@ -1456,6 +1458,8 @@ void ClampTuning(AerialMove move) {
 	tuning.repeatRecoveryTime = ClampFinite(tuning.repeatRecoveryTime, kRecoveryMin, kRecoveryMax, defaults.repeatRecoveryTime);
 	tuning.cancelTime = ClampFinite(tuning.cancelTime, kCancelMin, kCancelMax, defaults.cancelTime);
 	tuning.repeatFallMultiplier = ClampFinite(tuning.repeatFallMultiplier, kRepeatFallMin, kRepeatFallMax, defaults.repeatFallMultiplier);
+	tuning.riseHeightPercent = ClampFinite(tuning.riseHeightPercent, 0.0f, kRiseHeightMaxPercent, defaults.riseHeightPercent);
+	tuning.repeatRiseDropPercent = ClampFinite(tuning.repeatRiseDropPercent, 0.0f, kRiseHeightMaxPercent, defaults.repeatRiseDropPercent);
 }
 
 bool MarkPending(PlayerActorData& actorData, AerialMove move, uint8 targetAction) {
@@ -2117,6 +2121,37 @@ void __fastcall AerialTweaksVergilMovesControllerCallback(byte8* actorBaseAddr, 
 	FinishMovesController(actorBaseAddr);
 }
 
+uintptr_t __fastcall AerialTweaksRisingSunTravelCallback(uintptr_t actorAddr, int mode) {
+	constexpr auto move = AerialMove::VergilRisingSun;
+	constexpr auto moveIndex = static_cast<uint8>(move);
+	auto& actorData = *reinterpret_cast<PlayerActorData*>(actorAddr);
+	const auto* state = GetTrackedState(actorData, false);
+	if (!state || !state->controllerActive || state->active.move != move ||
+		!IsRuntimeActiveForAction(actorData, *state)) {
+		return CrimsonReversedCalls::CPlApplyActionTravel_sub_1401FB540(actorAddr, mode);
+	}
+
+	const auto& tuning = g_tuning[moveIndex];
+	const float basePercent = ClampFinite(tuning.riseHeightPercent,
+		0.0f, kRiseHeightMaxPercent, kDefaultVergilRisingSun.riseHeightPercent);
+	const float repeatDrop = ClampFinite(tuning.repeatRiseDropPercent,
+		0.0f, kRiseHeightMaxPercent, kDefaultVergilRisingSun.repeatRiseDropPercent);
+	const uint8 ordinal = state->repeat[moveIndex].ordinal;
+	const float repeats = ordinal > 1 ? static_cast<float>(ordinal - 1) : 0.0f;
+	const float percent = (std::max)(0.0f, basePercent - repeatDrop * repeats);
+	if (percent == 100.0f) {
+		return CrimsonReversedCalls::CPlApplyActionTravel_sub_1401FB540(actorAddr, mode);
+	}
+
+	const float startY = actorData.position.y;
+	const auto result = CrimsonReversedCalls::CPlApplyActionTravel_sub_1401FB540(actorAddr, mode);
+	const float rise = actorData.position.y - startY;
+	if (rise > 0.0f && std::isfinite(rise)) {
+		actorData.position.y = startY + rise * (percent / 100.0f);
+	}
+	return result;
+}
+
 void __fastcall AerialTweaksWhirlwindLaunchCallback(byte8* actorBaseAddr) {
 	auto* trampoline = s_whirlwindLaunchTrampoline;
 	if (!trampoline) {
@@ -2335,6 +2370,8 @@ void __fastcall AerialTweaksAirTrickCallback(byte8* actorBaseAddr) {
 
 extern "C" VergilMovesControllerTrampoline g_AerialTweaksVergilMovesControllerCallback =
 	&AerialTweaksVergilMovesControllerCallback;
+extern "C" decltype(&AerialTweaksRisingSunTravelCallback) g_AerialTweaksRisingSunTravelCallback =
+	&AerialTweaksRisingSunTravelCallback;
 extern "C" TriggerGravityTrampoline g_AerialTweaksTriggerGravityCallback =
 	&AerialTweaksTriggerGravityCallback;
 extern "C" ExactMoveTrampoline g_AerialTweaksWhirlwindLaunchCallback =
@@ -2482,7 +2519,9 @@ void DrawMoveSection(AerialMove move, const char* name) {
 	if (IsExactEntryMove(move)) {
 		ImGui::TextDisabled("Pop-up is first launch rise (default 10); each repeat drops 5. Float/end/free-fall 1, cap 0, divisor 1, decay 0, cancel -1 = native.");
 	} else if (move == AerialMove::VergilRisingSun) {
-		ImGui::TextDisabled("Launch rise (pop-up) applies on every execution; 0 preserves native rise. Repeat fall ramps per repeat: 2nd = x, 3rd = 2x-1, etc; 1 = off.");
+		ImGui::TextDisabled("Rise height scales native upward travel only. Pop-up adds separate inertia.");
+		ImGui::TextDisabled("Repeat rise drop subtracts percentage points per repeat until a jump cancel or landing. 0 = off.");
+		ImGui::TextDisabled("Repeat fall: 2nd = x, 3rd = 2x-1, etc; 1 = off.");
 	} else if (move == AerialMove::VergilLunarPhase) {
 		ImGui::TextDisabled("Neutral: pop-up 0, float/end/free-fall 1, cap 0 (off), divisor 1, decay 0, cancel -1 = native.");
 		ImGui::TextDisabled("Repeat fall ramps per repeat: 2nd = x, 3rd = 2x-1, etc; 1 = off.");
@@ -2496,6 +2535,10 @@ void DrawMoveSection(AerialMove move, const char* name) {
 		: move == AerialMove::VergilRisingSun ? "Launch rise (pop-up)"
 		: move == AerialMove::DanteTornado ? "Pop-up inertia (falling/neutral air)" : "Pop-up inertia";
 	ImGui::DragFloat(popUpLabel, &tuning.popUpInertia, 0.05f, kInertiaMin, kInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+	if (move == AerialMove::VergilRisingSun) {
+		ImGui::SliderFloat("Rise Height (first use)", &tuning.riseHeightPercent, 0.0f, kRiseHeightMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::SliderFloat("Repeat Rise Drop", &tuning.repeatRiseDropPercent, 0.0f, kRiseHeightMaxPercent, "%.0f pp", ImGuiSliderFlags_AlwaysClamp);
+	}
 	if (move == AerialMove::DanteTornado) {
 		ImGui::DragFloat("Pop-up inertia (rising jump)", &tuning.risingPopUpInertia, 0.05f, kInertiaMin, kInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::TextDisabled("Last entry: %s", GetMainDanteTornadoEntryRising() ? "rising" : "falling");
@@ -2521,7 +2564,7 @@ void DrawMoveSection(AerialMove move, const char* name) {
 	ImGui::DragFloat("Cancel time (-1 = native)", &tuning.cancelTime, 0.01f, kCancelMin, kCancelMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 	if (SupportsRepeatFallMultiplier(move)) {
 		ImGui::TextDisabled("Executions this airtime: %u", static_cast<unsigned>(GetAirTimeRepeatOrdinal(move)));
-		ImGui::DragFloat("Repeat fall multiplier (1 = off)", &tuning.repeatFallMultiplier, 0.01f, kRepeatFallMin, kRepeatFallMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+		ImGui::SliderFloat("Repeat fall multiplier (1 = off)", &tuning.repeatFallMultiplier, kRepeatFallMin, kRepeatFallMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 	}
 	if (ImGui::Button("Reset to defaults")) {
 		tuning = defaults;
@@ -2543,9 +2586,14 @@ void DrawMoveSection(AerialMove move, const char* name) {
 			FormatFloatLiteral(tuning.cancelTime),
 			FormatFloatLiteral(tuning.repeatFallMultiplier),
 		};
-		const std::string risingLine = move == AerialMove::DanteTornado
-			? "\t" + FormatFloatLiteral(tuning.risingPopUpInertia) + ",\n"
-			: std::string();
+		std::string extraValues;
+		if (move == AerialMove::DanteTornado || move == AerialMove::VergilRisingSun) {
+			extraValues = "\t" + FormatFloatLiteral(tuning.risingPopUpInertia) + ",\n";
+		}
+		if (move == AerialMove::VergilRisingSun) {
+			extraValues += "\t" + FormatFloatLiteral(tuning.riseHeightPercent) + ",\n";
+			extraValues += "\t" + FormatFloatLiteral(tuning.repeatRiseDropPercent) + ",\n";
+		}
 		char text[2048];
 		snprintf(text, sizeof(text),
 			"constexpr Tuning %s = {\n"
@@ -2556,7 +2604,7 @@ void DrawMoveSection(AerialMove move, const char* name) {
 			TuningConstName(move),
 			values[0].c_str(), values[1].c_str(), values[2].c_str(), values[3].c_str(), values[4].c_str(), values[5].c_str(),
 			values[6].c_str(), values[7].c_str(), values[8].c_str(), values[9].c_str(), values[10].c_str(), values[11].c_str(),
-			risingLine.c_str());
+			extraValues.c_str());
 		ImGui::SetClipboardText(text);
 	}
 	ImGui::PopItemWidth();

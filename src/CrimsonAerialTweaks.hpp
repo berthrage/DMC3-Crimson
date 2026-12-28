@@ -32,6 +32,8 @@ struct Tuning {
 	float cancelTime = -1.0f;
 	float repeatFallMultiplier = 1.0f;
 	float risingPopUpInertia = 0.0f;
+	float riseHeightPercent = 100.0f;
+	float repeatRiseDropPercent = 0.0f;
 };
 
 extern Tuning g_tuning[kMoveCount];
