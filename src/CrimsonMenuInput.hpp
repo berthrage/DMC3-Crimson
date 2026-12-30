@@ -11,4 +11,7 @@ bool ConsumeMenuActivity();
 // True when the options toggles page read its up/down word since the last call, resets it.
 bool ConsumeOptionsPageActivity();
 
+// True while the wrong weapon hint typewriter text is live, not a menu.
+bool IsWrongWeaponHintActive();
+
 }

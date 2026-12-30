@@ -3669,14 +3669,15 @@ void Update() {
 	const bool menuSeen  = CrimsonMenuInput::ConsumeMenuActivity();
 	const bool focused   = (appWindow && (GetForegroundWindow() == appWindow));
 	const bool refocused = (focused && !s_wasFocused);
-	const bool eligible  = (!ImGuiMouseOpen() && focused && InMenuScene(menuSeen));
+	const bool hintOnly  = g_scene == SCENE::GAME && CrimsonMenuInput::IsWrongWeaponHintActive() && !ScreenActiveRecently();
+	const bool eligible  = (!ImGuiMouseOpen() && focused && InMenuScene(menuSeen) && !hintOnly);
 
 	s_wasFocused = focused;
 	s_menuActive = eligible;
 
 	ImGui::GetIO().MouseDrawCursor = eligible;
 
-	UpdateWheel(focused);
+	UpdateWheel(focused && !hintOnly);
 
 	// Tracked even when ineligible, so a button held across a transition doesn't click.
 	// A click that lands on an ImGui window belongs to ImGui, never the game menu.

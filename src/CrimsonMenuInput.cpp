@@ -61,8 +61,18 @@ constexpr uintptr_t TEXT_ADVANCE_RETURNS[] = {
 	0x1B541F,
 	0x2415DD,
 	0x27913D,
+};
+
+constexpr uintptr_t TYPEWRITER_TEXT_ADVANCE_RETURNS[] = {
 	0x2F0492, 0x2F0527, 0x2F0666,
 };
+
+constexpr uintptr_t MENU_TEXT_CTX_RVA = 0xCB89A0;
+constexpr uintptr_t MENU_TEXT_MESSAGE_ID_OFFSET = 0xC;
+constexpr int32 TYPEWRITER_STATE_FIRST = 1;
+constexpr int32 TYPEWRITER_STATE_LAST  = 5;
+constexpr uint32 WRONG_WEAPON_HINT_FIRST_ID = 0x7918;
+constexpr uint32 WRONG_WEAPON_HINT_LAST_ID  = 0x791F;
 
 // Not merged: gameplay code that is tied to one player.
 constexpr Range GAMEPLAY_RANGES[] = {
@@ -147,6 +157,15 @@ bool InPauseRange(uintptr_t returnAddress) {
 	return rva < IMAGE_SIZE && rva >= PAUSE_RANGE.begin && rva < PAUSE_RANGE.end;
 }
 
+template <new_size_t count> bool InReturnList(const uintptr_t (&returns)[count], uintptr_t rva) {
+	for (const uintptr_t candidate : returns) {
+		if (rva == candidate) {
+			return true;
+		}
+	}
+	return false;
+}
+
 // Mouse clicks are kept out of the pause shortcut and the broad gameplay ranges above, not
 // an exact caller map, so a gameplay read outside those ranges can still receive them.
 bool MenuCaller(uintptr_t returnAddress, int pad) {
@@ -161,6 +180,10 @@ bool MenuCaller(uintptr_t returnAddress, int pad) {
 		if (rva >= range.begin && rva < range.end) {
 			return false;
 		}
+	}
+	// The wrong weapon hint isn't a menu, don't let its typewriter reads mark menu activity.
+	if (InReturnList(TYPEWRITER_TEXT_ADVANCE_RETURNS, rva) && IsWrongWeaponHintActive()) {
+		return false;
 	}
 	s_menuActivity = true;
 	return true;
@@ -204,14 +227,12 @@ uint64_t TextAdvance(uintptr_t returnAddress, int pad) {
 	}
 
 	const uintptr_t rva = returnAddress - base;
-	bool listed = false;
-	for (const uintptr_t candidate : TEXT_ADVANCE_RETURNS) {
-		if (rva == candidate) {
-			listed = true;
-			break;
-		}
-	}
+	const bool typewriter = InReturnList(TYPEWRITER_TEXT_ADVANCE_RETURNS, rva);
+	const bool listed = typewriter || InReturnList(TEXT_ADVANCE_RETURNS, rva);
 	if (!listed || pad != 0 || !CrimsonMouseMenu::MenuInputAllowed()) {
+		return 0;
+	}
+	if (typewriter && IsWrongWeaponHintActive()) {
 		return 0;
 	}
 
@@ -337,6 +358,16 @@ int64_t __fastcall UpdateCameraCtrlHook(void* cameraCtrl) {
 }
 
 } // namespace
+
+bool IsWrongWeaponHintActive() {
+	const byte8* ctx = appBaseAddr + MENU_TEXT_CTX_RVA;
+	const int32 state = *reinterpret_cast<const int32*>(ctx);
+	if (state < TYPEWRITER_STATE_FIRST || state > TYPEWRITER_STATE_LAST) {
+		return false;
+	}
+	const uint32 messageId = *reinterpret_cast<const uint32*>(ctx + MENU_TEXT_MESSAGE_ID_OFFSET);
+	return messageId >= WRONG_WEAPON_HINT_FIRST_ID && messageId <= WRONG_WEAPON_HINT_LAST_ID;
+}
 
 // True when a menu reader asked for a pad word since the last call, gameplay reads never mark.
 bool ConsumeMenuActivity() {
