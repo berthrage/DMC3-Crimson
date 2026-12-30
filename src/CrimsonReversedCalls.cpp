@@ -106,6 +106,10 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x339930, uintptr_t, uintptr_t, uint32, uintptr_t, uint32)(fileAddr, index, posPtr, type);
 	}
 
+	void EnemyPlaySe_sub_1402C6D90(uint32 packedId, const vec4* position, int enemyType, int flags, int playCommonOverlay) {
+		GAME_CALL_SAFE(0x2C6D90, void, uint32, const vec4*, int, int, int)(packedId, position, enemyType, flags, playCommonOverlay);
+	}
+
 	void PlaySe_sub_1403391C0(uintptr_t manager, int32 group, uint32 index, int32 a4, int32 a5) {
 		GAME_CALL_SAFE(0x3391C0, void, uintptr_t, int32, uint32, int32, int32)(manager, group, index, a4, a5);
 	}

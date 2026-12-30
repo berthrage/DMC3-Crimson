@@ -108,6 +108,22 @@ AttackerInfo ResolveAttacker(byte8* owner) {
     return FindLivingActiveMain(CrimsonReversedCalls::GetKnownProjectileHitStyleOwner(owner));
 }
 
+void PlayReviveHitFeedback(const vec4& hitPos, const DamageData& damageData) {
+    alignas(16) float matrix[16] = {
+        1.0f, 0.0f, 0.0f, 0.0f,
+        0.0f, 1.0f, 0.0f, 0.0f,
+        0.0f, 0.0f, 1.0f, 0.0f,
+        hitPos.x, hitPos.y, hitPos.z, 1.0f,
+    };
+    // Stock CHitMark enemy hit effect, standalone (no follow target).
+    const uintptr_t effect = CrimsonReversedCalls::PlayVFX_sub_1402E7CA0(3, 4, reinterpret_cast<uintptr_t>(matrix), 0x20);
+    if (!effect) {
+        Log("Revive hit feedback VFX spawn failed.");
+    }
+    const uint32 packedId = static_cast<uint32>(damageData.unk6Uint16) | (static_cast<uint32>(damageData.unk7Uint16) << 16);
+    CrimsonReversedCalls::EnemyPlaySe_sub_1402C6D90(packedId, &hitPos, 0, 0, 1);
+}
+
 }
 
 void ProcessAttacks(CollisionDataMetadata** lists, int index) {
@@ -125,7 +141,6 @@ void ProcessAttacks(CollisionDataMetadata** lists, int index) {
         return;
     }
 
-    alignas(16) vec4 hitPos{};
     for (CollisionDataMetadata* attack = lists[index]; attack; attack = attack->nextAttack) {
         if (attack->state != 2 || (attack->targetMask & kTargetMaskBits) == 0) {
             continue;
@@ -147,12 +162,15 @@ void ProcessAttacks(CollisionDataMetadata** lists, int index) {
             if (Seen(state, attacker.slot, instanceId)) {
                 continue;
             }
+            // Native shape tests can pass without writing hitPos, seed from the target sphere center.
+            alignas(16) vec4 hitPos = spheres[i].hitboxPos;
             if (!CrimsonReversedCalls::CollisionTestShape_sub_14005A980(lists, attack, &spheres[i], &hitPos)) {
                 continue;
             }
             MarkSeen(state, attacker.slot, instanceId);
             if (CrimsonRevive::OnHit(*targets[i].actor, *attacker.actor, damageData->dmgValue)) {
                 CrimsonReversedCalls::CallActorHitStyleCallback(attack->owner, damageData, damageData->dmgValue, 1.0f, 1.0f, 0);
+                PlayReviveHitFeedback(hitPos, *damageData);
             }
         }
     }

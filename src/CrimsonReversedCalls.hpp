@@ -40,6 +40,7 @@ namespace CrimsonReversedCalls {
 	extern void SummonedSwordEndTravel_sub_1401DB1B0(uintptr_t shlActorAddr);
 	extern uintptr_t PlayVFX_sub_1402E7CA0(int group, uint16 index, uintptr_t matrixPtr, int a4);
 	extern uintptr_t PlaySFXWithPos_ByType_sub_140339930(uintptr_t fileAddr, uint32 index, uintptr_t posPtr, uint32 type);
+	extern void EnemyPlaySe_sub_1402C6D90(uint32 packedId, const vec4* position, int enemyType, int flags, int playCommonOverlay);
 	// Menu / UI SE. The function is also detoured in CrimsonMenuAnimation, calling the address goes through it.
 	extern void PlaySe_sub_1403391C0(uintptr_t manager, int32 group, uint32 index, int32 a4, int32 a5);
 	extern void PlayStepSound_sub_1403389B0(uintptr_t fileAddr, uint32 stepSet, int groundMaterial, uintptr_t posPtr);
