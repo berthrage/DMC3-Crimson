@@ -2,6 +2,7 @@
 #include "UI\WeaponWheel.hpp"
 
 #include "CrimsonEfk.hpp"
+#include "CrimsonAchievements.hpp"
 #include "../ThirdParty/SDL2/SDL_gamecontroller.h"
 #include "../ThirdParty/glm/glm.hpp"
 #include "CrimsonGUI.hpp"
@@ -5935,6 +5936,53 @@ void HandleItemPurchase(uint8 itemHelperIndex, MissionData& missionData, ActiveM
 void HandleItemSale(uint8 itemHelperIndex, MissionData& missionData, ActiveMissionActorData& activeMissionActorData);
 uint32 GetItemPrice(const ShopItemHelper& itemHelper, uint8 buyCount);
 
+void CheckDanteShopAchievements(const ActiveMissionActorData& activeMissionActorData) {
+	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
+	if (sessionData.character != CHARACTER::DANTE) {
+		return;
+	}
+
+	if (activeMissionActorData.maxHitPoints >= 20000.0f) {
+		CrimsonAchievements::Unlock("DMC3_TROPHY_MAXIMIZE_YOUR_HEALTH");
+	}
+	if (activeMissionActorData.maxMagicPoints >= 10000.0f) {
+		CrimsonAchievements::Unlock("DMC3_TROPHY_GIVE_EM_HELL");
+	}
+
+	auto& danteExpData = ExpConfig::missionExpDataDante;
+	bool allDevilArmSkills = true;
+	for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
+		if (!danteExpData.unlocks[index]) {
+			allDevilArmSkills = false;
+			break;
+		}
+	}
+	if (allDevilArmSkills) {
+		CrimsonAchievements::Unlock("DMC3_TROPHY_BIG_SPENDER");
+	}
+
+	const int maxLevelGunUnlocks[] = {
+		UNLOCK_DANTE::EBONY_IVORY_LEVEL_3,
+		UNLOCK_DANTE::SHOTGUN_LEVEL_3,
+		UNLOCK_DANTE::ARTEMIS_LEVEL_3,
+		UNLOCK_DANTE::SPIRAL_LEVEL_3,
+		UNLOCK_DANTE::KALINA_ANN_LEVEL_3,
+	};
+	for (int unlock : maxLevelGunUnlocks) {
+		if (danteExpData.unlocks[unlock]) {
+			CrimsonAchievements::Unlock("DMC3_TROPHY_LOCKED_N_LOADED");
+			break;
+		}
+	}
+
+	if (danteExpData.styleLevels[STYLE::SWORDMASTER] >= STYLE_LEVEL::LEVEL_THREE &&
+		danteExpData.styleLevels[STYLE::GUNSLINGER] >= STYLE_LEVEL::LEVEL_THREE &&
+		danteExpData.styleLevels[STYLE::TRICKSTER] >= STYLE_LEVEL::LEVEL_THREE &&
+		danteExpData.styleLevels[STYLE::ROYALGUARD] >= STYLE_LEVEL::LEVEL_THREE) {
+		CrimsonAchievements::Unlock("DMC3_TROPHY_TREND_SETTER");
+	}
+}
+
 void ShopWindow() {
 	static bool run = false;
 	static std::chrono::steady_clock::time_point shopOpenedTime;
@@ -5958,6 +6006,10 @@ void ShopWindow() {
 	bool unlockDevilTrigger = (activeMissionActorData.maxMagicPoints >= 3000);
 
 	if (!run) {
+		// Re-evaluate the current Dante save when the shop opens so achievements
+		// can be awarded for upgrades obtained before Crimson's shop handled them.
+		CheckDanteShopAchievements(activeMissionActorData);
+
 		// TODO: Play Divine Statue Track - Mia
 		//PlayTrack("afs/sound/Jikushinzou.ogg");
 		run = true;
@@ -6215,6 +6267,33 @@ void ShowExperienceTab(int charID, ExpConfig::ExpData& expData, ShopExperienceHe
 				FMOD_PlaySound(0, 18);
 				expData.unlocks[helper.id] = true;
 				ExpConfig::UpdatePlayerActorExps();
+
+				if (charID == CHARACTER::DANTE) {
+					bool allDevilArmSkills = true;
+					for (int index = UNLOCK_DANTE::REBELLION_STINGER_LEVEL_1; index < UNLOCK_DANTE::EBONY_IVORY_LEVEL_2; ++index) {
+						if (!expData.unlocks[index]) {
+							allDevilArmSkills = false;
+							break;
+						}
+					}
+					if (allDevilArmSkills) {
+						CrimsonAchievements::Unlock("DMC3_TROPHY_BIG_SPENDER");
+					}
+
+					const int maxLevelGunUnlocks[] = {
+						UNLOCK_DANTE::EBONY_IVORY_LEVEL_3,
+						UNLOCK_DANTE::SHOTGUN_LEVEL_3,
+						UNLOCK_DANTE::ARTEMIS_LEVEL_3,
+						UNLOCK_DANTE::SPIRAL_LEVEL_3,
+						UNLOCK_DANTE::KALINA_ANN_LEVEL_3,
+					};
+					for (int unlock : maxLevelGunUnlocks) {
+						if (expData.unlocks[unlock]) {
+							CrimsonAchievements::Unlock("DMC3_TROPHY_LOCKED_N_LOADED");
+							break;
+						}
+					}
+				}
 				};
 
 			auto Sell = [&]() {
@@ -6590,6 +6669,14 @@ void ShowExperienceStyleTab(ExpConfig::ExpData& expData, ShopExperienceStyleHelp
 					heldStyleExpData.missionStyleLevels[helper.styleid] = helper.stylelevel;
 					heldStyleExpData.accumulatedStylePoints[helper.styleid] = 0;
 					ExpConfig::UpdatePlayerActorExps();
+
+					if (character == CHARACTER::DANTE &&
+						expData.styleLevels[STYLE::SWORDMASTER] >= STYLE_LEVEL::LEVEL_THREE &&
+						expData.styleLevels[STYLE::GUNSLINGER] >= STYLE_LEVEL::LEVEL_THREE &&
+						expData.styleLevels[STYLE::TRICKSTER] >= STYLE_LEVEL::LEVEL_THREE &&
+						expData.styleLevels[STYLE::ROYALGUARD] >= STYLE_LEVEL::LEVEL_THREE) {
+						CrimsonAchievements::Unlock("DMC3_TROPHY_TREND_SETTER");
+					}
 					};
 
 
@@ -6823,6 +6910,10 @@ void UpdateStatsAfterPurchase(const ShopItemHelper& itemHelper, ActiveMissionAct
 				}
 			}
 		}
+
+		if (sessionData.character == CHARACTER::DANTE && value >= 20000.0f) {
+			CrimsonAchievements::Unlock("DMC3_TROPHY_MAXIMIZE_YOUR_HEALTH");
+		}
 	}
 	else if (itemHelper.itemIndex == ITEM::PURPLE_ORB) {
 		float value = (activeMissionActorData.maxMagicPoints + 1000);
@@ -6853,6 +6944,10 @@ void UpdateStatsAfterPurchase(const ShopItemHelper& itemHelper, ActiveMissionAct
 					actorData.magicPoints = actorData.maxMagicPoints = value;
 				}
 			}
+		}
+
+		if (sessionData.character == CHARACTER::DANTE && value >= 10000.0f) {
+			CrimsonAchievements::Unlock("DMC3_TROPHY_GIVE_EM_HELL");
 		}
 	}
 }

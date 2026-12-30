@@ -193,6 +193,8 @@ file(GLOB MAIN_SRC
     CrimsonGameModes.hpp
     CrimsonGameplay.cpp
     CrimsonGameplay.hpp
+    CrimsonAchievements.cpp
+    CrimsonAchievements.hpp
     CrimsonGUI.cpp
     CrimsonGUI.hpp
     CrimsonLicense.hpp
