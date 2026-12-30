@@ -3993,7 +3993,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 
 	{
 		// Doppelganger StyleSwitch
-		if (IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON, actorData.buttons[2])) {
+		if (IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON, actorData.buttons[2], CONTROLLER_SWITCH_PRESSED)) {
 			return;
 		}
 	}
@@ -4453,7 +4453,7 @@ static bool IsBackwardsSwitchActive(T& actorData) {
     if (pi >= PLAYER_COUNT) return false;
 
     return IsControllerSwitchPressed(actorData, BINDING::BACKWARDS_SWITCH,
-        static_cast<uint16>(actorData.buttons[0]));
+        static_cast<uint16>(actorData.buttons[0]), CONTROLLER_SWITCH_HELD);
 }
 
 // @Todo: Update Nero Angelo fix.
@@ -4468,7 +4468,7 @@ template <typename T> void LinearMeleeWeaponSwitchController(T& actorData, float
 
     {
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
-            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
 
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
@@ -4578,7 +4578,7 @@ template <typename T> void LinearRangedWeaponSwitchController(T& actorData, floa
 
     {
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
-            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
 
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
@@ -4703,7 +4703,7 @@ template <typename T> void AnalogMeleeWeaponSwitchController(T& actorData) {
     auto& playerData = GetPlayerData(actorData);
     {
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
-            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
@@ -4892,7 +4892,7 @@ template <typename T> void AnalogRangedWeaponSwitchController(T& actorData) {
     auto& playerData = GetPlayerData(actorData);
     {
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
-            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
+            static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
         bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
@@ -5742,7 +5742,7 @@ void CharacterSwitchController() {
             auto& gamepad = GetGamepad(leadActorData.newGamepad);
 
             bool condition = IsControllerSwitchPressed(leadActorData, BINDING::SWITCH_BUTTON,
-                gamepad.buttons[0], true);
+                gamepad.buttons[0], CONTROLLER_SWITCH_HELD, true);
 
             // Time-based edge-trigger with cooldown to prevent rapid cycling.
             // Uses steady_clock (like Method A) so input noise after cooldown
@@ -10517,7 +10517,7 @@ void ToggleFreeGunCharge(bool ccsEnabled) {
 bool DevilButtonCheck(PlayerActorData& actorData) {
     auto& playerData = GetPlayerData(actorData);
 
-    bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON, actorData.buttons[0]);
+    bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON, actorData.buttons[0], CONTROLLER_SWITCH_HELD);
 
     if (actorData.newEntityIndex == ENTITY::MAIN) {
         if (condition) {

@@ -1162,9 +1162,9 @@ namespace Base::XI {
 
 namespace Hook::XI {
 
-DWORD XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState) {
-	SwapXInputButtonsCoop(dwUserIndex, pState);
+namespace {
 
+DWORD ApplyXInputSuppression(DWORD dwUserIndex, XINPUT_STATE* pState) {
 	static bool s_wasShown[4] = {};
 	static WORD s_heldButtons[4] = {};
 	static bool s_heldTriggers[4][2] = {};
@@ -1243,6 +1243,37 @@ DWORD XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState) {
 					}
 				}
 			}
+		}
+	}
+
+	return 0;
+}
+
+} // namespace
+
+DWORD XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState) {
+	SwapXInputButtonsCoop(dwUserIndex, pState);
+	return ApplyXInputSuppression(dwUserIndex, pState);
+}
+
+DWORD XInputGetStateForPadRecord(DWORD dwUserIndex, XINPUT_STATE* pState) {
+	const bool independent = dwUserIndex == 0
+		&& InGame()
+		&& !InCutscene()
+		&& !g_inGameCutscene
+		&& !CrimsonMouseMenu::MenuActive()
+		&& !IsControlUIOpen();
+
+	const bool polled = SwapXInputButtonsCoop(dwUserIndex, pState, !independent);
+	ApplyXInputSuppression(dwUserIndex, pState);
+
+	if (dwUserIndex == 0) {
+		if (independent) {
+			const bool allowTouchpad = polled && !CrimsonMouseMenu::ImGuiMouseOpen();
+			NormalizePlayerOneController(pState, allowTouchpad);
+		}
+		else {
+			ResetIndependentPlayerOneInput();
 		}
 	}
 

@@ -215,5 +215,8 @@ extern ::XI::XInputGetState_t XInputGetState;
 
 namespace Hook::XI {
 DWORD XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState);
+
+// +41C40 pad-record poll, canonicalizes 1P controller action bits before the keyboard merge.
+DWORD XInputGetStateForPadRecord(DWORD dwUserIndex, XINPUT_STATE* pState);
 };
 #pragma endregion

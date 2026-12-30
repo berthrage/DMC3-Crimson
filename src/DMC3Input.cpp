@@ -1,6 +1,7 @@
 // UNSTUPIFY(Disclaimer: by 5%)... POOOF
 #include "DMC3Input.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonHighFPSFixes.hpp"
 #include "CrimsonShootingStar.hpp"
 #include "Config.hpp"
 #include "CrimsonInput.hpp"
@@ -24,6 +25,7 @@
 #include "CrimsonSDL.hpp"
 #include "CrimsonVibration.hpp"
 #include "CrimsonMouse.hpp"
+#include "CrimsonMouseMenu.hpp"
 #include "CrimsonMouseCamera.hpp"
 #include "CrimsonMultiplayerBars.hpp"
 #include "Actor.hpp"
@@ -224,15 +226,17 @@ static uint8_t GetCharacterBindSlot(uint8 character) {
 }
 
 bool IsControllerSwitchPressedImpl(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, uint8 character,
-    uint8 binding, uint16 buttons, bool forHotswap) {
+    uint8 gamepadIndex, uint8 binding, uint16 buttons, uint8 wordSelect, bool forHotswap) {
     const bool validPlayer = playerIndex < PLAYER_COUNT;
 
+    PlayerActorData* pairedMainActor = nullptr;
     // Advanced Doppel can run another character's model but replays its paired main's input,
     // so it reads the main's bind set.
     if (entityIndex == ENTITY::CLONE && validPlayer && characterIndex < CHARACTER_COUNT) {
         auto& mainActorData = GetNewActorData(playerIndex, characterIndex, ENTITY::MAIN);
         if (mainActorData.baseAddr) {
-            character = static_cast<uint8>(reinterpret_cast<PlayerActorDataBase*>(mainActorData.baseAddr)->character);
+            pairedMainActor = reinterpret_cast<PlayerActorData*>(mainActorData.baseAddr);
+            character = static_cast<uint8>(pairedMainActor->character);
         }
     }
 
@@ -253,13 +257,45 @@ bool IsControllerSwitchPressedImpl(uint8 playerIndex, uint8 characterIndex, uint
         return static_cast<uint16>((pair.slotA <= 0xFFFF ? pair.slotA : 0) | (pair.slotB <= 0xFFFF ? pair.slotB : 0));
     };
 
+    // Canonical 1P pad records carry default action bits, so custom switch actions read the raw
+    // controller bits sampled with that record instead. Clones use the delayed sample's side channel.
+    uint16 matchButtons = buttons;
+    bool rawPath = false;
+    uint32 rawTouchZone = 0;
+    const bool canonicalSource = (entityIndex == ENTITY::CLONE)
+        ? (pairedMainActor != nullptr)
+        : (gamepadIndex == 0);
+    if (canonicalSource) {
+        uint16 rawHeld = 0;
+        uint16 rawPressed = 0;
+        bool haveRaw = false;
+        if (entityIndex == ENTITY::CLONE) {
+            haveRaw = CrimsonHighFPSFixes::GetDelayedRawButtons(pairedMainActor->inputHistory, rawHeld, rawPressed, &rawTouchZone);
+        }
+        else if (UseIndependentPlayerOneInput()) {
+            haveRaw = GetIndependentPlayerOneRawButtons(rawHeld, rawPressed, &rawTouchZone);
+        }
+        if (haveRaw) {
+            rawPath = true;
+            if (wordSelect == CONTROLLER_SWITCH_HELD) {
+                matchButtons = rawHeld;
+            }
+            else if (wordSelect == CONTROLLER_SWITCH_PRESSED) {
+                matchButtons = rawPressed;
+            }
+            else {
+                matchButtons = static_cast<uint16>(rawHeld | rawPressed);
+            }
+        }
+    }
+
     // Hotswap shortcut, the L3+R3 chord is a combo of the actor's own camera and change target
     // buttons, the other slot still fires on its own.
     CrimsonInput::BindPair alternate = bind;
     if (forHotswap && activeCrimsonConfig.GUI.disableGamepadShortcut
         && (alternate.slotA == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK || alternate.slotB == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK)) {
-        if ((buttons & standardMask(binds[BINDING::DEFAULT_CAMERA])) != 0
-            && (buttons & standardMask(binds[BINDING::CHANGE_TARGET])) != 0) return true;
+        if ((matchButtons & standardMask(binds[BINDING::DEFAULT_CAMERA])) != 0
+            && (matchButtons & standardMask(binds[BINDING::CHANGE_TARGET])) != 0) return true;
         if (alternate.slotA == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK) alternate.slotA = 0;
         if (alternate.slotB == GAMEPAD::LEFT_PLUS_RIGHT_STICK_CLICK) alternate.slotB = 0;
     }
@@ -267,19 +303,27 @@ bool IsControllerSwitchPressedImpl(uint8 playerIndex, uint8 characterIndex, uint
     // The pad drops START when the START action no longer includes it, so a START-only bind
     // falls back to the action's default button, same as the BindTable correction.
     uint16 mask = standardMask(alternate);
-    if (mask == GAMEPAD::START && (standardMask(binds[BINDING::START]) & GAMEPAD::START) == 0) {
+    if (!rawPath && mask == GAMEPAD::START && (standardMask(binds[BINDING::START]) & GAMEPAD::START) == 0) {
         mask = static_cast<uint16>(s_defaultBinds[binding].slotA);
     }
 
-    bool pressed = (buttons & mask) != 0;
+    bool pressed = (matchButtons & mask) != 0;
     if (!pressed && (alternate.slotA > 0xFFFF || alternate.slotB > 0xFFFF)) {
-        pressed = CrimsonSDL::IsTouchpadBindingActive(playerIndex, alternate.slotA, alternate.slotB);
+        if (rawPath) {
+            if (rawTouchZone != 0) {
+                pressed = GAMEPAD::TouchpadZoneMatches(alternate.slotA, rawTouchZone)
+                    || GAMEPAD::TouchpadZoneMatches(alternate.slotB, rawTouchZone);
+            }
+        }
+        else if (!CrimsonMouseMenu::ImGuiMouseOpen()) {
+            pressed = CrimsonSDL::IsTouchpadBindingActive(playerIndex, alternate.slotA, alternate.slotB);
+        }
     }
     if (!pressed) return false;
 
     // Change target owns the pad shortcut, pressing switch while it is held does nothing.
     if (forHotswap && !activeCrimsonConfig.GUI.disableGamepadShortcut
-        && (buttons & standardMask(binds[BINDING::CHANGE_TARGET])) != 0) return false;
+        && (matchButtons & standardMask(binds[BINDING::CHANGE_TARGET])) != 0) return false;
 
     return true;
 }
@@ -400,6 +444,119 @@ CrimsonInput::InputProfile& GetRuntimeProfile(CrimsonInput& input) {
 	return *SelectedProfileFor(input, GetRuntimeCharacterSlot());
 }
 
+namespace {
+
+struct IndependentPlayerOneSample {
+    bool active = false;
+    bool havePreviousRaw = false;
+    uint16 rawHeld = 0;
+    uint16 rawPressed = 0;
+    uint16 previousRawHeld = 0;
+    uint32 rawTouchZone = 0;
+};
+
+IndependentPlayerOneSample s_playerOneSample;
+
+void UpdateIndependentPlayerOneSample(uint16 rawHeld, uint32 rawTouchZone) {
+    if (!s_playerOneSample.havePreviousRaw) {
+        s_playerOneSample.previousRawHeld = rawHeld;
+        s_playerOneSample.havePreviousRaw = true;
+        s_playerOneSample.rawPressed = 0;
+    }
+    else {
+        s_playerOneSample.rawPressed = static_cast<uint16>(rawHeld & ~s_playerOneSample.previousRawHeld);
+        s_playerOneSample.previousRawHeld = rawHeld;
+    }
+    s_playerOneSample.rawHeld = rawHeld;
+    s_playerOneSample.rawTouchZone = rawTouchZone;
+    s_playerOneSample.active = true;
+}
+
+} // namespace
+
+bool UseIndependentPlayerOneInput() {
+    return s_playerOneSample.active;
+}
+
+bool GetIndependentPlayerOneRawButtons(uint16& held, uint16& pressed, uint32* touchZone) {
+    if (!s_playerOneSample.active) {
+        return false;
+    }
+    held = s_playerOneSample.rawHeld;
+    pressed = s_playerOneSample.rawPressed;
+    if (touchZone) {
+        *touchZone = s_playerOneSample.rawTouchZone;
+    }
+    return true;
+}
+
+void ResetIndependentPlayerOneInput() {
+    s_playerOneSample = {};
+}
+
+void NormalizePlayerOneController(XINPUT_STATE* state, bool allowTouchpad) {
+    if (!state) {
+        return;
+    }
+
+    const XINPUT_GAMEPAD raw = state->Gamepad;
+    uint16 rawHeld = static_cast<uint16>(GAMEPAD::FromXInput(raw.wButtons));
+    if (raw.bLeftTrigger > 0x80) rawHeld |= GAMEPAD::LEFT_TRIGGER;
+    if (raw.bRightTrigger > 0x80) rawHeld |= GAMEPAD::RIGHT_TRIGGER;
+
+    uint32 rawTouchZone = 0;
+    if (allowTouchpad) {
+        if (SDL_Gamepad* pad = CrimsonSDL::GetControllerForPlayer(0)) {
+            rawTouchZone = CrimsonSDL::GetTouchpadZone(pad);
+        }
+    }
+    UpdateIndependentPlayerOneSample(rawHeld, rawTouchZone);
+
+    const auto characterSlot = GetRuntimeCharacterSlot();
+    const CrimsonInput::BindPair* binds = activeCrimsonInput.GamepadBinds(0, characterSlot);
+
+    uint16 actionButtons = 0;
+    bool leftTrigger = false;
+    bool rightTrigger = false;
+    for (int action = 0; action < 16; action++) {
+        const CrimsonInput::BindPair& bind = binds[action];
+        bool active = false;
+        for (int slot = 0; slot < 2 && !active; slot++) {
+            const uint32 value = (slot == 0) ? bind.slotA : bind.slotB;
+            if (value == 0) {
+                continue;
+            }
+            if (value <= 0xFFFF) {
+                if ((rawHeld & static_cast<uint16>(value)) != 0) {
+                    active = true;
+                }
+            }
+            else if (rawTouchZone != 0 && GAMEPAD::TouchpadZoneMatches(value, rawTouchZone)) {
+                active = true;
+            }
+        }
+        if (!active) {
+            continue;
+        }
+
+        // Each action resolves to the default bit the native BindTable and keyboard merge share.
+        const uint16 actionBit = static_cast<uint16>(s_defaultBinds[action].slotA);
+        if (actionBit == GAMEPAD::LEFT_TRIGGER) {
+            leftTrigger = true;
+        }
+        else if (actionBit == GAMEPAD::RIGHT_TRIGGER) {
+            rightTrigger = true;
+        }
+        else {
+            actionButtons = static_cast<uint16>(actionButtons | GAMEPAD::ToXInput(actionBit));
+        }
+    }
+
+    state->Gamepad.wButtons = actionButtons;
+    state->Gamepad.bLeftTrigger = leftTrigger ? 0xFF : 0;
+    state->Gamepad.bRightTrigger = rightTrigger ? 0xFF : 0;
+}
+
 uint16 g_crimsonExtraBinds[2] = {};
 
 static void __fastcall sub_1401EB170(PlayerActorData* a1) {
@@ -428,129 +585,152 @@ static void __fastcall sub_1401EB170(PlayerActorData* a1) {
         ((configBinds[idx].slotA <= 0xFFFF ? configBinds[idx].slotA : 0) | \
          (configBinds[idx].slotB <= 0xFFFF ? configBinds[idx].slotB : 0)) & 0xFFFF)
 
-    mainBinds->up              = BINDVAL(0);
-    mainBinds->down            = BINDVAL(1);
-    mainBinds->right           = BINDVAL(2);
-    mainBinds->left            = BINDVAL(3);
-    mainBinds->melee_atk       = BINDVAL(4);
-    mainBinds->jump            = BINDVAL(5);
-    mainBinds->style           = BINDVAL(6);
-    mainBinds->shoot           = BINDVAL(7);
-    mainBinds->dt              = BINDVAL(8);
-    mainBinds->change_gun      = BINDVAL(9);
-    mainBinds->change_target   = BINDVAL(10);
-    mainBinds->lock_on         = BINDVAL(11);
-    mainBinds->change_sword    = BINDVAL(12);
-    mainBinds->default_camera  = BINDVAL(13);
-    mainBinds->taunt           = BINDVAL(14);
-    mainBinds->start           = BINDVAL(15);
-    mainBinds->switch_button   = BINDVAL(16);
-
-    // START-rebound BindTable correction 
-    // When the START action (index 15) no longer includes GAMEPAD::START,
-    // any other action bound ONLY to START would break: Hooked_XInputGetState
-    // strips 0x0010 from wButtons, leaving nothing to match the BindTable.
-    // Fix: replace those entries with the action's default button.
-    if ((mainBinds->start & GAMEPAD::START) == 0) {
-        uint16_t* fields = &mainBinds->up;
-        for (int a = 0; a < 17; a++) {
-            if (a == 15) continue;
-            if (fields[a] == GAMEPAD::START) {
-                fields[a] = (uint16_t)s_defaultBinds[a].slotA;
-            }
-        }
+    if (UseIndependentPlayerOneInput() && (!activeConfig.Actor.enable || a1->newGamepad == 0)) {
+        // Controller bits are already canonical default action bits for this pad, so the
+        // native keyboard merge and Crimson's extra binds share the same 15 entries.
+        mainBinds->up              = static_cast<uint16_t>(s_defaultBinds[0].slotA);
+        mainBinds->down            = static_cast<uint16_t>(s_defaultBinds[1].slotA);
+        mainBinds->right           = static_cast<uint16_t>(s_defaultBinds[2].slotA);
+        mainBinds->left            = static_cast<uint16_t>(s_defaultBinds[3].slotA);
+        mainBinds->melee_atk       = static_cast<uint16_t>(s_defaultBinds[4].slotA);
+        mainBinds->jump            = static_cast<uint16_t>(s_defaultBinds[5].slotA);
+        mainBinds->style           = static_cast<uint16_t>(s_defaultBinds[6].slotA);
+        mainBinds->shoot           = static_cast<uint16_t>(s_defaultBinds[7].slotA);
+        mainBinds->dt              = static_cast<uint16_t>(s_defaultBinds[8].slotA);
+        mainBinds->change_gun      = static_cast<uint16_t>(s_defaultBinds[9].slotA);
+        mainBinds->change_target   = static_cast<uint16_t>(s_defaultBinds[10].slotA);
+        mainBinds->lock_on         = static_cast<uint16_t>(s_defaultBinds[11].slotA);
+        mainBinds->change_sword    = static_cast<uint16_t>(s_defaultBinds[12].slotA);
+        mainBinds->default_camera  = static_cast<uint16_t>(s_defaultBinds[13].slotA);
+        mainBinds->taunt           = static_cast<uint16_t>(s_defaultBinds[14].slotA);
+        mainBinds->start           = static_cast<uint16_t>(s_defaultBinds[15].slotA);
+        mainBinds->switch_button   = BINDVAL(16);
     }
+    else {
+        mainBinds->up              = BINDVAL(0);
+        mainBinds->down            = BINDVAL(1);
+        mainBinds->right           = BINDVAL(2);
+        mainBinds->left            = BINDVAL(3);
+        mainBinds->melee_atk       = BINDVAL(4);
+        mainBinds->jump            = BINDVAL(5);
+        mainBinds->style           = BINDVAL(6);
+        mainBinds->shoot           = BINDVAL(7);
+        mainBinds->dt              = BINDVAL(8);
+        mainBinds->change_gun      = BINDVAL(9);
+        mainBinds->change_target   = BINDVAL(10);
+        mainBinds->lock_on         = BINDVAL(11);
+        mainBinds->change_sword    = BINDVAL(12);
+        mainBinds->default_camera  = BINDVAL(13);
+        mainBinds->taunt           = BINDVAL(14);
+        mainBinds->start           = BINDVAL(15);
+        mainBinds->switch_button   = BINDVAL(16);
 
-    // Touchpad-only BindTable correction 
-    // When an action's only bindings are touchpad zones (>0xFFFF), the
-    // BindTable entry is 0. Fix by setting a non-conflicting standard
-    // button so the game's comparison works when Hooked_XInputGetState
-    // injects that button into wButtons. Runs here (not in the XInput
-    // hook) so sub_1401EB170 never overwrites the correction.
-    {
-        uint16_t* fields = &mainBinds->up;
-
-        // Read touchpad state for this player's physical slot
-        int physSlot = (int)activeCrimsonInput.xinputSlots[playerIndex];
-        SDL_Gamepad* pad = NULL;
-        if (physSlot >= 0 && physSlot < 4)
-            pad = CrimsonSDL::GetControllerByPhysicalSlot(physSlot);
-        else if (physSlot >= 4) {
-            size_t ei = (size_t)(physSlot - 4);
-            if (ei < CrimsonSDL::sdlGamepadsExtra.size())
-                pad = CrimsonSDL::sdlGamepadsExtra[ei];
-        }
-        uint32_t touchZone = pad ? CrimsonSDL::GetTouchpadZone(pad) : 0;
-
-        // Snapshot physical buttons for suppression gating
-        XINPUT_STATE xiState = {};
-        bool xiValid = false;
-        if (physSlot >= 0 && physSlot < 4) {
-            if (CrimsonSDL::PopulateXInputStateFromSdlSlot(physSlot, &xiState))
-                xiValid = true;
-        }
-        if (!xiValid && physSlot >= 0 && physSlot < 4) {
-            if (XI::new_XInputGetState && XI::new_XInputGetState((DWORD)physSlot, &xiState) == ERROR_SUCCESS)
-                xiValid = true;
-        }
-        uint32_t physicalButtons = xiValid ? GAMEPAD::FromXInput(xiState.Gamepad.wButtons) : 0;
-
-        for (int a = 0; a < 17; a++) {
-            if (fields[a] != 0) continue;
-
-            uint32_t rawA = configBinds[a].slotA;
-            uint32_t rawB = configBinds[a].slotB;
-            bool hasTouchpad = (rawA > 0xFFFF) || (rawB > 0xFFFF);
-            bool hasStandard = (rawA > 0 && rawA <= 0xFFFF) || (rawB > 0 && rawB <= 0xFFFF);
-            if (hasStandard || !hasTouchpad) continue;
-
-            // Only correct when the matching touchpad zone is pressed
-            // (touchZone==0 means no touchpad press — leave BindTable at 0).
-            if (touchZone == 0) continue;
-            bool zoneMatches = (rawA > 0xFFFF && GAMEPAD::TouchpadZoneMatches(rawA, touchZone))
-                            || (rawB > 0xFFFF && GAMEPAD::TouchpadZoneMatches(rawB, touchZone));
-            if (!zoneMatches) continue;
-
-            // Resolve a non-conflicting fallback button
-            uint32_t btn = s_defaultBinds[a].slotA;
-
-            bool conflicts = false;
-            for (int other = 0; other < 17; other++) {
-                if (other == a) continue;
-                if (fields[other] & btn) { conflicts = true; break; }
-            }
-
-            if (conflicts) {
-                static constexpr uint32_t candidates[] = {
-                    GAMEPAD::LEFT_TRIGGER, GAMEPAD::RIGHT_TRIGGER,
-                    GAMEPAD::LEFT_SHOULDER, GAMEPAD::RIGHT_SHOULDER,
-                    GAMEPAD::Y, GAMEPAD::B, GAMEPAD::A, GAMEPAD::X,
-                    GAMEPAD::BACK, GAMEPAD::LEFT_STICK_CLICK, GAMEPAD::RIGHT_STICK_CLICK,
-                    GAMEPAD::UP, GAMEPAD::RIGHT, GAMEPAD::DOWN, GAMEPAD::LEFT,
-                };
-                bool found = false;
-                for (uint32_t bit : candidates) {
-                    if (bit == GAMEPAD::START) continue;
-                    bool bitOk = true;
-                    for (int other = 0; other < 17; other++) {
-                        if (other == a) continue;
-                        if (fields[other] & bit) { bitOk = false; break; }
-                    }
-                    if (bitOk) { btn = bit; found = true; break; }
-                }
-
-                if (!found && physicalButtons == 0) {
-                    // Suppress conflicting button from other actions'
-                    // BindTable entries (touchpad is sole input).
-                    for (int other = 0; other < 17; other++) {
-                        if (other == a) continue;
-                        if (fields[other] & btn)
-                            fields[other] &= ~((uint16_t)btn);
-                    }
+        // START-rebound BindTable correction
+        // When the START action (index 15) no longer includes GAMEPAD::START,
+        // any other action bound ONLY to START would break: Hooked_XInputGetState
+        // strips 0x0010 from wButtons, leaving nothing to match the BindTable.
+        // Fix: replace those entries with the action's default button.
+        if ((mainBinds->start & GAMEPAD::START) == 0) {
+            uint16_t* fields = &mainBinds->up;
+            for (int a = 0; a < 17; a++) {
+                if (a == 15) continue;
+                if (fields[a] == GAMEPAD::START) {
+                    fields[a] = (uint16_t)s_defaultBinds[a].slotA;
                 }
             }
+        }
 
-            fields[a] = (uint16_t)btn;
+        // Touchpad-only BindTable correction
+        // When an action's only bindings are touchpad zones (>0xFFFF), the
+        // BindTable entry is 0. Fix by setting a non-conflicting standard
+        // button so the game's comparison works when Hooked_XInputGetState
+        // injects that button into wButtons. Runs here (not in the XInput
+        // hook) so sub_1401EB170 never overwrites the correction.
+        {
+            uint16_t* fields = &mainBinds->up;
+
+            // Read touchpad state for this player's physical slot
+            int physSlot = (int)activeCrimsonInput.xinputSlots[playerIndex];
+            SDL_Gamepad* pad = NULL;
+            if (physSlot >= 0 && physSlot < 4)
+                pad = CrimsonSDL::GetControllerByPhysicalSlot(physSlot);
+            else if (physSlot >= 4) {
+                size_t ei = (size_t)(physSlot - 4);
+                if (ei < CrimsonSDL::sdlGamepadsExtra.size())
+                    pad = CrimsonSDL::sdlGamepadsExtra[ei];
+            }
+            uint32_t touchZone = pad ? CrimsonSDL::GetTouchpadZone(pad) : 0;
+
+            // Snapshot physical buttons for suppression gating
+            XINPUT_STATE xiState = {};
+            bool xiValid = false;
+            if (physSlot >= 0 && physSlot < 4) {
+                if (CrimsonSDL::PopulateXInputStateFromSdlSlot(physSlot, &xiState))
+                    xiValid = true;
+            }
+            if (!xiValid && physSlot >= 0 && physSlot < 4) {
+                if (XI::new_XInputGetState && XI::new_XInputGetState((DWORD)physSlot, &xiState) == ERROR_SUCCESS)
+                    xiValid = true;
+            }
+            uint32_t physicalButtons = xiValid ? GAMEPAD::FromXInput(xiState.Gamepad.wButtons) : 0;
+
+            for (int a = 0; a < 17; a++) {
+                if (fields[a] != 0) continue;
+
+                uint32_t rawA = configBinds[a].slotA;
+                uint32_t rawB = configBinds[a].slotB;
+                bool hasTouchpad = (rawA > 0xFFFF) || (rawB > 0xFFFF);
+                bool hasStandard = (rawA > 0 && rawA <= 0xFFFF) || (rawB > 0 && rawB <= 0xFFFF);
+                if (hasStandard || !hasTouchpad) continue;
+
+                // Only correct when the matching touchpad zone is pressed
+                // (touchZone==0 means no touchpad press — leave BindTable at 0).
+                if (touchZone == 0) continue;
+                bool zoneMatches = (rawA > 0xFFFF && GAMEPAD::TouchpadZoneMatches(rawA, touchZone))
+                                || (rawB > 0xFFFF && GAMEPAD::TouchpadZoneMatches(rawB, touchZone));
+                if (!zoneMatches) continue;
+
+                // Resolve a non-conflicting fallback button
+                uint32_t btn = s_defaultBinds[a].slotA;
+
+                bool conflicts = false;
+                for (int other = 0; other < 17; other++) {
+                    if (other == a) continue;
+                    if (fields[other] & btn) { conflicts = true; break; }
+                }
+
+                if (conflicts) {
+                    static constexpr uint32_t candidates[] = {
+                        GAMEPAD::LEFT_TRIGGER, GAMEPAD::RIGHT_TRIGGER,
+                        GAMEPAD::LEFT_SHOULDER, GAMEPAD::RIGHT_SHOULDER,
+                        GAMEPAD::Y, GAMEPAD::B, GAMEPAD::A, GAMEPAD::X,
+                        GAMEPAD::BACK, GAMEPAD::LEFT_STICK_CLICK, GAMEPAD::RIGHT_STICK_CLICK,
+                        GAMEPAD::UP, GAMEPAD::RIGHT, GAMEPAD::DOWN, GAMEPAD::LEFT,
+                    };
+                    bool found = false;
+                    for (uint32_t bit : candidates) {
+                        if (bit == GAMEPAD::START) continue;
+                        bool bitOk = true;
+                        for (int other = 0; other < 17; other++) {
+                            if (other == a) continue;
+                            if (fields[other] & bit) { bitOk = false; break; }
+                        }
+                        if (bitOk) { btn = bit; found = true; break; }
+                    }
+
+                    if (!found && physicalButtons == 0) {
+                        // Suppress conflicting button from other actions'
+                        // BindTable entries (touchpad is sole input).
+                        for (int other = 0; other < 17; other++) {
+                            if (other == a) continue;
+                            if (fields[other] & btn)
+                                fields[other] &= ~((uint16_t)btn);
+                        }
+                    }
+                }
+
+                fields[a] = (uint16_t)btn;
+            }
         }
     }
 
@@ -1792,6 +1972,8 @@ void ShowButtonConfigWindow() {
 			// Character tabs pick which selection this window edits.
 			CharacterSelector(s_mkCharacterSlot, tabActiveColor);
 
+			ImGui::TextWrapped("Keyboard and mouse profiles do not change controller profiles and can be used together in 1P.");
+
 			ImGui::Separator();
 
 			auto& activeProfiles = activeCrimsonInput.inputProfiles;
@@ -2425,7 +2607,7 @@ void UpdateGamepadConfigCapture() {
 // Remapping Xinput Slots is applied inside this hook at the XInputGetState level, so dmc3_XInputWrapper's
 // internal per-player state is populated with the correct physical controller data before
 // the game ever reads from it.
-static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState) {
+static DWORD PollXInputState(DWORD dwUserIndex, XINPUT_STATE* pState, bool legacyMappings) {
 	if (!pState) return ERROR_INVALID_PARAMETER;
 
 	const DWORD physSlot = (dwUserIndex < (DWORD)PLAYER_COUNT)
@@ -2462,52 +2644,54 @@ static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pStat
 	// Touchpad injection: when touchpad is pressed and any character slot has a
 	// matching binding, inject the other slot's standard button into wButtons.
 	if (result == ERROR_SUCCESS && dwUserIndex < (DWORD)PLAYER_COUNT) {
-		SDL_Gamepad* sdlPad = NULL;
-		if (physSlot >= 0 && physSlot < 4) {
-			sdlPad = CrimsonSDL::GetControllerByPhysicalSlot((int)physSlot);
-		} else if (physSlot >= 4) {
-			size_t extrasIdx = (size_t)(physSlot - 4);
-			if (extrasIdx < CrimsonSDL::sdlGamepadsExtra.size())
-				sdlPad = CrimsonSDL::sdlGamepadsExtra[extrasIdx];
-		}
+		if (legacyMappings) {
+			SDL_Gamepad* sdlPad = NULL;
+			if (physSlot >= 0 && physSlot < 4) {
+				sdlPad = CrimsonSDL::GetControllerByPhysicalSlot((int)physSlot);
+			} else if (physSlot >= 4) {
+				size_t extrasIdx = (size_t)(physSlot - 4);
+				if (extrasIdx < CrimsonSDL::sdlGamepadsExtra.size())
+					sdlPad = CrimsonSDL::sdlGamepadsExtra[extrasIdx];
+			}
 
-		if (sdlPad) {
-			uint32_t touchZone = CrimsonSDL::GetTouchpadZone(sdlPad);
+			if (sdlPad) {
+				uint32_t touchZone = CrimsonSDL::GetTouchpadZone(sdlPad);
 
-			if (touchZone != 0) {
-				int pi = (int)dwUserIndex;
-				// Check character slot
-				const auto cs = GetCharacterBindSlotFromPlayerIndex(pi);
-				const CrimsonInput::BindPair* binds = (*activeConfigInputs[pi][cs]);
+				if (touchZone != 0) {
+					int pi = (int)dwUserIndex;
+					// Check character slot
+					const auto cs = GetCharacterBindSlotFromPlayerIndex(pi);
+					const CrimsonInput::BindPair* binds = (*activeConfigInputs[pi][cs]);
 
-				// BindTable for temporary corrections when touchpad-only actions
-				// need a non-zero entry to match against injected defaults.
-				for (int a = 0; a < 17; a++) {
-					// Skip custom actions handled by Crimson directly (e.g. Doppel Switch Button, Backwards Switch).
-					// These read touchpad zones from activeConfigInputs in their own code
-					// and don't need XInput injection into the game's BindTable.
-					if (a >= 16) continue; 
+					// BindTable for temporary corrections when touchpad-only actions
+					// need a non-zero entry to match against injected defaults.
+					for (int a = 0; a < 17; a++) {
+						// Skip custom actions handled by Crimson directly (e.g. Doppel Switch Button, Backwards Switch).
+						// These read touchpad zones from activeConfigInputs in their own code
+						// and don't need XInput injection into the game's BindTable.
+						if (a >= 16) continue;
 
-					uint32_t injectBtn = 0;
-					if (GAMEPAD::TouchpadZoneMatches(binds[a].slotA, touchZone)) {
-						if (binds[a].slotB > 0 && binds[a].slotB <= 0xFFFF)
-							injectBtn = binds[a].slotB;
-						else
-							injectBtn = GetBinding((uint8)a); // BindTable pre-resolved by sub_1401EB170
-					} else if (GAMEPAD::TouchpadZoneMatches(binds[a].slotB, touchZone)) {
-						if (binds[a].slotA > 0 && binds[a].slotA <= 0xFFFF)
-							injectBtn = binds[a].slotA;
-						else
-							injectBtn = GetBinding((uint8)a); // BindTable pre-resolved by sub_1401EB170
+						uint32_t injectBtn = 0;
+						if (GAMEPAD::TouchpadZoneMatches(binds[a].slotA, touchZone)) {
+							if (binds[a].slotB > 0 && binds[a].slotB <= 0xFFFF)
+								injectBtn = binds[a].slotB;
+							else
+								injectBtn = GetBinding((uint8)a); // BindTable pre-resolved by sub_1401EB170
+						} else if (GAMEPAD::TouchpadZoneMatches(binds[a].slotB, touchZone)) {
+							if (binds[a].slotA > 0 && binds[a].slotA <= 0xFFFF)
+								injectBtn = binds[a].slotA;
+							else
+								injectBtn = GetBinding((uint8)a); // BindTable pre-resolved by sub_1401EB170
+						}
+
+						if (injectBtn != 0) {
+							uint16_t xiBit = GAMEPAD::ToXInput(injectBtn);
+							if (xiBit)
+								pState->Gamepad.wButtons |= xiBit;
+						}
 					}
 
-					if (injectBtn != 0) {
-						uint16_t xiBit = GAMEPAD::ToXInput(injectBtn);
-						if (xiBit)
-							pState->Gamepad.wButtons |= xiBit;
-					}
 				}
-				
 			}
 		}
 
@@ -2522,7 +2706,7 @@ static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pStat
 		//   1. Non-START button → START action: inject 0x0010 into wButtons.
 		//   2. Physical START → other action: strip 0x0010 from wButtons and
 		//      re-inject the other action's button bits so System A still fires.
-		{
+		if (legacyMappings) {
 			int pi = (int)dwUserIndex;
 			const auto cs = GetCharacterBindSlotFromPlayerIndex(pi);
 			const CrimsonInput::BindPair* binds = (*activeConfigInputs[pi][cs]);
@@ -2605,6 +2789,10 @@ static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pStat
 	return result;
 }
 
+static DWORD WINAPI Hooked_XInputGetState(DWORD dwUserIndex, XINPUT_STATE* pState) {
+    return PollXInputState(dwUserIndex, pState, true);
+}
+
 static DWORD __fastcall Hooked_dmc3_XInputWrapper(DWORD dwUserIndex, XINPUT_STATE* pState) {
     if (IsControlUIOpen()) {
         SetMemory(pState, 0, sizeof(XINPUT_STATE));
@@ -2645,16 +2833,26 @@ void InitBindings() {
 #endif
 }
 
-void SwapXInputButtonsCoop(uint8 plindex, XINPUT_STATE* state) {
+bool SwapXInputButtonsCoop(uint8 plindex, XINPUT_STATE* state, bool legacyMappings) {
     if (IsControlUIOpen()) {
         SetMemory(state, 0, sizeof(XINPUT_STATE));
-        return;
+        return false;
     }
-    // Pass the raw player index — the hooked XInputGetState applies xinputSlots remapping.
-    // Do NOT pre-remap here; doing so would double-remap through the hook.
-    if (XInputGetState(plindex, state) != ERROR_SUCCESS) {
+    if (legacyMappings) {
+        // Pass the raw player index — the hooked XInputGetState applies xinputSlots remapping.
+        // Do NOT pre-remap here; doing so would double-remap through the hook.
+        if (XInputGetState(plindex, state) != ERROR_SUCCESS) {
+            SetMemory(state, 0, sizeof(XINPUT_STATE));
+            return false;
+        }
+        return true;
+    }
+    // Raw branch bypasses the legacy touchpad/START aliases, mapping logical to physical once.
+    if (PollXInputState(plindex, state, false) != ERROR_SUCCESS) {
         SetMemory(state, 0, sizeof(XINPUT_STATE));
+        return false;
     }
+    return true;
 }
 
 void StoreHDCKeybinds() {

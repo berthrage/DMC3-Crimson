@@ -1306,6 +1306,10 @@ static_assert(sizeof(InputSnapshotHeader) == 8, "Input snapshot header size");
 struct InputHistoryEntry {
 	double time;
 	byte8 data[0x30];
+	uint16 rawHeld;
+	uint16 rawPressed;
+	uint32 rawTouchZone;
+	bool rawValid;
 };
 
 struct InputHistorySlot {
@@ -1319,10 +1323,33 @@ struct InputHistorySlot {
 	uint64 playbackReadSerial;
 	uint64 playbackEmittedSerial;
 	byte8 playbackScratch[0x30];
+	uint16 playbackRawHeld;
+	uint16 playbackRawPressed;
+	uint32 playbackRawTouchZone;
+	bool playbackRawValid;
 	InputHistoryEntry entries[kInputHistoryCapacity];
 };
 
 InputHistorySlot g_inputHistorySlots[kInputHistorySlotCount];
+
+bool InputHistoryUsesPadZero(byte8* ring) {
+	if (activeConfig.Actor.enable) {
+		for (uint8 player = 0; player < PLAYER_COUNT; player++) {
+			for (uint8 character = 0; character < CHARACTER_COUNT; character++) {
+				auto& main = GetNewActorData(player, character, ENTITY::MAIN);
+				if (!main.baseAddr) {
+					continue;
+				}
+				auto& actor = *reinterpret_cast<PlayerActorData*>(main.baseAddr);
+				if (actor.inputHistory == ring) {
+					return actor.newGamepad == 0;
+				}
+			}
+		}
+	}
+	auto* vanilla = GetVanillaPlayerActor();
+	return vanilla && vanilla->inputHistory == ring;
+}
 
 byte8* RingBuffer(byte8* ring) {
 	return *reinterpret_cast<byte8**>(ring + 0x28);
@@ -1355,20 +1382,31 @@ InputSnapshotHeader ReadInputSnapshotHeader(const byte8* data) {
 }
 
 bool IsProtectedInput(const InputHistorySlot& slot, uint64 serial, uint64 oldest) {
-	const auto current = ReadInputSnapshotHeader(EntryAt(slot, serial).data);
+	const auto& currentEntry = EntryAt(slot, serial);
+	const auto current = ReadInputSnapshotHeader(currentEntry.data);
 	if (serial <= oldest) {
-		return current.held != 0 || current.pressed != 0 || current.released != 0;
+		return current.held != 0 || current.pressed != 0 || current.released != 0
+			|| (currentEntry.rawValid && (currentEntry.rawHeld != 0 || currentEntry.rawPressed != 0 || currentEntry.rawTouchZone != 0));
 	}
-	const auto prior = ReadInputSnapshotHeader(EntryAt(slot, serial - 1).data);
+	const auto& priorEntry = EntryAt(slot, serial - 1);
+	const auto prior = ReadInputSnapshotHeader(priorEntry.data);
 	return current.held != prior.held
 		|| (current.pressed & ~prior.pressed) != 0
-		|| (current.released & ~prior.released) != 0;
+		|| (current.released & ~prior.released) != 0
+		|| currentEntry.rawValid != priorEntry.rawValid
+		|| currentEntry.rawHeld != priorEntry.rawHeld
+		|| currentEntry.rawPressed != priorEntry.rawPressed
+		|| currentEntry.rawTouchZone != priorEntry.rawTouchZone;
 }
 
 void ResetInputHistoryPlayback(InputHistorySlot& slot) {
 	slot.playbackOffset = 0;
 	slot.playbackReadSerial = 0;
 	slot.playbackEmittedSerial = 0;
+	slot.playbackRawHeld = 0;
+	slot.playbackRawPressed = 0;
+	slot.playbackRawTouchZone = 0;
+	slot.playbackRawValid = false;
 	memset(slot.playbackScratch, 0, sizeof(slot.playbackScratch));
 }
 
@@ -1437,6 +1475,11 @@ uint64 DoppelgangerInputHistoryPush(byte8* ring, byte8* input) {
 	auto& entry = EntryAt(slot, slot.serial);
 	entry.time = slot.clock;
 	memcpy(entry.data, input, kInputSnapshotSize);
+	entry.rawHeld = 0;
+	entry.rawPressed = 0;
+	entry.rawTouchZone = 0;
+	entry.rawValid = UseIndependentPlayerOneInput() && InputHistoryUsesPadZero(ring)
+		&& GetIndependentPlayerOneRawButtons(entry.rawHeld, entry.rawPressed, &entry.rawTouchZone);
 	if (slot.count < kInputHistoryCapacity) {
 		slot.count++;
 	}
@@ -1486,6 +1529,10 @@ byte8* DoppelgangerInputHistoryGetDelayed(byte8* ring, int32 offset) {
 			}
 			slot->playbackOffset = offset;
 			slot->playbackReadSerial = slot->serial;
+			slot->playbackRawHeld = 0;
+			slot->playbackRawPressed = 0;
+			slot->playbackRawTouchZone = 0;
+			slot->playbackRawValid = false;
 			memset(slot->playbackScratch, 0, sizeof(slot->playbackScratch));
 			return slot->playbackScratch;
 		}
@@ -1509,8 +1556,13 @@ byte8* DoppelgangerInputHistoryGetDelayed(byte8* ring, int32 offset) {
 		}
 	}
 
+	const InputHistoryEntry& chosenEntry = EntryAt(*slot, chosen);
 	memset(slot->playbackScratch, 0, sizeof(slot->playbackScratch));
-	memcpy(slot->playbackScratch, EntryAt(*slot, chosen).data, kInputSnapshotSize);
+	memcpy(slot->playbackScratch, chosenEntry.data, kInputSnapshotSize);
+	slot->playbackRawHeld = chosenEntry.rawHeld;
+	slot->playbackRawPressed = chosenEntry.rawPressed;
+	slot->playbackRawTouchZone = chosenEntry.rawTouchZone;
+	slot->playbackRawValid = chosenEntry.rawValid;
 	if (laterPush && chosen == previousEmitted) {
 		InputSnapshotHeader header = {};
 		memcpy(&header, slot->playbackScratch, sizeof(header));
@@ -1524,6 +1576,19 @@ byte8* DoppelgangerInputHistoryGetDelayed(byte8* ring, int32 offset) {
 	slot->playbackReadSerial = slot->serial;
 	slot->playbackEmittedSerial = chosen;
 	return slot->playbackScratch;
+}
+
+bool GetDelayedRawButtons(byte8* ring, uint16& held, uint16& pressed, uint32* touchZone) {
+	auto slot = ring ? FindInputHistorySlot(ring) : nullptr;
+	if (!slot || !slot->playbackRawValid) {
+		return false;
+	}
+	held = slot->playbackRawHeld;
+	pressed = slot->playbackRawPressed;
+	if (touchZone) {
+		*touchZone = slot->playbackRawTouchZone;
+	}
+	return true;
 }
 
 // Replaces the memset in the ring clear of CPlStyleActionController_sub_1401E8F80 (dmc3.exe+1E92B5).

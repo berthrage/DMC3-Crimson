@@ -23,5 +23,6 @@ namespace CrimsonHighFPSFixes {
 	void FixGigapedeSounds(bool enable);
 	uint64_t DoppelgangerInputHistoryPush(byte8* ring, byte8* input);
 	byte8* DoppelgangerInputHistoryGetDelayed(byte8* ring, int32 offset);
+	bool GetDelayedRawButtons(byte8* ring, uint16& held, uint16& pressed, uint32* touchZone = nullptr);
 	void DoppelgangerInputHistoryReset(byte8* ring);
 }

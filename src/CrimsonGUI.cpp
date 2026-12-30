@@ -2452,7 +2452,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 		isSwitchingButtonDown = isSwitchingButtonDown || (actorData.buttons[1] & GetBinding(BINDING::CHANGE_GUN));
 	}
 	bool isSwitchButtonDown = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
-		static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]));
+		static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
 
 	auto GetDanteDoppelSwitchCondition = [](PlayerActorData& actorData) {
 		if (!activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync)

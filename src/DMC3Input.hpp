@@ -6,6 +6,7 @@
 #include "Vars.hpp"
 #include "Xinput.h"
 #include "CrimsonConfig.hpp"
+#include "Config.hpp"
 #include "CrimsonInput.hpp"
 
 namespace TILT_DIRECTION {
@@ -104,7 +105,14 @@ void UpdateImGuiBack();
 bool ImGuiBackFor(int target);
 
 void InitBindings();
-void SwapXInputButtonsCoop(uint8 index, XINPUT_STATE* gamepad);
+bool SwapXInputButtonsCoop(uint8 index, XINPUT_STATE* gamepad, bool legacyMappings = true);
+
+// Independent 1P controller path for the slot 0 pad record.
+bool UseIndependentPlayerOneInput();
+bool GetIndependentPlayerOneRawButtons(uint16& held, uint16& pressed, uint32* touchZone = nullptr);
+void NormalizePlayerOneController(XINPUT_STATE* state, bool allowTouchpad);
+void ResetIndependentPlayerOneInput();
+
 void ShowButtonConfigWindow();
 void CloseButtonConfigWindow();
 bool IsBindCaptureOpen();
@@ -115,13 +123,23 @@ bool IsBindDown(uint32 bind);
 
 // Gamepad-only read of one switch action. The typed wrapper passes the actor's index fields
 // through, so every actor layout can use it without a cast.
+enum CONTROLLER_SWITCH_BITS : uint8 {
+	CONTROLLER_SWITCH_HELD,
+	CONTROLLER_SWITCH_PRESSED,
+	CONTROLLER_SWITCH_HELD_OR_PRESSED,
+};
+
 bool IsControllerSwitchPressedImpl(uint8 playerIndex, uint8 characterIndex, uint8 entityIndex, uint8 character,
-	uint8 binding, uint16 buttons, bool forHotswap);
+	uint8 gamepadIndex, uint8 binding, uint16 buttons, uint8 wordSelect, bool forHotswap);
 
 template <typename ActorT>
-inline bool IsControllerSwitchPressed(const ActorT& actorData, uint8 binding, uint16 buttons, bool forHotswap = false) {
+inline bool IsControllerSwitchPressed(const ActorT& actorData, uint8 binding, uint16 buttons, uint8 wordSelect, bool forHotswap = false) {
+	uint8 gamepadIndex = 0;
+	if (activeConfig.Actor.enable) {
+		gamepadIndex = actorData.newGamepad;
+	}
 	return IsControllerSwitchPressedImpl(actorData.newPlayerIndex, actorData.newCharacterIndex,
-		actorData.newEntityIndex, static_cast<uint8>(actorData.character), binding, buttons, forHotswap);
+		actorData.newEntityIndex, static_cast<uint8>(actorData.character), gamepadIndex, binding, buttons, wordSelect, forHotswap);
 }
 void StoreHDCKeybinds();
 void OverrideHDCKeybinds();

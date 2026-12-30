@@ -372,7 +372,7 @@ void Init() {
 
         if (!run) {
             backupHelper.Save(addr, size);
-            func = old_CreateFunction(::Hook::XI::XInputGetState, jumpAddr, false, true, sizeof(sect0), 0, sizeof(sect2));
+            func = old_CreateFunction(::Hook::XI::XInputGetStateForPadRecord, jumpAddr, false, true, sizeof(sect0), 0, sizeof(sect2));
             CopyMemory(func.sect0, sect0, sizeof(sect0));
             CopyMemory(func.sect2, sect2, sizeof(sect2));
             WriteCall((func.sect0 + 0xF), (appBaseAddr + 0x3453F6));
