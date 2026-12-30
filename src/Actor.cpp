@@ -3268,14 +3268,25 @@ void ActivateDoppelganger(PlayerActorData& actorData) {
         actorData.cloneRate = 0;
     }
     if (cloneActorData.character == CHARACTER::DANTE) {
-        // Stock clones share the main's melee slot; advanced clones keep their own.
-        if (!activeCrimsonGameplay.Gameplay.Dante.advDoppelganger || !activeConfig.Actor.enable) {
+        const bool advancedDoppelganger = activeCrimsonGameplay.Gameplay.Dante.advDoppelganger && activeConfig.Actor.enable;
+        if (!advancedDoppelganger || actorData.character == CHARACTER::DANTE) {
             cloneActorData.meleeWeaponIndex = actorData.meleeWeaponIndex;
         }
         cloneActorData.rangedWeaponIndex = actorData.rangedWeaponIndex;
         crimsonPlayer[cloneActorData.newPlayerIndex].lockCloneStyle = false;
 
-        if (activeCrimsonGameplay.Gameplay.Dante.advDoppelganger && activeConfig.Actor.enable) {
+        if (advancedDoppelganger) {
+            if (actorData.character == CHARACTER::DANTE) {
+                auto& cloneCharacterData = GetCharacterData(cloneActorData);
+                // Match by weapon, the clone can have a different slot order or not carry it at all.
+                for (uint8 slot = 0; slot < cloneCharacterData.meleeWeaponCount && slot < MELEE_WEAPON_COUNT; ++slot) {
+                    if (cloneCharacterData.meleeWeapons[slot] == cloneActorData.meleeWeaponIndex) {
+                        cloneCharacterData.meleeWeaponIndex = slot;
+                        cloneCharacterData.lastMeleeWeaponIndex = slot;
+                        break;
+                    }
+                }
+            }
             ApplyDoppelgangerOverlay(cloneActorData);
         }
 
