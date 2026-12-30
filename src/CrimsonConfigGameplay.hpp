@@ -116,7 +116,7 @@ struct CrimsonConfigGameplay {
 			bool swapHammerVocalnoInputs = true;
 			bool chargedShotgunLaunches = true;
 			bool freeGunCharge = true;
-			bool doppelgangerSplitSync = true;
+			bool doppelgangerSplitSync = true; // legacy compatibility, unused
 			bool advDoppelganger = false;
 			bool quickGrapple = true;
 
@@ -150,7 +150,7 @@ struct CrimsonConfigGameplay {
 					std::make_pair("swapHammerVocalnoInputs", &Self::swapHammerVocalnoInputs),
 					std::make_pair("chargedShotgunLaunches", &Self::chargedShotgunLaunches),
 					std::make_pair("freeGunCharge", &Self::freeGunCharge),
-					std::make_pair("doppelgangerSplitSync", &Self::doppelgangerSplitSync),
+					std::make_pair("doppelgangerSplitSync", &Self::doppelgangerSplitSync), // legacy compatibility
 					std::make_pair("advDoppelganger", &Self::advDoppelganger),
 					std::make_pair("quickGrapple", &Self::quickGrapple)
 				);

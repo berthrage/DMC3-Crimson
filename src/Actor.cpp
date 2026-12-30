@@ -3427,7 +3427,7 @@ static void DeactivateDoppelgangerManual(PlayerActorData& actorData) {
         //checks if lockon held
         bool lockOnDown = (gamepad.buttons[0] & GetBinding(BINDING::LOCK_ON)) != 0;
         //the cloneStatus check makes sure this is a dante decomission vs cutscene decomission.
-        if (!lockOnDown && actorData.cloneStatus != CLONE_STATUS::ACTIVE && activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync &&
+        if (!lockOnDown && actorData.cloneStatus != CLONE_STATUS::ACTIVE &&
             activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
             actorData.cloneStatus = CLONE_STATUS::ACTIVE;
             return;
@@ -3543,21 +3543,25 @@ bool StyleSwitch(byte8* actorBaseAddr, int style, bool darkslayer) {
 	auto& styleSwitchVFX = (actorData.newEntityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].styleSwitchVFX : 
         crimsonPlayer[playerIndex].styleSwitchVFXClone;
 
-    auto& gamepad = GetGamepad(actorData.newGamepad);
-    bool styleDown = (gamepad.buttons[0] & GetBinding(BINDING::STYLE_ACTION)) != 0;
-    if (actorData.character == CHARACTER::DANTE && actorData.style == STYLE::DOPPELGANGER) {
-        if (styleDown && actorData.newEntityIndex == ENTITY::MAIN && activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
-            crimsonPlayer[playerIndex].lockCloneStyle = true;
-            return false;
+    // Split Sync was removed; keep the old clone-style lock logic unreachable for reference.
+    constexpr bool kLegacyDoppelgangerSplitSync = false;
+    if constexpr (kLegacyDoppelgangerSplitSync) {
+        auto& gamepad = GetGamepad(actorData.newGamepad);
+        bool styleDown = (gamepad.buttons[0] & GetBinding(BINDING::STYLE_ACTION)) != 0;
+        if (actorData.character == CHARACTER::DANTE && actorData.style == STYLE::DOPPELGANGER) {
+            if (styleDown && actorData.newEntityIndex == ENTITY::MAIN && activeCrimsonGameplay.Gameplay.Dante.advDoppelganger) {
+                crimsonPlayer[playerIndex].lockCloneStyle = true;
+                return false;
+            }
         }
-    }
-    
-    if (actorData.character == CHARACTER::DANTE && actorData.newEntityIndex != ENTITY::MAIN) {
-        auto& mainActorData = *reinterpret_cast<PlayerActorData*>(GetNewActorData(actorData.newPlayerIndex, actorData.newCharacterIndex, ENTITY::MAIN).baseAddr);
-        //if lockCloneStyle set only allow switch if main actor is currently in doppelganger style
-        if (mainActorData == nullptr) return false;
-        if (crimsonPlayer[playerIndex].lockCloneStyle && (mainActorData.style != STYLE::DOPPELGANGER || !styleDown) && activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync) {
-            return false;
+
+        if (actorData.character == CHARACTER::DANTE && actorData.newEntityIndex != ENTITY::MAIN) {
+            auto& mainActorData = *reinterpret_cast<PlayerActorData*>(GetNewActorData(actorData.newPlayerIndex, actorData.newCharacterIndex, ENTITY::MAIN).baseAddr);
+            //if lockCloneStyle set only allow switch if main actor is currently in doppelganger style
+            if (mainActorData == nullptr) return false;
+            if (crimsonPlayer[playerIndex].lockCloneStyle && (mainActorData.style != STYLE::DOPPELGANGER || !styleDown) && activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync) {
+                return false;
+            }
         }
     }
 
@@ -3686,14 +3690,6 @@ bool DoppelgangerBlocksDevilTrigger(PlayerActorData& actorData) {
 
 static constexpr uint32 kDoppelgangerInputDelayFrames[ExpConfig::DANTE_DOPPELGANGER_DELAY_COUNT] = {1, 30, 60};
 
-struct DoppelgangerDelayTapState {
-    bool pending = false;
-    std::chrono::steady_clock::time_point lastTap = {};
-};
-
-static DoppelgangerDelayTapState g_doppelgangerDelayTap[PLAYER_COUNT][CHARACTER_COUNT];
-static constexpr long long kDoppelgangerDelayTapWindowMs = 250;
-
 // Copies the main's recorded input, delayed by cloneRate, into the clone's input block, the same
 // as the engine does in PreCPlController (dmc3.exe+1F8927).
 void ReplayDelayedInputToClone(PlayerActorData& mainActorData) {
@@ -3759,11 +3755,40 @@ uint64 UpdatePlayerInputWrapper(byte8* actorBaseAddr) {
 
 // Drives the CCS Doppelganger input delay. Records the main actor's input in the
 // engine history ring and replays it to the clone with the selected delay, even
-// after leaving the Doppelganger style. For Dante, double-tap D-pad Left cycles
-// the delay; a single tap still switches to Gunslinger.
+// after leaving the Doppelganger style. For Dante, neutral Style Action in
+// Doppelganger style cycles the delay; Lock-On + Style Action summons/dismisses.
 void DoppelgangerInputDelayController(PlayerActorData& actorData) {
     if (actorData.newEntityIndex != ENTITY::MAIN) {
         return;
+    }
+
+    auto playerIndex = actorData.newPlayerIndex;
+    const auto characterIndex = actorData.newCharacterIndex;
+    if (playerIndex >= PLAYER_COUNT || characterIndex >= CHARACTER_COUNT) {
+        return;
+    }
+
+    // Track the press every tick so a held button doesn't retrigger after changing style or summoning.
+    static bool s_styleDown[PLAYER_COUNT][CHARACTER_COUNT] = {};
+    const auto styleBind = GetBinding(BINDING::STYLE_ACTION);
+    bool styleDown = ((actorData.buttons[0] | actorData.buttons[2]) & styleBind) != 0;
+    bool styleTapped = styleDown && !s_styleDown[playerIndex][characterIndex];
+    s_styleDown[playerIndex][characterIndex] = styleDown;
+
+    bool danteEnabled = actorData.character == CHARACTER::DANTE &&
+        activeCrimsonGameplay.Gameplay.Dante.advDoppelganger;
+    if (danteEnabled && actorData.style == STYLE::DOPPELGANGER && styleTapped &&
+        (GetGamepad(actorData.newGamepad).buttons[0] & GetBinding(BINDING::LOCK_ON)) == 0) {
+        uint32 nextCloneRate;
+        if (activeConfig.Actor.enable && !activeConfig.Arcade.enable) {
+            nextCloneRate = ExpConfig::GetDanteDoppelgangerDelay(playerIndex);
+            nextCloneRate = (nextCloneRate >= ExpConfig::DANTE_DOPPELGANGER_DELAY_COUNT - 1) ? 0 : nextCloneRate + 1;
+            ExpConfig::SetDanteDoppelgangerDelay(playerIndex, nextCloneRate);
+        } else {
+            nextCloneRate = (actorData.cloneRate >= ExpConfig::DANTE_DOPPELGANGER_DELAY_COUNT - 1) ? 0 : actorData.cloneRate + 1;
+        }
+        actorData.cloneRate = nextCloneRate;
+        Log("Doppelganger input delay: %u frames\n", kDoppelgangerInputDelayFrames[nextCloneRate]);
     }
 
     // Every clone skips UpdatePlayerInput's live refill now, so drive all of them
@@ -3771,8 +3796,6 @@ void DoppelgangerInputDelayController(PlayerActorData& actorData) {
     if (!actorData.cloneActorBaseAddr) {
         return;
     }
-    bool danteEnabled = actorData.character == CHARACTER::DANTE &&
-        activeCrimsonGameplay.Gameplay.Dante.advDoppelganger;
 
     // Vanilla Doppelganger: the Devil Trigger button cycles the delay (dmc3.exe+1E8F00). Crimson
     // patches out the original call in UpdatePlayerAI (+1E25C8), so it is made here instead.
@@ -3781,25 +3804,7 @@ void DoppelgangerInputDelayController(PlayerActorData& actorData) {
         reinterpret_cast<CPlDoppelgangerAdjustInputDelay_t>(appBaseAddr + 0x1E8F00)(reinterpret_cast<byte8*>(&actorData));
     }
 
-    auto playerIndex = actorData.newPlayerIndex;
-    if (playerIndex >= PLAYER_COUNT) {
-        return;
-    }
-
     bool cloneActive = actorData.doppelganger || actorData.cloneStatus == CLONE_STATUS::ACTIVE;
-
-    // One press counts once even when the game keeps the pressed flag up for several ticks (high FPS).
-    // Every character the player has equipped has its own main actor running this, so the tap state
-    // is kept per character.
-    const auto characterIndex = actorData.newCharacterIndex;
-    if (characterIndex >= CHARACTER_COUNT) {
-        return;
-    }
-    static bool s_leftDown[PLAYER_COUNT][CHARACTER_COUNT] = {};
-    const auto leftBind = GetBinding(BINDING::FILE_SCREEN);
-    bool leftDown = ((actorData.buttons[2] | actorData.buttons[0]) & leftBind) != 0;
-    bool leftTapped = leftDown && !s_leftDown[playerIndex][characterIndex];
-    s_leftDown[playerIndex][characterIndex] = leftDown;
 
     if (cloneActive && activeConfig.Actor.enable) {
         auto& cloneActorData = *reinterpret_cast<PlayerActorData*>(actorData.cloneActorBaseAddr);
@@ -3825,43 +3830,6 @@ void DoppelgangerInputDelayController(PlayerActorData& actorData) {
 
     if (!engineHandlesInput && cloneActive) {
         ReplayDelayedInputToClone(actorData);
-    }
-
-    // Dante adjusts the delay only inside the Doppelganger style, so the
-    // double-tap Left switch back to that style keeps working in other styles.
-    if (!danteEnabled || !cloneActive || actorData.style != STYLE::DOPPELGANGER) {
-        g_doppelgangerDelayTap[playerIndex][characterIndex].pending = false;
-        return;
-    }
-
-    auto& tap = g_doppelgangerDelayTap[playerIndex][characterIndex];
-    bool otherStylePressed = (actorData.buttons[2] &
-        (GetBinding(BINDING::ITEM_SCREEN) | GetBinding(BINDING::MAP_SCREEN) | GetBinding(BINDING::EQUIP_SCREEN))) != 0;
-    auto now = std::chrono::steady_clock::now();
-
-    if (leftTapped) {
-        Log("Doppelganger delay tap (rate %u)\n", actorData.cloneRate);
-        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - tap.lastTap).count();
-        if (tap.pending && elapsed <= kDoppelgangerDelayTapWindowMs) {
-            actorData.cloneRate = (actorData.cloneRate >= ExpConfig::DANTE_DOPPELGANGER_DELAY_COUNT - 1) ? 0 : actorData.cloneRate + 1;
-            if (activeConfig.Actor.enable && !activeConfig.Arcade.enable) {
-                ExpConfig::SetDanteDoppelgangerDelay(playerIndex, actorData.cloneRate);
-            }
-            Log("Doppelganger input delay: %u frames\n", kDoppelgangerInputDelayFrames[actorData.cloneRate]);
-            tap.pending = false;
-        } else {
-            tap.pending = true;
-            tap.lastTap = now;
-        }
-    } else if (tap.pending) {
-        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - tap.lastTap).count();
-        if (otherStylePressed || elapsed > kDoppelgangerDelayTapWindowMs) {
-            bool switchToGunslinger = !otherStylePressed && actorData.style != STYLE::GUNSLINGER;
-            tap.pending = false;
-            if (switchToGunslinger) {
-                StyleSwitch(reinterpret_cast<byte8*>(&actorData), STYLE::GUNSLINGER);
-            }
-        }
     }
 }
 
@@ -4058,10 +4026,6 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 		};
 
     // --- STYLE SWITCH / BUTTON HANDLING ---
-	bool doppelDelayMode = activeCrimsonGameplay.Gameplay.Dante.advDoppelganger &&
-		actorData.character == CHARACTER::DANTE &&
-		actorData.style == STYLE::DOPPELGANGER &&
-		(actorData.doppelganger || actorData.cloneStatus == CLONE_STATUS::ACTIVE);
 	if (actorData.character == CHARACTER::DANTE) {
 		// Cycling decisions read the style from before this tick, StyleSwitch moves it mid-branch.
 		const auto styleBefore = actorData.style;
@@ -4102,7 +4066,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 
 		const bool upPressed = (pressed & GetBinding(BINDING::ITEM_SCREEN)) != 0;
 		const bool downPressed = (pressed & GetBinding(BINDING::EQUIP_SCREEN)) != 0;
-		const bool leftPressed = !doppelDelayMode && (pressed & GetBinding(BINDING::FILE_SCREEN)) != 0;
+		const bool leftPressed = (pressed & GetBinding(BINDING::FILE_SCREEN)) != 0;
 		const bool rightPressed = (pressed & GetBinding(BINDING::MAP_SCREEN)) != 0;
 		const bool downEdge = downPressed && (styleEdges & GetBinding(BINDING::EQUIP_SCREEN)) != 0;
 		const bool leftEdge = leftPressed && (styleEdges & GetBinding(BINDING::FILE_SCREEN)) != 0;
@@ -4419,6 +4383,7 @@ void StyleSwitchController(byte8* actorBaseAddr) {
 	}
 }
 
+// Legacy Split Sync helper, no longer called.
 template <typename T>  bool GetDanteDoppelSwitchCondition(T& actorData) {
     auto& gamepad = GetGamepad(actorData.newGamepad);
     if (!activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync)
@@ -4470,14 +4435,13 @@ template <typename T> void LinearMeleeWeaponSwitchController(T& actorData, float
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
             static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
 
-        bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
-            if (condition || dantecondition) {
+            if (condition) {
                 return;
             }
         } else {
-            if (!(condition || dantecondition)) {
+            if (!condition) {
                 return;
             }
         }
@@ -4580,15 +4544,14 @@ template <typename T> void LinearRangedWeaponSwitchController(T& actorData, floa
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
             static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
 
-        bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
-            if (condition || dantecondition) {
+            if (condition) {
                 return;
             }
         }
         else {
-            if (!(condition || dantecondition)) {
+            if (!condition) {
                 return;
             }
         }
@@ -4704,15 +4667,14 @@ template <typename T> void AnalogMeleeWeaponSwitchController(T& actorData) {
     {
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
             static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
-        bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
-            if (condition || dantecondition) {
+            if (condition) {
                 return;
             }
         }
         else {
-            if (!(condition || dantecondition)) {
+            if (!condition) {
                 return;
             }
         }
@@ -4893,15 +4855,14 @@ template <typename T> void AnalogRangedWeaponSwitchController(T& actorData) {
     {
         bool condition = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
             static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
-        bool dantecondition = GetDanteDoppelSwitchCondition(actorData);
         // Doppelganger Weapon Switch
         if (actorData.newEntityIndex == ENTITY::MAIN) {
-            if (condition || dantecondition) {
+            if (condition) {
                 return;
             }
         }
         else {
-            if (!(condition || dantecondition)) {
+            if (!condition) {
                 return;
             }
         }

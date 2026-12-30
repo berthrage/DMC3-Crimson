@@ -2454,33 +2454,7 @@ bool WeaponWheelController(PlayerActorData& actorData, IDXGISwapChain* pSwapChai
 	bool isSwitchButtonDown = IsControllerSwitchPressed(actorData, BINDING::SWITCH_BUTTON,
 		static_cast<uint16>(actorData.buttons[0] | actorData.buttons[2]), CONTROLLER_SWITCH_HELD_OR_PRESSED);
 
-	auto GetDanteDoppelSwitchCondition = [](PlayerActorData& actorData) {
-		if (!activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync)
-			return false;
-		auto& gamepad = GetGamepad(actorData.newGamepad);
-		bool styleDown = (gamepad.buttons[0] & GetBinding(BINDING::STYLE_ACTION))
-			|| (gamepad.buttons[2] & GetBinding(BINDING::STYLE_ACTION));
-		if (!styleDown)
-			return false;
-		if (actorData.newEntityIndex != ENTITY::MAIN) {
-			auto& mainActorData = *reinterpret_cast<PlayerActorData*>(GetNewActorData(actorData.newPlayerIndex, actorData.newCharacterIndex, ENTITY::MAIN).baseAddr);
-			//if lockCloneStyle set only allow switch if main actor is currently in doppelganger style
-			if (mainActorData == nullptr) return false;
-			if (mainActorData.character != CHARACTER::DANTE) return false;
-			if ((mainActorData.style == STYLE::DOPPELGANGER && styleDown)) {
-				return true;
-			}
-		}
-		if (actorData.newEntityIndex == ENTITY::MAIN) {
-			if (actorData.character != CHARACTER::DANTE) return false;
-			if ((actorData.style == STYLE::DOPPELGANGER && styleDown)) {
-				return true;
-			}
-		}
-		return false;
-	};
-	bool danteCondition = GetDanteDoppelSwitchCondition(actorData);
-	bool suppressWheel = (isSwitchButtonDown || danteCondition) && isSwitchingButtonDown;
+	bool suppressWheel = isSwitchButtonDown && isSwitchingButtonDown;
 
 	if (suppressWheel) {
 		if (pWeaponWheel->GetAnalogSwitchingMode()) {
@@ -13939,28 +13913,13 @@ void DanteGameplayOptions() {
 			GUI_CCSRequirementButton();
 			ImGui::SameLine();
 			TooltipHelper("(?)", "(Dante Only) Makes Dante's Doppelganger a full copy of his Actor System loadout, with its own Weapons and Styles.\n"
-				"While in Doppelganger Style with the clone out, double-tap D-pad Left to cycle the clone's attack delay (1, 30 or 60 frames).\n"
-				"The delay keeps applying after switching to another Style, and a single D-pad Left still switches to Gunslinger.\n"
-				"In story mode, your choice carries over between rooms and missions and is stored when you save the game.\n"
+				"In Doppelganger Style, Style Action without Lock-On cycles the clone's attack delay (1, 30 or 60 frames),\n"
+				"before summoning or while the clone is out. Lock-On + Style Action summons or dismisses it.\n"
+				"The chosen delay applies in every Style, persists across summons, and carries over between rooms and missions\n"
+				"(stored when you save the game).\n"
 				"Off uses the vanilla Doppelganger instead: the Devil Trigger button adjusts the clone's attack delay while it is out\n"
 				"(Devil Trigger can't be used until it's dismissed), and summoning it cancels an active Devil Trigger.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
-
-			ImGui::TableNextColumn();
-
-			GUI_PushDisable(!activeConfig.Actor.enable || !activeCrimsonGameplay.Gameplay.Dante.advDoppelganger);
-			GUI_Checkbox2("Doppelganger Split Sync",
-				activeCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync,
-				queuedCrimsonGameplay.Gameplay.Dante.doppelgangerSplitSync,
-				activeCrimsonGameplayMask.Gameplay.Dante.doppelgangerSplitSync);
-			ImGui::SameLine();
-			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "(Dante Only) Doppelganger spawns fully synchronized with your current Style setup. \n"
-				"While in Doppelganger Style, press Lock-On + Style Action to summon or dismiss Doppelganger. \n"
-				"Pressing Style Action without Lock-On lets you change Weapons and Styles exclusively for Doppelganger,\n"
-				"causing it to desync from Dante's current Style configuration until resummoned.");
-			GUI_PopDisable(!activeConfig.Actor.enable || !activeCrimsonGameplay.Gameplay.Dante.advDoppelganger);
 
 			ImGui::TableNextColumn();
 
