@@ -240,6 +240,9 @@ struct CrimsonConfig {
 		bool lockOn = true;
 		bool lockOnStunDisplacement = true;
 		bool stunDisplacementNumericHud = false;
+		bool stunDisplacementNumericHudStatic = false;
+		float stunDisplacementNumericHudX = 5.0f;
+		float stunDisplacementNumericHudY = 22.0f;
 		bool lockOnColorsCharacter = true;
 		uint8 lockOnDanteColor[4] = { 115, 70, 44, 255 };
 		uint8 lockOnVergilColor[4] = { 80, 63, 138, 255 };
@@ -264,6 +267,9 @@ struct CrimsonConfig {
                 std::make_pair("lockOn", &Self::lockOn),
 				std::make_pair("lockOnStunDisplacement", &Self::lockOnStunDisplacement),
 				std::make_pair("stunDisplacementNumericHud", &Self::stunDisplacementNumericHud),
+				std::make_pair("stunDisplacementNumericHudStatic", &Self::stunDisplacementNumericHudStatic),
+				std::make_pair("stunDisplacementNumericHudX", &Self::stunDisplacementNumericHudX),
+				std::make_pair("stunDisplacementNumericHudY", &Self::stunDisplacementNumericHudY),
 				std::make_pair("lockOnColorsCharacter", &Self::lockOnColorsCharacter),
 				std::make_pair("lockOnDanteColor", &Self::lockOnDanteColor),
 				std::make_pair("lockOnVergilColor", &Self::lockOnVergilColor),

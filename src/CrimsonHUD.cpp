@@ -2878,6 +2878,30 @@ void LockOnWindows() {
 	}
 }
 
+static const ImVec4 kDisplacementLintColor(1.0f, 0.82f, 0.32f, 1.0f);
+
+// Numeric countdown tint: teal full, green halfway, red as it runs out.
+static ImVec4 StunDisplacementNumericTint(float value, float maxValue) {
+	if (!std::isfinite(value) || !std::isfinite(maxValue) || !(maxValue > 0.0f)) {
+		return ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
+	}
+	const ImVec4 red(1.0f, 0.29f, 0.26f, 1.0f);
+	const ImVec4 green(0.43f, 1.0f, 0.29f, 1.0f);
+	const ImVec4 teal(0.25f, 0.88f, 0.82f, 1.0f);
+	const float remaining = ImClamp(value / maxValue, 0.0f, 1.0f);
+	return remaining < 0.5f ? ImLerp(red, green, remaining * 2.0f) : ImLerp(green, teal, (remaining - 0.5f) * 2.0f);
+}
+
+static void DrawShadowedHudText(ImDrawList* drawList, ImFont* font, float fontSize, ImVec2 pos, const char* text,
+	float scale, float alpha = 1.0f, ImVec4 tint = ImVec4(1.0f, 1.0f, 1.0f, 1.0f)) {
+	const float shadowOffset = 2.0f * scale;
+	drawList->AddText(font, fontSize, ImVec2(pos.x + shadowOffset, pos.y + shadowOffset),
+		IM_COL32(0, 0, 0, static_cast<int>(180.0f * alpha + 0.5f)), text);
+	drawList->AddText(font, fontSize, pos,
+		IM_COL32(static_cast<int>(tint.x * 255.0f + 0.5f), static_cast<int>(tint.y * 255.0f + 0.5f),
+			static_cast<int>(tint.z * 255.0f + 0.5f), static_cast<int>(255.0f * alpha + 0.5f)), text);
+}
+
 void StunDisplacementLockOnWindows() {
 	static float lockOnAngle[PLAYER_COUNT] = { 0.0f };
 	static FadeState lockOnFade[PLAYER_COUNT];
@@ -3112,7 +3136,9 @@ void StunDisplacementLockOnWindows() {
 
 					if (lockedOnEnemyDisplacement > 0.0f) {
 						DrawLockOnLint(centeredTexturePos, ImVec2(textureWidth, textureHeight),
-							lockOnAngle[playerIndex], lintFill, ImVec4(1.0f, 0.82f, 0.32f, lockOnFade[playerIndex].alpha),
+							lockOnAngle[playerIndex], lintFill,
+							ImVec4(kDisplacementLintColor.x, kDisplacementLintColor.y, kDisplacementLintColor.z,
+								lockOnFade[playerIndex].alpha),
 							HUD_LockOnDebug().displacementLintWhiteness);
 					}
 				}
@@ -3268,47 +3294,72 @@ void StunDisplacementLockOnWindows() {
 
 				if (activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud) {
 					CrimsonGameplay::CalculateLockedOnEnemyLastStunDisplacementValue(actorData);
-					ImVec4 textColor = ImGui::GetStyleColorVec4(ImGuiCol_Text);
-					ImVec4 fadedTextColor = textColor;
-					fadedTextColor.w *= lockOnFade[playerIndex].alpha;
-					ImGui::PushStyleColor(ImGuiCol_Text, fadedTextColor);
-					ImGui::SetWindowFontScale(scaleFactorY);
+					ImFont* font = UI::g_ImGuiFont_Benguiat256;
+					if (font) {
+						const bool staticMode = activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudStatic;
+						const float textScale = staticMode
+							? CrimsonGUI::scaleFactorY * CrimsonSplitscreen::ViewScale(playerIndex)
+							: scaleFactorY;
+						const float fontSize = 21.0f * textScale;
+						const float rowGap = 4.0f * textScale;
+						ImDrawList* drawList = ImGui::GetWindowDrawList();
+						ImVec2 textPos = ImGui::GetCursorScreenPos();
+						bool staticClipPushed = false;
+						if (staticMode) {
+							float percentX = activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudX;
+							float percentY = activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudY;
+							if (!std::isfinite(percentX)) percentX = 5.0f;
+							if (!std::isfinite(percentY)) percentY = 22.0f;
+							percentX = ImClamp(percentX, 0.0f, 100.0f);
+							percentY = ImClamp(percentY, 0.0f, 100.0f);
 
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[18.0f]);
-					// Stun Text
-					ImGui::Text("Stun: ");
-					ImGui::SameLine();
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[24.0f]);
-					ImGui::Text("%.2f", lockedOnEnemyStun);
-					ImGui::PopFont();
-					if (lockedOnEnemyMinusStun > 0.0f) {
-						float baseX = ImGui::GetCursorPosX();
-						float offset = 170.0f * scaleFactorY; // Adjust as needed for your font/UI
-						ImGui::SameLine();
-						ImGui::SetCursorPosX(baseX + offset);
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[20.0f]);
-						ImGui::Text(" -%.1f", lockedOnEnemyMinusStun);
-						ImGui::PopFont();
+							float viewMinX = 0.0f, viewMinY = 0.0f, viewMaxX = displaySize.x, viewMaxY = displaySize.y;
+							const bool splitView = CrimsonSplitscreen::ViewRect(playerIndex, displaySize.x, displaySize.y,
+								viewMinX, viewMinY, viewMaxX, viewMaxY);
+							if (!splitView) {
+								viewMinX = 0.0f;
+								viewMinY = 0.0f;
+								viewMaxX = displaySize.x;
+								viewMaxY = displaySize.y;
+							}
+							const float viewWidth = viewMaxX - viewMinX;
+							const float viewHeight = viewMaxY - viewMinY;
+							textPos = ImVec2(viewMinX + viewWidth * (percentX * 0.01f), viewMinY + viewHeight * (percentY * 0.01f));
+							if (activeConfig.Actor.playerCount > 1 && !splitView) {
+								textPos.y += static_cast<float>(playerIndex) * (fontSize + rowGap) * 2.5f;
+							}
+							ImDrawList* foreground = ImGui::GetForegroundDrawList();
+							if (foreground) {
+								drawList = foreground;
+								drawList->PushClipRect(ImVec2(viewMinX, viewMinY), ImVec2(viewMaxX, viewMaxY), true);
+								staticClipPushed = true;
+							}
+						}
+
+						const float alpha = lockOnFade[playerIndex].alpha;
+						auto drawRow = [&](const char* label, float value, float maxValue, float minusValue, float y,
+							const ImVec4& labelTint) {
+							char labelText[32];
+							ImFormatString(labelText, IM_ARRAYSIZE(labelText), "%s: ", label);
+							char valueText[64];
+							const int len = ImFormatString(valueText, IM_ARRAYSIZE(valueText), "%.2f", value);
+							if (minusValue > 0.0f) {
+								ImFormatString(valueText + len, static_cast<size_t>(IM_ARRAYSIZE(valueText) - len), " -%.1f", minusValue);
+							}
+							const float labelWidth = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, labelText).x;
+							DrawShadowedHudText(drawList, font, fontSize, ImVec2(textPos.x, y), labelText, textScale, alpha, labelTint);
+							DrawShadowedHudText(drawList, font, fontSize, ImVec2(textPos.x + labelWidth, y), valueText, textScale, alpha,
+								StunDisplacementNumericTint(value, maxValue));
+						};
+						drawRow("STUN", lockedOnEnemyStun, lockedOnEnemyMaxStun, lockedOnEnemyMinusStun, textPos.y,
+							ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+						drawRow("DISPLACEMENT", lockedOnEnemyDisplacement, lockedOnEnemyMaxDisplacement, lockedOnEnemyMinusDisplacement,
+							textPos.y + fontSize + rowGap, kDisplacementLintColor);
+
+						if (staticClipPushed) {
+							drawList->PopClipRect();
+						}
 					}
-
-					// Displacement Text
-					ImGui::Text("Displacement: ");
-					ImGui::SameLine();
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[24.0f]);
-					ImGui::Text("%.2f", lockedOnEnemyDisplacement);
-					ImGui::PopFont();
-					if (lockedOnEnemyMinusDisplacement > 0.0f) {
-						float baseX = ImGui::GetCursorPosX();
-						float offset = 185.0f * scaleFactorY; // Adjust as needed for your font/UI
-						ImGui::SameLine();
-						ImGui::SetCursorPosX(baseX + offset);
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[20.0f]);
-						ImGui::Text(" -%.1f", lockedOnEnemyMinusDisplacement);
-						ImGui::PopFont();
-					}
-					ImGui::PopFont();
-
-					ImGui::PopStyleColor();
 				}
 
 				PopSplitscreenViewClip(stunViewClipped);
@@ -5301,10 +5352,7 @@ void RenderRevivePrompts() {
 				const float fontSize = 21.0f * scale;
 				const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, kPrompt);
 				const ImVec2 textPos(screen.x - textSize.x * 0.5f, arrowTop - 4.0f * scale - textSize.y);
-				const float shadowOffset = 2.0f * scale;
-				drawList->AddText(font, fontSize, ImVec2(textPos.x + shadowOffset, textPos.y + shadowOffset),
-					IM_COL32(0, 0, 0, 180), kPrompt);
-				drawList->AddText(font, fontSize, textPos, IM_COL32(255, 255, 255, 255), kPrompt);
+				DrawShadowedHudText(drawList, font, fontSize, textPos, kPrompt, scale);
 			}
 		}
 		drawList->PopClipRect();
@@ -6739,6 +6787,28 @@ void DanteHUD2TuningWindow(bool* open) {
 		for (auto& view : s_VergilHUD2) if (view.hud) view.hud->SetHPLintMix(view.hpLint.mix);
 	}
 
+	ImGui::Separator();
+	if (ImGui::CollapsingHeader("Stun/Displacement Numeric HUD")) {
+		ImGui::TextWrapped("Static mode in Interface > Crimson HUD Addons places the stun/displacement numeric rows at these percentages "
+			"of the view from its top-left. Select Static to see live movement; requires a working lock-on.");
+		auto& activeHud = activeCrimsonConfig.CrimsonHudAddons;
+		auto& queuedHud = queuedCrimsonConfig.CrimsonHudAddons;
+		if (ImGui::SliderFloat("X (% of view)", &queuedHud.stunDisplacementNumericHudX, 0.0f, 100.0f, "%.1f%%", ImGuiSliderFlags_AlwaysClamp)) {
+			activeHud.stunDisplacementNumericHudX = queuedHud.stunDisplacementNumericHudX;
+			::GUI::save = true;
+		}
+		if (ImGui::SliderFloat("Y (% of view)", &queuedHud.stunDisplacementNumericHudY, 0.0f, 100.0f, "%.1f%%", ImGuiSliderFlags_AlwaysClamp)) {
+			activeHud.stunDisplacementNumericHudY = queuedHud.stunDisplacementNumericHudY;
+			::GUI::save = true;
+		}
+		if (ImGui::Button("Reset to defaults")) {
+			activeHud.stunDisplacementNumericHudX = defaultCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudX;
+			queuedHud.stunDisplacementNumericHudX = defaultCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudX;
+			activeHud.stunDisplacementNumericHudY = defaultCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudY;
+			queuedHud.stunDisplacementNumericHudY = defaultCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudY;
+			::GUI::save = true;
+		}
+	}
 	ImGui::Separator();
 	DanteHUD2GroupControls(layout, defaults);
 	ImGui::Separator();

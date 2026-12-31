@@ -1955,6 +1955,18 @@ constexpr uint8 missionTimerDisplayStateMap[3] = {
 	MISSIONTIMERDISPLAY::ALWAYS,
 };
 
+const char* stunDisplacementNumericHudModeNames[] = {
+	"Off",
+	"World Space",
+	"Static",
+};
+
+constexpr int stunDisplacementNumericHudModeMap[3] = {
+	0,
+	1,
+	2,
+};
+
 const char* ldkModeNames[] = {
 	"Off",
 	"LDK",
@@ -11220,9 +11232,21 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 
 			ImGui::TableNextColumn();
 
-			GUI_Checkbox2("Stun/Displacement Numeric HUD", activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud, queuedCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud);
+			int stunDisplacementNumericHudMode = queuedCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud
+				? (queuedCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudStatic ? 2 : 1)
+				: 0;
+			if (UI::ComboMapValue("Stun/Displacement Numeric HUD", stunDisplacementNumericHudModeNames, stunDisplacementNumericHudModeMap,
+				stunDisplacementNumericHudMode)) {
+				activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud = stunDisplacementNumericHudMode != 0;
+				queuedCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud = stunDisplacementNumericHudMode != 0;
+				activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudStatic = stunDisplacementNumericHudMode == 2;
+				queuedCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHudStatic = stunDisplacementNumericHudMode == 2;
+			}
+			OptionHelpRecordHover("Stun/Displacement Numeric HUD");
 			
-			TooltipHelper("Show numerical stun and displacement values on lock-on (Hells enemies only).\nLast Move minus value updates each 200ms. Requires CrimsonHUD's Lock-On.");
+			TooltipHelper("Show numerical stun and displacement values on lock-on (Hells enemies only).\n"
+				"Last Move minus value updates each 200ms. Requires CrimsonHUD's Lock-On.\n"
+				"World Space places the rows on the lock-on target. Static pins them to the view; X / Y are in the Crimson HUD 2.0 debug window.");
 
 			ImGui::TableNextColumn();
 
