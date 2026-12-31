@@ -206,6 +206,45 @@ void UpdateYamatoHighTime(byte8* actorBaseAddr, bool inYamatoHighTime) {
 	}
 }
 
+// From InterceptingCollisions; the model/joint address isn't attack identity.
+float ScaleHighTimeHitboxRadius(const CollisionDataMetadata& collision, float radius) {
+	if (!activeConfig.Actor.enable) {
+		return radius;
+	}
+	if (collision.dmgDataAddr != appBaseAddr + damageDataOffsets.forceEdgeHighTimeHit) {
+		return radius;
+	}
+	if (!collision.owner) {
+		return radius;
+	}
+
+	for (uint8 playerIndex = 0; playerIndex < activeConfig.Actor.playerCount; playerIndex++) {
+		auto& playerData = GetPlayerData(playerIndex);
+		for (uint8 entityIndex = 0; entityIndex < ENTITY_COUNT; entityIndex++) {
+			auto& newActorData = GetNewActorData(playerIndex, playerData.activeCharacterIndex, entityIndex);
+			if (!newActorData.baseAddr || newActorData.baseAddr != collision.owner) {
+				continue;
+			}
+
+			auto& actorData = *reinterpret_cast<PlayerActorData*>(newActorData.baseAddr);
+			if (collision.collisionDataAddr != &actorData.collisionData ||
+				actorData.character != CHARACTER::VERGIL ||
+				(actorData.action != ACTION_VERGIL::YAMATO_FORCE_EDGE_HIGH_TIME &&
+					actorData.action != ACTION_VERGIL::YAMATO_FORCE_EDGE_HIGH_TIME_LAUNCH)) {
+				continue;
+			}
+
+			auto& inYamatoHighTime = (entityIndex == ENTITY::MAIN) ? crimsonPlayer[playerIndex].inYamatoHighTime :
+				crimsonPlayer[playerIndex].inYamatoHighTimeClone;
+			if (inYamatoHighTime) {
+				return radius * 3.5f;
+			}
+		}
+	}
+
+	return radius;
+}
+
 // Kills Force Edge's 0xAB/0xAC during Yamato High Time and keeps the Yamato effects spawned for it alive by pointer.
 bool GetYamatoHighTimeEffectAlive(PlayerActorData& actorData, uintptr_t pub, uint8 expectedAction, bool& alive) {
 	using namespace ACTION_VERGIL;

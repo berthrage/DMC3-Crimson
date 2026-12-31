@@ -7,6 +7,7 @@
 namespace CrimsonYamato {
 
 void UpdateYamatoHighTime(byte8* actorBaseAddr, bool inYamatoHighTime);
+float ScaleHighTimeHitboxRadius(const CollisionDataMetadata& collision, float radius);
 bool GetYamatoHighTimeEffectAlive(PlayerActorData& actorData, uintptr_t pub, uint8 expectedAction, bool& alive);
 bool SoftenYamatoHighTimeShake(PlayerActorData& actorData, uint8 preset);
 void ApplyYamatoHighTimeBladeTurn(byte8* weaponAddr);
