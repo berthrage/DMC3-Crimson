@@ -1637,7 +1637,8 @@ namespace WW
                 const float lensSize = 1.0f + (GetLinearWheelTuning().lensSizePercent / 100.0f - 1.0f) * selectedWeight;
                 const float lensScale = radius * lensSize;
 
-                m_pSpriteBatch->SetTransform(lensIdx, pos, glm::vec3(0.0f), glm::vec3(m_LinearRanged ? -lensScale : lensScale, lensScale, lensScale));
+                const bool mirrorLens = m_LinearRanged != GetLinearWheelTuning().flipLens;
+                m_pSpriteBatch->SetTransform(lensIdx, pos, glm::vec3(0.0f), glm::vec3(mirrorLens ? -lensScale : lensScale, lensScale, lensScale));
                 m_pSpriteBatch->SetOpacity(lensIdx, fade);
                 m_pSpriteBatch->SetBrightness(lensIdx, brightness);
 

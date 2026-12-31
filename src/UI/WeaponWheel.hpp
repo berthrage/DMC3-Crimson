@@ -99,6 +99,7 @@ namespace WW
         float itemSpacingPercent{ LinearWheelItemSpacingDefaultPercent };
         std::array<std::array<float, 2>, LinearWheelItemCount> itemOffsetsPercent = LinearWheelItemOffsetDefaultsPercent;
         float lensSizePercent{ LinearWheelLensSizeDefaultPercent };
+        bool flipLens{ true };
         float offsetYPercent{ LinearWheelOffsetDefaultPercent };
         float fadeDelayMs{ LinearWheelFadeDelayDefaultMs };
         float fadeDurationMs{ LinearWheelFadeDurationDefaultMs };

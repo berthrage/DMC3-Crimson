@@ -6820,6 +6820,9 @@ void DanteHUD2TuningWindow(bool* open) {
 		ImGui::SliderFloat("Big lens size", &tuning.lensSizePercent, WW::LinearWheelLensSizeMinPercent, WW::LinearWheelLensSizeMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Scales the selected lens background without changing the weapon icon.");
+		ImGui::Checkbox("Flip big lenses", &tuning.flipLens);
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Mirrors both melee and ranged big lenses horizontally.");
 		ImGui::SliderFloat("Linear strip Y offset", &tuning.offsetYPercent, WW::LinearWheelOffsetMinPercent, WW::LinearWheelOffsetMaxPercent, "%.1f%%", ImGuiSliderFlags_AlwaysClamp);
 		if (ImGui::IsItemHovered())
 			ImGui::SetTooltip("Shifts the linear strip only, as a percentage of the base wheel footprint. Positive Y moves down; the radial wheel stays in place.");
@@ -6841,6 +6844,7 @@ void DanteHUD2TuningWindow(bool* open) {
 			tuning.itemSpacingPercent = WW::LinearWheelItemSpacingDefaultPercent;
 			tuning.itemOffsetsPercent = WW::LinearWheelItemOffsetDefaultsPercent;
 			tuning.lensSizePercent = WW::LinearWheelLensSizeDefaultPercent;
+			tuning.flipLens = true;
 			tuning.offsetYPercent = WW::LinearWheelOffsetDefaultPercent;
 			tuning.fadeDelayMs = WW::LinearWheelFadeDelayDefaultMs;
 			tuning.fadeDurationMs = WW::LinearWheelFadeDurationDefaultMs;
