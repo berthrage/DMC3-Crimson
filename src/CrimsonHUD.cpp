@@ -435,43 +435,43 @@ void InitLockOnTexture(ID3D11Device* pd3dDevice) {
 }
 
 void InitStyleGlassTextures(ID3D11Device* pd3dDevice) {
-	tSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\tSmall.png").c_str(), pd3dDevice);
-	tBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\tBig.png").c_str(), pd3dDevice);
-	sSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\sSmall.png").c_str(), pd3dDevice);
-	sBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\sBig.png").c_str(), pd3dDevice);
-	gSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\gSmall.png").c_str(), pd3dDevice);
-	gBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\gBig.png").c_str(), pd3dDevice);
-	rSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\rSmall.png").c_str(), pd3dDevice);
-	rBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\rBig.png").c_str(), pd3dDevice);
-	dSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\dSmall.png").c_str(), pd3dDevice);
-	dBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\dBig.png").c_str(), pd3dDevice);
-	qSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\qSmall.png").c_str(), pd3dDevice);
-	qBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\qBig.png").c_str(), pd3dDevice);
-	diamondTGSR = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\tgrs\\diamond.png").c_str(), pd3dDevice);
+	tSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\tSmall.png").c_str(), pd3dDevice);
+	tBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\tBig.png").c_str(), pd3dDevice);
+	sSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\sSmall.png").c_str(), pd3dDevice);
+	sBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\sBig.png").c_str(), pd3dDevice);
+	gSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\gSmall.png").c_str(), pd3dDevice);
+	gBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\gBig.png").c_str(), pd3dDevice);
+	rSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\rSmall.png").c_str(), pd3dDevice);
+	rBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\rBig.png").c_str(), pd3dDevice);
+	dSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\dSmall.png").c_str(), pd3dDevice);
+	dBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\dBig.png").c_str(), pd3dDevice);
+	qSmall = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\qSmall.png").c_str(), pd3dDevice);
+	qBig = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\qBig.png").c_str(), pd3dDevice);
+	diamondTGSR = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\tgrs\\diamond.png").c_str(), pd3dDevice);
 
-	darkslayerVergilGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\darkslayer-vergil-glass.png").c_str(), pd3dDevice);
-	darkslayerVergilBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\darkslayer-vergil-badge.png").c_str(), pd3dDevice);
-	quicksilverVergilGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\quicksilver-vergil-glass.png").c_str(), pd3dDevice);
-	quicksilverVergilBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\quicksilver-vergil-badge.png").c_str(), pd3dDevice);
-	doppelgangerGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\doppelganger-glass.png").c_str(), pd3dDevice);
-	doppelgangerBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\doppelganger-badge.png").c_str(), pd3dDevice);
-	gunslingerGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\gunslinger-glass.png").c_str(), pd3dDevice);
-	gunslingerBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\gunslinger-badge.png").c_str(), pd3dDevice);
-	quicksilverGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\quicksilver-glass.png").c_str(), pd3dDevice);
-	quicksilverBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\quicksilver-badge.png").c_str(), pd3dDevice);
-	royalguardGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\royalguard-glass.png").c_str(), pd3dDevice);
-	royalguardBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\royalguard-badge.png").c_str(), pd3dDevice);
-	swordmasterGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\swordmaster-glass.png").c_str(), pd3dDevice);
-	swordmasterBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\swordmaster-badge.png").c_str(), pd3dDevice);
-	tricksterGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\trickster-glass.png").c_str(), pd3dDevice);
-	tricksterBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\styles\\trickster-badge.png").c_str(), pd3dDevice);
+	darkslayerVergilGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\darkslayer-vergil-glass.png").c_str(), pd3dDevice);
+	darkslayerVergilBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\darkslayer-vergil-badge.png").c_str(), pd3dDevice);
+	quicksilverVergilGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\quicksilver-vergil-glass.png").c_str(), pd3dDevice);
+	quicksilverVergilBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\quicksilver-vergil-badge.png").c_str(), pd3dDevice);
+	doppelgangerGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\doppelganger-glass.png").c_str(), pd3dDevice);
+	doppelgangerBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\doppelganger-badge.png").c_str(), pd3dDevice);
+	gunslingerGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\gunslinger-glass.png").c_str(), pd3dDevice);
+	gunslingerBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\gunslinger-badge.png").c_str(), pd3dDevice);
+	quicksilverGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\quicksilver-glass.png").c_str(), pd3dDevice);
+	quicksilverBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\quicksilver-badge.png").c_str(), pd3dDevice);
+	royalguardGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\royalguard-glass.png").c_str(), pd3dDevice);
+	royalguardBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\royalguard-badge.png").c_str(), pd3dDevice);
+	swordmasterGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\swordmaster-glass.png").c_str(), pd3dDevice);
+	swordmasterBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\swordmaster-badge.png").c_str(), pd3dDevice);
+	tricksterGlass = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\trickster-glass.png").c_str(), pd3dDevice);
+	tricksterBadge = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\styles\\trickster-badge.png").c_str(), pd3dDevice);
 
-	styleExpBarBorder = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\exp\\style-exp-border.png").c_str(), pd3dDevice);
-	styleExpBarBorderVergil = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\exp\\style-exp-border-vergil.png").c_str(), pd3dDevice);
-	styleExpBarFill = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\exp\\style-exp-inside.png").c_str(), pd3dDevice);
-	styleLevelDiamond = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\exp\\diamondLevel.png").c_str(), pd3dDevice);
+	styleExpBarBorder = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\exp\\style-exp-border.png").c_str(), pd3dDevice);
+	styleExpBarBorderVergil = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\exp\\style-exp-border-vergil.png").c_str(), pd3dDevice);
+	styleExpBarFill = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\exp\\style-exp-inside.png").c_str(), pd3dDevice);
+	styleLevelDiamond = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\exp\\diamondLevel.png").c_str(), pd3dDevice);
 
-	royalGaugeCircle = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\royal\\gauge.png").c_str(), pd3dDevice);
+	royalGaugeCircle = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\royal\\gauge.png").c_str(), pd3dDevice);
 
 	assert(tSmall);
 	assert(tBig);
@@ -606,8 +606,8 @@ static ID3D11ShaderResourceView* StyleNameHUD2CrimsonTexture(int style, bool blu
 }
 
 void InitMirageGaugeTextures(ID3D11Device* pd3dDevice) {
-	mirageGaugeDpadTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\miragegauge\\dpad.png").c_str(), pd3dDevice);
-	mirageGaugeDpadActiveTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonHud\\miragegauge\\dpad-active.png").c_str(), pd3dDevice);
+	mirageGaugeDpadTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\miragegauge\\dpad.png").c_str(), pd3dDevice);
+	mirageGaugeDpadActiveTexture = new Texture2DD3D11(((std::string)Paths::assets + "\\" + "crimsonhud\\miragegauge\\dpad-active.png").c_str(), pd3dDevice);
 	assert(mirageGaugeDpadTexture);
 	assert(mirageGaugeDpadActiveTexture);
 }
