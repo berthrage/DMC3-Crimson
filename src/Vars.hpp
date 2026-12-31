@@ -6944,6 +6944,7 @@ struct MoveProperties {
 struct Inertia {
     MoveProperties aerialRave;
     MoveProperties airFlicker;
+    MoveProperties swing;
     MoveProperties skyDance;
     MoveProperties airSlash;
     MoveProperties theHammer;

@@ -4672,6 +4672,10 @@ void StoreInertia(byte8* actorBaseAddr) {
 			i->airFlicker.cachedRotation = actorData.rotation;
 		}
 
+		if (action != CERBERUS_SWING || event != ACTOR_EVENT::ATTACK) {
+			i->swing.cachedPull = horizontalPull;
+		}
+
 		if (!inSkyDance || event != ACTOR_EVENT::ATTACK) {
 			i->skyDance.cachedPull = horizontalPull;
 			i->skyDance.cachedRotation = actorData.rotation;
@@ -4948,6 +4952,11 @@ void InertiaController(byte8* actorBaseAddr) {
 
                 i->airFlicker.cachedPull = glm::clamp(i->airFlicker.cachedPull, 2.0f, 9.0f);
                 actorData.horizontalPull = (i->airFlicker.cachedPull / 2.0) * 1.0f;
+            }
+
+            // Cerberus Swing
+            else if (action == CERBERUS_SWING && !IsInEcstasySwing(actorData)) {
+                actorData.horizontalPull = (std::min)(std::fabs(i->swing.cachedPull), 4.0f);
             }
 
             // Sky Dance
