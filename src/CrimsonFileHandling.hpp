@@ -16,6 +16,7 @@ namespace Paths {
 	extern const char* visualStylesPreviews;
 	extern const char* cameraPreviews;
 	extern const char* weaponwheel;
+	extern const char* internalPacs;
 	extern const char* gameMods;
 }
 

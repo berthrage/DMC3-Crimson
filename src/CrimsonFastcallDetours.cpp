@@ -26,6 +26,7 @@
 #include "CrimsonGUI.hpp"
 #include "SoundRelocations.hpp"
 #include "CrimsonTitleScreen.hpp"
+#include "CrimsonLiveModels.hpp"
 #include "UI/Texture2DD3D11.hpp"
 using namespace Utility;
 namespace CrimsonFastcallDetours{
@@ -41,6 +42,10 @@ namespace CrimsonFastcallDetours{
  static constexpr auto TRIGGER_MOVES_OFFSET() { return 0x1E5B90; }
  static constexpr auto EFC_PUB_OWNER_ACTION_OFFSET() { return 0x8DA10; }
  static constexpr auto PLAY_ANIMATION_OFFSET() { return 0x1EFB90; }
+ static constexpr auto CDRAW_LOAD_MODEL_OFFSET() { return 0x89960; }
+ static constexpr auto CDRAW_SHADOW_REGISTER_OFFSET() { return 0x8BC60; }
+ static constexpr auto CLOTH_LOAD_CHAIN_OFFSET() { return 0x2CA1D0; }
+ static constexpr auto CLOTH_SET_BODY_LINKS_OFFSET() { return 0x2CA2F0; }
  static std::unique_ptr<Utility::Detour_t> s_DanteTauntHook;
  static std::unique_ptr<Utility::Detour_t> s_VergilTauntHook;
  static std::unique_ptr<Utility::Detour_t> s_NevanShlTravelUpdateHook;
@@ -52,6 +57,10 @@ namespace CrimsonFastcallDetours{
  static std::unique_ptr<Utility::Detour_t> s_TriggerMovesHook;
  static std::unique_ptr<Utility::Detour_t> s_EfcPubOwnerActionHook;
  static std::unique_ptr<Utility::Detour_t> s_PlayAnimationHook;
+ static std::unique_ptr<Utility::Detour_t> s_CDrawLoadModelHook;
+ static std::unique_ptr<Utility::Detour_t> s_CDrawShadowRegisterHook;
+ static std::unique_ptr<Utility::Detour_t> s_ClothLoadChainHook;
+ static std::unique_ptr<Utility::Detour_t> s_ClothSetBodyLinksHook;
  std::random_device randomDevice;
  std::mt19937 rng(randomDevice());
 
@@ -904,6 +913,85 @@ namespace CrimsonFastcallDetours{
      assert(res);
  }
 
+ // CDraw vtbl+0x50, dmc3.exe+89960
+ static char __fastcall CDraw_LoadModel_sub_140089960(uintptr_t cdraw, byte8* model, byte8* tex) {
+     typedef char(__fastcall* CDrawLoadModelTrampoline)(uintptr_t, byte8*, byte8*);
+     uintptr_t trampoline_raw = s_CDrawLoadModelHook->GetTrampoline();
+     CDrawLoadModelTrampoline trampoline = (CDrawLoadModelTrampoline)trampoline_raw;
+
+     const uint32 field10 = *reinterpret_cast<uint32*>(cdraw + 0x10);
+     char result = trampoline(cdraw, model, tex);
+     CrimsonLiveModels::OnLoadModel(cdraw, model, tex, field10, result != 0);
+     return result;
+ }
+
+ // CDrawShadow vtbl+0x8, dmc3.exe+8BC60
+ static char __fastcall CDrawShadow_Register_sub_14008BC60(uintptr_t shadow, uintptr_t internal, byte8* file) {
+     typedef char(__fastcall* CDrawShadowRegisterTrampoline)(uintptr_t, uintptr_t, byte8*);
+     uintptr_t trampoline_raw = s_CDrawShadowRegisterHook->GetTrampoline();
+     CDrawShadowRegisterTrampoline trampoline = (CDrawShadowRegisterTrampoline)trampoline_raw;
+
+     char result = trampoline(shadow, internal, file);
+     CrimsonLiveModels::OnShadowRegister(shadow, internal, file, result != 0);
+     return result;
+ }
+
+ // Cloth chain, dmc3.exe+2CA1D0
+ static uint64 __fastcall ClothLoadChain_sub_1402CA1D0(uintptr_t chain, uintptr_t pool, byte8* file, uint32 index) {
+     typedef uint64(__fastcall* ClothLoadChainTrampoline)(uintptr_t, uintptr_t, byte8*, uint32);
+     uintptr_t trampoline_raw = s_ClothLoadChainHook->GetTrampoline();
+     ClothLoadChainTrampoline trampoline = (ClothLoadChainTrampoline)trampoline_raw;
+
+     uint64 result = trampoline(chain, pool, file, index);
+     CrimsonLiveModels::OnClothLoadChain(chain, pool, file, index);
+     return result;
+ }
+
+ // Cloth body links, dmc3.exe+2CA2F0
+ static uint64 __fastcall ClothSetBodyLinks_sub_1402CA2F0(uintptr_t chain, uintptr_t a2, uintptr_t a3, uintptr_t a4, uint32 a5) {
+     typedef uint64(__fastcall* ClothSetBodyLinksTrampoline)(uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32);
+     uintptr_t trampoline_raw = s_ClothSetBodyLinksHook->GetTrampoline();
+     ClothSetBodyLinksTrampoline trampoline = (ClothSetBodyLinksTrampoline)trampoline_raw;
+
+     uint64 result = trampoline(chain, a2, a3, a4, a5);
+     CrimsonLiveModels::OnClothSetBodyLinks(chain, a2, a3, a4, a5);
+     return result;
+ }
+
+ void LiveModelsDetours() {
+     s_CDrawLoadModelHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + CDRAW_LOAD_MODEL_OFFSET(),
+             (uintptr_t)&CDraw_LoadModel_sub_140089960,
+             NULL, "cdraw_load_model_detour");
+     bool res = s_CDrawLoadModelHook->Toggle();
+     assert(res);
+
+     s_CDrawShadowRegisterHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + CDRAW_SHADOW_REGISTER_OFFSET(),
+             (uintptr_t)&CDrawShadow_Register_sub_14008BC60,
+             NULL, "cdraw_shadow_register_detour");
+     res = s_CDrawShadowRegisterHook->Toggle();
+     assert(res);
+
+     s_ClothLoadChainHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + CLOTH_LOAD_CHAIN_OFFSET(),
+             (uintptr_t)&ClothLoadChain_sub_1402CA1D0,
+             NULL, "cloth_load_chain_detour");
+     res = s_ClothLoadChainHook->Toggle();
+     assert(res);
+
+     s_ClothSetBodyLinksHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + CLOTH_SET_BODY_LINKS_OFFSET(),
+             (uintptr_t)&ClothSetBodyLinks_sub_1402CA2F0,
+             NULL, "cloth_set_body_links_detour");
+     res = s_ClothSetBodyLinksHook->Toggle();
+     assert(res);
+ }
+
  static bool __fastcall UpdateActorLight_sub_1402EE0B0(byte8* light, float delta) {
      typedef bool(__fastcall* UpdateActorLightTrampoline)(byte8*, float);
      uintptr_t trampoline_raw = s_UpdateActorLightHook->GetTrampoline();
@@ -996,6 +1084,7 @@ namespace CrimsonFastcallDetours{
      PlayAnimationDetour();
      UpdateActorLightDetour();
      TitleStepDetour();
+     LiveModelsDetours();
      GamePlatformShutdownDetour();
  }
 }

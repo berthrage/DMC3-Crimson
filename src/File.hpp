@@ -16,7 +16,7 @@ struct FileManager : Container<> {
         operator byte8*();
     };
 
-    byte8* Push(const char* name, bool skipArchive = false);
+    byte8* Push(const char* name, bool skipArchive = false, const char* preferredDirectory = 0, bool* preferredLoaded = 0);
     byte8* Push(byte8* addr, uint64 size);
     Metadata& operator[](uint64 index);
 };

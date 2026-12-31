@@ -114,6 +114,7 @@ static void ApplyClassicExtras(CrimsonConfig& cfg) {
 	cfg.Sound.crimsonModeChangesMusic = false;
 	cfg.CrimsonHudAddons.lockOnStunDisplacement = false;
 	cfg.HudOptions.disableStyleRankHudFadeout = false;
+	cfg.PacRoutes.cutsceneModels = false;
 }
 
 static bool HasClassicExtras(const CrimsonConfig& cfg) {
@@ -128,7 +129,8 @@ static bool HasClassicExtras(const CrimsonConfig& cfg) {
 		|| cfg.Visual.danteAmulet != DANTE_AMULET::OFF
 		|| cfg.Sound.crimsonModeChangesMusic != false
 		|| cfg.CrimsonHudAddons.lockOnStunDisplacement != false
-		|| cfg.HudOptions.disableStyleRankHudFadeout != false) {
+		|| cfg.HudOptions.disableStyleRankHudFadeout != false
+		|| cfg.PacRoutes.cutsceneModels != false) {
 		return false;
 	}
 	for (size_t i = 0; i < std::size(CLASSIC_MUTED_VOLUMES); ++i) {
@@ -158,6 +160,7 @@ static void ApplyCrimsonExtras(CrimsonConfig& cfg, uint8 fluxType) {
 	cfg.Sound.crimsonModeChangesMusic = true;
 	cfg.CrimsonHudAddons.lockOnStunDisplacement = true;
 	cfg.HudOptions.disableStyleRankHudFadeout = true;
+	cfg.PacRoutes.cutsceneModels = true;
 }
 
 static bool HasCrimsonExtras(const CrimsonConfig& cfg, uint8 fluxType) {

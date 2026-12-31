@@ -23,6 +23,7 @@ namespace Paths {
 	const char* visualStylesPreviews = "Crimson\\assets\\visualstylepreviews";
 	const char* cameraPreviews = "Crimson\\assets\\camerapreviews";
 	const char* weaponwheel = "Crimson\\weaponwheel";
+	const char* internalPacs = "Crimson\\pacs";
 	const char* gameMods = "data\\dmc3\\GData.afs";
 }
 

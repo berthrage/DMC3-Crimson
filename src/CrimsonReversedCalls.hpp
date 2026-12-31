@@ -141,6 +141,15 @@ namespace CrimsonReversedCalls {
 	extern void ReleaseTextureHandle_sub_140331420(uintptr_t textureTable, uintptr_t handle);
 
 	extern uintptr_t CDraw_GetInternal_sub_140089DE0(uintptr_t drawAddr);
+	extern void CDraw_FreeBlock_sub_1400897B0(uintptr_t cdraw);
+	// Returns false when the model or texture subfile couldn't be loaded.
+	extern bool CDraw_LoadModel_sub_140089960(uintptr_t cdraw, byte8* modelFile, byte8* textureFile);
+	extern void CDraw_AttachMotion_sub_14008A000(uintptr_t cdraw, byte8* motion, uintptr_t jointPool);
+	extern bool CDrawShadow_Register_sub_14008BC60(uintptr_t shadow, uintptr_t drawInternal, byte8* shadowFile);
+	extern void CDrawShadow_Free_sub_14008BC50(uintptr_t shadow);
+	extern void CDrawInternal_EnableShadow_sub_140305D80(uintptr_t drawInternal);
+	extern void ClothLoadChain_sub_1402CA1D0(uintptr_t chain, uintptr_t jointPool, byte8* clothFile, uint32 index);
+	extern void ClothSetBodyLinks_sub_1402CA2F0(uintptr_t chain, uintptr_t jointPool, uintptr_t linkTable, uintptr_t modelMetadata, uint32 count);
 	extern uint64 CPlSetModelEffectMode_sub_1401FCB10(byte8* actor, uint32 mode, int32 color, float param);
 	extern void ModelEffect_SetOverlayColor_sub_1402F6730(CDrawEffectBlock* block, uint32 rgba, float step);
 	extern void ModelEffect_CommitOverlay_sub_1402F6DA0(CDrawEffectBlock* block);

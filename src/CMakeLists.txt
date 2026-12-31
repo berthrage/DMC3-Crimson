@@ -278,6 +278,13 @@ file(GLOB MAIN_SRC
     CrimsonYamato.hpp
     CrimsonFileHandling.cpp
     CrimsonFileHandling.hpp	
+    CrimsonPacRoutes.cpp
+    CrimsonPacRoutes.hpp
+    CrimsonLiveModels.cpp
+    CrimsonLiveModels.hpp
+    CrimsonLegacyGDataTable.hpp
+    CrimsonLegacyCleanup.cpp
+    CrimsonLegacyCleanup.hpp
     CrimsonFX.cpp
     CrimsonFX.hpp
     CrimsonGameModeCodes.cpp

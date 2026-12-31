@@ -4,6 +4,7 @@ extern g_ReduceInputLatencyPace_ReturnAddr:QWORD
 extern g_ReduceInputLatencyPace_Call:QWORD
 extern g_ReduceInputLatencyRender_Ctx:QWORD
 extern g_ReduceInputLatencyRender_FrameCall:QWORD
+extern g_ReduceInputLatencyRender_TickCall:QWORD
 extern g_ReduceInputLatencyRender_LoopTopAddr:QWORD
 
 .CODE
@@ -18,8 +19,9 @@ ReduceInputLatencyPaceDetour ENDP
 
 ReduceInputLatencyRenderDetour PROC
     mov rcx, qword ptr [g_ReduceInputLatencyRender_Ctx]
-    sub rsp, 20h ; Reserving shadow-space for the call
+    sub rsp, 20h ; Reserving shadow-space for the calls
     call qword ptr [g_ReduceInputLatencyRender_FrameCall]
+    call qword ptr [g_ReduceInputLatencyRender_TickCall]
     add rsp, 20h
 
     jmp qword ptr [g_ReduceInputLatencyRender_LoopTopAddr]

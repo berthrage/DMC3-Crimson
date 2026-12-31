@@ -45,6 +45,8 @@
 
 #include "Core/DebugSwitch.hpp"
 #include "CrimsonFileHandling.hpp"
+#include "CrimsonPacRoutes.hpp"
+#include "CrimsonLegacyCleanup.hpp"
 #include "CrimsonGameModeCodes.hpp"
 #include "CrimsonGameModes.hpp"
 #include "UI/WeaponWheel.hpp"
@@ -170,11 +172,18 @@ uint32 DllMain(HINSTANCE instance, uint32 reason, LPVOID reserved) {
 
         Internal_Init();
 
+        // Old Crimson's loose GData copies block the routes snapshot, clear them first
+        CrimsonLegacyCleanup::Run();
+
+        CrimsonPacRoutes::Init();
+
         if (!File_Init()) {
             Log("File_Init failed.");
 
             return 0;
         }
+
+        CrimsonPacRoutes::InstallProviderHook();
 
         // Load the selected HUD dynamically before HUD_Init
         CrimsonFiles::ApplySelectedHUD(activeCrimsonConfig.HudOptions.selectedHUD);

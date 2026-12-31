@@ -1,5 +1,6 @@
 // #include "../Zip/zip.h"
 #include "../ThirdParty/libzip/zip.h"
+#include <string>
 #include "Memory.hpp"
 #include "CrimsonConfig.hpp"
 
@@ -7,6 +8,9 @@
 #include "File.hpp"
 #include "Internal.hpp"
 #include "Config.hpp"
+#include "CrimsonFileHandling.hpp"
+#include "CrimsonPacRoutes.hpp"
+#include "CrimsonLiveModels.hpp"
 
 #include "Core/Macros.h"
 
@@ -194,12 +198,16 @@ FileManager::Metadata::operator byte8*() {
     return addr;
 }
 
-byte8* FileManager::Push(const char* name, bool skipArchive) {
+byte8* FileManager::Push(const char* name, bool skipArchive, const char* preferredDirectory, bool* preferredLoaded) {
     if constexpr (debug) {
         LogFunction();
 
         Log("name %s", name);
         Log("skipArchive %u", skipArchive);
+    }
+
+    if (preferredLoaded) {
+        *preferredLoaded = false;
     }
 
     if (!dataAddr || (dataSize == 0) || !metadataAddr || (metadataSize == 0) || !name) {
@@ -211,52 +219,111 @@ byte8* FileManager::Push(const char* name, bool skipArchive) {
     uint64 size = 0;
     byte8* dest = 0;
 
-    snprintf(path, sizeof(path), "data\\dmc3\\GData.afs\\%s", name);
+    auto loadFromOpenFile = [&](HANDLE& handle, const char* openPath, bool requirePacSignature) -> bool {
+        size = GetFileSize(handle);
+        if (size == 0) {
+            Log("File is empty. %s", openPath);
 
-    file = OpenFile(path, FileFlags_Read);
-    if (file == reinterpret_cast<HANDLE>(INVALID_HANDLE_VALUE)) {
-        Log("OpenFile failed. %s", path);
+            if (!CloseFile(handle)) {
+                Log("CloseFile failed.");
+            }
 
-        if (skipArchive) {
-            return 0;
+            handle = 0;
+            return false;
         }
 
-        if (!ExtractFile(name)) {
-            Log("ExtractFile failed. %s", name);
+        dest = Next(size);
+        if (!dest) {
+            Log("Next failed. %s", openPath);
 
-            return 0;
+            if (!CloseFile(handle)) {
+                Log("CloseFile failed.");
+            }
+
+            handle = 0;
+            return false;
         }
+
+        if (!LoadFile(handle, size, dest, 0)) {
+            Log("LoadFile failed. %s", openPath);
+
+            if (!CloseFile(handle)) {
+                Log("CloseFile failed.");
+            }
+
+            handle = 0;
+            return false;
+        }
+
+        if (requirePacSignature) {
+            const bool pac = (size >= 3) && dest[0] == 'P' && dest[1] == 'A' && dest[2] == 'C';
+            const bool pnst = (size >= 4) && dest[0] == 'P' && dest[1] == 'N' && dest[2] == 'S' && dest[3] == 'T';
+            if (!pac && !pnst) {
+                Log("Invalid PAC signature. %s", openPath);
+
+                if (!CloseFile(handle)) {
+                    Log("CloseFile failed.");
+                }
+
+                handle = 0;
+                return false;
+            }
+        }
+
+        if (!CloseFile(handle)) {
+            Log("CloseFile failed.");
+        }
+
+        handle = 0;
+        return true;
+    };
+
+    bool loaded = false;
+
+    if (preferredDirectory && preferredDirectory[0]) {
+        const std::string preferredPath = std::string(preferredDirectory) + "\\" + name;
+
+        file = OpenFile(preferredPath.c_str(), FileFlags_Read);
+        if (file == reinterpret_cast<HANDLE>(INVALID_HANDLE_VALUE)) {
+            Log("OpenFile failed. %s", preferredPath.c_str());
+        } else {
+            loaded = loadFromOpenFile(file, preferredPath.c_str(), true);
+            if (loaded && preferredLoaded) {
+                *preferredLoaded = true;
+            }
+        }
+    }
+
+    if (!loaded) {
+        snprintf(path, sizeof(path), "data\\dmc3\\GData.afs\\%s", name);
 
         file = OpenFile(path, FileFlags_Read);
         if (file == reinterpret_cast<HANDLE>(INVALID_HANDLE_VALUE)) {
             Log("OpenFile failed. %s", path);
 
-            return 0;
+            if (skipArchive) {
+                return 0;
+            }
+
+            if (!ExtractFile(name)) {
+                Log("ExtractFile failed. %s", name);
+
+                return 0;
+            }
+
+            file = OpenFile(path, FileFlags_Read);
+            if (file == reinterpret_cast<HANDLE>(INVALID_HANDLE_VALUE)) {
+                Log("OpenFile failed. %s", path);
+
+                return 0;
+            }
         }
+
+        loaded = loadFromOpenFile(file, path, false);
     }
 
-    size = GetFileSize(file);
-    if (size == 0) {
-        if (!CloseFile(file)) {
-            Log("CloseFile failed.");
-        }
-
+    if (!loaded) {
         return 0;
-    }
-
-    dest = Next(size);
-    if (!dest) {
-        return 0;
-    }
-
-    if (!LoadFile(file, size, dest, 0)) {
-        Log("LoadFile failed.");
-
-        return 0;
-    }
-
-    if (!CloseFile(file)) {
-        Log("CloseFile failed.");
     }
 
     auto& metadata = reinterpret_cast<Metadata*>(metadataAddr)[count];
@@ -433,7 +500,20 @@ bool File_Init() {
             Log("%.4u %s", cacheFileIndex, cacheFileHelper.filename);
         }
 
-        auto file = File_staticFiles.Push(cacheFileHelper.filename);
+        const std::string preferredDirectory = CrimsonPacRoutes::GetCachePreloadDirectory(cacheFileHelper.filename);
+        bool preferredLoaded = false;
+        auto file = File_staticFiles.Push(cacheFileHelper.filename, false,
+            preferredDirectory.empty() ? 0 : preferredDirectory.c_str(), &preferredLoaded);
+        if (!preferredDirectory.empty()) {
+            if (preferredLoaded) {
+                const std::string source = preferredDirectory + "\\" + cacheFileHelper.filename;
+                Log("Pac routes: %s cache loaded %s from %s",
+                    CrimsonPacRoutes::GetStatus(CrimsonPacRoutes::CUTSCENE_MODELS).name,
+                    cacheFileHelper.filename, source.c_str());
+            } else {
+                CrimsonPacRoutes::ReportCacheFallback(cacheFileHelper.filename);
+            }
+        }
         if (!file) {
             Log("File_PushFile failed. %s", cacheFileHelper.filename);
 
@@ -444,6 +524,34 @@ bool File_Init() {
 
         fileDataTypeData[cacheFileIndex].typeName = cacheFileHelper.typeName;
     }
+
+    old_for_all(uint16, cacheFileIndex, CACHE_FILE_COUNT) {
+        const char* name = cacheFileHelpers[cacheFileIndex].filename;
+        if (!CrimsonPacRoutes::IsPlayerCacheName(name)) {
+            continue;
+        }
+        const std::string altDirectory = CrimsonPacRoutes::GetLiveCacheAltDirectory(name);
+        if (altDirectory.empty()) {
+            continue;
+        }
+        bool altLoaded = false;
+        auto alt = File_staticFiles.Push(name, false, altDirectory.c_str(), &altLoaded);
+        if (alt && altLoaded) {
+            AdjustPointers(alt);
+            CrimsonLiveModels::RegisterCachePair(cacheFileIndex, File_staticFiles[cacheFileIndex],
+                File_staticFiles[File_staticFiles.count - 1]);
+            const std::string source = altDirectory + "\\" + name;
+            Log("Pac routes: %s live copy loaded %s from %s",
+                CrimsonPacRoutes::GetStatus(CrimsonPacRoutes::CUTSCENE_MODELS).name, name, source.c_str());
+        } else {
+            if (!alt) {
+                Log("Pac routes: live copy push failed for %s, keeping stock", name);
+            }
+            CrimsonPacRoutes::ReportCacheFallback(name);
+        }
+    }
+
+    CrimsonLiveModels::ApplyStartupState(activeCrimsonConfig.PacRoutes.cutsceneModels);
 
     // Enemy File Data
     {
@@ -598,6 +706,9 @@ bool File_Init() {
 
     // New Animation Files
     [&]() {
+        char animationDirectory[128];
+        snprintf(animationDirectory, sizeof(animationDirectory), "%s\\crimson-animations", Paths::internalPacs);
+
         const char* filename = "demo_pl000_00_3.pac";
         
         const char* vergilYamatoFilename = "pl021_00_3.pac";
@@ -621,28 +732,28 @@ bool File_Init() {
         const char* newTauntVergilAnims2Filename = "newTauntVergilAnims2_pl021_00_2.pac";
 		const char* newAirTauntRoseFilename = "newAirTauntRose_pl000_00_4.pac";
 		const char* newVAirTauntFilename = "newVAirTaunt_pl021_00_3.pac";
-        auto& file = demo_pl000_00_3 = File_staticFiles.Push(filename);
-        auto& file2 = vergil_pl021_00_3 = File_staticFiles.Push(vergilYamatoFilename);
-        auto& file3 = newRisingStar_pl021_00_4 = File_staticFiles.Push(newRisingStarYamatoFilename);
-		auto& file4 = newYamatoHighTime_pl021_00_5 = File_staticFiles.Push(newYamatoHighTimeFilename);
-		auto& file5 = newBaseDanteAnims_pl000_00_0 = File_staticFiles.Push(newBaseDanteAnimsFilename);
-		auto& file6 = newBaseVergilAnims_pl021_00_0 = File_staticFiles.Push(newBaseVergilAnimsFilename);
-		auto& file7 = newStyleSwitching01_pl000_00_4 = File_staticFiles.Push(newStyleSwitching01Filename);
-		auto& file8 = newStyleSwitching02_pl000_00_4 = File_staticFiles.Push(newStyleSwitching02Filename);
-		auto& file9 = newJudgementCut_pl021_00_3 = File_staticFiles.Push(newJudgementCutFilename);
-		auto& file10 = newJudgementCutAir_pl021_00_3 = File_staticFiles.Push(newJudgementCutAirFilename);
-		auto& file11 = newJudgementCutAirJF_pl021_00_3 = File_staticFiles.Push(newJudgementCutAirJFFilename);
-		auto& file12 = newDrivePart1_pl000_00_3 = File_staticFiles.Push(newDrivePart1Filename);
-		auto& file13 = newDrivePart2_pl000_00_3 = File_staticFiles.Push(newDrivePart2Filename);
-		auto& file14 = newDrivePart3_pl000_00_3 = File_staticFiles.Push(newDrivePart3Filename);
-		auto& file21 = newDarkslayerAerialCleave_pl000_00_3 = File_staticFiles.Push(newDarkslayerAerialCleaveFilename);
-		auto& file15 = newBackslide_pl000_00_19 = File_staticFiles.Push(newBackslideFilename);
-        auto& file16 = newTauntDanteAnims1_pl000_00_2 = File_staticFiles.Push(newTauntDanteAnims1Filename);
-        auto& file17 = newTauntDanteAnims2_pl000_00_2 = File_staticFiles.Push(newTauntDanteAnims2Filename);
-        auto& file18 = newTauntVergilAnims1_pl021_00_2 = File_staticFiles.Push(newTauntVergilAnims1Filename);
-        auto& file19 = newTauntVergilAnims2_pl021_00_2 = File_staticFiles.Push(newTauntVergilAnims2Filename);
-		auto& file20 = newAirTauntRose_pl000_00_4 = File_staticFiles.Push(newAirTauntRoseFilename);
-		auto& file22 = newVAirTaunt_pl021_00_3 = File_staticFiles.Push(newVAirTauntFilename);
+        auto& file = demo_pl000_00_3 = File_staticFiles.Push(filename, false, animationDirectory);
+        auto& file2 = vergil_pl021_00_3 = File_staticFiles.Push(vergilYamatoFilename, false, animationDirectory);
+        auto& file3 = newRisingStar_pl021_00_4 = File_staticFiles.Push(newRisingStarYamatoFilename, false, animationDirectory);
+		auto& file4 = newYamatoHighTime_pl021_00_5 = File_staticFiles.Push(newYamatoHighTimeFilename, false, animationDirectory);
+		auto& file5 = newBaseDanteAnims_pl000_00_0 = File_staticFiles.Push(newBaseDanteAnimsFilename, false, animationDirectory);
+		auto& file6 = newBaseVergilAnims_pl021_00_0 = File_staticFiles.Push(newBaseVergilAnimsFilename, false, animationDirectory);
+		auto& file7 = newStyleSwitching01_pl000_00_4 = File_staticFiles.Push(newStyleSwitching01Filename, false, animationDirectory);
+		auto& file8 = newStyleSwitching02_pl000_00_4 = File_staticFiles.Push(newStyleSwitching02Filename, false, animationDirectory);
+		auto& file9 = newJudgementCut_pl021_00_3 = File_staticFiles.Push(newJudgementCutFilename, false, animationDirectory);
+		auto& file10 = newJudgementCutAir_pl021_00_3 = File_staticFiles.Push(newJudgementCutAirFilename, false, animationDirectory);
+		auto& file11 = newJudgementCutAirJF_pl021_00_3 = File_staticFiles.Push(newJudgementCutAirJFFilename, false, animationDirectory);
+		auto& file12 = newDrivePart1_pl000_00_3 = File_staticFiles.Push(newDrivePart1Filename, false, animationDirectory);
+		auto& file13 = newDrivePart2_pl000_00_3 = File_staticFiles.Push(newDrivePart2Filename, false, animationDirectory);
+		auto& file14 = newDrivePart3_pl000_00_3 = File_staticFiles.Push(newDrivePart3Filename, false, animationDirectory);
+		auto& file21 = newDarkslayerAerialCleave_pl000_00_3 = File_staticFiles.Push(newDarkslayerAerialCleaveFilename, false, animationDirectory);
+		auto& file15 = newBackslide_pl000_00_19 = File_staticFiles.Push(newBackslideFilename, false, animationDirectory);
+        auto& file16 = newTauntDanteAnims1_pl000_00_2 = File_staticFiles.Push(newTauntDanteAnims1Filename, false, animationDirectory);
+        auto& file17 = newTauntDanteAnims2_pl000_00_2 = File_staticFiles.Push(newTauntDanteAnims2Filename, false, animationDirectory);
+        auto& file18 = newTauntVergilAnims1_pl021_00_2 = File_staticFiles.Push(newTauntVergilAnims1Filename, false, animationDirectory);
+        auto& file19 = newTauntVergilAnims2_pl021_00_2 = File_staticFiles.Push(newTauntVergilAnims2Filename, false, animationDirectory);
+		auto& file20 = newAirTauntRose_pl000_00_4 = File_staticFiles.Push(newAirTauntRoseFilename, false, animationDirectory);
+		auto& file22 = newVAirTaunt_pl021_00_3 = File_staticFiles.Push(newVAirTauntFilename, false, animationDirectory);
 
         // Log load status for every pushed file
         Log("File load: %s — %s", filename,                  file  ? "OK" : "FAILED");

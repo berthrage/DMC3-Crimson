@@ -56,6 +56,7 @@
 #include "CrimsonReviveCollision.hpp"
 #include "CrimsonCollisionDebug.hpp"
 #include "CrimsonFX.hpp"
+#include "CrimsonLiveModels.hpp"
 
 namespace CrimsonDetours {
 
@@ -78,6 +79,7 @@ bool g_JudgementCutVFXHookReady = false;
 		void ReduceInputLatencyPaceDetour();
 		std::uint64_t g_ReduceInputLatencyRender_Ctx;
 		std::uint64_t g_ReduceInputLatencyRender_FrameCall;
+		std::uint64_t g_ReduceInputLatencyRender_TickCall;
 		std::uint64_t g_ReduceInputLatencyRender_LoopTopAddr;
 		void ReduceInputLatencyRenderDetour();
 
@@ -2628,6 +2630,7 @@ void InitDetours() {
 		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x2C5FE2, &ReduceInputLatencyRenderDetour, 5);
 	g_ReduceInputLatencyRender_Ctx = (uintptr_t)appBaseAddr + 0xD6D3D0;
 	g_ReduceInputLatencyRender_FrameCall = (uintptr_t)appBaseAddr + 0x337DF0;
+	g_ReduceInputLatencyRender_TickCall = (uintptr_t)&CrimsonLiveModels::Tick;
 	g_ReduceInputLatencyRender_LoopTopAddr = (uintptr_t)appBaseAddr + 0x2C5EB0;
 
 	paceHook->Toggle(true);

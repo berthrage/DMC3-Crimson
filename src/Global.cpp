@@ -14,6 +14,7 @@
 #include "CrimsonDetours.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonRevive.hpp"
+#include "CrimsonLiveModels.hpp"
 
 namespace DXGI {
 
@@ -77,6 +78,7 @@ void ClearActorData() {
     CrimsonAerialTweaks::OnActorsCleared();
     CrimsonVibration::OnActorsCleared();
     CrimsonRevive::OnActorsCleared();
+    CrimsonLiveModels::OnActorsCleared();
     CrimsonGameplay::OnJdcActorsCleared();
 
     CrimsonFX::StopStyleSwitchText();

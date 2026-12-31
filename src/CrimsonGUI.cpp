@@ -11701,6 +11701,69 @@ const char* Sound_channelNames[CHANNEL::MAX] = {
 };
 
 
+void PacAssetsSection(size_t defaultFontSize) {
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
+	ImGui::Text("PAC ASSETS");
+	ImGui::PopFont();
+
+	UI::SeparatorEx(defaultFontSize * 23.35f);
+
+	ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
+
+	ImGui::Text("");
+
+	const float columnWidth = 0.5f * queuedConfig.globalScale;
+
+	if (ImGui::BeginTable("PacAssetsTable", 2)) {
+		ImGui::TableSetupColumn("b1", 0, columnWidth);
+
+		ImGui::TableNextColumn();
+		GUI_Checkbox2("Stage Fixes", activeCrimsonConfig.PacRoutes.stageFixes, queuedCrimsonConfig.PacRoutes.stageFixes);
+		if (OptionHelpHovered()) {
+			OptionTooltip("Fixes stage 'holes' that are especially visible in the Third Person Camera.\n"
+				"Takes priority over PS2 Textures when both have the same file.\n"
+				"Credits: Vainiuss1");
+		}
+
+		ImGui::TableNextColumn();
+		GUI_Checkbox2("PS2 Textures", activeCrimsonConfig.PacRoutes.ps2Textures, queuedCrimsonConfig.PacRoutes.ps2Textures);
+		if (OptionHelpHovered()) {
+			OptionTooltip("Restores the PS2 versions of stage, enemy and cutscene textures.\n"
+				"Credits: Spritzkrieg, Che, Brekko, Airdragon");
+		}
+
+		ImGui::TableNextColumn();
+		if (GUI_Checkbox2("Cutscene-like In-Game models", activeCrimsonConfig.PacRoutes.cutsceneModels,
+			queuedCrimsonConfig.PacRoutes.cutsceneModels)) {
+			CrimsonVisualStyle::TrackVisualStyle();
+		}
+		if (OptionHelpHovered()) {
+			OptionTooltip("Uses cutscene-like models in gameplay.\n"
+				"Classic preset turns this off.\n"
+				"Player models switch live, enemy models apply after a game restart.\n"
+				"Credits: Airdragon, Garlic Goblin, Che, Vainiuss1");
+		}
+
+		ImGui::TableNextColumn();
+		GUI_Checkbox2("Grammar Alignment Fix", activeCrimsonConfig.PacRoutes.grammarAlignmentFix,
+			queuedCrimsonConfig.PacRoutes.grammarAlignmentFix);
+		if (OptionHelpHovered()) {
+			OptionTooltip("Fixes English subtitle alignment and wording.\n"
+				"Credits: Spritzkrieg");
+		}
+
+		ImGui::TableNextColumn();
+		GUI_Checkbox2("Revamped Menus", activeCrimsonConfig.PacRoutes.revampedMenus, queuedCrimsonConfig.PacRoutes.revampedMenus);
+		if (OptionHelpHovered()) {
+			OptionTooltip("A series of high-resolution revamped menu panels and sprites. Credits: Vainiuss1, Airdragon");
+		}
+
+		ImGui::EndTable();
+	}
+
+	ImGui::PopFont();
+}
+
 void SystemSection(size_t defaultFontSize) {
 
 	float smallerComboMult = 0.7f;
@@ -13209,6 +13272,10 @@ void VisualSection(size_t defaultFontSize) {
 		}
 	}
 
+
+	ImGui::Text("");
+
+	PacAssetsSection(defaultFontSize);
 
     ImGui::PopFont();
     ImGui::PopStyleColor();	

@@ -336,6 +336,38 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x89DE0, uintptr_t, uintptr_t)(drawAddr);
 	}
 
+	void CDraw_FreeBlock_sub_1400897B0(uintptr_t cdraw) {
+		GAME_CALL_SAFE(0x897B0, void, uintptr_t)(cdraw);
+	}
+
+	bool CDraw_LoadModel_sub_140089960(uintptr_t cdraw, byte8* modelFile, byte8* textureFile) {
+		return GAME_CALL_SAFE(0x89960, char, uintptr_t, byte8*, byte8*)(cdraw, modelFile, textureFile) != 0;
+	}
+
+	void CDraw_AttachMotion_sub_14008A000(uintptr_t cdraw, byte8* motion, uintptr_t jointPool) {
+		GAME_CALL_SAFE(0x8A000, void, uintptr_t, byte8*, uintptr_t)(cdraw, motion, jointPool);
+	}
+
+	bool CDrawShadow_Register_sub_14008BC60(uintptr_t shadow, uintptr_t drawInternal, byte8* shadowFile) {
+		return GAME_CALL_SAFE(0x8BC60, char, uintptr_t, uintptr_t, byte8*)(shadow, drawInternal, shadowFile) != 0;
+	}
+
+	void CDrawShadow_Free_sub_14008BC50(uintptr_t shadow) {
+		GAME_CALL_SAFE(0x8BC50, void, uintptr_t)(shadow);
+	}
+
+	void CDrawInternal_EnableShadow_sub_140305D80(uintptr_t drawInternal) {
+		GAME_CALL_SAFE(0x305D80, void, uintptr_t)(drawInternal);
+	}
+
+	void ClothLoadChain_sub_1402CA1D0(uintptr_t chain, uintptr_t jointPool, byte8* clothFile, uint32 index) {
+		GAME_CALL_SAFE(0x2CA1D0, uint64, uintptr_t, uintptr_t, byte8*, uint32)(chain, jointPool, clothFile, index);
+	}
+
+	void ClothSetBodyLinks_sub_1402CA2F0(uintptr_t chain, uintptr_t jointPool, uintptr_t linkTable, uintptr_t modelMetadata, uint32 count) {
+		GAME_CALL_SAFE(0x2CA2F0, uint64, uintptr_t, uintptr_t, uintptr_t, uintptr_t, uint32)(chain, jointPool, linkTable, modelMetadata, count);
+	}
+
 	uint64 CPlSetModelEffectMode_sub_1401FCB10(byte8* actor, uint32 mode, int32 color, float param) {
 		return GAME_CALL_SAFE(0x1FCB10, uint64, byte8*, uint32, int32, float)(actor, mode, color, param);
 	}

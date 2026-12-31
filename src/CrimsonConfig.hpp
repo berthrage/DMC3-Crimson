@@ -325,6 +325,25 @@ struct CrimsonConfig {
 		}
 	} VisualStyle;
 
+	struct PacRoutes {
+		bool stageFixes = true;
+		bool ps2Textures = true;
+		bool cutsceneModels = true;
+		bool grammarAlignmentFix = true;
+		bool revampedMenus = true;
+
+		template <typename Self = PacRoutes>
+		static constexpr auto Metadata() {
+			return std::make_tuple(
+				std::make_pair("stageFixes", &Self::stageFixes),
+				std::make_pair("ps2Textures", &Self::ps2Textures),
+				std::make_pair("cutsceneModels", &Self::cutsceneModels),
+				std::make_pair("grammarAlignmentFix", &Self::grammarAlignmentFix),
+				std::make_pair("revampedMenus", &Self::revampedMenus)
+			);
+		}
+	} PacRoutes;
+
 	struct Camera {
 		float fovMultiplier = 1.2f;
 		float cutsceneFovMultiplier = 1.0f;
@@ -1045,6 +1064,7 @@ struct CrimsonConfig {
             std::make_pair("CrimsonHudAddons", &Self::CrimsonHudAddons),
 			std::make_pair("HudOptions", &Self::HudOptions),
 			std::make_pair("VisualStyle", &Self::VisualStyle),
+			std::make_pair("PacRoutes", &Self::PacRoutes),
             std::make_pair("Camera", &Self::Camera),
             std::make_pair("StyleSwitchFX", &Self::StyleSwitchFX),
 			std::make_pair("Color", &Self::Color),
