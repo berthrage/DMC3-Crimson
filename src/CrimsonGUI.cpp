@@ -14224,12 +14224,11 @@ void VergilGameplayOptions() {
 			TooltipHelper("Fixes the radius on Storm Swords so it can properly hit downed enemies.");
 
 			ImGui::TableNextColumn();
-			GUI_Checkbox2("Vergil Damage Nerf",
+			GUI_Checkbox2("Damage Nerf",
 				activeCrimsonGameplay.Gameplay.Vergil.damageNerf,
 				queuedCrimsonGameplay.Gameplay.Vergil.damageNerf,
 				activeCrimsonGameplayMask.Gameplay.Vergil.damageNerf);
-			TooltipHelper("Vergil deals 20% less damage. Judgement Cut Rework damage is unaffected.\n"
-				"Always on in Crimson Mode, always off in Vanilla and Style Switcher.");
+			TooltipHelper("Vergil deals 20 percent less damage. Judgement Cut Rework damage and Stun/Displacement values\n are unaffected.\n");
 
 			ImGui::EndTable();
 		}
