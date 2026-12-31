@@ -76,7 +76,7 @@ constexpr Tuning kDefaultDanteTornado = {
 };
 constexpr Tuning kDefaultVergilRisingSun = {
 	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
-	0.0f, 1.0f, 0.0f, 1.74000001f, -1.0f, 1.0f,
+	0.0f, 1.0f, 0.0f, 2.1f, -1.0f, 1.0f,
 	0.0f, 58.0f, 16.0f,
 };
 constexpr Tuning kDefaultVergilLunarPhase = {
