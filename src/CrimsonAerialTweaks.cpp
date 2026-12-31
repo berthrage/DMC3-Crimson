@@ -28,6 +28,11 @@ constexpr float kScaleMin = 0.0f;
 constexpr float kScaleMax = 10.0f;
 constexpr float kInertiaMin = -100.0f;
 constexpr float kInertiaMax = 100.0f;
+
+constexpr float MaxPopUpInertia(AerialMove move) {
+	return move == AerialMove::DanteTornado ? 0.0f : kInertiaMax;
+}
+
 constexpr float kDecayMin = 0.0f;
 constexpr float kDecayMax = 100.0f;
 constexpr float kFrameMin = -1.0f;
@@ -72,12 +77,11 @@ constexpr Tuning kDefaultDanteRisingDragon = {
 constexpr Tuning kDefaultDanteTornado = {
 	-1.79999995f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
 	0.0f, 1.0f, 0.0f, 1.33000004f, -1.0f, 3.03999996f,
-	1.79999995f,
 };
 constexpr Tuning kDefaultVergilRisingSun = {
 	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
 	0.0f, 1.0f, 0.0f, 2.1f, -1.0f, 1.0f,
-	0.0f, 58.0f, 16.0f,
+	58.0f, 16.0f,
 };
 constexpr Tuning kDefaultVergilLunarPhase = {
 	0.0f, 1.0f, 1.0f, kDefaultRampStartFrame, 1.0f, kDefaultFallStartFrame,
@@ -130,6 +134,18 @@ constexpr bool LaunchRiseScenarioPasses() {
 	return true;
 }
 static_assert(LaunchRiseScenarioPasses(), "Aerial launch rise defaults and slider changes");
+
+constexpr float ComputeTornadoEntryPull(float verticalPull, float downwardInertia) {
+	// Tornado only adds downward inertia, so positive inherited pull is dropped first.
+	return (verticalPull > 0.0f ? 0.0f : verticalPull) + downwardInertia;
+}
+
+static_assert(ComputeTornadoEntryPull(4.0f, kDefaultDanteTornado.popUpInertia) ==
+	kDefaultDanteTornado.popUpInertia);
+static_assert(ComputeTornadoEntryPull(0.0f, kDefaultDanteTornado.popUpInertia) ==
+	ComputeTornadoEntryPull(4.0f, kDefaultDanteTornado.popUpInertia));
+static_assert(ComputeTornadoEntryPull(-4.0f, kDefaultDanteTornado.popUpInertia) ==
+	-4.0f + kDefaultDanteTornado.popUpInertia);
 
 constexpr uint8 kCancelPolicySlots[] = {
 	NEXT_ACTION_REQUEST_POLICY::MELEE_ATTACK,
@@ -356,7 +372,6 @@ struct ActiveRuntime {
 	float executionAge = 0.0f;
 	uint32 executionSerial = 0;
 	float entryHorizontalPull = 0.0f;
-	bool entryRising = false;
 	bool popUpApplied = false;
 	bool nativeHorizontalApplied = false;
 	bool carryHInit = false;
@@ -417,7 +432,6 @@ struct ActorState {
 	uint8 pendingMove = kMoveCount;
 	uint8 pendingAction = 0;
 	float pendingEntryHorizontalPull = 0.0f;
-	bool pendingEntryRising = false;
 	bool pendingRecorded = false;
 	AerialMove stingerInProgress = AerialMove::Count;
 	BufferedRepeatInput bufferedRepeat;
@@ -1002,7 +1016,6 @@ void ResetRepeatHistory(ActorState& state) {
 	state.pendingMove = kMoveCount;
 	state.pendingAction = 0;
 	state.pendingEntryHorizontalPull = 0.0f;
-	state.pendingEntryRising = false;
 	state.pendingRecorded = false;
 	state.freshRepeat = FreshRepeatInput{};
 	state.retryRepeat = RetryRepeatInput{};
@@ -1035,11 +1048,9 @@ bool TryConfirmPendingExactMove(PlayerActorData& actorData, ActorState& state, A
 		return false;
 	}
 	const float entryHorizontalPull = state.pendingEntryHorizontalPull;
-	const bool entryRising = state.pendingEntryRising;
 	state.pendingMove = kMoveCount;
 	state.pendingAction = 0;
 	state.pendingEntryHorizontalPull = 0.0f;
-	state.pendingEntryRising = false;
 	state.pendingRecorded = false;
 	if (!(actorData.state & STATE::IN_AIR)) {
 		return false;
@@ -1053,7 +1064,6 @@ bool TryConfirmPendingExactMove(PlayerActorData& actorData, ActorState& state, A
 	}
 	state.active.executionSerial = state.nextExecutionSerial;
 	state.active.entryHorizontalPull = entryHorizontalPull;
-	state.active.entryRising = entryRising;
 	auto& repeat = state.repeat[moveIndex];
 	repeat.recovery.Record(state.elapsed);
 	IncrementSaturating(repeat.ordinal);
@@ -1230,11 +1240,13 @@ bool PrepareNativeGravity(PlayerActorData& actorData, ActorState& state, NativeG
 
 	if (!runtime.popUpApplied) {
 		runtime.popUpApplied = true;
-		// Tornado out of a rising jump/jump cancel pops up, otherwise it arcs down
-		const float popUp = (runtime.move == AerialMove::DanteTornado && runtime.entryRising)
-			? tuning.risingPopUpInertia : tuning.popUpInertia;
-		if (!exactMove && popUp != 0.0f) {
-			const float next = actorData.verticalPull + popUp;
+		if (runtime.move == AerialMove::DanteTornado) {
+			const float next = ComputeTornadoEntryPull(actorData.verticalPull, tuning.popUpInertia);
+			if (std::isfinite(next)) {
+				actorData.verticalPull = next;
+			}
+		} else if (!exactMove && tuning.popUpInertia != 0.0f) {
+			const float next = actorData.verticalPull + tuning.popUpInertia;
 			if (std::isfinite(next)) {
 				actorData.verticalPull = next;
 			}
@@ -1445,8 +1457,7 @@ void ClampTuning(AerialMove move) {
 	}
 	auto& tuning = g_tuning[index];
 	const auto& defaults = kDefaults[index];
-	tuning.popUpInertia = ClampFinite(tuning.popUpInertia, kInertiaMin, kInertiaMax, defaults.popUpInertia);
-	tuning.risingPopUpInertia = ClampFinite(tuning.risingPopUpInertia, kInertiaMin, kInertiaMax, defaults.risingPopUpInertia);
+	tuning.popUpInertia = ClampFinite(tuning.popUpInertia, kInertiaMin, MaxPopUpInertia(move), defaults.popUpInertia);
 	tuning.floatMultiplier = ClampFinite(tuning.floatMultiplier, kScaleMin, kScaleMax, defaults.floatMultiplier);
 	tuning.floatMultiplierEnd = ClampFinite(tuning.floatMultiplierEnd, kScaleMin, kScaleMax, defaults.floatMultiplierEnd);
 	tuning.floatRampStartFrame = ClampFinite(tuning.floatRampStartFrame, kFrameMin, kFrameMax, defaults.floatRampStartFrame);
@@ -1484,7 +1495,6 @@ bool MarkPending(PlayerActorData& actorData, AerialMove move, uint8 targetAction
 	state->pendingMove = moveIndex;
 	state->pendingAction = targetAction;
 	state->pendingEntryHorizontalPull = actorData.horizontalPull;
-	state->pendingEntryRising = actorData.verticalPull > 0.0f;
 	if (remapConfirmed) {
 		// Stinger is a ground move fired in air, the controller confirm isn't reliable for it so we count it on remap
 		IncrementSaturating(state->repeat[moveIndex].ordinal);
@@ -1528,18 +1538,15 @@ void PrepareMovesController(byte8* actorBaseAddr) {
 		state->pendingMove = kMoveCount;
 		state->pendingAction = 0;
 		state->pendingEntryHorizontalPull = 0.0f;
-		state->pendingEntryRising = false;
 		state->pendingRecorded = false;
 		return;
 	}
 	const uint8 moveIndex = state->pendingMove;
 	const float entryHorizontalPull = state->pendingEntryHorizontalPull;
-	const bool entryRising = state->pendingEntryRising;
 	const bool alreadyRecorded = state->pendingRecorded;
 	state->pendingMove = kMoveCount;
 	state->pendingAction = 0;
 	state->pendingEntryHorizontalPull = 0.0f;
-	state->pendingEntryRising = false;
 	state->pendingRecorded = false;
 
 	state->active = ActiveRuntime{};
@@ -1551,7 +1558,6 @@ void PrepareMovesController(byte8* actorBaseAddr) {
 	}
 	state->active.executionSerial = state->nextExecutionSerial;
 	state->active.entryHorizontalPull = entryHorizontalPull;
-	state->active.entryRising = entryRising;
 	if (!alreadyRecorded) {
 		auto& repeat = state->repeat[moveIndex];
 		repeat.recovery.Record(state->elapsed);
@@ -1648,12 +1654,10 @@ void Update(byte8* actorBaseAddr) {
 					enemy->position.y += dy * s_tornadoCarryStrength;
 					enemy->verticalPull = 0.0f;
 					bool drop = false;
-					if (!state->active.entryRising) {
-						float floorY = 0.0f;
-						if (QueryFloorY(enemy->position, floorY) && enemy->position.y <= floorY) {
-							enemy->position.y = floorY;
-							drop = true;
-						}
+					float floorY = 0.0f;
+					if (QueryFloorY(enemy->position, floorY) && enemy->position.y <= floorY) {
+						enemy->position.y = floorY;
+						drop = true;
 					}
 					if (!drop) {
 						state->tornadoCarried[kept++] = addr;
@@ -1726,11 +1730,9 @@ void OnTornadoHit(PlayerActorData& attacker, uintptr_t cDamageCalcAddr) {
 	if (!enemy) {
 		return;
 	}
-	if (!state->active.entryRising) {
-		float floorY = 0.0f;
-		if (!QueryFloorY(enemy->position, floorY) || enemy->position.y <= floorY + 20.0f) {
-			return;
-		}
+	float floorY = 0.0f;
+	if (!QueryFloorY(enemy->position, floorY) || enemy->position.y <= floorY + 20.0f) {
+		return;
 	}
 	for (uint8 i = 0; i < state->tornadoCarriedCount; ++i) {
 		if (state->tornadoCarried[i] == enemyAddr) {
@@ -2453,18 +2455,6 @@ uint8 GetAirTimeRepeatOrdinal(AerialMove move) {
 	return maxOrdinal;
 }
 
-bool GetMainDanteTornadoEntryRising() {
-	for (uint8 playerIndex = 0; playerIndex < PLAYER_COUNT; ++playerIndex) {
-		for (uint8 characterIndex = 0; characterIndex < CHARACTER_COUNT; ++characterIndex) {
-			const auto& state = s_states[playerIndex][characterIndex][ENTITY::MAIN];
-			if (state.owner && state.owner->character == CHARACTER::DANTE) {
-				return state.active.entryRising;
-			}
-		}
-	}
-	return false;
-}
-
 uint8 GetMainDanteTornadoCarriedCount() {
 	for (uint8 playerIndex = 0; playerIndex < PLAYER_COUNT; ++playerIndex) {
 		for (uint8 characterIndex = 0; characterIndex < CHARACTER_COUNT; ++characterIndex) {
@@ -2533,15 +2523,13 @@ void DrawMoveSection(AerialMove move, const char* name) {
 	ImGui::PushItemWidth(220);
 	const char* popUpLabel = IsExactEntryMove(move) ? "First launch rise (pop-up)"
 		: move == AerialMove::VergilRisingSun ? "Launch rise (pop-up)"
-		: move == AerialMove::DanteTornado ? "Pop-up inertia (falling/neutral air)" : "Pop-up inertia";
-	ImGui::DragFloat(popUpLabel, &tuning.popUpInertia, 0.05f, kInertiaMin, kInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+		: move == AerialMove::DanteTornado ? "Downward inertia" : "Pop-up inertia";
+	ImGui::DragFloat(popUpLabel, &tuning.popUpInertia, 0.05f, kInertiaMin, MaxPopUpInertia(move), "%.3f", ImGuiSliderFlags_AlwaysClamp);
 	if (move == AerialMove::VergilRisingSun) {
 		ImGui::SliderFloat("Rise Height (first use)", &tuning.riseHeightPercent, 0.0f, kRiseHeightMaxPercent, "%.0f%%", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::SliderFloat("Repeat Rise Drop", &tuning.repeatRiseDropPercent, 0.0f, kRiseHeightMaxPercent, "%.0f pp", ImGuiSliderFlags_AlwaysClamp);
 	}
 	if (move == AerialMove::DanteTornado) {
-		ImGui::DragFloat("Pop-up inertia (rising jump)", &tuning.risingPopUpInertia, 0.05f, kInertiaMin, kInertiaMax, "%.3f", ImGuiSliderFlags_AlwaysClamp);
-		ImGui::TextDisabled("Last entry: %s", GetMainDanteTornadoEntryRising() ? "rising" : "falling");
 		ImGui::Checkbox("Carry enemies", &s_tornadoCarryEnabled);
 		ImGui::DragFloat("Carry strength", &s_tornadoCarryStrength, 0.05f, 0.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 		ImGui::TextDisabled("Carried enemies: %u", static_cast<unsigned>(GetMainDanteTornadoCarriedCount()));
@@ -2587,9 +2575,6 @@ void DrawMoveSection(AerialMove move, const char* name) {
 			FormatFloatLiteral(tuning.repeatFallMultiplier),
 		};
 		std::string extraValues;
-		if (move == AerialMove::DanteTornado || move == AerialMove::VergilRisingSun) {
-			extraValues = "\t" + FormatFloatLiteral(tuning.risingPopUpInertia) + ",\n";
-		}
 		if (move == AerialMove::VergilRisingSun) {
 			extraValues += "\t" + FormatFloatLiteral(tuning.riseHeightPercent) + ",\n";
 			extraValues += "\t" + FormatFloatLiteral(tuning.repeatRiseDropPercent) + ",\n";
