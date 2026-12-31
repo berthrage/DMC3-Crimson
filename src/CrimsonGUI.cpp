@@ -60,6 +60,7 @@
 #include <array>
 #include <format>
 #include <memory>
+#include <tuple>
 
 #include <shellapi.h>
 
@@ -268,7 +269,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 			// BETA Notice 
 			const char *text = "BETA";
-			ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize * 0.8f]);
+			ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize * 0.8f]);
 			ImVec2 textSize = ImGui::CalcTextSize(text);
 			float padding = scaledFontSize * 0.2f;
 			ImVec2 buttonSize = { textSize.x + padding, textSize.y + padding};
@@ -387,7 +388,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 			const float versionButtonFontSize = size_t(g_UIContext.DefaultFontSize * 1.45f);
 
-			ImGui::PushFont(g_ImGuiFont_RussoOne[versionButtonFontSize * 0.8f]);
+			ImGui::PushFont(g_ImGuiFont_Benguiat[versionButtonFontSize * 0.8f]);
 
 			const float versionButtonWidth = ImGui::CalcTextSize(versionStr).x + style.FramePadding.x * 2.0f;
 
@@ -409,7 +410,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 													style.FramePadding.y + scaledFontSize * 0.5f - scaledFontSize * 0.65f });
 
 			ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.5f * scaleFactorY);
-			ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize * 1.0f]);
+			ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize * 1.0f]);
 
 			if (InfoButton(versionStr)) {
 				// Todo: Redirect to patch notes
@@ -454,7 +455,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 				SwapColorEndianness(0x000000FF)
 			);
 
-			ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize * 0.9f]);
+			ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize * 0.9f]);
 
 			contentMinHeightOffsetFromTop = 2.0f * tabBtnSize.y + tabBtnSize.y;
 
@@ -534,7 +535,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 					}
 
 					ImGui::SameLine(0.0f, tabButtonsGap);
-					ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize * 0.83f]);
+					ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize * 0.83f]);
 					if (TabButton("CHARACTER CHEATS", g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::CharacterCheats, true, false, subTabBtnSize)) {
 						g_UIContext.SelectedCheatsAndDebugSubTab = UIContext::CheatsAndDebugSubTabs::CharacterCheats;
 					}
@@ -557,7 +558,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 #ifndef NDEBUG
 					ImGui::SameLine(0.0f, tabButtonsGap);
-					ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize * 0.83f]);
+					ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize * 0.83f]);
 					if (TabButton("MEMLIMIT INCREASE", g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::MemlimitIncrease, true, false, subTabBtnSize)) {
 						g_UIContext.SelectedCheatsAndDebugSubTab = UIContext::CheatsAndDebugSubTabs::MemlimitIncrease;
 					}
@@ -576,7 +577,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 			ImGui::PopFont();
 
-			ImGui::PushFont(g_ImGuiFont_RussoOne[size_t(g_UIContext.DefaultFontSize * 1.15f)]);
+			ImGui::PushFont(g_ImGuiFont_Benguiat[size_t(g_UIContext.DefaultFontSize * 1.15f)]);
 
 			// Draw main tabs
 			{
@@ -630,28 +631,28 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 				switch (g_UIContext.SelectedTab) {
 				case UIContext::MainTabs::GameMode:
 				{
-					window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+					window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 						SwapColorEndianness(0xFFFFFF10), "Game Mode");
 				}
 				break;
 
 				case UIContext::MainTabs::Player:
 				{
-					window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+					window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 						SwapColorEndianness(0xFFFFFF10), "Player");
 				}
 				break;
 
 				case UIContext::MainTabs::Quickplay:
 				{
-					window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+					window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 						SwapColorEndianness(0xFFFFFF10), "Quickplay");
 				}
 				break;
 
 				case UIContext::MainTabs::MusicSwitcher:
 				{
-					window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+					window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 						SwapColorEndianness(0xFFFFFF10), "Music Switcher");
 				}
 				break;
@@ -662,31 +663,31 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 					pos += ImVec2{ 0.0f, subTabBtnSize.y };
 
 					if (g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::Gameplay) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Gameplay");
 					}
 					else if (g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::Camera) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Camera");
 					}
 					else if (g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::Hotkeys) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Hotkeys");
 					}
 					else if (g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::Interface) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Interface");
 					}
 					else if (g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::Sound) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Sound");
 					}
 					else if (g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::Visual) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Visual");
 					}
 					else if (g_UIContext.SelectedOptionsSubTab == UIContext::OptionsSubTabs::System) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "System");
 					}
 
@@ -701,28 +702,28 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 
 
 					if (g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::CommonCheats) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Common Cheats");
 					}
 					else if (g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::CharacterCheats) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Character Cheats");
 					}
 					else if (g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::Teleporter) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Teleporter");
 					}
 					else if (g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::EnemySpawner) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Enemy Spawner");
 					}
 					else if (g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::FMODJukebox) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "FMOD Jukebox");
 					}
 #ifndef NDEBUG
 					else if (g_UIContext.SelectedCheatsAndDebugSubTab == UIContext::CheatsAndDebugSubTabs::MemlimitIncrease) {
-						window->DrawList->AddText(g_ImGuiFont_RussoOne256, scaledFontSize * 9.6f, pos,
+						window->DrawList->AddText(g_ImGuiFont_Benguiat256, scaledFontSize * 9.6f, pos,
 							SwapColorEndianness(0xFFFFFF10), "Memlimit Increase");
 					}
 #endif
@@ -756,7 +757,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 				auto cursorPosBackup = ImGui::GetCursorScreenPos();
 
 				ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
-				ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize]);
+				ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize]);
 
 				ImGui::SetCursorScreenPos(pos + ImVec2{ 0.0f, scaledFontSize * 0.5f - footerInfoBtnSize.y * 0.5f });
 				if (InfoButton(PATREON_BUTTON_TEXT, footerInfoBtnSize)) {
@@ -796,7 +797,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 				auto cursorPosBackup = ImGui::GetCursorScreenPos();
 
 				ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
-				ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize]);
+				ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize]);
 
 				ImGui::SetCursorScreenPos(pos + ImVec2{ creditTextWidth, scaledFontSize * 0.5f - footerInfoBtnSize.y * 0.5f });
 				if (InfoButton(ABOUT_BUTTON_TEXT, footerInfoBtnSize)) {
@@ -828,7 +829,7 @@ void DrawCrimson(IDXGISwapChain* pSwapChain, const char* title, bool* pIsOpened)
 				auto cursorPosBackup = ImGui::GetCursorScreenPos();
 
 				ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
-				ImGui::PushFont(g_ImGuiFont_RussoOne[g_UIContext.DefaultFontSize]);
+				ImGui::PushFont(g_ImGuiFont_Benguiat[g_UIContext.DefaultFontSize]);
 
 				ImGui::SetCursorScreenPos(pos + ImVec2{ creditTextWidth, scaledFontSize * 0.5f - footerInfoBtnSize.y * 0.5f });
 				if (InfoButton(DDMK_BUTTON_TEXT, footerInfoBtnSize)) {
@@ -2971,7 +2972,7 @@ void BackgroundPlayerText(uint8 playerIndex) {
 							wndRect.Min.y + (2.8f * tabBtnSize.y)/*Header Space*/ + scaledFontSize * 1.3f };
 
 
-	window->DrawList->AddText(UI::g_ImGuiFont_RussoOne256, scaledFontSize * 4.6f, pos,
+	window->DrawList->AddText(UI::g_ImGuiFont_Benguiat256, scaledFontSize * 4.6f, pos,
 		UI::SwapColorEndianness(0xFFFFFF10), playerBackgroundText.c_str());
 }
 
@@ -2984,7 +2985,7 @@ void BackgroundSPMPText(const char* SPMPText) {
 							wndRect.Min.y + (6.9f * tabBtnSize.y)/*Header Space*/ + scaledFontSize * 1.3f };
 
 
-	window->DrawList->AddText(UI::g_ImGuiFont_RussoOne256, scaledFontSize * 4.6f, pos,
+	window->DrawList->AddText(UI::g_ImGuiFont_Benguiat256, scaledFontSize * 4.6f, pos,
 		UI::SwapColorEndianness(0xFFFFFF10), SPMPText);
 
 }
@@ -3488,15 +3489,17 @@ void Actor_CharacterTab(uint8 playerIndex, uint8 characterIndex, uint8 entityInd
 					const bool disableCloneCombo = danteNeedsAdv || vergilNeedsMirage;
 
 					GUI_PushDisable(disableCloneCombo);
-					if (UI::Combo("Doppelganger", ddmkCharacter2PNames, queuedCharacterDataClone.character)) {
+					const bool cloneChanged = UI::Combo("Doppelganger", ddmkCharacter2PNames, queuedCharacterDataClone.character);
+					OptionHelpRecordHover("Doppelganger");
+					if (cloneChanged) {
 						ApplyDefaultCharacterData(queuedCharacterDataClone, queuedCharacterDataClone.character);
 
 						Actor_UpdateIndices();
 					}
 					GUI_PopDisable(disableCloneCombo);
 
-					if (disableCloneCombo && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-						ImGui::SetTooltip(danteNeedsAdv
+					if (disableCloneCombo && OptionHelpHovered()) {
+						OptionTooltip("%s", danteNeedsAdv
 							? "Disabled because Adv. Doppelganger is off. Vanilla's Doppelganger is always a copy of Dante, "
 							  "with his weapons and costume.\nTurn on Adv. Doppelganger in Gameplay Options to configure it."
 							: "Disabled because Mirage Trigger is off.\nTurn on Mirage Trigger in Gameplay Options to configure "
@@ -3683,10 +3686,11 @@ void Actor_PlayerTab(uint8 playerIndex,uint8 profileIndex, size_t defaultFontSiz
 
 	ImGui::PushItemWidth(itemWidth * 1.2f);
 	UI::ComboMapValue("Hotswap Type", hotswapTypeNames, hotswapTypes, hotswapPlayerData.hotswapType);
+	OptionHelpRecordHover("Hotswap Type");
 	ImGui::PopItemWidth();
 
-	if (ImGui::IsItemHovered()) {
-		ImGui::SetTooltip("Double Tap D-pad Up (or the Doppel Switch Button, if enabled in Button Configuration) to hotswap.");
+	if (OptionHelpHovered()) {
+		OptionTooltip("Double Tap D-pad Up (or the Doppel Switch Button, if enabled in Button Configuration) to hotswap.");
 	}
 
 	if (hotswapPlayerData.hotswapType == HOTSWAPTYPE::CHARACTER) {
@@ -3735,7 +3739,7 @@ void Actor_PlayerTab(uint8 playerIndex,uint8 profileIndex, size_t defaultFontSiz
 
 	// 	GUI_Checkbox2("Remove Busy Flag", activePlayerData.removeBusyFlag, queuedPlayerData.removeBusyFlag);
 	// 	ImGui::SameLine();
-	// 	TooltipHelper("(?)", "Removes the actor's busy flag which allows you to do insane combos or just look stupid.");
+	// 	TooltipHelper("Removes the actor's busy flag which allows you to do insane combos or just look stupid.");
 	// 	ImGui::Text("");
 	// 
 	// 
@@ -4125,7 +4129,7 @@ void CharacterSection(size_t defaultFontSize) {
 
 	bool actorCondition = (!queuedConfig.Actor.enable);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	GUI_PushDisable(activeCrimsonGameplay.GameMode.preset < GAMEMODEPRESETS::CUSTOM);
 	GUI_Checkbox("CRIMSON CHARACTER SYSTEM (CCS)      ", queuedConfig.Actor.enable);
 	GUI_PopDisable(activeCrimsonGameplay.GameMode.preset < GAMEMODEPRESETS::CUSTOM);
@@ -4156,7 +4160,7 @@ void CharacterSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 			const char* SPMPText = (queuedConfig.Actor.playerCount == 1) ? SPMPText = "SINGLE PLAYER" : SPMPText = "MULTIPLAYER";
 			ImGui::Text(SPMPText);
 			ImGui::PopFont();
@@ -4181,8 +4185,7 @@ void CharacterSection(size_t defaultFontSize) {
 			if (GUI_Button("BUTTON CONFIGURATION")) {
 				g_showControllerRemap = true;
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Open the controller button remapping window to customize button bindings for each player and character.");
+			TooltipHelper("Open the controller button remapping window to customize button bindings for each player and character.");
 			GUI_PushDisable(actorCondition);
 
 			ImGui::TableNextColumn();
@@ -4191,10 +4194,10 @@ void CharacterSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth);
 			UI::Combo2("DMC3 Costume Game Progression", costumeRespectsProgressionNames, activeConfig.costumeRespectsProgression,
 				queuedConfig.costumeRespectsProgression);
+			OptionHelpRecordHover("DMC3 Costume Game Progression");
 			ImGui::PopItemWidth();
 
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes DMC3 Costume update as the game progresses, as in the Vanilla game.\n"
+			TooltipHelper("Makes DMC3 Costume update as the game progresses, as in the Vanilla game.\n"
 				"\n"
 				"'Crimson' updates Vergil's Costume at Mission 1.");
 
@@ -4213,7 +4216,7 @@ void CharacterSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("PLAYER NAMES / COLORS");
 
 			// Static persistent buffers for player names - survive across frames for proper ImGui text editing
@@ -4272,9 +4275,9 @@ void CharacterSection(size_t defaultFontSize) {
 			GUI_PushDisable(queuedConfig.Actor.playerCount <= 1);
 			GUI_Checkbox2("PVP Fixes", activeConfig.enablePVPFixes, queuedConfig.enablePVPFixes);
 			ImGui::SameLine();
-			TooltipHelper("(?) WARNING", "Allows you to set up PVP Multiplayer.\n"
+			WarningTooltip("Allows you to set up PVP Multiplayer.\n"
 				"Lock On in PVP requires an enemy spawned in order to work properly.\n"
-				"WARNING: This option WILL break actual enemies (they will freeze). Use with caution.", 2048.0f, true);
+				"WARNING: This option WILL break actual enemies (they will freeze). Use with caution.", 2048.0f);
 			GUI_PopDisable(queuedConfig.Actor.playerCount <= 1);
 
 			ImGui::EndTable();
@@ -4350,7 +4353,7 @@ void ArcadeSection(size_t defaultFontSize) {
 		UI::Combo2("", missionNames, activeConfig.Arcade.mission, queuedConfig.Arcade.mission, ImGuiComboFlags_HeightLargest);
 
 		ImGui::SameLine();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 		ImGui::Text("MISSION");
 		ImGui::PopFont();
 
@@ -4362,7 +4365,7 @@ void ArcadeSection(size_t defaultFontSize) {
 			UI::ComboMap2("", modeNames, modes, Arcade_modeIndex, activeConfig.Arcade.mode, queuedConfig.Arcade.mode);
 
 			ImGui::SameLine();
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 			ImGui::Text("DIFFICULTY");
 			ImGui::PopFont();
 
@@ -5458,7 +5461,7 @@ void BossRushSection(size_t defaultFontSize) {
 	const float rowWidth2 = 40.0f * queuedConfig.globalScale;
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 	GUI_Checkbox2("BOSS RUSH", activeConfig.BossRush.enable, queuedConfig.BossRush.enable);
 
@@ -5580,8 +5583,9 @@ void CameraSection(size_t defaultFontSize) {
 				queuedCrimsonConfig.Camera.cutsceneFovMultiplier, defaultCrimsonConfig.Camera.cutsceneFovMultiplier, 0.1f, "%g",
 				ImGuiInputTextFlags_EnterReturnsTrue);
 			ImGui::EndGroup();
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("FOV multiplier for the scripted camera used by cutscenes.\n"
+			OptionHelpRecordHover("Cutscene FOV Multiplier");
+			if (OptionHelpHovered()) {
+				OptionTooltip("FOV multiplier for the scripted camera used by cutscenes.\n"
 					"(Default: 1)");
 			}
 			ImGui::PopItemWidth();
@@ -5598,8 +5602,9 @@ void CameraSection(size_t defaultFontSize) {
 			GUI_PushDisable(activeCrimsonConfig.Camera.panoramicCam);
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			UI::Combo2("Distance", cameraDistanceNames, activeCrimsonConfig.Camera.distance, queuedCrimsonConfig.Camera.distance);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Camera Distance relative to the player outside Lock-On.\n"
+			OptionHelpRecordHover("Distance");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Camera Distance relative to the player outside Lock-On.\n"
 					"\n"
 					"Dynamic Option adjusts based on whether player is airborne.");
 			}
@@ -5610,8 +5615,9 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			UI::Combo2(
 				"LockOn Distance", cameraLockOnDistanceNames, activeCrimsonConfig.Camera.lockOnDistance, queuedCrimsonConfig.Camera.lockOnDistance);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Camera Distance relative to the player in Lock-On.\n"
+			OptionHelpRecordHover("LockOn Distance");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Camera Distance relative to the player in Lock-On.\n"
 					"\n"
 					"Dynamic Option adjusts based on whether player is airborne.");
 			}
@@ -5659,8 +5665,9 @@ void CameraSection(size_t defaultFontSize) {
 
 		GUI_Title("CONTROLLER CAMERA");
 		ImGui::TextDisabled("Player 1");
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("Players 2-4 set theirs in Button Configuration.");
+		OptionHelpRecordHover("Player 1");
+		if (OptionHelpHovered()) {
+			OptionTooltip("Players 2-4 set theirs in Button Configuration.");
 		}
 
 		if (ImGui::BeginTable("ControllerCameraTable", 3)) {
@@ -5671,8 +5678,9 @@ void CameraSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * smallerComboMult);
 			UI::Combo2<uint8>("Orbit Mode", cameraOrbitModeNames, activeCrimsonConfig.Camera.orbitMode, queuedCrimsonConfig.Camera.orbitMode);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Right stick camera in Third Person Camera sections.\n"
+			OptionHelpRecordHover("Orbit Mode");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Right stick camera in Third Person Camera sections.\n"
 					"Locked Off: the right stick turns the camera and up/down snaps the tilt.\n"
 					"Full Orbit: the right stick turns and tilts the camera freely, like the mouse.\n"
 					"Off (Vanilla): uses the game's right-stick camera.");
@@ -5683,8 +5691,8 @@ void CameraSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			GUI_Slider2<uint8>("Sensitivity##Pad", activeCrimsonConfig.Camera.sensitivityLevel, queuedCrimsonConfig.Camera.sensitivityLevel, 0, 10);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("0 is vanilla, 5 is the default.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("0 is vanilla, 5 is the default.");
 			}
 			ImGui::PopItemWidth();
 
@@ -5701,8 +5709,8 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			GUI_Slider2Float("Acceleration##Pad", activeCrimsonConfig.Camera.acceleration, queuedCrimsonConfig.Camera.acceleration,
 				CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Full Orbit only. Response curve, eases the start of a right stick push so small movements aim finer, 1 is linear.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Full Orbit only. Response curve, eases the start of a right stick push so small movements aim finer, 1 is linear.");
 			}
 			ImGui::PopItemWidth();
 			GUI_PopDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
@@ -5713,8 +5721,8 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			GUI_Slider2Float("Smoothing (ms)##Pad", activeCrimsonConfig.Camera.smoothingMs, queuedCrimsonConfig.Camera.smoothingMs,
 				0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Full Orbit only. Eases the stick's turn over time, 0 turns it off.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Full Orbit only. Eases the stick's turn over time, 0 turns it off.");
 			}
 			ImGui::PopItemWidth();
 			GUI_PopDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
@@ -5722,8 +5730,8 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Invert Y##Pad", activeCrimsonConfig.Camera.invertY, queuedCrimsonConfig.Camera.invertY);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Inverts the right stick's vertical camera tilt.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Inverts the right stick's vertical camera tilt.");
 			}
 
 			ImGui::TableNextRow(0, rowWidth);
@@ -5731,8 +5739,8 @@ void CameraSection(size_t defaultFontSize) {
 
 			GUI_PushDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
 			GUI_Checkbox2("Auto-Center Vertically##Pad", activeCrimsonConfig.Camera.autoCenterVertical, queuedCrimsonConfig.Camera.autoCenterVertical);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Full Orbit only. Eases the right stick's vertical tilt back to the default after a second without camera input.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Full Orbit only. Eases the right stick's vertical tilt back to the default after a second without camera input.");
 			}
 			GUI_PopDisable(activeCrimsonConfig.Camera.orbitMode != ORBITMODE::FULL_ORBIT);
 
@@ -5752,8 +5760,8 @@ void CameraSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			GUI_Slider2<uint8>("Sensitivity##Mouse", activeCrimsonInput.mouseSensitivityLevel, queuedCrimsonInput.mouseSensitivityLevel, 0, 10);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Mouse look speed.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Mouse look speed.");
 			}
 			ImGui::PopItemWidth();
 
@@ -5762,8 +5770,8 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			GUI_Slider2Float("Acceleration##Mouse", activeCrimsonInput.mouseAcceleration, queuedCrimsonInput.mouseAcceleration,
 				CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Slow mouse movements turn less and fast movements turn more. 1 is linear.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Slow mouse movements turn less and fast movements turn more. 1 is linear.");
 			}
 			ImGui::PopItemWidth();
 
@@ -5772,8 +5780,8 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::PushItemWidth(itemWidth * 1.1f);
 			GUI_Slider2Float("Smoothing (ms)##Mouse", activeCrimsonInput.mouseSmoothingMs, queuedCrimsonInput.mouseSmoothingMs,
 				0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Eases the mouse turn over time, 0 turns it off.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Eases the mouse turn over time, 0 turns it off.");
 			}
 			ImGui::PopItemWidth();
 
@@ -5805,8 +5813,8 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Third Person Camera", activeCrimsonConfig.Camera.thirdPersonCamera, queuedCrimsonConfig.Camera.thirdPersonCamera);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Replaces (almost) every Fixed Camera with the Third Person Camera, switching to Fixed Angles when apropriate.\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("Replaces (almost) every Fixed Camera with the Third Person Camera, switching to Fixed Angles when apropriate.\n"
 					"The Shared Camera in Multiplayer always uses the Third Person Camera.");
 			}
 
@@ -5819,15 +5827,15 @@ void CameraSection(size_t defaultFontSize) {
 				activeCrimsonConfig.Camera.lockOnDistance = 2;
 				queuedCrimsonConfig.Camera.lockOnDistance = 2;
 			}
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("A dynamic camera mode designed to enhance in-combat readability. Distances itself based on enemies' positioning.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("A dynamic camera mode designed to enhance in-combat readability. Distances itself based on enemies' positioning.");
 			}
 
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Shared Camera in Single Player", activeCrimsonConfig.Camera.singlePlayerSharedCamera, queuedCrimsonConfig.Camera.singlePlayerSharedCamera);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Uses the Shared Camera, which frames every playable character, while Doppelganger is summoned\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("Uses the Shared Camera, which frames every playable character, while Doppelganger is summoned\n"
 					"in Single Player.");
 			}
 
@@ -5836,8 +5844,9 @@ void CameraSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * 1.27f);
 			UI::Combo2("Multiplayer Camera", multiplayerCameraNames, activeCrimsonConfig.Camera.multiplayerCameraMode, queuedCrimsonConfig.Camera.multiplayerCameraMode);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Default camera of multiplayer sessions.\n"
+			OptionHelpRecordHover("Multiplayer Camera");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Default camera of multiplayer sessions.\n"
 					"\n"
 					"Splitscreen: every player gets their own view.\n"
 					"Shared Camera: a single camera frames every player.\n"
@@ -5850,8 +5859,8 @@ void CameraSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Wall Pull-In", activeCrimsonConfig.Camera.wallPullIn, queuedCrimsonConfig.Camera.wallPullIn);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("When the Third Person Camera hits a wall, it moves closer to the character instead of getting stuck,\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("When the Third Person Camera hits a wall, it moves closer to the character instead of getting stuck,\n"
 					"so it can keep rotating around them.");
 			}
 
@@ -6133,7 +6142,7 @@ void CustomDamageSection() {
 	//Gui::PushStyleColor(ImGuiCol_CheckMark, checkmarkColorBg);
 	ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	if (GUI_Checkbox2("CUSTOM DAMAGE CHEATS", activeCrimsonGameplay.Cheats.General.customDamage, queuedCrimsonGameplay.Cheats.General.customDamage)) {
 		if (!activeCrimsonGameplay.Cheats.General.customDamage) {
 			// Reset damage config to default when the checkbox is unchecked
@@ -6179,7 +6188,7 @@ void CustomDamageSection() {
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 			GUI_Checkbox2("Disable Player Damage", activeCrimsonGameplay.Cheats.Damage.playerReceiveDmgDisable, queuedCrimsonGameplay.Cheats.Damage.playerReceiveDmgDisable);
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("PLAYER RECEIVED DAMAGE MULT.");
 			ImGui::PopFont();
 			DamageDataInput(activeCrimsonGameplay.Cheats.Damage.playerReceivedDmgMult, 
@@ -6203,7 +6212,7 @@ void CustomDamageSection() {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Disable Enemy Damage", activeCrimsonGameplay.Cheats.Damage.enemyRecieveDmgDisable, queuedCrimsonGameplay.Cheats.Damage.enemyRecieveDmgDisable);
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("ENEMY RECEIVED DAMAGE MULT.");
 			ImGui::PopFont();
 			DamageDataInput(activeCrimsonGameplay.Cheats.Damage.enemyReceivedDmgMult, 
@@ -6873,9 +6882,8 @@ void ShowExperienceStyleTab(const ExpConfig::ShopStyleEntry* entries, new_size_t
 					if (rorb_cost_calculated != entry.price) {
 						ImGui::SameLine(0, 0);
 						ImGui::Text(" (%u%% off!)", percentage_discount);
-						ImGui::SameLine();
 						GUI_PopDisable(priceCondition);
-						TooltipHelper("(?)", "Discount is based on XP earned for this style. Resets on purchase.");
+						TooltipHelper("Discount is based on XP earned for this style. Resets on purchase.");
 						GUI_PushDisable(priceCondition);
 					}
 				}
@@ -7409,8 +7417,7 @@ void MissionDataWindow() {
 
 	
         GUI_Checkbox("unlockDevilTrigger", sessionData.unlockDevilTrigger);
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Applies to sessionData. Needs Mission Restart for it to take effect.");
+		TooltipHelper("Applies to sessionData. Needs Mission Restart for it to take effect.");
         ImGui::Text("");
 		
 
@@ -8189,7 +8196,7 @@ void DebugSection() {
 
 	
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	if (ImGui::CollapsingHeader("DEBUG")) {
 
 		ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
@@ -8451,8 +8458,7 @@ void DebugSection() {
 			sessionData.unlockDevilTrigger = true;
 			sessionData.magicPoints = 3000;
 		}
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Applies to sessionData. Needs Mission Restart for it to take effect.");
+		TooltipHelper("Applies to sessionData. Needs Mission Restart for it to take effect.");
 		ImGui::Text("");
 
 
@@ -8783,7 +8789,7 @@ void EnemySpawnerToolSection() {
 
 			ImGui::PushID(index);
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("Enemy Slot %u", index + 1);
 			ImGui::PopFont();
 
@@ -8869,12 +8875,12 @@ void FMODJukeboxSection() {
 
 		ImGui::TableNextRow(0, rowHeight * 0.75f);
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("TRACK SELECTION");
 		ImGui::PopFont();
 
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("CONTROL");
 		ImGui::PopFont();
 
@@ -9002,16 +9008,14 @@ void MusicSwitcherSection() {
 		ImGui::TextDisabled("PLAYBACK");
 
 		GUI_Checkbox2("Per Character Playlists", active.perCharacterPools, queued.perCharacterPools);
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Dante and Vergil each get their own playlist. The pool is picked from whoever "
+		TooltipHelper("Dante and Vergil each get their own playlist. The pool is picked from whoever "
 			"Player 1 is playing the moment a battle theme starts: Vergil reads the Vergil playlist, every "
 			"other character reads the Dante one, so a mid-mission swap counts.");
 
 		GUI_PushDisable(!queued.perCharacterPools);
 		GUI_Checkbox2("Swap Playlist Mid-Fight", active.switchPlaylistOnCharacterSwap,
 			queued.switchPlaylistOnCharacterSwap);
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Experimental: when Player 1 switches character during a fight, the song "
+		TooltipHelper("Experimental: when Player 1 switches character during a fight, the song "
 			"jumps to the new character's playlist. Off, a fight keeps the song it started with.");
 		GUI_PopDisable(!queued.perCharacterPools);
 
@@ -9024,8 +9028,7 @@ void MusicSwitcherSection() {
 
 		GUI_Checkbox2("Keep Playing In Bloody Palace", active.keepPlayingInBloodyPalace,
 			queued.keepPlayingInBloodyPalace);
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Bloody Palace only: keeps the battle song running through the room clears, the "
+		TooltipHelper("Bloody Palace only: keeps the battle song running through the room clears, the "
 			"way a continuous mix would, instead of vanilla dropping the music between rooms. Songs hand over "
 			"to the next one when they end instead of looping.");
 
@@ -9075,8 +9078,7 @@ void MusicSwitcherSection() {
 		}
 		GUI_PopDisable(!canApplyDefaults);
 
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Sets Start Min and Start Max of every song in the playlist being edited to the "
+		TooltipHelper("Sets Start Min and Start Max of every song in the playlist being edited to the "
 			"defaults above. Each row can still be edited on its own afterwards.");
 
 		// ---- Library and display ----
@@ -9085,8 +9087,7 @@ void MusicSwitcherSection() {
 		ImGui::TextDisabled("LIBRARY");
 
 		GUI_Checkbox2("Include Original Game Songs", active.includeVanillaSongs, queued.includeVanillaSongs);
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Also offers the music in data\\dmc3\\afs\\sound, so the game's own tracks "
+		TooltipHelper("Also offers the music in data\\dmc3\\afs\\sound, so the game's own tracks "
 			"can be used in playlists.");
 
 		ImGui::TableNextColumn();
@@ -9099,13 +9100,14 @@ void MusicSwitcherSection() {
 			queued.normalizeTargetLufs, defaultLufs, -40.0f, -10.0f, 0.1f, "%.1f");
 		ImGui::PopItemWidth();
 
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Level every song is measured onto. Lower is quieter; %.1f roughly matches "
+		char lufsTooltip[256];
+		snprintf(lufsTooltip, sizeof(lufsTooltip),
+			"Level every song is measured onto. Lower is quieter; %.1f roughly matches "
 			"the Vanilla game's battle music volume in a fight.", MusicSwitcherLoudness::kDefaultTargetLufs);
+		TooltipHelper(lufsTooltip);
 
 		GUI_Checkbox2("Now Playing Banner", active.nowPlayingBanner, queued.nowPlayingBanner);
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Shows the song title, artist, cover art and progress in the top right when a "
+		TooltipHelper("Shows the song title, artist, cover art and progress in the top right when a "
 			"battle song starts.");
 
 		ImGui::EndTable();
@@ -9123,13 +9125,12 @@ void MusicSwitcherSection() {
 	}
 	GUI_PopDisable(!canStepSong);
 
-	ImGui::SameLine();
-	TooltipHelper("(?)", "Steps through the pool in use while a battle song is playing. Sequential and "
+	TooltipHelper("Steps through the pool in use while a battle song is playing. Sequential and "
 		"Random pools can step; Per Mission is fixed by mission number. Hotkeys: F7 previous, F8 next.");
 
 	// --- Playlist editor ---------------------------------------------------
 	ImGui::SetCursorPosY(ImGui::GetCursorPosY() + defaultFontSize * 0.6f);
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 	ImGui::Text("PLAYLISTS");
 	ImGui::PopFont();
 
@@ -9259,8 +9260,7 @@ void MusicSwitcherSection() {
 		if (GUI_Checkbox("Loop Themes", playlist->loopThemes)) {
 			CrimsonMusicSwitcher::SavePlaylist(*playlist);
 		}
-		ImGui::SameLine();
-		TooltipHelper("(?)", "On, a battle song repeats until the fight ends. Off, this playlist moves on to "
+		TooltipHelper("On, a battle song repeats until the fight ends. Off, this playlist moves on to "
 			"the next song when the current one finishes. Per Mission always loops, and Bloody Palace "
 			"continuity never does.");
 
@@ -9408,8 +9408,9 @@ void MusicSwitcherSection() {
 
 					ImGui::TableNextColumn();
 					changed |= ImGui::Checkbox("##randomStart", &entry.randomStart);
-					if (ImGui::IsItemHovered()) {
-						ImGui::SetTooltip(
+					OptionHelpRecordHover("Random Start");
+					if (OptionHelpHovered()) {
+						OptionTooltip(
 							"Where in the song each battle starts.\n"
 							"On: a new random point between Start Min and Start Max.\n"
 							"Off: always Start Min.");
@@ -9477,14 +9478,13 @@ void MusicSwitcherSection() {
 				CrimsonMusicSwitcher::AddGapToPlaylist(*playlist);
 				CrimsonMusicSwitcher::SavePlaylist(*playlist);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Leaves a mission without a song. Empty slots are saved with the playlist "
+			TooltipHelper("Leaves a mission without a song. Empty slots are saved with the playlist "
 				"and only shown in Per Mission order; Sequential and Random skip them.");
 		}
 
 		// ---- Available songs ----
 		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + defaultFontSize * 0.4f);
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("ADD SONGS");
 		ImGui::PopFont();
 
@@ -9714,7 +9714,7 @@ void LegacyDDMKCharactersSection() {
 		};
 
 	GUI_PushDisable(!activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters);
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 	ImGui::Text("LADY OPTIONS");
 	ImGui::PopFont();
 
@@ -9755,7 +9755,7 @@ void LegacyDDMKCharactersSection() {
 	}
 
 	ImGui::Text("");
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 	ImGui::Text("CHARACTER FIXES");
 	ImGui::PopFont();
 
@@ -9769,8 +9769,8 @@ void LegacyDDMKCharactersSection() {
 			ToggleBossLadyFixes(activeConfig.enableBossLadyFixes);
 		}
 		ImGui::SameLine();
-		TooltipHelper("(?) WARNING", "Allows you to more properly test Legacy Playable Boss Lady.\n"
-			"WARNING: This checkbox WILL break the actual Boss Lady (ENEMY). Use with caution.", 2048.0f, true);
+		WarningTooltip("Allows you to more properly test Legacy Playable Boss Lady.\n"
+			"WARNING: This checkbox WILL break the actual Boss Lady (ENEMY). Use with caution.", 2048.0f);
 
 		ImGui::TableNextColumn();
 
@@ -9779,8 +9779,8 @@ void LegacyDDMKCharactersSection() {
 			ToggleBossVergilFixes(activeConfig.enableBossVergilFixes);
 		}
 		ImGui::SameLine();
-		TooltipHelper("(?) WARNING", "Allows you to more properly test Legacy Playable Boss Vergil.\n"
-			"WARNING: This checkbox WILL break the actual Boss Vergil (ENEMY). Use with caution.", 2048.0f, true);
+		WarningTooltip("Allows you to more properly test Legacy Playable Boss Vergil.\n"
+			"WARNING: This checkbox WILL break the actual Boss Vergil (ENEMY). Use with caution.", 2048.0f);
 
 		ImGui::EndTable();
 	}
@@ -9870,7 +9870,7 @@ void CustomMobilitySection() {
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("HUMAN");
 			ImGui::TableNextColumn();
 			ImGui::Text("DEVIL TRIGGER");
@@ -9900,7 +9900,7 @@ void CustomMobilitySection() {
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("HUMAN");
 			ImGui::TableNextColumn();
 			ImGui::Text("DEVIL TRIGGER");
@@ -10020,8 +10020,7 @@ void MiscCheatsSection() {
 		GUI_CCSRequirementButton();
 		ImGui::SameLine();
 		GUI_LegacyButton();
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Deprecated in favor of 'Improved Cancels'. Also called 'Remove Busy Flag'.\n"
+		TooltipHelper("Deprecated in favor of 'Improved Cancels'. Also called 'Remove Busy Flag'.\n"
 			"Allows you to cancel any move by pressing any direction on the d-pad. AFFECTS game balance significantly.");
 		GUI_PopDisable(!activeConfig.Actor.enable);
 
@@ -10882,7 +10881,7 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 
     ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 
     ImGui::Text("CRIMSON GUI OPTIONS");
@@ -10911,9 +10910,9 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 
 			ImGui::PushItemWidth(itemWidth * 0.6f);
 			UI::Combo2("Transparency Mode", GUITransparencyNames, activeCrimsonConfig.GUI.transparencyMode, queuedCrimsonConfig.GUI.transparencyMode);
+			OptionHelpRecordHover("Transparency Mode");
 			ImGui::PopItemWidth();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Dynamic will apply transparency only in-game.");
+			TooltipHelper("Dynamic will apply transparency only in-game.");
 
 			ImGui::TableNextColumn();
 
@@ -10962,15 +10961,17 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			ImGui::TableNextColumn();
 
 			ImGui::PushItemWidth(itemWidth * 0.8f);
-			if (UI::ComboVectorString("Title Screen", CrimsonTitleScreen::names, queuedCrimsonConfig.GUI.titleScreen)) {
+			const bool titleScreenChanged = UI::ComboVectorString("Title Screen", CrimsonTitleScreen::names, queuedCrimsonConfig.GUI.titleScreen);
+			OptionHelpRecordHover("Title Screen");
+			if (titleScreenChanged) {
 				if (CrimsonTitleScreen::Apply(queuedCrimsonConfig.GUI.titleScreen)) {
 					activeCrimsonConfig.GUI.titleScreen = queuedCrimsonConfig.GUI.titleScreen;
 				} else {
 					queuedCrimsonConfig.GUI.titleScreen = activeCrimsonConfig.GUI.titleScreen;
 				}
 			}
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Swaps the title screen. Classic uses the original logo.\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("Swaps the title screen. Classic uses the original logo.\n"
 					"Classic and Hybrid presets select Classic, Modern selects Crimson. Changing it manually can mark the Visual Style as Custom.");
 			}
 			ImGui::PopItemWidth();
@@ -10986,7 +10987,7 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 
     ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 
 	ImGui::Text("HUD OPTIONS");
@@ -11042,8 +11043,8 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			if (GUI_Checkbox2("Always Show Main HUD", activeCrimsonConfig.HudOptions.forceVisibleHUD, queuedCrimsonConfig.HudOptions.forceVisibleHUD)) {
 				ToggleForceVisibleHUD(activeCrimsonConfig.HudOptions.forceVisibleHUD);
 			}
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("The weapon HUD follows Wheel Always Show instead whenever the Classic Weapon Switch UI is in use (Vanilla Mode, or Classic Weapon Switch UI on in CCS).");
+			if (OptionHelpHovered()) {
+				OptionTooltip("The weapon HUD follows Wheel Always Show instead whenever the Classic Weapon Switch UI is in use (Vanilla Mode, or Classic Weapon Switch UI on in CCS).");
 			}
 
 			ImGui::PopItemWidth();
@@ -11077,9 +11078,10 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			UI::ComboMapValue2("HUD Scale", hudScaleNames, hudScaleMap,
 				activeCrimsonConfig.HudOptions.hudScale,
 				queuedCrimsonConfig.HudOptions.hudScale);
+			OptionHelpRecordHover("HUD Scale");
 			ImGui::PopItemWidth();
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Size of the top-left HUD in single player. Multiplayer uses its own layout.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Size of the top-left HUD in single player. Multiplayer uses its own layout.");
 			}
 
 			ImGui::EndTable();
@@ -11090,7 +11092,7 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
     ImGui::PopFont();
     ImGui::PopStyleColor();
     
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text("CRIMSON HUD ADDONS");
 	ImGui::PopFont();
 	
@@ -11117,8 +11119,7 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 				if (GUI_Checkbox2("HUD Positionings", activeCrimsonConfig.CrimsonHudAddons.positionings, queuedCrimsonConfig.CrimsonHudAddons.positionings)) {
 					CrimsonDetours::ToggleClassicHUDPositionings(!activeCrimsonConfig.CrimsonHudAddons.positionings);
 				}
-				ImGui::SameLine();
-				TooltipHelper("(?)", "Moves the game's own HUD elements for the Crimson HUD layout.\nTurns off automatically for the Classic HUD.");
+				TooltipHelper("Moves the game's own HUD elements for the Crimson HUD layout.\nTurns off automatically for the Classic HUD.");
 
 				ImGui::TableNextColumn();
 			}
@@ -11140,8 +11141,8 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 				GUI_PushDisable(disableSplitBossBar);
 				GUI_Checkbox2("Boss Bar Per Split View", activeCrimsonConfig.CrimsonHudAddons.bossBarPerSplitView,
 					queuedCrimsonConfig.CrimsonHudAddons.bossBarPerSplitView);
-				if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-					ImGui::SetTooltip("Show the Crimson boss bar in each splitscreen view instead of sharing one across the screen. Requires Boss HP Bar.");
+				if (OptionHelpHovered()) {
+					OptionTooltip("Show the Crimson boss bar in each splitscreen view instead of sharing one across the screen. Requires Boss HP Bar.");
 				}
 				GUI_PopDisable(disableSplitBossBar);
 			} else {
@@ -11221,8 +11222,7 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 
 			GUI_Checkbox2("Stun/Displacement Numeric HUD", activeCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud, queuedCrimsonConfig.CrimsonHudAddons.stunDisplacementNumericHud);
 			
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Show numerical stun and displacement values on lock-on (Hells enemies only).\nLast Move minus value updates each 200ms. Requires CrimsonHUD's Lock-On.");
+			TooltipHelper("Show numerical stun and displacement values on lock-on (Hells enemies only).\nLast Move minus value updates each 200ms. Requires CrimsonHUD's Lock-On.");
 
 			ImGui::TableNextColumn();
 
@@ -11230,8 +11230,7 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 
 			GUI_Checkbox2("Use Character Color for Lock-On (Single Player)", activeCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter,
 				queuedCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Checked: Lock-On reticle uses the character's color (Dante/Vergil colors below).\n"
+			TooltipHelper("Checked: Lock-On reticle uses the character's color (Dante/Vergil colors below).\n"
 				"Unchecked: Lock-On reticle uses the Player Color.\n"
 				"In Multiplayer, each player's Lock-On color source is configured per player in Button Configuration.");
 
@@ -11274,8 +11273,8 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 	if (CrimsonFiles::IsCrimsonHUD2(activeCrimsonConfig.HudOptions.selectedHUD)) {
 		GUI_Checkbox2("Compass Smoke matches Style Color", activeCrimsonConfig.CrimsonHudAddons.compassSmokeMatchesStyleColor,
 			queuedCrimsonConfig.CrimsonHudAddons.compassSmokeMatchesStyleColor);
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("Dante HUD 2.0. Compass smoke uses the Style Switch Flux colors when on, fixed crimson when off.");
+		if (OptionHelpHovered()) {
+			OptionTooltip("Dante HUD 2.0. Compass smoke uses the Style Switch Flux colors when on, fixed crimson when off.");
 		}
 	}
 
@@ -11307,8 +11306,8 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			GUI_Checkbox2("Hybrid Weapon Wheel view",
 				activeCrimsonConfig.WeaponWheel.linear,
 				queuedCrimsonConfig.WeaponWheel.linear);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Gives you both a linear view while tapping to switch and a riadial wheel and analog switching, Compatible with any Wheel theme.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Gives you both a linear view while tapping to switch and a riadial wheel and analog switching, Compatible with any Wheel theme.");
 			}
 
 			// Second Row - Melee/Ranged Always Show
@@ -11320,8 +11319,9 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			UI::ComboMapValue2("Wheel Always Show (No Splitscreen)", hudElementShowStateNames, hudElementShowStateMap,
 				activeCrimsonConfig.WeaponWheel.alwaysShow,
 				queuedCrimsonConfig.WeaponWheel.alwaysShow);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Also applies to the Classic Weapon Switch UI, including Vanilla Mode (CCS off).");
+			OptionHelpRecordHover("Wheel Always Show (No Splitscreen)");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Also applies to the Classic Weapon Switch UI, including Vanilla Mode (CCS off).");
 			}
 			GUI_PushDisable(!activeConfig.Actor.enable);
 
@@ -11356,8 +11356,8 @@ void InterfaceSection(size_t defaultFontSize, ID3D11Device* pDevice) {
 			GUI_Checkbox2("Classic Weapon Switch UI (Single Player)",
 				activeCrimsonConfig.WeaponWheel.hide,
 				queuedCrimsonConfig.WeaponWheel.hide);
-			if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-				ImGui::SetTooltip("Single player uses classic linear weapon switching and disables all Wheel features, including Analog Weapon Switching.\nAdjust the cooldown under Gameplay > General > Vanilla Weapon Switch Delay.\nVisibility follows Wheel Always Show, in Vanilla Mode too.\nVanilla Mode (CCS off) already uses the Classic Weapon Switch UI regardless of this checkbox.\nMultiplayer always forces the Weapon Wheel in all views.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Single player uses classic linear weapon switching and disables all Wheel features, including Analog Weapon Switching.\nAdjust the cooldown under Gameplay > General > Vanilla Weapon Switch Delay.\nVisibility follows Wheel Always Show, in Vanilla Mode too.\nVanilla Mode (CCS off) already uses the Classic Weapon Switch UI regardless of this checkbox.\nMultiplayer always forces the Weapon Wheel in all views.");
 			}
 			GUI_PopDisable(weaponWheelForced);
 
@@ -11520,11 +11520,11 @@ void CustomSpeedSection() {
 		ImGui::TableSetupColumn("Right", 0, columnWidth * 3.5f);
 		ImGui::TableNextRow(0, rowHeight);
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("DEFAULT GAME");
 		ImGui::PopFont();
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("TURBO GAME"); ImGui::SameLine();
 		ImGui::PopFont();
 
@@ -11560,12 +11560,14 @@ void CustomSpeedSection() {
 		ImGui::TableSetupColumn("Right", 0, columnWidth * 3.5f);
 		ImGui::TableNextRow(0, rowHeight);
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("ENEMY CHARACTER");
 		ImGui::PopFont();
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
-		ImGui::Text("PLAYER CHARACTER"); ImGui::SameLine();
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
+		ImGui::Text("PLAYER CHARACTER");
+		OptionHelpRecordHover("PLAYER CHARACTER");
+		ImGui::SameLine();
 		ImGui::PopFont();
 		GUI_CCSRequirementButton();
 		ImGui::TableNextRow(0, rowHeight);
@@ -11584,7 +11586,7 @@ void CustomSpeedSection() {
 		// Row 1 - Dante
 		ImGui::TableNextRow(0, rowHeight);
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("DEVIL TRIGGERED DANTE");
 		ImGui::PopFont();
 		for (uint8 i = 0; i < countof(activeCrimsonGameplay.Cheats.Speed.dTDante); ++i) {
@@ -11593,7 +11595,7 @@ void CustomSpeedSection() {
 		}
 		// Row 1 - Vergil
 		ImGui::TableNextColumn();
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("DEVIL TRIGGERED VERGIL");
 		ImGui::PopFont();
 		for (uint8 i = 0; i < countof(activeCrimsonGameplay.Cheats.Speed.dTVergil); ++i) {
@@ -11604,7 +11606,7 @@ void CustomSpeedSection() {
 		ImGui::TableNextRow(0, rowHeight);
 		ImGui::TableNextColumn();
 		ImGui::Text("");
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("QUICKSILVER");
 		ImGui::PopFont();
 		SpeedInput("Player Character", activeCrimsonGameplay.Cheats.Speed.quicksilverPlayer, 
@@ -11681,7 +11683,7 @@ void SystemSection(size_t defaultFontSize) {
 
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 
 	ImGui::Text("GRAPHICS / WINDOW");
@@ -11735,8 +11737,8 @@ void SystemSection(size_t defaultFontSize) {
             ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Unlocked Frame Rate", activeCrimsonConfig.System.fpsUnlocked, queuedCrimsonConfig.System.fpsUnlocked);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("This neat experimental feature completely eliminates input lag and greatly boosts game responsiveness.\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("This neat experimental feature completely eliminates input lag and greatly boosts game responsiveness.\n"
 					"We're actively polishing it, some bugs may still occur.\n"
 					"If you find any, please report them on our GitHub issue tracker or Discord server.");
 			}
@@ -11748,8 +11750,9 @@ void SystemSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * 0.8f);
 			UI::Combo2("V-Sync", Graphics_vSyncNames, activeConfig.vSync, queuedConfig.vSync);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Synchronizes Monitor Refresh Rate with Frame Rate to eliminate Screen Tearing.\n"
+			OptionHelpRecordHover("V-Sync");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Synchronizes Monitor Refresh Rate with Frame Rate to eliminate Screen Tearing.\n"
 					"WARNING: if On, will introduce a considerable amount of input lag. Keep this on 'Force Off' for lower latency.");
 			}
 
@@ -11766,14 +11769,14 @@ void SystemSection(size_t defaultFontSize) {
 			}
 			GUI_Checkbox2("NVIDIA Reflex Low Latency", activeCrimsonConfig.System.nvidiaReflex, queuedCrimsonConfig.System.nvidiaReflex);
 			GUI_PopDisable(!nvReflexAvailable);
-			if (ImGui::IsItemHovered()) {
+			if (OptionHelpHovered()) {
 				if (!nvReflexAvailable) {
-					ImGui::SetTooltip("NVIDIA Reflex is unavailable:\n"
+					OptionTooltip("NVIDIA Reflex is unavailable:\n"
 						"- nvapi64.dll not found (NVIDIA driver not installed), or\n"
 						"- No NVIDIA GPU detected.\n\n"
 						"Requires an NVIDIA GeForce GTX 900 series or newer GPU and driver version 456.38+.");
 				} else {
-					ImGui::SetTooltip("NVIDIA Reflex dynamically reduces input latency by synchronizing the CPU and GPU.\n"
+					OptionTooltip("NVIDIA Reflex dynamically reduces input latency by synchronizing the CPU and GPU.\n"
 						"Requires an NVIDIA GeForce GTX 900 series or newer GPU and driver version 456.38+.\n"
 						"Disables the CPU-based FPS limiter in favor of GPU-optimal frame pacing.");
 				}
@@ -11782,8 +11785,8 @@ void SystemSection(size_t defaultFontSize) {
 			if (activeCrimsonConfig.System.nvidiaReflex) {
 				ImGui::SameLine();
 				GUI_Checkbox2("Boost", activeCrimsonConfig.System.nvidiaReflexBoost, queuedCrimsonConfig.System.nvidiaReflexBoost);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Reflex Boost keeps the GPU clocks high for even lower latency,\n"
+				if (OptionHelpHovered()) {
+					OptionTooltip("Reflex Boost keeps the GPU clocks high for even lower latency,\n"
 						"at the cost of higher power consumption. Recommended for competitive play.");
 				}
 			}
@@ -11796,15 +11799,15 @@ void SystemSection(size_t defaultFontSize) {
 
 			GUI_Checkbox2("Disable Cutscene Letterbox", activeCrimsonConfig.System.disableCutsceneLetterbox,
 				queuedCrimsonConfig.System.disableCutsceneLetterbox);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Removes the black bars the game draws during cutscenes.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Removes the black bars the game draws during cutscenes.");
 			}
 
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Aspect Ratio fix", activeCrimsonConfig.System.ultrawideFix, queuedCrimsonConfig.System.ultrawideFix);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Corrects the field of view, HUD, text and FMVs at aspect ratios other than 16:9.\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("Corrects the field of view, HUD, text and FMVs at aspect ratios other than 16:9.\n"
 					"Based on DMCHDFix by Lyall.");
 			}
 			if (CrimsonUltrawide::StandaloneFixLoaded()) {
@@ -11823,8 +11826,8 @@ void SystemSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("Culling Fix", activeCrimsonConfig.System.cullingFix, queuedCrimsonConfig.System.cullingFix);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Widens the camera's culling to match your aspect ratio, at any resolution.\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("Widens the camera's culling to match your aspect ratio, at any resolution.\n"
 					"Stops objects and effects from disappearing before they leave the screen edges.");
 			}
 
@@ -11847,7 +11850,9 @@ void SystemSection(size_t defaultFontSize) {
 				promptPacks.push_back("Auto");
 				promptPacks.insert(promptPacks.end(), CrimsonButtonPrompts::names.begin(), CrimsonButtonPrompts::names.end());
 				ImGui::PushItemWidth(itemWidth * 0.8f);
-				if (UI::ComboVectorString("Button Prompts", promptPacks, queuedCrimsonConfig.System.buttonPrompts)) {
+				const bool buttonPromptsChanged = UI::ComboVectorString("Button Prompts", promptPacks, queuedCrimsonConfig.System.buttonPrompts);
+				OptionHelpRecordHover("Button Prompts");
+				if (buttonPromptsChanged) {
 					const char* pack = queuedCrimsonConfig.System.buttonPrompts == "Auto"
 						? CrimsonButtonPrompts::AutoPackName()
 						: queuedCrimsonConfig.System.buttonPrompts.c_str();
@@ -11857,8 +11862,8 @@ void SystemSection(size_t defaultFontSize) {
 						queuedCrimsonConfig.System.buttonPrompts = activeCrimsonConfig.System.buttonPrompts;
 					}
 				}
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Swaps the controller button prompts shown in the game's menus/tutorials.\n"
+				if (OptionHelpHovered()) {
+					OptionTooltip("Swaps the controller button prompts shown in the game's menus/tutorials.\n"
 						"Auto follows the last used device.");
 				}
 				ImGui::PopItemWidth();
@@ -11901,11 +11906,13 @@ void SystemSection(size_t defaultFontSize) {
 				"which costs performance.");
 		}
 
-		if (UI::Combo("Display Mode", Graphics_windowModeNames, queuedSystem.windowMode)) {
+		const bool displayModeChanged = UI::Combo("Display Mode", Graphics_windowModeNames, queuedSystem.windowMode);
+		OptionHelpRecordHover("Display Mode");
+		if (displayModeChanged) {
 			ApplyDisplayChange();
 		}
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("Fullscreen: a borderless fullscreen window at the monitor's resolution. Uses DXGI Flip Model, which improves\n"
+		if (OptionHelpHovered()) {
+			OptionTooltip("Fullscreen: a borderless fullscreen window at the monitor's resolution. Uses DXGI Flip Model, which improves\n"
 				"alt-tab, latency and adds HDR and VRR/GSync support. This is the recommended choice.\n"
 				"Windowed: a window at the selected resolution. Also uses DXGI Flip Model.\n"
 				"Alt + Enter switches between Fullscreen and Windowed.\n\n%s", resolutionTooltip);
@@ -11917,8 +11924,8 @@ void SystemSection(size_t defaultFontSize) {
 		if (GUI_Checkbox("Legacy Fullscreen", queuedSystem.legacyFullscreen)) {
 			ApplyDisplayChange();
 		}
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("Uses the game's original exclusive fullscreen mode instead of DXGI Flip Model, with the selected resolution.\n"
+		if (OptionHelpHovered()) {
+			OptionTooltip("Uses the game's original exclusive fullscreen mode instead of DXGI Flip Model, with the selected resolution.\n"
 				"Internal Resolution is not available. Anything that can't be applied waits for a game restart.");
 		}
 
@@ -11927,8 +11934,8 @@ void SystemSection(size_t defaultFontSize) {
 		ImGui::SameLine();
 
 		GUI_Checkbox2("Anti-Aliasing", activeCrimsonConfig.System.antiAliasing, queuedCrimsonConfig.System.antiAliasing);
-		if (ImGui::IsItemHovered()) {
-			ImGui::SetTooltip("The game's edge anti-aliasing, same as the Antialiasing option in the DMC HD Collection launcher.\n"
+		if (OptionHelpHovered()) {
+			OptionTooltip("The game's edge anti-aliasing, same as the Antialiasing option in the DMC HD Collection launcher.\n"
 				"It's a simple filter that gets blurrier as the resolution goes up, so it's recommended to be off\n"
 				"at resolutions above 1080p for a higher quality image.\n"
 				"Applies right away and replaces the launcher's setting.");
@@ -11978,8 +11985,8 @@ void SystemSection(size_t defaultFontSize) {
 			queuedSystem.internalResolutionPercent = std::clamp<int32>(queuedSystem.internalResolutionPercent, 25, 400);
 			ApplyDisplayChange();
 		}
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-			ImGui::SetTooltip("Resolution the game renders at, as a percentage of the resolution above.\n"
+		if (OptionHelpHovered()) {
+			OptionTooltip("Resolution the game renders at, as a percentage of the resolution above.\n"
 				"Lower values boost performance, higher values supersample for a sharper image.\n"
 				"The image is stretched to fit the window. Not available in Legacy Fullscreen.");
 		}
@@ -12010,7 +12017,7 @@ void SystemSection(size_t defaultFontSize) {
 
 	ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 
 	ImGui::Text("MISC");
@@ -12054,7 +12061,7 @@ void SystemSection(size_t defaultFontSize) {
 // 
 //             GUI_Checkbox2("Enable File Mods", activeConfig.enableFileMods, queuedConfig.enableFileMods);
 //             ImGui::SameLine();
-// 			TooltipHelper("(?)", "WARNING: Necessary for any and all file mods you may have, \n"
+// 			TooltipHelper("WARNING: Necessary for any and all file mods you may have, \n"
 // 				"disabling this will disable any file replacement mod, including custom HUDs and Models.");
 
 			ImGui::EndTable();
@@ -12062,7 +12069,7 @@ void SystemSection(size_t defaultFontSize) {
 
 		ImGui::Text("");
 
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 
 		ImGui::Text("BLENDING EFFECTS");
@@ -12086,8 +12093,8 @@ void SystemSection(size_t defaultFontSize) {
 
 				GUI_Checkbox2("Ghosting Trail", activeCrimsonConfig.System.BlendingEffects.ghosting,
 					queuedCrimsonConfig.System.BlendingEffects.ghosting);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("PS2-like Ghosting Blur present in some scenes, making the game feel kind of ethereal in movement.\n"
+				if (OptionHelpHovered()) {
+					OptionTooltip("PS2-like Ghosting Blur present in some scenes, making the game feel kind of ethereal in movement.\n"
 						"The motion trail part of Ghosting, previous frames blended over the current one.\n"
 						"This toggle won't apply to screen transitions or cutscenes.\n"
 						"Turning it off keeps only the room's color tint.\n"
@@ -12098,8 +12105,8 @@ void SystemSection(size_t defaultFontSize) {
 
 				GUI_Checkbox2("Color Filter", activeCrimsonConfig.System.BlendingEffects.colorFilter,
 					queuedCrimsonConfig.System.BlendingEffects.colorFilter);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Color filter applied in some scenes.\n" 
+				if (OptionHelpHovered()) {
+					OptionTooltip("Color filter applied in some scenes.\n"
 						"This toggle won't apply to screen transitions or cutscenes.");
 				}
 
@@ -12107,32 +12114,32 @@ void SystemSection(size_t defaultFontSize) {
 
 				GUI_Checkbox2("Bloom", activeCrimsonConfig.System.BlendingEffects.bloom,
 					queuedCrimsonConfig.System.BlendingEffects.bloom);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("This toggle won't apply to screen transitions or cutscenes.");
+				if (OptionHelpHovered()) {
+					OptionTooltip("This toggle won't apply to screen transitions or cutscenes.");
 				}
 
 				ImGui::TableNextColumn();
 
 				GUI_Checkbox2("Fog / Mist", activeCrimsonConfig.System.BlendingEffects.fogMist,
 					queuedCrimsonConfig.System.BlendingEffects.fogMist);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Fog and mist present in some scenes.\nThis toggle won't apply to screen transitions or cutscenes.");
+				if (OptionHelpHovered()) {
+					OptionTooltip("Fog and mist present in some scenes.\nThis toggle won't apply to screen transitions or cutscenes.");
 				}
 
 				ImGui::TableNextColumn();
 
 				GUI_Checkbox2("Warping", activeCrimsonConfig.System.BlendingEffects.warp,
 					queuedCrimsonConfig.System.BlendingEffects.warp);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("This toggle won't apply to screen transitions or cutscenes.");
+				if (OptionHelpHovered()) {
+					OptionTooltip("This toggle won't apply to screen transitions or cutscenes.");
 				}
 
 				ImGui::TableNextColumn();
 
 				GUI_Checkbox2("Tint", activeCrimsonConfig.System.BlendingEffects.ghostingTint,
 					queuedCrimsonConfig.System.BlendingEffects.ghostingTint);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Color tint some rooms add through Ghosting.\n"
+				if (OptionHelpHovered()) {
+					OptionTooltip("Color tint some rooms add through Ghosting.\n"
 						"Turning it off keeps the trail neutral.");
 				}
 
@@ -12140,8 +12147,8 @@ void SystemSection(size_t defaultFontSize) {
 
 				GUI_Checkbox2("Depth of Field", activeCrimsonConfig.System.BlendingEffects.depthOfField,
 					queuedCrimsonConfig.System.BlendingEffects.depthOfField);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Blurs the far background in scenes that use it.\n"
+				if (OptionHelpHovered()) {
+					OptionTooltip("Blurs the far background in scenes that use it.\n"
 						"This toggle won't apply to screen transitions or cutscenes.");
 				}
 
@@ -12152,8 +12159,8 @@ void SystemSection(size_t defaultFontSize) {
 				GUI_Checkbox2("Disable All Blending Effects", activeCrimsonConfig.System.BlendingEffects.disableAll,
 					queuedCrimsonConfig.System.BlendingEffects.disableAll);
 				ImGui::SameLine();
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Disables all post processing effects. Can be useful to gain some slight performance."
+				if (OptionHelpHovered()) {
+					OptionTooltip("Disables all post processing effects. Can be useful to gain some slight performance."
 						"\nThis toggle won't apply to screen transitions or cutscenes. Doesn't need room reload to apply.");
 				}
 
@@ -12224,13 +12231,13 @@ void TeleporterToolSection() {
 		ImGui::TableNextRow(0, rowHeight * 0.75f);
 		ImGui::TableNextColumn();
 
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("CURRENT ROOM");
 		ImGui::PopFont();
 
 		ImGui::TableNextColumn();
 		
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		ImGui::Text("NEXT ROOM");
 		ImGui::PopFont();
 
@@ -12247,7 +12254,7 @@ void TeleporterToolSection() {
 				break;
 			}
 		}
-		ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+		ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 		if (roomIndex != -1) {
 			const char* currentRoomName = roomNames[roomIndex];
 			ImGui::Text("%s", currentRoomName);
@@ -12353,8 +12360,7 @@ void TrainingSection() {
 			}
 			ImGui::SameLine();
 			GUI_WIPButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Does not work for all regular enemies.");
+			TooltipHelper("Does not work for all regular enemies.");
 
 			ImGui::TableNextColumn();
 
@@ -12373,8 +12379,7 @@ void TrainingSection() {
 			if (GUI_Checkbox2("Increased Enemy Juggle Time", activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime, queuedCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime)) {
 				CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%. Changes from the game mode preset are marked IJT on the Red Orb HUD and Mission Results.");
+			TooltipHelper("Enemies stay in the air longer when juggled, air stagger is increased by 17%. Changes from the game mode preset are marked IJT on the Red Orb HUD and Mission Results.");
 			
 			if (activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters) {
 				ImGui::TableNextColumn();
@@ -12384,9 +12389,8 @@ void TrainingSection() {
 					queuedCrimsonGameplay.Cheats.Training.infiniteBossLadyBullets)) {
 					ToggleInfiniteBullets(activeCrimsonGameplay.Cheats.Training.infiniteBossLadyBullets);
 				}
-				ImGui::SameLine();
 				GUI_PopDisable(!activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters);
-				TooltipHelper("(?)", "For Boss Lady (Legacy DDMK Character).");
+				TooltipHelper("For Boss Lady (Legacy DDMK Character).");
 			}
 			
 
@@ -12416,7 +12420,7 @@ void SoundSection(size_t defaultFontSize) {
 
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 	ImGui::Text("CRIMSON SFX OPTIONS");
 
@@ -12439,7 +12443,7 @@ void SoundSection(size_t defaultFontSize) {
 			ImGui::TableNextRow(0, rowWidth * 0.5f);
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("WEAPON WHEEL SFX");
 			ImGui::PopFont();
 
@@ -12457,7 +12461,7 @@ void SoundSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("STYLE SWITCH SFX");
 			ImGui::PopFont();
 
@@ -12478,7 +12482,7 @@ void SoundSection(size_t defaultFontSize) {
 
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("STYLE RANK ANNOUNCER");
 			ImGui::PopFont();
 
@@ -12488,19 +12492,17 @@ void SoundSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * smallerComboMult);
 			GUI_InputDefault2<uint32>("Cooldown", activeCrimsonConfig.SFX.styleRankAnnouncerCooldownSec, queuedCrimsonConfig.SFX.styleRankAnnouncerCooldownSec, defaultCrimsonConfig.SFX.styleRankAnnouncerCooldownSec, 1, "%u", ImGuiInputTextFlags_EnterReturnsTrue);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Duration until the Announcer can repeat the same line.\n\n(in Seconds)");
+			TooltipHelper("Duration until the Announcer can repeat the same line.\n\n(in Seconds)");
 			ImGui::PopItemWidth();
 
 			GUI_Checkbox2("Only Reset Cooldown When Hit", activeCrimsonConfig.SFX.onlyResetAnnouncerWhenHit, queuedCrimsonConfig.SFX.onlyResetAnnouncerWhenHit);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Mimics DMC5 Behavior: Announcer is only truly reset when it's off cooldown AND you got hit by an enemy");
+			TooltipHelper("Mimics DMC5 Behavior: Announcer is only truly reset when it's off cooldown AND you got hit by an enemy");
 
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
 			ImGui::Text("");
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("DEVIL TRIGGER SFX");
 			ImGui::PopFont();
 
@@ -12524,7 +12526,7 @@ void SoundSection(size_t defaultFontSize) {
 
 			ImGui::Text("");
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("DOPPELGANGER SFX");
 			ImGui::PopFont();
 
@@ -12540,7 +12542,7 @@ void SoundSection(size_t defaultFontSize) {
 
 			ImGui::Text("");
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("QUICKSILVER SFX");
 			ImGui::PopFont();
 
@@ -12556,7 +12558,7 @@ void SoundSection(size_t defaultFontSize) {
 
 			ImGui::Text("");
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("DELAYED COMBO SFX");
 			ImGui::PopFont();
 
@@ -12573,7 +12575,7 @@ void SoundSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 			ImGui::Text("");
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("ROYALGUARD SFX");
 			ImGui::PopFont();
 
@@ -12588,7 +12590,7 @@ void SoundSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 			ImGui::Text("");
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("DT EXPLOSION SFX");
 			ImGui::PopFont();
 
@@ -12610,7 +12612,7 @@ void SoundSection(size_t defaultFontSize) {
 
 	ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 	ImGui::Text("IN-GAME SOUND VOLUMES");
 
@@ -12649,18 +12651,16 @@ void SoundSection(size_t defaultFontSize) {
 	}
 
 	GUI_Checkbox2("Ignore Enemy Data", activeConfig.soundIgnoreEnemyData, queuedConfig.soundIgnoreEnemyData);
-	ImGui::SameLine();
-	TooltipHelper("(?)", "Do not look at enemy data when updating the global indices.\nMost, if not all enemies will lose their sound effects if enabled.\nIntended as a workaround for playable bosses when the sound effect\ninterferences from other enemies get too annoying. - serpentiem");
+	TooltipHelper("Do not look at enemy data when updating the global indices.\nMost, if not all enemies will lose their sound effects if enabled.\nIntended as a workaround for playable bosses when the sound effect\ninterferences from other enemies get too annoying. - serpentiem");
 
 	GUI_Checkbox2("Override Mission Start Song", activeCrimsonConfig.Sound.overrideMissionStartSong, queuedCrimsonConfig.Sound.overrideMissionStartSong);
 	ImGui::SameLine();
 	GUI_CCSRequirementButton();
-	ImGui::SameLine();
-	TooltipHelper("(?)", "Override the Mission Start song with the Divinity Statue song while in the Customize menu.");
+	TooltipHelper("Override the Mission Start song with the Divinity Statue song while in the Customize menu.");
 
 	GUI_Checkbox2("Crimson Mode Changes Music", activeCrimsonConfig.Sound.crimsonModeChangesMusic, queuedCrimsonConfig.Sound.crimsonModeChangesMusic);
-	if (ImGui::IsItemHovered()) {
-		ImGui::SetTooltip("Only changes Mission Results screen music.");
+	if (OptionHelpHovered()) {
+		OptionTooltip("Only changes Mission Results screen music.");
 	}
 	ImGui::SameLine();
 	GUI_CCSRequirementButton();
@@ -12683,7 +12683,7 @@ void VisualSection(size_t defaultFontSize) {
 
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 
 	ImGui::Text("VFX COLORS");
@@ -12698,7 +12698,7 @@ void VisualSection(size_t defaultFontSize) {
 	
 	ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
     GUI_Checkbox2("STYLE SWITCH FLUX", activeCrimsonConfig.StyleSwitchFX.Flux.enable, queuedCrimsonConfig.StyleSwitchFX.Flux.enable);
 	ImGui::PopFont();
 
@@ -12756,7 +12756,7 @@ void VisualSection(size_t defaultFontSize) {
 	
 	ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 	GUI_Checkbox2("STYLE SWITCH OVERLAY", activeCrimsonConfig.StyleSwitchFX.Overlay.enable, queuedCrimsonConfig.StyleSwitchFX.Overlay.enable);
 	ImGui::PopFont();
 
@@ -12797,7 +12797,7 @@ void VisualSection(size_t defaultFontSize) {
 
 	ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
     GUI_Checkbox2("STYLE SWITCH TEXT", activeCrimsonConfig.StyleSwitchFX.Text.textEnabled, queuedCrimsonConfig.StyleSwitchFX.Text.textEnabled);
 	ImGui::PopFont();
 
@@ -12808,9 +12808,9 @@ void VisualSection(size_t defaultFontSize) {
 		UI::ComboMapValue2("Interrupt Previous Text", interruptNames, interruptMap,
 			activeCrimsonConfig.StyleSwitchFX.Text.interruptPreviousText,
 			queuedCrimsonConfig.StyleSwitchFX.Text.interruptPreviousText);
+		OptionHelpRecordHover("Interrupt Previous Text");
 		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		TooltipHelper("(?)", "No: style texts overlap until each fades out.\nYes: a style switch replaces the previous text.");
+		TooltipHelper("No: style texts overlap until each fades out.\nYes: a style switch replaces the previous text.");
 	}
 
 	{
@@ -12820,9 +12820,9 @@ void VisualSection(size_t defaultFontSize) {
 		UI::ComboMapValue2("Text Orientation", orientationNames, orientationMap,
 			activeCrimsonConfig.StyleSwitchFX.Text.followCharacterRotation,
 			queuedCrimsonConfig.StyleSwitchFX.Text.followCharacterRotation);
+		OptionHelpRecordHover("Text Orientation");
 		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Camera: Sword always on screen right, Gun on the left etc, whatever angle you see Dante from.\nCharacter: sides follow Dante's facing, so they swap when he turns around.");
+		TooltipHelper("Camera: Sword always on screen right, Gun on the left etc, whatever angle you see Dante from.\nCharacter: sides follow Dante's facing, so they swap when he turns around.");
 	}
 
 	for (int style = 0; style < 9; style++) {
@@ -12888,7 +12888,7 @@ void VisualSection(size_t defaultFontSize) {
 
     ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 	ImGui::Text("DEVIL TRIGGER FLUX");
 	ImGui::PopFont();
 
@@ -12920,7 +12920,7 @@ void VisualSection(size_t defaultFontSize) {
 
 	ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 	ImGui::Text("AIR HIKE");
 	ImGui::PopFont();
 
@@ -12935,7 +12935,7 @@ void VisualSection(size_t defaultFontSize) {
 
     ImGui::Text("");
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 	ImGui::Text("OTHER MOVES");
 	ImGui::PopFont();
 
@@ -13054,8 +13054,8 @@ void VisualSection(size_t defaultFontSize) {
 	}
 
 	GUI_Checkbox2("Doppelganger Flux", activeCrimsonConfig.VisualStyle.doppelgangerFlux, queuedCrimsonConfig.VisualStyle.doppelgangerFlux);
-	if (ImGui::IsItemHovered()) {
-		ImGui::SetTooltip("Dante only. Adds sustained lightning to Dante's Doppelganger, using the delay palette shared by Dante and Vergil.\n"
+	if (OptionHelpHovered()) {
+		OptionTooltip("%s", "Dante only. Adds sustained lightning to Dante's Doppelganger, using the delay palette shared by Dante and Vergil.\n"
 			"Vergil's Mirage Trigger always uses it when active, regardless of this checkbox. VFX Colors are unaffected.\n"
 			"Swatch opacity scales the lightning: 100% stock strength, 0% hidden.");
 	}
@@ -13084,7 +13084,7 @@ void VisualSection(size_t defaultFontSize) {
 	ImGui::Text("");
 
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 
 	ImGui::Text("MISC");
@@ -13133,8 +13133,8 @@ void VisualSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * smallerComboMult);
 			GUI_Checkbox2("Refined Cloth Physics", activeCrimsonConfig.Visual.clothPhysicsEnhancement, queuedCrimsonConfig.Visual.clothPhysicsEnhancement);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Relaxes cloth physics slightly, giving them smoother and more natural movement,\n"
+			if (OptionHelpHovered()) {
+				OptionTooltip("Relaxes cloth physics slightly, giving them smoother and more natural movement,\n"
 					"also reduces Dante's coat weight. Can cause more clipping.");
 			}
 			ImGui::PopItemWidth();
@@ -13142,8 +13142,8 @@ void VisualSection(size_t defaultFontSize) {
 			ImGui::TableNextColumn();
 
 			GUI_Checkbox2("More Taunt Animations", activeCrimsonConfig.Visual.moreTauntsAnimations, queuedCrimsonConfig.Visual.moreTauntsAnimations);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Brings several taunt animations from other DMC games. Taunts are cycled using Pseudo RNG.");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Brings several taunt animations from other DMC games. Taunts are cycled using Pseudo RNG.");
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
@@ -13152,8 +13152,9 @@ void VisualSection(size_t defaultFontSize) {
 
 			ImGui::PushItemWidth(itemWidth * smallerComboMult);
 			UI::Combo2("Dante's Amulet", danteAmuletNames, activeCrimsonConfig.Visual.danteAmulet, queuedCrimsonConfig.Visual.danteAmulet);
-			if (ImGui::IsItemHovered()) {
-				ImGui::SetTooltip("Keeps the amulet Dante wears with the coatless costume when he wears a coat.\n"
+			OptionHelpRecordHover("Dante's Amulet");
+			if (OptionHelpHovered()) {
+				OptionTooltip("Keeps the amulet Dante wears with the coatless costume when he wears a coat.\n"
 					"\n"
 					"'Off' is the Vanilla behavior.\n"
 					"'On' (default) shows it on coat costumes up to Mission 7, where the story loses it.\n"
@@ -13198,7 +13199,7 @@ void GeneralGameplayOptions() {
 	ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
 	ImGui::PushStyleColor(ImGuiCol_CheckMark, checkmarkColorBg);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text("GENERAL GAMEPLAY OPTIONS");
 	ImGui::PopFont();
 	UI::SeparatorEx(defaultFontSize * 23.35f);
@@ -13226,8 +13227,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Changes how physics behave during almost all aerial moves. Spices up your combos with more aerial momentum variance.\n"
+			TooltipHelper("Changes how physics behave during almost all aerial moves. Spices up your combos with more aerial momentum variance.\n"
 				"Enables Guardflying and Bullet Magnetism.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
@@ -13242,7 +13242,7 @@ void GeneralGameplayOptions() {
 			//ImGui::SameLine();
 			//GUI_CCSRequirementButton();
 			//ImGui::SameLine();
-			//TooltipHelper("(?)", "Sprints out of combat, similar to DMC4 and 5's Speed Ability.");
+			//TooltipHelper("Sprints out of combat, similar to DMC4 and 5's Speed Ability.");
 			//GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13256,8 +13256,7 @@ void GeneralGameplayOptions() {
 
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Enables new moves for dante & vergil that can be purchased from the shop.");
+			TooltipHelper("Enables new moves for dante & vergil that can be purchased from the shop.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13300,8 +13299,7 @@ void GeneralGameplayOptions() {
 				UpdateCrazyComboLevelMultiplier();
 			}
 			ImGui::PopItemWidth();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Multiplier for how hard you need to mash to execute Crazy Combos. Less is easier.");
+			TooltipHelper("Multiplier for how hard you need to mash to execute Crazy Combos. Less is easier.");
 			GUI_PopDisable(activeCrimsonGameplay.Gameplay.General.holdToCrazyCombo);
 
 			ImGui::TableNextColumn();
@@ -13314,8 +13312,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Bypass Soft Lock On Auto Rotation when outside Lock On. Enables Bufferless Reversals.");
+			TooltipHelper("Bypass Soft Lock On Auto Rotation when outside Lock On. Enables Bufferless Reversals.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13335,8 +13332,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Allows you to do Reversals without buffering a move first.");
+			TooltipHelper("Allows you to do Reversals without buffering a move first.");
 			GUI_PopDisable(!activeConfig.Actor.enable || !activeCrimsonGameplay.Gameplay.General.freeformSoftLock);
 
 			
@@ -13349,8 +13345,7 @@ void GeneralGameplayOptions() {
 					queuedCrimsonGameplay.Gameplay.General.reversalWindow,
 					defaultCrimsonGameplay.Gameplay.General.reversalWindow,
 					100.0f, 300.0f, 5.0f, "%.0f");
-				ImGui::SameLine();
-				TooltipHelper("(?)", "Time window in milliseconds to perform a Bufferless Reversal.");
+				TooltipHelper("Time window in milliseconds to perform a Bufferless Reversal.");
 				ImGui::PopItemWidth();
 			}
 
@@ -13364,8 +13359,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Increased Turn Speed on Attacks for easier Buffered Reversals.");
+			TooltipHelper("Increased Turn Speed on Attacks for easier Buffered Reversals.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13376,8 +13370,7 @@ void GeneralGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.General.dmc4LockOnDirection)) {
 				CrimsonDetours::ToggleDMC4LockOnDirection(activeCrimsonGameplay.Gameplay.General.dmc4LockOnDirection);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Directional moves take enemy camera direction instead of player camera direction.");
+			TooltipHelper("Directional moves take enemy camera direction instead of player camera direction.");
 
 			ImGui::TableNextColumn();
 
@@ -13389,8 +13382,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Increased hitboxes for easier Jump Cancels.");
+			TooltipHelper("Increased hitboxes for easier Jump Cancels.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 
@@ -13404,8 +13396,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Allows you to do Air Moves even at low heights.");
+			TooltipHelper("Unchecked: supported air attacks use their move-specific minimum height. Checked: low-height air attacks are allowed.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13418,8 +13409,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Disables cooldown for Jump Cancels.");
+			TooltipHelper("Disables cooldown for Jump Cancels.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13429,8 +13419,7 @@ void GeneralGameplayOptions() {
 				queuedCrimsonGameplay.Gameplay.General.fasterTurnRate,
 				activeCrimsonGameplayMask.Gameplay.General.fasterTurnRate);
 			
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Increases character turn speed.");
+			TooltipHelper("Increases character turn speed.");
 
 			ImGui::TableNextColumn();
 			ImGui::PushItemWidth(itemWidth * 0.7f);
@@ -13440,9 +13429,8 @@ void GeneralGameplayOptions() {
 			GUI_InputDefault2("Vanilla Weapon Switch Delay", activeCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay,
 				queuedCrimsonGameplay.Gameplay.General.vanillaWeaponSwitchDelay, 
 				defaultWeaponSwitchDelay, 1.0f, "%g", ImGuiInputTextFlags_EnterReturnsTrue);
-			ImGui::SameLine();
 			ImGui::PopItemWidth();
-			TooltipHelper("(?)", "Sets the cooldown for Classic Weapon Switch UI (Options > Interface) with CCS on. Does not affect the Weapon Wheel.\n"
+			TooltipHelper("Sets the cooldown for Classic Weapon Switch UI (Options > Interface) with CCS on. Does not affect the Weapon Wheel.\n"
 				"Crimson Mode and Style Switcher default to 0. Changing it is optional.\n"
 				"Vanilla Mode (CCS off) uses the original delay of 12 and requires that value to stay in Vanilla Mode.");
 
@@ -13462,8 +13450,7 @@ void GeneralGameplayOptions() {
 			GUI_PopDisable(!activeConfig.Actor.enable);
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Scales Enemy Damage Taken multiplier in proportion to how many Players are active in a session:\n"
+			TooltipHelper("Scales Enemy Damage Taken multiplier in proportion to how many Players are active in a session:\n"
 				"2 Players -> 0.7\n"
 				"3 Players -> 0.5\n"
 				"4 Players -> 0.4");
@@ -13476,8 +13463,7 @@ void GeneralGameplayOptions() {
 				queuedCrimsonGameplay.Gameplay.General.consecutiveDirectionalMoves,
 				activeCrimsonGameplayMask.Gameplay.General.consecutiveDirectionalMoves);
 			ImGui::PopItemWidth();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Lets Directional Moves like Stinger be done back to back without another move in between.\n"
+			TooltipHelper("Lets Directional Moves like Stinger be done back to back without another move in between.\n"
 				"Alternating: switches between the two highest unlocked levels (e.g. Stinger Lv. 2, Lv. 1, Lv. 2). Only for moves with more than one level unlocked.\n"
 				"Full: repeats the same level, works for every directional move.\n"
 				"Style Switcher accepts Off or Alternating.");
@@ -13500,7 +13486,7 @@ void DanteGameplayOptions() {
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
 	// Dante Options Section
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text("DANTE GAMEPLAY OPTIONS");
 	ImGui::PopFont();
 
@@ -13532,8 +13518,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Enables a series of animation cancels for Dante, especially for moves between different styles.\n"
+			TooltipHelper("Enables a series of animation cancels for Dante, especially for moves between different styles.\n"
 				"We have cautiously added each cancel, taking buffers and timers into account to ensure game balance is maintained.\n"
 				"Check out the Patch Notes for more info. Replaces DDMK's Remove Busy Flag/Reset Motion State.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
@@ -13548,8 +13533,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "This option tweaks several aerial moves at once: \n"
+			TooltipHelper("This option tweaks several aerial moves at once: \n"
 				"Tweaks Aerial Rave Gravity to be similar to DMC4/5, taking weights into account.\n"
 				"Tweaks Air Flicker Gravity, taking weights into account. Initial windup has less gravity than vanilla.\n"
 				"Tweaks E&I Air Shots Gravity slightly, taking weights into account.\n"
@@ -13566,8 +13550,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes the next move executed before 0.30 seconds of uptime on Air Flicker or Sky Dance have increased downwards inertia.\n"
+			TooltipHelper("Makes the next move executed before 0.30 seconds of uptime on Air Flicker or Sky Dance have increased downwards inertia.\n"
 				"Jump Cancelling won't interrupt this behavior.\n");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
@@ -13581,8 +13564,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Drive is now inputted by Lock On + Back to Forward + Melee, can be held for more damage and is now a three part attack like DMC4/5.\n"
+			TooltipHelper("Drive is now inputted by Lock On + Back to Forward + Melee, can be held for more damage and is now a three part attack like DMC4/5.\n"
 				"Do Quick Drive by performing Drive after a Rebellion attack.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
@@ -13597,8 +13579,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Shots from E&I among other moves will stop enemy movement on air.");
+			TooltipHelper("Shots from E&I among other moves will stop enemy movement on air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13611,8 +13592,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Rainstorm will elevate you slightly in the air.");
+			TooltipHelper("Rainstorm will elevate you slightly in the air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13623,8 +13603,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.Dante.infiniteRainstorm)) {
 				ToggleEbonyIvoryInfiniteRainStorm(activeCrimsonGameplay.Gameplay.Dante.infiniteRainstorm);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes rainstorm last indefinitely in the air.");
+			TooltipHelper("Makes rainstorm last indefinitely in the air.");
 
 			// Fourth row
 			ImGui::TableNextColumn();
@@ -13635,8 +13614,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.Dante.foursomeTime)) {
 				ToggleEbonyIvoryFoursomeTime(activeCrimsonGameplay.Gameplay.Dante.foursomeTime);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Ebony & Ivory's Twosome Time fires 2 additional shots.");
+			TooltipHelper("Ebony & Ivory's Twosome Time fires 2 additional shots.");
 
 			ImGui::TableNextColumn();
 
@@ -13648,8 +13626,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Rebellion: Lock On + Forward + Melee while in air.");
+			TooltipHelper("With Rebellion: Lock On + Forward + Melee while in air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();*/
@@ -13663,7 +13640,7 @@ void DanteGameplayOptions() {
 			//ImGui::SameLine();
 			//GUI_CCSRequirementButton();
 			//ImGui::SameLine();
-			//TooltipHelper("(?)", "With Cerberus: Lock On + Forward + Melee while in air.");
+			//TooltipHelper("With Cerberus: Lock On + Forward + Melee while in air.");
 			//GUI_PopDisable(!activeConfig.Actor.enable);
 
 			//// Fifth row
@@ -13677,8 +13654,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Agni & Rudra: LockOn + Back + Melee while in air.");
+			TooltipHelper("With Agni & Rudra: LockOn + Back + Melee while in air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();*/
@@ -13692,7 +13668,7 @@ void DanteGameplayOptions() {
 			//ImGui::SameLine();
 			//GUI_CCSRequirementButton();
 			//ImGui::SameLine();
-			//TooltipHelper("(?)", "With any Weapon or Style: Press Taunt button while in air.");
+			//TooltipHelper("With any Weapon or Style: Press Taunt button while in air.");
 			//GUI_PopDisable(!activeConfig.Actor.enable);
 
 			//ImGui::TableNextColumn();
@@ -13705,8 +13681,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Beowulf: Neutral + Style while in air. Reduces Tornado damage across the board. Carries inertia.");
+			TooltipHelper("With Beowulf: Neutral + Style while in air. Reduces Tornado damage across the board. Carries inertia.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();*/
@@ -13719,8 +13694,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Requires Air Tornado. Makes Hammer input become Air Lock On + Style + Forward,\n"
+			TooltipHelper("Requires Air Tornado. Makes Hammer input become Air Lock On + Style + Forward,\n"
 				"and Volcano input to be Air Lock On + Style + Back.\n"
 				"Ground Volcano will still be Lock On + Forward + Style not to confuse with Real Impact.\n"
 				"This will swap the order in which you unlock both moves.");
@@ -13736,8 +13710,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Beowulf: LockOn + Back + Melee while in air.");
+			TooltipHelper("With Beowulf: LockOn + Back + Melee while in air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);*/
 
 			// Sixth row
@@ -13752,8 +13725,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Air Tricking from the ground does not consume the Air Trick Count. Also sets Air Trick, Air Hike and Sky Star Count to 2 when in DT.");
+			TooltipHelper("Air Tricking from the ground does not consume the Air Trick Count. Also sets Air Trick, Air Hike and Sky Star Count to 2 when in DT.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13769,8 +13741,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Royalguard Normal Blocks will consume DT instead, until you're low on DT. This will also prevent Guard Breaks by converting them into Normal Blocks.");
+			TooltipHelper("Royalguard Normal Blocks will consume DT instead, until you're low on DT. This will also prevent Guard Breaks by converting them into Normal Blocks.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();*/
@@ -13782,8 +13753,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.Dante.airHikeCoreAbility)) {
 				ToggleAirHikeCoreAbility(activeCrimsonGameplay.Gameplay.Dante.airHikeCoreAbility);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes Air Hike available for all melee weapons.");
+			TooltipHelper("Makes Air Hike available for all melee weapons.");
 
 			// Seventh row - Last weapon options
 			ImGui::TableNextColumn();
@@ -13796,8 +13766,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Nevan and in DT: Lock On + Any Direction + Melee Attack while in air.");
+			TooltipHelper("With Nevan and in DT: Lock On + Any Direction + Melee Attack while in air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -13810,8 +13779,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Swaps Dance Macabre to: Lock On + Forward + Style(Swordmaster)\n"
+			TooltipHelper("Swaps Dance Macabre to: Lock On + Forward + Style(Swordmaster)\n"
 				"and Sword Pierce to: Lock On + Back + Style(Swordmaster)\n"
 				"This will swap the order in which you unlock both moves.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
@@ -13825,8 +13793,7 @@ void DanteGameplayOptions() {
 				CrimsonDetours::ToggleArtemisInstantFullCharge(activeCrimsonGameplay.Gameplay.Dante.artemisRework);
 				CrimsonPatches::ReduceArtemisProjectileDamage(activeCrimsonGameplay.Gameplay.Dante.artemisRework);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes Artemis' Multi-Lock and Normal Shot charge instantly.\n"
+			TooltipHelper("Makes Artemis' Multi-Lock and Normal Shot charge instantly.\n"
 				"Reduces Artemis' Multi-Lock and Normal Shot projectile damage to 16% of normal (8 instead of 50) to compensate.");
 
 			ImGui::TableNextColumn();
@@ -13837,8 +13804,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.Dante.artemisFixCloseRange)) {
 				CrimsonDetours::ToggleArtemisFixCloseRange(activeCrimsonGameplay.Gameplay.Dante.artemisFixCloseRange);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Artemis projectiles no longer explode all at once when an enemy is right in front of you.\n"
+			TooltipHelper("Artemis projectiles no longer explode all at once when an enemy is right in front of you.\n"
 				"They only hit once they start flying, so close range volleys look and play like a full charge.");
 
 			ImGui::TableNextColumn();
@@ -13851,8 +13817,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Trickster: Lock On + Back to Forward + Style.\n"
+			TooltipHelper("With Trickster: Lock On + Back to Forward + Style.\n"
 				"Dante Teleports to the Ground near the enemy. Requires Trickster level 3.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
@@ -13864,8 +13829,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.Dante.swapArtemisMultiLockNormalShot)) {
 				ToggleArtemisSwapNormalShotAndMultiLock(activeCrimsonGameplay.Gameplay.Dante.swapArtemisMultiLockNormalShot);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Swaps Artemis' Multi-Lock and Normal Shot inputs/funcionality.\n"
+			TooltipHelper("Swaps Artemis' Multi-Lock and Normal Shot inputs/funcionality.\n"
 				"Multi-Lock fires from Normal Shot, and Normal Shot goes to Gunslinger.");
 
 			ImGui::TableNextColumn();
@@ -13876,8 +13840,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.Dante.disableAirSlashKnockback)) {
 				CrimsonPatches::DisableAirSlashKnockback(activeCrimsonGameplay.Gameplay.Dante.disableAirSlashKnockback);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Disables the Knockback from Nevan's Air Slash pt. 1.");
+			TooltipHelper("Disables the Knockback from Nevan's Air Slash pt. 1.");
 
 			ImGui::TableNextColumn();
 
@@ -13885,8 +13848,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplay.Gameplay.Dante.chargedShotgunLaunches,
 				queuedCrimsonGameplay.Gameplay.Dante.chargedShotgunLaunches,
 				activeCrimsonGameplayMask.Gameplay.Dante.chargedShotgunLaunches);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes Charged Shots Shotgun launch enemies instead of knocking them back,"
+			TooltipHelper("Makes Charged Shots Shotgun launch enemies instead of knocking them back,"
 				"\nharkening to the old DMC1 days. Makes shotgun charge slightly faster.");
 			ImGui::TableNextColumn();
 
@@ -13899,8 +13861,7 @@ void DanteGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Allows Dante to charge guns outside of Gunslinger Style.");
+			TooltipHelper("Allows Dante to charge guns outside of Gunslinger Style.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 			ImGui::TableNextColumn();
 
@@ -13911,8 +13872,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplayMask.Gameplay.Dante.advDoppelganger);
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "(Dante Only) Makes Dante's Doppelganger a full copy of his Actor System loadout, with its own Weapons and Styles.\n"
+			TooltipHelper("(Dante Only) Makes Dante's Doppelganger a full copy of his Actor System loadout, with its own Weapons and Styles.\n"
 				"In Doppelganger Style, Style Action without Lock-On cycles the clone's attack delay (1, 30 or 60 frames),\n"
 				"before summoning or while the clone is out. Lock-On + Style Action summons or dismisses it.\n"
 				"The chosen delay applies in every Style, persists across summons, and carries over between rooms and missions\n"
@@ -13927,8 +13887,7 @@ void DanteGameplayOptions() {
 				activeCrimsonGameplay.Gameplay.Dante.quickGrapple,
 				queuedCrimsonGameplay.Gameplay.Dante.quickGrapple,
 				activeCrimsonGameplayMask.Gameplay.Dante.quickGrapple);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes Dante's Grapple skip the initial windup, firing faster.");
+			TooltipHelper("Makes Dante's Grapple skip the initial windup, firing faster.");
 
 			ImGui::EndTable();
 		}
@@ -13944,7 +13903,7 @@ void DanteCheatOptions() {
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
 	// Dante Cheats Section
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text("DANTE CHEAT OPTIONS");
 	ImGui::PopFont();
 
@@ -13974,8 +13933,7 @@ void DanteCheatOptions() {
 				activeCrimsonGameplayMask.Cheats.Dante.forceRoyalRelease)) {
 				CrimsonPatches::ToggleRoyalguardForceJustFrameRelease(activeCrimsonGameplay.Cheats.Dante.forceRoyalRelease);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Forces Royalguard Release to always be a Royal (Just Frame) Release.");
+			TooltipHelper("Forces Royalguard Release to always be a Royal (Just Frame) Release.");
 
 			ImGui::TableNextColumn();
 
@@ -13985,8 +13943,7 @@ void DanteCheatOptions() {
 				activeCrimsonGameplayMask.Cheats.Dante.infiniteShredder)) {
 				ToggleRebellionInfiniteShredder(activeCrimsonGameplay.Cheats.Dante.infiniteShredder);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes Rebellion's Shredder last for an indefinite amount of time.");
+			TooltipHelper("Makes Rebellion's Shredder last for an indefinite amount of time.");
 
 			ImGui::TableNextColumn();
 
@@ -13996,8 +13953,7 @@ void DanteCheatOptions() {
 				activeCrimsonGameplayMask.Cheats.Dante.infiniteSwordPierce)) {
 				ToggleRebellionInfiniteSwordPierce(activeCrimsonGameplay.Cheats.Dante.infiniteSwordPierce);
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes Rebellion's Sword Pierce last for an indefinite amount of time.");
+			TooltipHelper("Makes Rebellion's Sword Pierce last for an indefinite amount of time.");
 
 			ImGui::TableNextColumn();
 
@@ -14009,8 +13965,7 @@ void DanteCheatOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Tweaks Air Shotgun Gravity to be lower, making you rise less.");
+			TooltipHelper("Tweaks Air Shotgun Gravity to be lower, making you rise less.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::EndTable();
@@ -14026,7 +13981,7 @@ void DanteCheatOptions() {
 void VergilGameplayOptions() {
 	auto& defaultFontSize = UI::g_UIContext.DefaultFontSize;
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text("VERGIL GAMEPLAY OPTIONS");
 	ImGui::PopFont();
 	UI::SeparatorEx(defaultFontSize * 23.35f);
@@ -14053,8 +14008,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Enables cancelling any move with any Darkslayer Trick at any time.");
+			TooltipHelper("Enables cancelling any move with any Darkslayer Trick at any time.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14066,8 +14020,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Rapid Slashes will execute faster while in DT.");
+			TooltipHelper("Rapid Slashes will execute faster while in DT.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14079,8 +14032,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Force Edge: Lock On + Back to Forward + Melee.\nRound Trip also lasts 50% longer.");
+			TooltipHelper("With Force Edge: Lock On + Back to Forward + Melee.\nRound Trip also lasts 50% longer.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			// Second row
@@ -14094,8 +14046,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Force Edge : Lock On + Forward + Melee while in air.");
+			TooltipHelper("With Force Edge : Lock On + Forward + Melee while in air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();*/
@@ -14107,8 +14058,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Beowulf: Lock On + Back + Melee while in air.");
+			TooltipHelper("With Beowulf: Lock On + Back + Melee while in air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14120,8 +14070,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Beowulf: Lock On + Forward + Melee while in air.");
+			TooltipHelper("With Beowulf: Lock On + Forward + Melee while in air.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();*/
@@ -14148,8 +14097,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Makes Judgement Cut behave like it does in 4SE/5 with Just Frame inputs.");
+			TooltipHelper("Makes Judgement Cut behave like it does in 4SE/5 with Just Frame inputs.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14161,8 +14109,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Yamato: During Rapid Slash HOLD Melee.");
+			TooltipHelper("With Yamato: During Rapid Slash HOLD Melee.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14174,8 +14121,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "With Yamato: Lock On + Back + HOLD Melee");
+			TooltipHelper("With Yamato: Lock On + Back + HOLD Melee");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();*/
@@ -14188,8 +14134,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Press D-pad Left, Up or Right to summon Doppelganger with max, medium or no attack delay.\n"
+			TooltipHelper("Press D-pad Left, Up or Right to summon Doppelganger with max, medium or no attack delay.\n"
 			"Press a different direction while it is out to change the delay, or the same direction to dismiss it.\n"
 			"Vergil's Doppelganger uses a separate resource called Mirage Gauge, indicated on his HUD as a white bar.\n"
 			"Mirage Gauge refills like DT (but is separate from it), and can be turned on/off at will, without a minimum amount required.\n"
@@ -14207,8 +14152,7 @@ void VergilGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Executing another move before about 0.35 seconds of executing Lunar Phase or Air Taunt Rising Sun will send you downwards quickly.\n"
+			TooltipHelper("Executing another move before about 0.35 seconds of executing Lunar Phase or Air Taunt Rising Sun will send you downwards quickly.\n"
 				"Jump Cancelling won't interrupt this behavior.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
@@ -14218,8 +14162,7 @@ void VergilGameplayOptions() {
 				queuedCrimsonGameplay.Gameplay.Vergil.trickUpNoLockOn,
 				activeCrimsonGameplayMask.Gameplay.Vergil.trickUpNoLockOn)) {
 			}
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Allows Vergil to Trick Up instead of Air Tricking when using the Style Button without Lock On.\n"
+			TooltipHelper("Allows Vergil to Trick Up instead of Air Tricking when using the Style Button without Lock On.\n"
 				"Similar to DMC5.");
 
 			ImGui::TableNextColumn();
@@ -14232,8 +14175,7 @@ void VergilGameplayOptions() {
 			ImGui::PopItemWidth();
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Stops Lunar Phase from going upwards, enemy behavior intact.");
+			TooltipHelper("Stops Lunar Phase from going upwards, enemy behavior intact.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 
@@ -14246,8 +14188,7 @@ void VergilGameplayOptions() {
 				queuedCrimsonGameplay.Gameplay.Vergil.swordFormationsShortcut,
 				activeCrimsonGameplayMask.Gameplay.Vergil.swordFormationsShortcut);
 			ImGui::PopItemWidth();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Go directly to Blistering Swords or Storm Swords without needing Spiral Swords beforehand.\n"
+			TooltipHelper("Go directly to Blistering Swords or Storm Swords without needing Spiral Swords beforehand.\n"
 				"Lock On + Forward + Shoot: Blistering Swords, Lock On + Backwards + Shoot: Storm Swords. \n"
 				"Both Inputs can be inverted with this option. Makes Shoot Button Hold Time much shorter to get to any Swords Formation.");
 
@@ -14255,16 +14196,14 @@ void VergilGameplayOptions() {
 			activeCrimsonGameplay.Gameplay.Vergil.stormSwordsDownedEnemyFix,
 			queuedCrimsonGameplay.Gameplay.Vergil.stormSwordsDownedEnemyFix,
 			activeCrimsonGameplayMask.Gameplay.Vergil.stormSwordsDownedEnemyFix);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Fixes the radius on Storm Swords so it can properly hit downed enemies.");
+			TooltipHelper("Fixes the radius on Storm Swords so it can properly hit downed enemies.");
 
 			ImGui::TableNextColumn();
 			GUI_Checkbox2("Vergil Damage Nerf",
 				activeCrimsonGameplay.Gameplay.Vergil.damageNerf,
 				queuedCrimsonGameplay.Gameplay.Vergil.damageNerf,
 				activeCrimsonGameplayMask.Gameplay.Vergil.damageNerf);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Vergil deals 20% less damage. Judgement Cut Rework damage is unaffected.\n"
+			TooltipHelper("Vergil deals 20% less damage. Judgement Cut Rework damage is unaffected.\n"
 				"Always on in Crimson Mode, always off in Vanilla and Style Switcher.");
 
 			ImGui::EndTable();
@@ -14280,7 +14219,7 @@ void VergilCheatOptions() {
 	auto& defaultFontSize = UI::g_UIContext.DefaultFontSize;
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text("VERGIL CHEAT OPTIONS");
 	ImGui::PopFont();
 
@@ -14310,8 +14249,7 @@ void VergilCheatOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Enables Quicksilver for Vergil. Press D-Pad Down to toggle between Quicksilver and Darkslayer.");
+			TooltipHelper("Enables Quicksilver for Vergil. Press D-Pad Down to toggle between Quicksilver and Darkslayer.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14325,8 +14263,7 @@ void VergilCheatOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Summoned Swords will stand still as long as Quicksilver is active.");
+			TooltipHelper("Summoned Swords will stand still as long as Quicksilver is active.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
@@ -14352,8 +14289,7 @@ void VergilCheatOptions() {
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
 			GUI_PopDisable(disableMirageTriggerSummonedSwords);
-			ImGui::SameLine();
-			TooltipHelper("(?)", "Allows Mirage Trigger's clone to fire Summoned Swords, including Sword Formations.\n"
+			TooltipHelper("Allows Mirage Trigger's clone to fire Summoned Swords, including Sword Formations.\n"
 				"Requires Mirage Trigger. Enabling this switches the game mode to Custom Mode.");
 
 			ImGui::EndTable();
@@ -14385,6 +14321,7 @@ void VergilCheatOptions() {
 			} else {
 				ImGui::SameLine();
 				ImGui::Text(label);
+				OptionHelpRecordHover(label);
 				ImGui::SameLine();
 				GUI_CCSRequirementButton();
 			}
@@ -14406,7 +14343,7 @@ void VergilCheatOptions() {
 			ImGui::TableNextRow(0, rowWidth);
 			ImGui::TableNextColumn();
 
-			ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 0.9f]);
+			ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 0.9f]);
 			ImGui::Text("HUMAN");
 			ImGui::TableNextColumn();
 			ImGui::Text("DEVIL TRIGGER");
@@ -14437,7 +14374,7 @@ void ExtraDifficultyGameplayOptions() {
 	auto& defaultFontSize = UI::g_UIContext.DefaultFontSize;
 	ImU32 checkmarkColorBg = UI::SwapColorEndianness(0xFFFFFFFF);
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text("EXTRA DIFFICULTY OPTIONS");
 	ImGui::PopFont();
 	UI::SeparatorEx(defaultFontSize * 23.35f);
@@ -14461,33 +14398,34 @@ void ExtraDifficultyGameplayOptions() {
 			ldkModes,
 			activeCrimsonGameplay.Gameplay.ExtraDifficulty.ldkMode,
 			queuedCrimsonGameplay.Gameplay.ExtraDifficulty.ldkMode);
+		OptionHelpRecordHover("Legendary Dark Knight");
 		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Spawns large waves of enemies like in DMC5's LDK Mode.\n"
+		TooltipHelper("Spawns large waves of enemies like in DMC5's LDK Mode.\n"
 			"Super LDK spawns even more enemies. Super LDK + Bosses duplicates some of the Bosses.");
 
 		ImGui::TableNextColumn();
 
 		ImGui::PushItemWidth(itemWidth * 0.8f);
 		UI::Combo2("Must Style", styleRankNames, activeCrimsonGameplay.Gameplay.ExtraDifficulty.mustStyleMode, queuedCrimsonGameplay.Gameplay.ExtraDifficulty.mustStyleMode);
+		OptionHelpRecordHover("Must Style");
 		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Restrict your damage to only apply at specific Style Ranks. \n"
+		TooltipHelper("Restrict your damage to only apply at specific Style Ranks. \n"
 			"Being in Devil Trigger when Must Style is active will shield you from losing your Style Rank when hit.");
 
 		ImGui::TableNextColumn();
 
 		ImGui::PushItemWidth(itemWidth * 0.93f);
-		if (UI::ComboMapValue2("Enemy DT Mode",
+		const bool enemyDTModeChanged = UI::ComboMapValue2("Enemy DT Mode",
 			enemyDTModeNames,
 			enemyDTModes,
 			activeCrimsonGameplay.Gameplay.ExtraDifficulty.enemyDTMode,
-			queuedCrimsonGameplay.Gameplay.ExtraDifficulty.enemyDTMode)) {
+			queuedCrimsonGameplay.Gameplay.ExtraDifficulty.enemyDTMode);
+		OptionHelpRecordHover("Enemy DT Mode");
+		if (enemyDTModeChanged) {
 			CrimsonPatches::SetEnemyDTMode(activeCrimsonGameplay.Gameplay.ExtraDifficulty.enemyDTMode);
 		}
 		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		TooltipHelper("(?)", "Default setting will apply Enemy DT as normal in Dante Must Die Difficulty.\n"
+		TooltipHelper("Default setting will apply Enemy DT as normal in Dante Must Die Difficulty.\n"
 			"Instant Enemy DT will apply Enemy DT instantly when they spawn on DMD.\n"
 		"No Enemy DT will make it so enemy DT never occurs, even on DMD.");
 
@@ -14505,9 +14443,9 @@ void ExtraDifficultyGameplayOptions() {
 			forceDifficultyModes,
 			activeCrimsonGameplay.Gameplay.ExtraDifficulty.forceDifficultyMode,
 			queuedCrimsonGameplay.Gameplay.ExtraDifficulty.forceDifficultyMode);
+		OptionHelpRecordHover("Force Difficulty");
 		ImGui::PopItemWidth();
-		ImGui::SameLine();
-		TooltipHelper("(?)", "This will force any difficulty you wish during the game. Useful for DMD Bloody Palace.");
+		TooltipHelper("This will force any difficulty you wish during the game. Useful for DMD Bloody Palace.");
 
 		ImGui::EndTable();
 	}
@@ -15082,13 +15020,12 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	// Credits Text Window
 	float creditsFontSize = 20.0f;
 	float creditsCapCoFontSize = legalFontSize;
-	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[creditsFontSize]);
 	auto OGcreditsText = u8"©CAPCOM CO., LTD. 2005, 2018 ALL RIGHTS RESERVED./ILLUSTRATIONS: Kazuma Kaneko/ATLUS";
-	auto creditsText = u8"C•TEAM • DIRECTED BY BERTHRAGE • PROJECT CRIMSON © • 2025";
-
+	auto creditsText = u8"C•TEAM • PROJECT CRIMSON • DIRECTED BY BERTHRAGE • © 2025";
 	auto creditsCapCo = "DEVIL MAY CRY IS A PROPERTY OF CAPCOM CO., LTD. ALL ASSETS BELONG TO THEIR RESPECTIVE OWNERS.";
 
 	// Calculate text sizes with correct fonts
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[creditsFontSize]);
 	ImVec2 OGcreditsTextSize = ImGui::CalcTextSize((const char*)OGcreditsText);
 	ImVec2 creditsTextSize = ImGui::CalcTextSize((const char*)creditsText);
 	ImGui::PopFont();
@@ -15660,8 +15597,7 @@ void TrainingWindow() {
 				}
 				ImGui::SameLine();
 				GUI_WIPButton();
-				ImGui::SameLine();
-				TooltipHelper("(?)", "Does not work for all regular enemies.");
+				TooltipHelper("Does not work for all regular enemies.");
 
 				ImGui::TableNextColumn();
 
@@ -15676,8 +15612,7 @@ void TrainingWindow() {
 				if (GUI_Checkbox2("Increased Enemy Juggle Time", activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime, queuedCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime)) {
 					CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
 				}
-				ImGui::SameLine();
-				TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%. Changes from the game mode preset are marked IJT on the Red Orb HUD and Mission Results.");
+				TooltipHelper("Enemies stay in the air longer when juggled, air stagger is increased by 17%. Changes from the game mode preset are marked IJT on the Red Orb HUD and Mission Results.");
 				//GUI_Checkbox("turn on void - debug, variable might be removed", CrimsonTrainingRoom::trainingRoomEnabled);
 				//CrimsonTrainingRoom::DrawShopWidget();
 
@@ -15689,9 +15624,8 @@ void TrainingWindow() {
 						queuedCrimsonGameplay.Cheats.Training.infiniteBossLadyBullets)) {
 						ToggleInfiniteBullets(activeCrimsonGameplay.Cheats.Training.infiniteBossLadyBullets);
 					}
-					ImGui::SameLine();
 					GUI_PopDisable(!activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters);
-					TooltipHelper("(?)", "For Boss Lady (Legacy DDMK Character).");
+					TooltipHelper("For Boss Lady (Legacy DDMK Character).");
 				}
 
 
@@ -15892,6 +15826,44 @@ void Main(IDXGISwapChain* pSwapChain) {
     UI::DrawCrimson(pSwapChain, DMC3C_TITLE, &g_showMain);
 }
 
+static bool MainOverlayPageHasSidePanel(const UI::UIContext& context) {
+	switch (context.SelectedTab) {
+	case UI::UIContext::MainTabs::Player:
+	case UI::UIContext::MainTabs::Quickplay:
+	case UI::UIContext::MainTabs::MusicSwitcher:
+		return true;
+
+	case UI::UIContext::MainTabs::Options:
+		return context.SelectedOptionsSubTab < UI::UIContext::OptionsSubTabs::Size;
+
+	case UI::UIContext::MainTabs::CheatsAndDebug:
+		return context.SelectedCheatsAndDebugSubTab < UI::UIContext::CheatsAndDebugSubTabs::Size;
+
+	default:
+		return false;
+	}
+}
+
+static bool DrawOptionHelpBody() {
+	if (!OptionHelpHasText()) {
+		return false;
+	}
+
+	ImGui::TextWrapped("%s", OptionHelpGetText());
+	return true;
+}
+
+static void DrawOptionHelpHeading(const char* defaultHeading, size_t fontSize) {
+	OptionHelpApplyPending();
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[fontSize]);
+	if (OptionHelpHasText() && OptionHelpHasHeading()) {
+		ImGui::TextWrapped("%s", OptionHelpGetHeading());
+	} else {
+		ImGui::Text("%s", defaultHeading);
+	}
+	ImGui::PopFont();
+}
+
 void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 	ImGuiWindow* cntWindow = ImGui::GetCurrentWindow();
 	const ImRect cntRegion = cntWindow->Rect();
@@ -15902,6 +15874,17 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 	// Calculate base font size once - don't multiply by scale factor since that's handled by SetWindowFontScale
 	float baseFontSize = context.DefaultFontSize;
+	constexpr ImGuiWindowFlags widgetAreaFlags = ImGuiWindowFlags_AlwaysUseWindowPadding | ImGuiWindowFlags_VerticalScrollbarLeft;
+	using OverlayPage = std::tuple<UI::UIContext::MainTabs, UI::UIContext::OptionsSubTabs, UI::UIContext::CheatsAndDebugSubTabs>;
+	const OverlayPage overlayPage{
+		context.SelectedTab,
+		context.SelectedTab == UI::UIContext::MainTabs::Options ? context.SelectedOptionsSubTab : UI::UIContext::OptionsSubTabs::None,
+		context.SelectedTab == UI::UIContext::MainTabs::CheatsAndDebug ? context.SelectedCheatsAndDebugSubTab : UI::UIContext::CheatsAndDebugSubTabs::None,
+	};
+	static OverlayPage previousOverlayPage{ UI::UIContext::MainTabs::None, UI::UIContext::OptionsSubTabs::None, UI::UIContext::CheatsAndDebugSubTabs::None };
+	const bool pageChanged = overlayPage != previousOverlayPage;
+	previousOverlayPage = overlayPage;
+	OptionHelpBeginPanel(MainOverlayPageHasSidePanel(context), pageChanged);
 
 	static bool uiElementsInitialized = false;
 	if (!uiElementsInitialized) {
@@ -16681,7 +16664,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 			ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-			ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+			ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 			ImGui::PopStyleVar();
 			{
                 CharacterSection(context.DefaultFontSize);
@@ -16711,29 +16694,28 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
                 constexpr auto FEATURE_MULTIPLAYER = u8"   • Local Multiplayer;";
                 constexpr auto FEATURE_DOPPEL_TWEAKS = u8"   • Doppelganger Tweaks;";
 
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-				ImGui::Text("CRIMSON CHARACTER SYSTEM");
-				ImGui::PopFont();
+				DrawOptionHelpHeading("CRIMSON CHARACTER SYSTEM", size_t(context.DefaultFontSize * 1.0f));
 
 
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 				ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-                ImGui::TextWrapped((const char*) ACTOR_SYSTEM_INTRO);
-                ImGui::TextWrapped("Essential for enabling most gameplay options.");
-                ImGui::TextWrapped("");
-                ImGui::TextWrapped("Features:");
-                ImGui::TextWrapped((const char*) FEATURE_STYLE_SWITCH);
-                ImGui::TextWrapped((const char*) FEATURE_WEAPONS);
-                ImGui::TextWrapped((const char*) FEATURE_CHAR_SWITCH);
-                ImGui::TextWrapped((const char*) FEATURE_MULTIPLAYER);
-                ImGui::TextWrapped((const char*) FEATURE_DOPPEL_TWEAKS);
-                ImGui::TextWrapped("");
-                ImGui::TextWrapped("");
-                ImGui::TextWrapped("Required for Crimson and Style Switcher modes.");
-                ImGui::TextWrapped("Note: Changes the Divinity Statue (Shop) UI.");
-				ImGui::TextWrapped("Automatically disables itself during Battle of Brothers and End Credits for stability.");
-
+				if (!DrawOptionHelpBody()) {
+                    ImGui::TextWrapped((const char*) ACTOR_SYSTEM_INTRO);
+                    ImGui::TextWrapped("Essential for enabling most gameplay options.");
+                    ImGui::TextWrapped("");
+                    ImGui::TextWrapped("Features:");
+                    ImGui::TextWrapped((const char*) FEATURE_STYLE_SWITCH);
+                    ImGui::TextWrapped((const char*) FEATURE_WEAPONS);
+                    ImGui::TextWrapped((const char*) FEATURE_CHAR_SWITCH);
+                    ImGui::TextWrapped((const char*) FEATURE_MULTIPLAYER);
+                    ImGui::TextWrapped((const char*) FEATURE_DOPPEL_TWEAKS);
+                    ImGui::TextWrapped("");
+                    ImGui::TextWrapped("");
+                    ImGui::TextWrapped("Required for Crimson and Style Switcher modes.");
+                    ImGui::TextWrapped("Note: Changes the Divinity Statue (Shop) UI.");
+					ImGui::TextWrapped("Automatically disables itself during Battle of Brothers and End Credits for stability.");
+                }
 
 				ImGui::PopFont();
 			}
@@ -16752,7 +16734,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 			ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-			ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+			ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 			ImGui::PopStyleVar();
             {
                 ArcadeSection(context.DefaultFontSize);
@@ -16776,15 +16758,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 			ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 			ImGui::PopStyleVar();
 			{
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-				ImGui::Text("ARCADE");
-                ImGui::PopFont();
+				DrawOptionHelpHeading("ARCADE", size_t(context.DefaultFontSize * 1.0f));
 				
 
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
                 ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-				ImGui::TextWrapped("Jumps you directly to a specific point in the game, triggered in the Main Menu. \n\nThis will tag you at the Mission End Screen.");
+				if (!DrawOptionHelpBody()) {
+					ImGui::TextWrapped("Jumps you directly to a specific point in the game, triggered in the Main Menu. \n\nThis will tag you at the Mission End Screen.");
+				}
                 ImGui::PopFont();
 			}
 			ImGui::EndChild();
@@ -16802,7 +16784,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 			ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-			ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+			ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 			ImGui::PopStyleVar();
 			{
 				MusicSwitcherSection();
@@ -16823,26 +16805,26 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 			ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 			ImGui::PopStyleVar();
 			{
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-				ImGui::Text("MUSIC SWITCHER");
-				ImGui::PopFont();
+				DrawOptionHelpHeading("MUSIC SWITCHER", size_t(context.DefaultFontSize * 1.0f));
 
 
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 				ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-				ImGui::TextWrapped("Replaces the game's battle themes with your own music.\n\n"
-					"Put .mp3, .ogg, .wav or .flac files in Crimson\\musicswitcher, then build playlists "
-					"here. Boss themes are not replaced yet. Turn on Include Original Game Songs to use "
-					"the tracks already shipped with the game.\n\n"
-					"PREVIEW on a row auditions a random 5 seconds of that song.");
+				if (!DrawOptionHelpBody()) {
+					ImGui::TextWrapped("Replaces the game's battle themes with your own music.\n\n"
+						"Put .mp3, .ogg, .wav or .flac files in Crimson\\musicswitcher, then build playlists "
+						"here. Boss themes are not replaced yet. Turn on Include Original Game Songs to use "
+						"the tracks already shipped with the game.\n\n"
+						"PREVIEW on a row auditions a random 5 seconds of that song.");
 
-				const char* resolvedPlaylist = CrimsonMusicSwitcher::ResolvedPlaylistName();
-				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
-				ImGui::TextWrapped("ACTIVE PLAYLIST: %s", (resolvedPlaylist[0] != '\0') ? resolvedPlaylist : "None");
+					const char* resolvedPlaylist = CrimsonMusicSwitcher::ResolvedPlaylistName();
+					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
+					ImGui::TextWrapped("ACTIVE PLAYLIST: %s", (resolvedPlaylist[0] != '\0') ? resolvedPlaylist : "None");
 
-				const bool playing = CrimsonMusicSwitcher::IsPlaying();
-				ImGui::TextWrapped("PLAYING: %s", playing ? CrimsonMusicSwitcher::PlayingFileName() : "Nothing");
+					const bool playing = CrimsonMusicSwitcher::IsPlaying();
+					ImGui::TextWrapped("PLAYING: %s", playing ? CrimsonMusicSwitcher::PlayingFileName() : "Nothing");
+				}
 				ImGui::PopFont();
 			}
 			ImGui::EndChild();
@@ -16861,7 +16843,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -16888,16 +16870,16 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
                 ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
                 ImGui::PopStyleVar();
                 {
-                    ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-                    ImGui::Text("GAMEPLAY OPTIONS");
-                    ImGui::PopFont();
+                    DrawOptionHelpHeading("GAMEPLAY OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
                     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
                     ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-                    ImGui::TextWrapped("These options will largely affect your gameplay experience and govern the Game Modes.\n\n"
-						"Some Gameplay Options are optional for each Game Mode to stay active, and some are not.");
+                    if (!DrawOptionHelpBody()) {
+                        ImGui::TextWrapped("These options will largely affect your gameplay experience and govern the Game Modes.\n\n"
+							"Some Gameplay Options are optional for each Game Mode to stay active, and some are not.");
+                    }
                     ImGui::PopFont();
                 }
                 ImGui::EndChild();
@@ -16912,7 +16894,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -16937,15 +16919,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("CAMERA OPTIONS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("CAMERA OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Settings related to camera behaviour.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Settings related to camera behaviour.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -16960,7 +16942,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -16985,15 +16967,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("HOTKEY OPTIONS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("HOTKEY OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Set various settings to keyboard shortcuts.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Set various settings to keyboard shortcuts.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17012,7 +16994,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17037,15 +17019,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("GUI OPTIONS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("GUI OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Change Crimson GUI's settings.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Change Crimson GUI's settings.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17060,7 +17042,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17085,15 +17067,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("SOUND OPTIONS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("SOUND OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Settings related to Sound.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Settings related to Sound.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17108,7 +17090,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17133,15 +17115,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("VISUAL OPTIONS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("VISUAL OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Settings related to various Visual Effects.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Settings related to various Visual Effects.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17156,7 +17138,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17181,15 +17163,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("SYSTEM OPTIONS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("SYSTEM OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Settings related to the program's behavior.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Settings related to the program's behavior.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17211,7 +17193,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17236,16 +17218,16 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("COMMON CHEATS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("COMMON CHEATS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Various Cheats for you to customize the game to your liking.\n"
-						"This can tag you at the Mission Result screen, and possibly change your Game Mode to 'Custom Mode'.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Various Cheats for you to customize the game to your liking.\n"
+							"This can tag you at the Mission Result screen, and possibly change your Game Mode to 'Custom Mode'.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17260,7 +17242,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17285,16 +17267,16 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("CHARACTER CHEAT OPTIONS");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("CHARACTER CHEAT OPTIONS", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Cheats for several Character-based Gameplay changes.\n"
-						"This can tag you at the Mission Result screen, and possibly change your Game Mode to 'Custom Mode'.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Cheats for several Character-based Gameplay changes.\n"
+							"This can tag you at the Mission Result screen, and possibly change your Game Mode to 'Custom Mode'.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17309,7 +17291,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17334,15 +17316,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("TELEPORTER TOOL");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("TELEPORTER TOOL", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Teleport anywhere.\nEnabling this will tag you at the Mission Result screen.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Teleport anywhere.\nEnabling this will tag you at the Mission Result screen.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17358,7 +17340,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17383,15 +17365,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("ENEMY SPAWNER TOOL");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("ENEMY SPAWNER TOOL", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Spawn new enemies at your leisure.\nEnabling this will tag you at the Mission Result screen.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Spawn new enemies at your leisure.\nEnabling this will tag you at the Mission Result screen.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17406,7 +17388,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					{
@@ -17431,15 +17413,15 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("FMOD JUKEBOX TOOL");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("FMOD JUKEBOX TOOL", size_t(context.DefaultFontSize * 1.0f));
 
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Play songs from the original game at your heart's content, using the original game's audio system (FMOD).");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Play songs from the original game at your heart's content, using the original game's audio system (FMOD).");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17455,7 +17437,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { context.DefaultFontSize * 0.4f, context.DefaultFontSize * 0.4f });
 				ImGui::SetNextWindowPos(areaMin, ImGuiCond_Always);
-				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
+				ImGui::BeginChildEx("Widget Area", cntWindow->GetID("Widget Area"), areaSize, false, widgetAreaFlags);
 				ImGui::PopStyleVar();
 				{
 					MemlimitIncreaseSection();
@@ -17476,14 +17458,14 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::BeginChildEx("Tooltip Area", cntWindow->GetID("Tooltip Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 				ImGui::PopStyleVar();
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[size_t(context.DefaultFontSize * 1.0f)]);
-					ImGui::Text("MEMLIMIT INCREASE");
-					ImGui::PopFont();
+					DrawOptionHelpHeading("MEMLIMIT INCREASE", size_t(context.DefaultFontSize * 1.0f));
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + context.DefaultFontSize * 0.8f);
 					ImGui::PushFont(UI::g_ImGuiFont_Roboto[size_t(context.DefaultFontSize * 0.9f)]);
 
-					ImGui::TextWrapped("Turns individual memory limit patches off for troubleshooting. They are applied while the game starts, so a restart is required.");
+					if (!DrawOptionHelpBody()) {
+						ImGui::TextWrapped("Turns individual memory limit patches off for troubleshooting. They are applied while the game starts, so a restart is required.");
+					}
 					ImGui::PopFont();
 				}
 				ImGui::EndChild();
@@ -17568,12 +17550,12 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 			ImGui::PopStyleVar();
 			{
 				auto window = ImGui::GetCurrentWindow();
+				ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 1.4f)]);
+				ImGui::Text("CREDITS");
+				ImGui::PopFont();
+				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.2f);
 				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 1.4f)]);
-				{
-					ImGui::Text("CREDITS");
-					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.2f);
-					ImGui::Text((const char*)u8"C•Team");
-				}
+				ImGui::Text((const char*)u8"C•Team");
 				ImGui::PopFont();
 
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
@@ -17668,7 +17650,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Mia
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.8f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.8f)]);
 					{
 						ImGui::Text("Project Director, Lead Programmer, Game Design, Reverse Engineering");
 					}
@@ -17728,7 +17710,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Sarah
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.8f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.8f)]);
 					{
 						ImGui::Text("Reverse Engineering, Lead Gameplay Programmer, Q&A, Testing");
 					}
@@ -17744,7 +17726,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 					ImGui::SameLine();
 
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 
 					const float socialIconSize = ImGui::GetFontSize();
 					const float kofiBtnWidth = ImGui::CalcTextSize("KO-FI").x + ImGui::GetStyle().FramePadding.x * 2.0f;
@@ -17770,7 +17752,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Deep
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("Reverse Engineering, Tooling, General Programmer");
 					}
@@ -17806,7 +17788,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// My smooth shiny bald ass
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("Backend, DevOps, General Programmer, Reverse Engineering");
 					}
@@ -17842,7 +17824,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Charlie
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("Community Manager, Testing, Q&A, Game Design");
 					}
@@ -17879,7 +17861,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Hitchhiker
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("General Programmer, Reverse Engineering, Game Design");
 					}
@@ -17923,7 +17905,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// RaccMoon
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("Testing, Q&A");
 					}
@@ -17952,7 +17934,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("Lead 2D Artist");
 					}
@@ -17971,7 +17953,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("3D & 2D Artist, Animation");
 					}
@@ -18006,7 +17988,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("Lead VFX Artist");
 					}
@@ -18035,7 +18017,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 					{
 						ImGui::Text("3D & 2D Artist, Animation");
 					}
@@ -18071,7 +18053,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Additional Work
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 1.2f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 1.2f)]);
 					{
 						ImGui::Text("With Additional Work By");
 					}
@@ -18080,7 +18062,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Video Producer, Promoter, Consultant");
 						}
@@ -18116,7 +18098,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Animation & Texturing Work, Mod Tooling, Consultant");
 						}
@@ -18134,7 +18116,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Artist");
 						}
@@ -18163,7 +18145,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Artist");
 						}
@@ -18192,7 +18174,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("3D Artist");
 						}
@@ -18211,7 +18193,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Programmer");
 						}
@@ -18240,7 +18222,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Sound Producer");
 						}
@@ -18269,7 +18251,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Programmer");
 						}
@@ -18298,7 +18280,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Programmer");
 						}
@@ -18317,7 +18299,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 					// PlayTesters
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 1.2f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 1.2f)]);
 						{
 							ImGui::Text("PlayTesters");
 						}
@@ -18396,7 +18378,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.8f);
 
 					{
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 0.9f)]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 0.9f)]);
 						{
 							ImGui::Text("Thanks to Spritzkrieg for the express permission\n"
 								"to airdragon50 to use and modify his Original PS2 \n"
@@ -18411,7 +18393,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Serp
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 1.2f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 1.2f)]);
 					{
 						ImGui::Text("Original DDMK Developer");
 					}
@@ -18443,7 +18425,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				// Lyall
 				{
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 1.2f)]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 1.2f)]);
 					{
 						ImGui::Text("DMCHDFix Developer");
 					}
@@ -18540,7 +18522,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 			   ImGui::SetScrollY(patronsScroll);
 			   ImGui::PopStyleVar();
 			   {
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 1.4f)]);
+				ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 1.4f)]);
 				{
 					ImGui::Text("PATREON SUPPORTERS");
 					ImGui::Separator();
@@ -18551,7 +18533,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				{
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.5f);
 
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[context.DefaultFontSize]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[context.DefaultFontSize]);
 					{
 						ImGui::Text(UI::g_UIContext.TierNames[(size_t)PatreonTiers_t::LDK].c_str());
 					}
@@ -18568,7 +18550,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.5f);
 
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[context.DefaultFontSize]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[context.DefaultFontSize]);
 					{
 						ImGui::Text(UI::g_UIContext.TierNames[(size_t)PatreonTiers_t::SDT].c_str());
 					}
@@ -18585,7 +18567,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 					ImGui::SetCursorPosY(ImGui::GetCursorPosY() + scaledFontSize * 0.5f);
 
-					ImGui::PushFont(UI::g_ImGuiFont_RussoOne[context.DefaultFontSize]);
+					ImGui::PushFont(UI::g_ImGuiFont_Benguiat[context.DefaultFontSize]);
 					{
 						ImGui::Text(UI::g_UIContext.TierNames[(size_t)PatreonTiers_t::DT].c_str());
 					}
@@ -18619,7 +18601,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 			ImGui::BeginChildEx("Special Thanks Area", cntWindow->GetID("Special Thanks Area"), areaSize, false, ImGuiWindowFlags_AlwaysUseWindowPadding);
 			ImGui::PopStyleVar();
 			{
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[uint64_t(context.DefaultFontSize * 1.4f)]);
+				ImGui::PushFont(UI::g_ImGuiFont_Benguiat[uint64_t(context.DefaultFontSize * 1.4f)]);
 				{
 					ImGui::Text("SPECIAL THANKS");
 					ImGui::Separator();
@@ -18665,7 +18647,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					window->DrawList->AddText(ImVec2{ areaMin.x + (areaSize.x - thxTextWidth) * 0.5f, areaMin.y + scaledFontSize * 0.6f }, 0xFFFFFFFF, THX_TEXT);
 				}
 
-				ImGui::PushFont(UI::g_ImGuiFont_RussoOne[context.DefaultFontSize]);
+				ImGui::PushFont(UI::g_ImGuiFont_Benguiat[context.DefaultFontSize]);
 				{
 					const float licenseButtonWidth = ImGui::CalcTextSize(LICENSE_BUTTON_TEXT).x + style.FramePadding.x * 2.0f;
 
@@ -18699,7 +18681,7 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 					if (ImGui::Begin("LicenseWindow", &showLicense, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize)) {
 						ImGui::SetWindowFontScale(licenseScaleFactor);
 
-						ImGui::PushFont(UI::g_ImGuiFont_RussoOne[context.DefaultFontSize * 1.2f]);
+						ImGui::PushFont(UI::g_ImGuiFont_Benguiat[context.DefaultFontSize * 1.2f]);
 						ImGui::Text("LICENSE");
 						ImGui::SameLine();
 
@@ -18747,6 +18729,8 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 		context.SelectedTab = UI::UIContext::MainTabs::None;
 		break;
 	}
+
+	OptionHelpEndPanel();
 }
 
 #pragma endregion
@@ -18770,6 +18754,7 @@ void ExperimentalInputUpdate() {
 }
 
 void GUI_Render(IDXGISwapChain* pSwapChain) {
+	OptionHelpResetFrame();
     if (g_scene != SCENE::GAME) {
         devilTriggerReadyPlayed = !activeConfig.playDTReadySFXAtMissionStart;
     }

@@ -6610,9 +6610,7 @@ static void DanteHUD2PlacementControls(DanteHUD2Layout& layout) {
 	ImGui::DragFloat("y", &layout.y, 0.5f, -1080.0f, 1080.0f, "%.1f");
 	ImGui::DragFloat("scale", &layout.scale, 0.005f, 0.1f, 5.0f, "%.3f");
 	ImGui::DragFloat("bounds scale", &layout.bounds, 0.005f, 0.5f, 3.0f, "%.3f");
-	ImGui::SameLine();
-	ImGui::TextDisabled("(?)");
-	if (ImGui::IsItemHovered()) {
+	if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
 		ImGui::SetTooltip("Grows the HUD texture around its center so scaled or moved groups aren't clipped.\n"
 			"The HUD itself keeps its size and position.");
 	}

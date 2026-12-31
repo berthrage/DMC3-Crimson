@@ -18,6 +18,12 @@
 #include "Macros.h"
 #include "../CrimsonGUI.hpp"
 
+#include <cctype>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
 using namespace DI8;
 
 namespace GUI {
@@ -29,6 +35,266 @@ float saveTimer = 0;
 float saveTimeout = 1000; // in ms
 };                        // namespace GUI
 
+namespace {
+struct OptionHelpHoverState {
+    bool valid = false;
+    int frame = -1;
+    ImGuiID windowId = 0;
+    bool hovered = false;
+    ImRect optionRect{};
+    ImRect lastItemRect{};
+    std::string label;
+};
+
+struct OptionHelpResult {
+    bool panelActive = false;
+    bool delivered = false;
+    std::string heading;
+    std::string text;
+};
+
+struct OptionHelpPending {
+    bool valid = false;
+    int frame = -1;
+    float distance = 0.0f;
+    std::string heading;
+    std::string text;
+};
+
+OptionHelpHoverState s_optionHelpHover;
+OptionHelpResult s_optionHelp;
+OptionHelpPending s_optionHelpPending;
+
+std::string OptionHelpVisibleLabel(const char* label) {
+    if (!label) {
+        return {};
+    }
+
+    const char* end = label;
+    while (end[0] != '\0' && !(end[0] == '#' && end[1] == '#')) {
+        end++;
+    }
+
+    const char* begin = label;
+    while (begin < end && (*begin == ' ' || *begin == '\t')) {
+        begin++;
+    }
+    while (end > begin && (end[-1] == ' ' || end[-1] == '\t')) {
+        end--;
+    }
+
+    return std::string(begin, end);
+}
+
+bool OptionHelpRecordMatchesCurrentItem() {
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    const ImRect& last = window->DC.LastItemRect;
+
+    return s_optionHelpHover.valid && s_optionHelpHover.frame == ImGui::GetFrameCount() && s_optionHelpHover.windowId == window->ID &&
+           s_optionHelpHover.lastItemRect.Min.x == last.Min.x && s_optionHelpHover.lastItemRect.Min.y == last.Min.y &&
+           s_optionHelpHover.lastItemRect.Max.x == last.Max.x && s_optionHelpHover.lastItemRect.Max.y == last.Max.y;
+}
+
+void OptionHelpClearResult() {
+    s_optionHelp.heading.clear();
+    s_optionHelp.text.clear();
+    s_optionHelp.delivered = false;
+    s_optionHelpPending = {};
+}
+
+const std::string& OptionHelpCurrentLabel() {
+    if (OptionHelpRecordMatchesCurrentItem()) {
+        return s_optionHelpHover.label;
+    }
+
+    static const std::string empty;
+    return empty;
+}
+
+float OptionHelpVerticalPadding() {
+    const float scaleY = ImGui::GetIO().DisplaySize.y / 1080.0f;
+    const float halfSpacing = ImGui::GetStyle().ItemSpacing.y * 0.5f;
+    return ImMin(2.0f * scaleY, halfSpacing);
+}
+
+float OptionHelpVerticalDistance(const ImRect& rect) {
+    const float mouseY = ImGui::GetIO().MousePos.y;
+    if (mouseY < rect.Min.y) {
+        return rect.Min.y - mouseY;
+    }
+    if (mouseY > rect.Max.y) {
+        return mouseY - rect.Max.y;
+    }
+    return 0.0f;
+}
+
+bool OptionHelpHoveringPaddedRect(const ImRect& rect) {
+    const float pad = OptionHelpVerticalPadding();
+    if (pad <= 0.0f) {
+        return false;
+    }
+
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const ImRect padded(rect.Min.x, rect.Min.y - pad, rect.Max.x, rect.Max.y + pad);
+    if (!padded.Contains(mouse) || rect.Contains(mouse)) {
+        return false;
+    }
+
+    return ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(padded.Min, padded.Max);
+}
+
+bool OptionHelpHoverNative() {
+    if (OptionHelpRecordMatchesCurrentItem()) {
+        return s_optionHelpHover.hovered;
+    }
+    return ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+}
+
+const ImRect& OptionHelpHoverRect() {
+    if (OptionHelpRecordMatchesCurrentItem()) {
+        return s_optionHelpHover.optionRect;
+    }
+    return ImGui::GetCurrentWindow()->DC.LastItemRect;
+}
+
+bool OptionHelpHoverPadding() {
+    if (!s_optionHelp.panelActive || OptionHelpHoverNative()) {
+        return false;
+    }
+    return OptionHelpHoveringPaddedRect(OptionHelpHoverRect());
+}
+
+void OptionHelpQueuePending(const std::string& heading, const char* text, const ImRect& optionRect) {
+    if (!s_optionHelp.panelActive || s_optionHelp.delivered || !text || !text[0]) {
+        return;
+    }
+
+    const float distance = OptionHelpVerticalDistance(optionRect);
+    if (s_optionHelpPending.valid && s_optionHelpPending.frame == ImGui::GetFrameCount() &&
+        distance >= s_optionHelpPending.distance) {
+        return;
+    }
+
+    s_optionHelpPending.valid = true;
+    s_optionHelpPending.frame = ImGui::GetFrameCount();
+    s_optionHelpPending.distance = distance;
+    s_optionHelpPending.heading = heading;
+    s_optionHelpPending.text = text;
+}
+
+void OptionHelpRefreshItem() {
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    if (s_optionHelpHover.valid && s_optionHelpHover.frame == ImGui::GetFrameCount() && s_optionHelpHover.windowId == window->ID) {
+        s_optionHelpHover.lastItemRect = window->DC.LastItemRect;
+    }
+}
+
+void OptionHelpStoreText(const std::string& heading, const std::string& text) {
+    s_optionHelp.heading = heading;
+    for (char& ch : s_optionHelp.heading) {
+        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    }
+    s_optionHelp.text = text;
+    s_optionHelp.delivered = true;
+}
+}
+
+void OptionHelpResetFrame() {
+    s_optionHelpHover = {};
+    s_optionHelpPending = {};
+    s_optionHelp.panelActive = false;
+    s_optionHelp.delivered = false;
+}
+
+void OptionHelpBeginPanel(bool active, bool pageChanged) {
+    s_optionHelp.panelActive = active;
+    if (!active || pageChanged) {
+        OptionHelpClearResult();
+    }
+}
+
+void OptionHelpEndPanel() {
+    s_optionHelp.panelActive = false;
+    s_optionHelp.delivered = false;
+    s_optionHelpPending = {};
+}
+
+void OptionHelpApplyPending() {
+    if (!s_optionHelpPending.valid) {
+        return;
+    }
+
+    ImGuiContext& g = *GImGui;
+    const bool currentFrame = s_optionHelpPending.frame == ImGui::GetFrameCount();
+    const bool blocked = s_optionHelp.delivered || g.HoveredId != 0 || g.HoveredIdDisabled || g.ActiveId != 0;
+    if (currentFrame && s_optionHelp.panelActive && !blocked) {
+        OptionHelpStoreText(s_optionHelpPending.heading, s_optionHelpPending.text);
+    }
+    s_optionHelpPending = {};
+}
+
+bool OptionHelpHasText() {
+    return !s_optionHelp.text.empty();
+}
+
+const char* OptionHelpGetText() {
+    return s_optionHelp.text.c_str();
+}
+
+bool OptionHelpHasHeading() {
+    return !s_optionHelp.heading.empty();
+}
+
+const char* OptionHelpGetHeading() {
+    return s_optionHelp.heading.c_str();
+}
+
+void OptionHelpRecordHover(const char* label) {
+    ImGuiWindow* window = ImGui::GetCurrentWindow();
+    s_optionHelpHover.valid = true;
+    s_optionHelpHover.frame = ImGui::GetFrameCount();
+    s_optionHelpHover.windowId = window->ID;
+    s_optionHelpHover.hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+    s_optionHelpHover.optionRect = window->DC.LastItemRect;
+    s_optionHelpHover.lastItemRect = window->DC.LastItemRect;
+    s_optionHelpHover.label = OptionHelpVisibleLabel(label);
+}
+
+bool OptionHelpHovered() {
+    return OptionHelpHoverNative() || OptionHelpHoverPadding();
+}
+
+void OptionTooltip(const char* format, ...) {
+    if (!format || !format[0]) {
+        return;
+    }
+
+    char buffer[4096];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(buffer, sizeof(buffer), format, args);
+    va_end(args);
+    buffer[sizeof(buffer) - 1] = '\0';
+
+    if (s_optionHelp.delivered) {
+        return;
+    }
+
+    if (!s_optionHelp.panelActive) {
+        s_optionHelp.delivered = true;
+        ImGui::SetTooltip("%s", buffer);
+        return;
+    }
+
+    const bool nativeHover = OptionHelpHoverNative() || ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+    if (!nativeHover && OptionHelpHoverPadding()) {
+        OptionHelpQueuePending(OptionHelpCurrentLabel(), buffer, OptionHelpHoverRect());
+        return;
+    }
+
+    OptionHelpStoreText(OptionHelpCurrentLabel(), buffer);
+}
+
 // bool    GUI_hide        = false;
 // float   GUI_hideTimeout = 0;
 
@@ -39,6 +305,7 @@ bool GUI_Button(const char* label, const ImVec2& size) {
     auto update = ImGui::Button(label, size);
     ImGui::PopFont();
     UI::PopID();
+    OptionHelpRecordHover(label);
 
     if (update) {
         ::GUI::save = true;
@@ -61,6 +328,7 @@ bool GUI_Checkbox(const char* label, bool& var) {
     UI::PushID();
     auto update = ImGui::Checkbox(label, &var);
     UI::PopID();
+    OptionHelpRecordHover(label);
 
     if (update) {
         ::GUI::save = true;
@@ -198,7 +466,7 @@ bool GUI_ButtonCombo(const char* label, uint16_t& currentButton) {
 bool GUI_TitleCheckbox2(const char* title, bool& var1, bool& var2, bool ccsRequired, 
     bool legacyTag, bool wipTag, const char* tooltip, float separatorSize) {
 	auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 
 	auto update = GUI_Checkbox2(title, var1, var2); 
 	ImGui::PopFont();
@@ -219,8 +487,7 @@ bool GUI_TitleCheckbox2(const char* title, bool& var1, bool& var2, bool ccsRequi
 	}
 
     if ((std::string)tooltip != "") {
-		ImGui::SameLine();
-        TooltipHelper("(?)", tooltip);
+        TooltipHelper(tooltip);
     }
 
 	UI::SeparatorEx(separatorSize * CrimsonGUI::scaleFactorY);
@@ -237,8 +504,9 @@ void GUI_Title(const char* title, bool ccsRequired,
 	bool legacyTag, bool wipTag, const char* tooltip, float separatorSize) {
 	auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
 
-	ImGui::PushFont(UI::g_ImGuiFont_RussoOne[defaultFontSize * 1.1f]);
+	ImGui::PushFont(UI::g_ImGuiFont_Benguiat[defaultFontSize * 1.1f]);
 	ImGui::Text(title);
+	OptionHelpRecordHover(title);
 	ImGui::PopFont();
 
 	if (ccsRequired) {
@@ -257,8 +525,7 @@ void GUI_Title(const char* title, bool ccsRequired,
 	}
 
 	if (tooltip != "") {
-		ImGui::SameLine();
-		TooltipHelper("(?)", tooltip);
+		TooltipHelper(tooltip);
 	}
 
 	UI::SeparatorEx(separatorSize * CrimsonGUI::scaleFactorY);
@@ -285,6 +552,7 @@ bool GUI_RequiredForGameModeButton(bool gameModeOption) {
 	ImGui::PopFont();
 	ImGui::PopItemFlag();
 	ImGui::PopStyleColor();
+	OptionHelpRefreshItem();
 
 	if (ImGui::IsItemHovered()) {
 		// Push full opacity for tooltip
@@ -298,7 +566,7 @@ bool GUI_RequiredForGameModeButton(bool gameModeOption) {
 			tooltipText = "This option is required to be OFF for " + gameModeData.names[activeCrimsonGameplay.GameMode.preset];
 		}
 
-		ImGui::SetTooltip(tooltipText.c_str());
+		OptionTooltip("%s", tooltipText.c_str());
 		ImGui::PopFont();
 		ImGui::PopStyleVar();
 	}
@@ -331,6 +599,7 @@ bool GUI_RequiredForGameModeStringButton(std::string gameModeOption) {
 	ImGui::PopFont();
 	ImGui::PopItemFlag();
 	ImGui::PopStyleColor();
+	OptionHelpRefreshItem();
 
 	if (ImGui::IsItemHovered()) {
 		// Push full opacity for tooltip
@@ -340,7 +609,7 @@ bool GUI_RequiredForGameModeStringButton(std::string gameModeOption) {
 		std::string tooltipText = "";
 		tooltipText = "This option is required as " + gameModeOption + " for " + gameModeData.names[activeCrimsonGameplay.GameMode.preset];
 
-		ImGui::SetTooltip(tooltipText.c_str());
+		OptionTooltip("%s", tooltipText.c_str());
 		ImGui::PopFont();
 		ImGui::PopStyleVar();
 	}
@@ -373,12 +642,13 @@ bool GUI_CCSRequirementButton() {
 	ImGui::PopFont();
 	ImGui::PopItemFlag();
 	ImGui::PopStyleColor();
+	OptionHelpRefreshItem();
 
 	if (ImGui::IsItemHovered()) {
 		// Push full opacity for tooltip
 		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
         ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
-		ImGui::SetTooltip("Requires Crimson Character System");
+		OptionTooltip("Requires Crimson Character System");
         ImGui::PopFont();
 		ImGui::PopStyleVar();
 	}
@@ -411,12 +681,13 @@ bool GUI_LegacyButton() {
 	ImGui::PopFont();
 	ImGui::PopItemFlag();
 	ImGui::PopStyleColor();
+	OptionHelpRefreshItem();
 
 	if (ImGui::IsItemHovered()) {
 		// Push full opacity for tooltip
 		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
         ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
-		ImGui::SetTooltip("This is a legacy feature from DDMK/StyleSwitcher.\n"
+		OptionTooltip("This is a legacy feature from DDMK/StyleSwitcher.\n"
             "It's retained for preservation purposes, but may not receive future updates.");
 		ImGui::PopFont();
 		ImGui::PopStyleVar();
@@ -451,12 +722,13 @@ bool GUI_WIPButton() {
 	ImGui::PopFont();
 	ImGui::PopItemFlag();
 	ImGui::PopStyleColor(2);
+	OptionHelpRefreshItem();
 
 	if (ImGui::IsItemHovered()) {
 		// Push full opacity for tooltip
 		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
 		ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
-		ImGui::SetTooltip("This is an Experimental/Work-In-Progress feature.\n"
+		OptionTooltip("This is an Experimental/Work-In-Progress feature.\n"
 			"It's likely to have bugs or we're unsure about its impact on game balance.\n" 
 			"Please give us feedback on it so we can improve it.");
 		ImGui::PopFont();
@@ -558,24 +830,55 @@ ID3D11ShaderResourceView* CreateTexture(const char* filename, ID3D11Device* devi
 }
 
 // @Research: Consider inline.
-void TooltipHelper(const char* name, const char* description, float x, bool extraAttention) {
-	auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
-	auto scaleFactorY = ImGui::GetIO().DisplaySize.y / 1080;
+void TooltipHelper(const char* description, float x) {
+    auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
+    auto scaleFactorY = ImGui::GetIO().DisplaySize.y / 1080.0f;
 
-	ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
+    ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
 
-    if (!extraAttention) {
-		ImGui::TextDisabled(name);
-	} else {
-		auto restartStrColor = CrimsonUtil::HexToImVec4(0x1DD6FFFF);
-		ImGui::TextColored(restartStrColor, name);
-	}
+    const bool recordMatches = OptionHelpRecordMatchesCurrentItem();
+    const std::string heading = recordMatches ? s_optionHelpHover.label : std::string();
 
-    if (ImGui::IsItemHovered()) {
+    const bool controlNative = OptionHelpHoverNative();
+    const bool controlPadding = !controlNative && OptionHelpHoverPadding();
+
+    if (!s_optionHelp.delivered && description && description[0] != '\0' && (controlNative || controlPadding)) {
+        if (s_optionHelp.panelActive) {
+            if (controlPadding) {
+                OptionHelpQueuePending(heading, description, OptionHelpHoverRect());
+            } else {
+                OptionHelpStoreText(heading, description);
+            }
+        } else {
+            ImGui::BeginTooltip();
+            ImGui::SetWindowFontScale(scaleFactorY);
+            ImGui::PushTextWrapPos(x);
+            ImGui::TextUnformatted(description);
+            ImGui::PopTextWrapPos();
+            ImGui::EndTooltip();
+            s_optionHelp.delivered = true;
+        }
+    }
+
+    ImGui::PopFont();
+}
+
+// Floating-only warning badge, independent from the option help panel.
+void WarningTooltip(const char* description, float x) {
+    auto defaultFontSize = UI::g_UIContext.DefaultFontSize;
+    auto scaleFactorY = ImGui::GetIO().DisplaySize.y / 1080.0f;
+
+    ImGui::PushFont(UI::g_ImGuiFont_Roboto[defaultFontSize * 0.9f]);
+    ImGui::AlignTextToFramePadding();
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+    ImGui::TextColored(CrimsonUtil::HexToImVec4(0x1DD6FFFF), "WARNING");
+    ImGui::PopStyleVar();
+
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && description && description[0] != '\0') {
         ImGui::BeginTooltip();
-		ImGui::SetWindowFontScale(scaleFactorY);
+        ImGui::SetWindowFontScale(scaleFactorY);
         ImGui::PushTextWrapPos(x);
-        ImGui::Text(description);
+        ImGui::TextUnformatted(description);
         ImGui::PopTextWrapPos();
         ImGui::EndTooltip();
     }

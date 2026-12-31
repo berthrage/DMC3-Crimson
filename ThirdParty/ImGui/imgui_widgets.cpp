@@ -853,6 +853,8 @@ ImRect ImGui::GetWindowScrollbarRect(ImGuiWindow* window, ImGuiAxis axis)
     IM_ASSERT(scrollbar_size > 0.0f);
     if (axis == ImGuiAxis_X)
         return ImRect(inner_rect.Min.x, ImMax(outer_rect.Min.y, outer_rect.Max.y - border_size - scrollbar_size), inner_rect.Max.x, outer_rect.Max.y);
+    else if (window->Flags & ImGuiWindowFlags_VerticalScrollbarLeft)
+        return ImRect(outer_rect.Min.x, inner_rect.Min.y, ImMin(outer_rect.Max.x, outer_rect.Min.x + border_size + scrollbar_size), inner_rect.Max.y);
     else
         return ImRect(ImMax(outer_rect.Min.x, outer_rect.Max.x - border_size - scrollbar_size), inner_rect.Min.y, outer_rect.Max.x, inner_rect.Max.y);
 }
@@ -867,19 +869,20 @@ void ImGui::Scrollbar(ImGuiAxis axis)
 
     // Calculate scrollbar bounding box
     ImRect bb = GetWindowScrollbarRect(window, axis);
+    const bool vertical_scrollbar_left = (window->Flags & ImGuiWindowFlags_VerticalScrollbarLeft) != 0;
     ImDrawCornerFlags rounding_corners = 0;
     if (axis == ImGuiAxis_X)
     {
-        rounding_corners |= ImDrawCornerFlags_BotLeft;
+        rounding_corners |= (vertical_scrollbar_left ? ImDrawCornerFlags_BotRight : ImDrawCornerFlags_BotLeft);
         if (!window->ScrollbarY)
-            rounding_corners |= ImDrawCornerFlags_BotRight;
+            rounding_corners |= (vertical_scrollbar_left ? ImDrawCornerFlags_BotLeft : ImDrawCornerFlags_BotRight);
     }
     else
     {
         if ((window->Flags & ImGuiWindowFlags_NoTitleBar) && !(window->Flags & ImGuiWindowFlags_MenuBar))
-            rounding_corners |= ImDrawCornerFlags_TopRight;
+            rounding_corners |= (vertical_scrollbar_left ? ImDrawCornerFlags_TopLeft : ImDrawCornerFlags_TopRight);
         if (!window->ScrollbarX)
-            rounding_corners |= ImDrawCornerFlags_BotRight;
+            rounding_corners |= (vertical_scrollbar_left ? ImDrawCornerFlags_BotLeft : ImDrawCornerFlags_BotRight);
     }
     float size_avail = window->InnerRect.Max[axis] - window->InnerRect.Min[axis];
     float size_contents = window->ContentSize[axis] + window->WindowPadding[axis] * 2.0f;

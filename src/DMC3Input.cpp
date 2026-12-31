@@ -1553,8 +1553,8 @@ void ShowButtonConfigWindow() {
 				GUI_Checkbox2("Use Character Color for Lock-On (Multiplayer)",
 					activeCrimsonConfig.CrimsonHudAddons.lockOnMultiplayerCharacterColor[i],
 					queuedCrimsonConfig.CrimsonHudAddons.lockOnMultiplayerCharacterColor[i]);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Checked: Lock-On reticle uses this player's character color.\n"
+				if (OptionHelpHovered()) {
+					OptionTooltip("Checked: Lock-On reticle uses this player's character color.\n"
 						"Unchecked: Lock-On reticle uses this player's Player Color.");
 				}
 
@@ -1562,8 +1562,8 @@ void ShowButtonConfigWindow() {
 					GUI_Checkbox2("Use Character Color for Lock-On (Single Player)",
 						activeCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter,
 						queuedCrimsonConfig.CrimsonHudAddons.lockOnColorsCharacter);
-					if (ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Checked: Lock-On reticle uses the character's color.\n"
+					if (OptionHelpHovered()) {
+						OptionTooltip("Checked: Lock-On reticle uses the character's color.\n"
 							"Unchecked: Lock-On reticle uses the Player Color.");
 					}
 				}
@@ -1694,12 +1694,12 @@ void ShowButtonConfigWindow() {
 
 					// Action label
 					ImGui::Text("%s", s_gamepadActionNames[j]);
-					if (j == 16 && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
+					if (j == 16 && OptionHelpHovered()) {
+						OptionTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
 							"Double Tap D-pad Up to switch characters. The Doppel Switch Button can also be set to Switch Characters with a toggle.");
 					}
-					if (j == 17 && ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Hold this button while switching weapons to reverse direction.");
+					if (j == 17 && OptionHelpHovered()) {
+						OptionTooltip("Hold this button while switching weapons to reverse direction.");
 					}
 
 					// Slot A button
@@ -1726,16 +1726,16 @@ void ShowButtonConfigWindow() {
 					}
 					if (sharedA) {
 						ImGui::PopStyleColor();
-						if (ImGui::IsItemHovered()) {
-							ImGui::SetTooltip("Also bound to: %s", usersA);
+						if (OptionHelpHovered()) {
+							OptionTooltip("Also bound to: %s", usersA);
 						}
 					} else {
-						if (j == 16 && ImGui::IsItemHovered()) {
-							ImGui::SetTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
+						if (j == 16 && OptionHelpHovered()) {
+							OptionTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
 								"Double Tap D-pad Up to switch characters. The Doppel Switch Button can also be set to Switch Characters with a toggle.");
 						}
-						if (j == 17 && ImGui::IsItemHovered()) {
-							ImGui::SetTooltip("Hold this button while switching weapons to reverse direction.");
+						if (j == 17 && OptionHelpHovered()) {
+							OptionTooltip("Hold this button while switching weapons to reverse direction.");
 						}
 					}
 					ImGui::SameLine();
@@ -1770,16 +1770,16 @@ void ShowButtonConfigWindow() {
 					}
 					if (sharedB) {
 						ImGui::PopStyleColor();
-						if (ImGui::IsItemHovered()) {
-							ImGui::SetTooltip("Also bound to: %s", usersB);
+						if (OptionHelpHovered()) {
+							OptionTooltip("Also bound to: %s", usersB);
 						}
 					} else {
-						if (j == 16 && ImGui::IsItemHovered()) {
-							ImGui::SetTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
+						if (j == 16 && OptionHelpHovered()) {
+							OptionTooltip("Hold the button while pressing CHANGE GUN/CHANGE SWORD to switch Doppelganger's weapons while it's active.\n"
 								"Double Tap D-pad Up to switch characters. The Doppel Switch Button can also be set to Switch Characters with a toggle.");
 						}
-						if (j == 17 && ImGui::IsItemHovered()) {
-							ImGui::SetTooltip("Hold this button while switching weapons to reverse direction.");
+						if (j == 17 && OptionHelpHovered()) {
+							OptionTooltip("Hold this button while switching weapons to reverse direction.");
 						}
 					}
 					ImGui::SameLine();
@@ -1834,8 +1834,8 @@ void ShowButtonConfigWindow() {
 				uint8& cameraSensitivityLevel = (i == 0) ? activeCrimsonConfig.Camera.sensitivityLevel : activeCrimsonInput.cameraSensitivityLevel[i];
 				uint8& queuedCameraSensitivityLevel = (i == 0) ? queuedCrimsonConfig.Camera.sensitivityLevel : queuedCrimsonInput.cameraSensitivityLevel[i];
 				GUI_Slider2<uint8>("Camera Sensitivity", cameraSensitivityLevel, queuedCameraSensitivityLevel, 0, 10);
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("0 is vanilla, 5 is the default.");
+				if (OptionHelpHovered()) {
+					OptionTooltip("0 is vanilla, 5 is the default.");
 				}
 
 				uint8& cameraOrbitMode = (i == 0) ? activeCrimsonConfig.Camera.orbitMode : activeCrimsonInput.cameraOrbitMode[i];
@@ -1862,13 +1862,13 @@ void ShowButtonConfigWindow() {
 				GUI_Checkbox2("Auto-Center Vertically", cameraAutoCenter, queuedCameraAutoCenter);
 				GUI_Slider2Float("Camera Acceleration", cameraAcceleration, queuedCameraAcceleration,
 					CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Full Orbit only. Response curve, eases the start of a stick push so small movements aim finer, 1 is linear.");
+				if (OptionHelpHovered()) {
+					OptionTooltip("Full Orbit only. Response curve, eases the start of a stick push so small movements aim finer, 1 is linear.");
 				}
 				GUI_Slider2Float("Camera Smoothing (ms)", cameraSmoothingMs, queuedCameraSmoothingMs,
 					0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
-				if (ImGui::IsItemHovered()) {
-					ImGui::SetTooltip("Full Orbit only. Eases the stick's turn over time, 0 turns it off.");
+				if (OptionHelpHovered()) {
+					OptionTooltip("Full Orbit only. Eases the stick's turn over time, 0 turns it off.");
 				}
 				GUI_PopDisable(cameraOrbitMode != ORBITMODE::FULL_ORBIT);
 
@@ -1883,8 +1883,8 @@ void ShowButtonConfigWindow() {
 						activeCrimsonInput.styleSwitchRebound[i] = queuedRebound;
 						GUI::save = true;
 					}
-					if (ImGui::IsItemHovered()) {
-						ImGui::SetTooltip("Ignores style switch inputs for this long after one, for D-pads that fire twice. If unsure, leave at 0.");
+					if (OptionHelpHovered()) {
+						OptionTooltip("Ignores style switch inputs for this long after one, for D-pads that fire twice. If unsure, leave at 0.");
 					}
 				}
 
@@ -2141,8 +2141,8 @@ void ShowButtonConfigWindow() {
 						}
 						if (shared) {
 							ImGui::PopStyleColor();
-							if (ImGui::IsItemHovered()) {
-								ImGui::SetTooltip("Also bound to: %s", users);
+							if (OptionHelpHovered()) {
+								OptionTooltip("Also bound to: %s", users);
 							}
 						}
 						ImGui::SameLine((slot == 0) ? bindClearX : bindClear2X);
@@ -2231,8 +2231,8 @@ void ShowButtonConfigWindow() {
 										MkStyleSwitchMode(queuedCrimsonInput, i) = mode;
 										GUI::save = true;
 									}
-									if (offEntry && noStyleBind && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-										ImGui::SetTooltip("Off needs a direct style bind.");
+									if (offEntry && noStyleBind && OptionHelpHovered()) {
+										OptionTooltip("Off needs a direct style bind.");
 									}
 								}
 								ImGui::EndCombo();
@@ -2252,24 +2252,24 @@ void ShowButtonConfigWindow() {
 					GUI_Checkbox2("Invert Y##mkMouse", activeCrimsonInput.mouseInvertY, queuedCrimsonInput.mouseInvertY);
 					ImGui::SameLine();
 					GUI_Checkbox2("Auto-Center Vertically##mkMouse", activeCrimsonInput.mouseAutoCenterVertical, queuedCrimsonInput.mouseAutoCenterVertical);
-					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-						ImGui::SetTooltip("Eases the mouse camera's vertical tilt back to the default after a second without input.");
+					if (OptionHelpHovered()) {
+						OptionTooltip("Eases the mouse camera's vertical tilt back to the default after a second without input.");
 					}
 
 					ImGui::PushItemWidth(150.0f * scaleY);
 					GUI_Slider2<uint8>("Sensitivity##mkMouse", activeCrimsonInput.mouseSensitivityLevel, queuedCrimsonInput.mouseSensitivityLevel, 0, 10);
-					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-						ImGui::SetTooltip("Mouse look speed.");
+					if (OptionHelpHovered()) {
+						OptionTooltip("Mouse look speed.");
 					}
 					GUI_Slider2Float("Acceleration##mkMouse", activeCrimsonInput.mouseAcceleration, queuedCrimsonInput.mouseAcceleration,
 						CrimsonMouseCamera::MIN_ACCELERATION, CrimsonMouseCamera::MAX_ACCELERATION, 0.05f, "%.2f");
-					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-						ImGui::SetTooltip("Slow mouse movements turn less and fast movements turn more. 1 is linear.");
+					if (OptionHelpHovered()) {
+						OptionTooltip("Slow mouse movements turn less and fast movements turn more. 1 is linear.");
 					}
 					GUI_Slider2Float("Smoothing##mkMouse", activeCrimsonInput.mouseSmoothingMs, queuedCrimsonInput.mouseSmoothingMs,
 						0.0f, CrimsonMouseCamera::MAX_SMOOTHING_MS, 1.0f, "%.0f ms");
-					if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-						ImGui::SetTooltip("Eases the mouse turn over time, 0 turns it off.");
+					if (OptionHelpHovered()) {
+						OptionTooltip("Eases the mouse turn over time, 0 turns it off.");
 					}
 					ImGui::PopItemWidth();
 					GUI_PopDisable(!activeCrimsonInput.mouseSupport);

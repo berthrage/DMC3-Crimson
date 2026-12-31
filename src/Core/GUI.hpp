@@ -44,6 +44,18 @@ bool GUI_Checkbox(const char* label, bool& var);
 
 bool GUI_Checkbox2(const char* label, bool& var, bool& var2, bool maskVar = false);
 
+void OptionHelpResetFrame();
+void OptionHelpBeginPanel(bool active, bool pageChanged);
+void OptionHelpEndPanel();
+void OptionHelpApplyPending();
+bool OptionHelpHasText();
+const char* OptionHelpGetText();
+bool OptionHelpHasHeading();
+const char* OptionHelpGetHeading();
+void OptionHelpRecordHover(const char* label = nullptr);
+bool OptionHelpHovered();
+void OptionTooltip(const char* format, ...);
+
 inline void GUI_PushDisabled() { ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.4f); }
 inline void GUI_PopDisabled()  { ImGui::PopStyleVar(); }
 
@@ -53,6 +65,7 @@ template <typename T> bool GUI_Input(const char* label, T& var, T step = 1, cons
     auto update =
         ImGui::InputScalar(label, GetImGuiDataType<T>::value, &var, (step == 0) ? 0 : &step, (step == 0) ? 0 : &step, format, flags);
     UI::PopID();
+    OptionHelpRecordHover(label);
 
     if (update) {
         ::GUI::save = true;
@@ -66,6 +79,7 @@ inline bool GUI_SliderFloat(const char* label, float& var, const float min, cons
 
 inline bool GUI_SliderFloatDefault(const char* label, float& var, float& defaultVar, const float min, const float max,
     const float step, const char* format = "%.1f") {
+    ImGui::BeginGroup();
     auto& window = *ImGui::GetCurrentWindow();
     auto& style = ImGui::GetStyle();
 
@@ -98,6 +112,9 @@ inline bool GUI_SliderFloatDefault(const char* label, float& var, float& default
         window.DC.ItemWidth = itemWidth;
         window.DC.ItemWidthStack.back() = window.DC.ItemWidth;
     }
+
+    ImGui::EndGroup();
+    OptionHelpRecordHover(label);
 
     return update;
 }
@@ -140,6 +157,7 @@ inline bool GUI_SliderFloat(const char* label, float& var, const float min, cons
         }
     }
     UI::PopID();
+    OptionHelpRecordHover(label);
 
     if (update) {
         const float sliderStep = (step > 0.0f) ? step : 1.0f;
@@ -181,6 +199,7 @@ bool GUI_Input2(const char* label, T& var, T& var2, T step = 1, const char* form
 
 template <typename T>
 bool GUI_InputDefault(const char* label, T& var, T& defaultVar, const T step = 1, const char* format = 0, ImGuiInputTextFlags flags = 0) {
+    ImGui::BeginGroup();
     auto& window = *ImGui::GetCurrentWindow();
     auto& style  = ImGui::GetStyle();
 
@@ -210,6 +229,9 @@ bool GUI_InputDefault(const char* label, T& var, T& defaultVar, const T step = 1
         window.DC.ItemWidth             = itemWidth;
         window.DC.ItemWidthStack.back() = window.DC.ItemWidth;
     }
+
+    ImGui::EndGroup();
+    OptionHelpRecordHover(label);
 
     if (update) {
         ::GUI::save = true;
@@ -278,6 +300,7 @@ template <typename T> bool GUI_Slider(const char* label, T& var, const T min, co
         }
     }
     UI::PopID();
+    OptionHelpRecordHover(label);
 
     if (update) {
         ::GUI::save = true;
@@ -438,6 +461,7 @@ bool GUI_ComboVectorString2(const char* label, std::vector<std::string>(&names),
     bool maskVar = false, ImGuiComboFlags flags = 0) {
 
 	auto update = UI::ComboVectorString2(label, names, var, var2, flags);
+	OptionHelpRecordHover(label);
 
 	if (maskVar) {
         ImGui::SameLine();
@@ -449,7 +473,9 @@ bool GUI_ComboVectorString2(const char* label, std::vector<std::string>(&names),
 
 ID3D11ShaderResourceView* CreateTexture(const char* filename, ID3D11Device* device);
 
-void TooltipHelper(const char* name, const char* description, float x = 2048.0f, bool extraAttention = false);
+void TooltipHelper(const char* description, float x = 2048.0f);
+
+void WarningTooltip(const char* description, float x = 2048.0f);
 
 void DescriptionHelper(const char* description, float width = 500.0f);
 
