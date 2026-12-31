@@ -618,7 +618,7 @@ void Update() {
 	g_isMPCamActive = sharedActive;
 	g_isParanoramicCamActive = s_mode == Mode::Panoramic;
 	CrimsonDetours::ToggleCustomCameraPositioning(sharedActive);
-	CrimsonPatches::DisableLockOnCamera(sharedActive);
+	CrimsonPatches::DisableLockOnCamera(sharedActive && multiplayer);
 }
 
 bool ApplyDistance(CameraData& cameraData) {
@@ -646,7 +646,7 @@ bool ApplyDistance(CameraData& cameraData) {
 		return true;
 	}
 
-	if (panoramic && cameraData.transitionToLockOnCam != 0) {
+	if ((panoramic || (shared && activeConfig.Actor.playerCount <= 1)) && cameraData.transitionToLockOnCam != 0) {
 		return true; // ApplyLockOnDistance frames it
 	}
 
@@ -668,13 +668,14 @@ bool ApplyDistance(CameraData& cameraData) {
 	return true;
 }
 
-// Panoramic only, Shared keeps lock-on cam off. Runs after CameraLockOnDistanceController applied its preset.
+// Panoramic and single player Shared, multiplayer Shared keeps lock-on cam off. Runs after CameraLockOnDistanceController applied its preset.
 bool ApplyLockOnDistance(CameraData& cameraData) {
 	// the preset controller may leave our last write alone, so remember the vanilla value ourselves
 	const float base = (s_lockOnOverride && cameraData.distanceLockOn == s_lockOnWritten) ? s_lockOnBase : cameraData.distanceLockOn;
 	s_lockOnBase = base;
 
-	const bool active = s_mode == Mode::Panoramic && activeCrimsonConfig.Camera.distance == 2 &&
+	const bool sharedSP = s_mode == Mode::Shared && activeConfig.Actor.playerCount <= 1;
+	const bool active = ((s_mode == Mode::Panoramic && activeCrimsonConfig.Camera.distance == 2) || sharedSP) &&
 		cameraData.transitionToLockOnCam != 0 && cameraData.targetBaseAddr;
 	glm::vec3 player, target, lookat;
 	if (!active ||
@@ -692,7 +693,7 @@ bool ApplyLockOnDistance(CameraData& cameraData) {
 	// UpdateCameraLockOn_sub_1400572A0 adds a quarter of the player/target gap on top of distanceLockOn
 	const float extra = 0.25f * glm::length(target - player);
 	const float minDistance = base + extra;
-	const float maxDistance = (std::max)(MaxDistance(false) + extra, minDistance);
+	const float maxDistance = (std::max)(MaxDistance(sharedSP) + extra, minDistance);
 	if (!s_distanceValid) {
 		s_distance = minDistance;
 		s_distanceValid = true;
