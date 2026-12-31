@@ -14,6 +14,7 @@
 #include "Config.hpp"
 #include "CrimsonClock.hpp"
 #include "CrimsonSplitscreen.hpp"
+#include "CrimsonReversedCalls.hpp"
 
 static std::unique_ptr<Utility::Detour_t> cameraControllerConstructionHook;
 static std::unique_ptr<Utility::Detour_t> cameraWallCheckHook;
@@ -566,6 +567,12 @@ static bool PullEyeInFromWall(CameraData& camera) {
 		return false;
 	}
 	auto collision = pool[5] + 0x710;
+	const auto& session = *reinterpret_cast<const SessionData*>(appBaseAddr + 0xC8F250);
+	// The cogs use stage-object cylinders, not the room polygons.
+	const auto cogCollisionLists = session.room == ROOM::GEARS_OF_MADNESS
+		? *reinterpret_cast<const uintptr_t*>(collision + 0x18)
+		: 0;
+	constexpr int cogCollisionList = 0xE;
 
 	// CollisionMoveSlide_sub_1400601E0 loads its points as aligned vectors.
 	alignas(16) float focus[4] = { camera.camcoords1.x, camera.camcoords1.y, camera.camcoords1.z, 1.0f };
@@ -640,12 +647,21 @@ static bool PullEyeInFromWall(CameraData& camera) {
 			focus[2] + rayZ / rayLength * reach,
 			1.0f
 		};
+		alignas(16) float cogHit[4];
+		const bool hitCog = cogCollisionLists && CrimsonReversedCalls::CollisionClipSegmentToShapeList_sub_14005BCF0(
+			cogCollisionLists, focus, probe, cogHit, cogCollisionList);
 		moveSlide(collision, probe, focus);
 
 		const float hx = probe[0] - focus[0];
 		const float hy = probe[1] - focus[1];
 		const float hz = probe[2] - focus[2];
-		const float hitDistance = sqrtf(hx * hx + hy * hy + hz * hz);
+		float hitDistance = sqrtf(hx * hx + hy * hy + hz * hz);
+		if (hitCog) {
+			const float cx = cogHit[0] - focus[0];
+			const float cy = cogHit[1] - focus[1];
+			const float cz = cogHit[2] - focus[2];
+			hitDistance = (std::min)(hitDistance, sqrtf(cx * cx + cy * cy + cz * cz));
+		}
 		if (hitDistance >= reach - 0.5f) {
 			continue;
 		}

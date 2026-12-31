@@ -59,6 +59,12 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x5FEC0, bool, uintptr_t, float*, float*)(collision, endInOut, origin);
 	}
 
+	bool CollisionClipSegmentToShapeList_sub_14005BCF0(
+		uintptr_t lists, const float* start, const float* end, float* outHit, int listIndex) {
+		return GAME_CALL_SAFE(0x5BCF0, uint8, uintptr_t, const float*, const float*, float*, void*, int, int, uint8)(
+			lists, start, end, outHit, nullptr, listIndex, 0, 0) != 0;
+	}
+
 	void CollisionSetLayer_sub_14005EBC0(uintptr_t collision, int layer) {
 		GAME_CALL_SAFE(0x5EBC0, void, uintptr_t, int)(collision, layer);
 	}
