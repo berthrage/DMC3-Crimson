@@ -15,6 +15,9 @@
 #include "CrimsonClock.hpp"
 #include "CrimsonSplitscreen.hpp"
 #include "CrimsonReversedCalls.hpp"
+#include "CrimsonMouseCamera.hpp"
+#include "DMC3Input.hpp"
+#include "Global.hpp"
 
 static std::unique_ptr<Utility::Detour_t> cameraControllerConstructionHook;
 static std::unique_ptr<Utility::Detour_t> cameraWallCheckHook;
@@ -34,6 +37,49 @@ static bool s_cameraEnable{ true };
 static bool s_cameraEnableOld{ true };
 
 static bool s_tpsException{ false };
+
+static PlayerActorData* GetPlayerActor() {
+	const auto pool = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E28);
+	if (!pool || !pool[3]) {
+		return nullptr;
+	}
+	return reinterpret_cast<PlayerActorData*>(pool[3]);
+}
+
+static bool IsGameplayActive() {
+	return InGame() && !InCutscene() && !g_inGameCutscene && !g_inGUIPause;
+}
+
+static bool HasGameplayInput(PlayerActorData& actor) {
+	if (GetActorLeftStickRadius(actor) >= LEFT_STICK_DEADZONE) {
+		return true;
+	}
+	auto& pad = GetGamepad(actor.newGamepad);
+	const uint32 actions = GetBinding(BINDING::MELEE_ATTACK)
+		| GetBinding(BINDING::JUMP)
+		| GetBinding(BINDING::STYLE_ACTION)
+		| GetBinding(BINDING::SHOOT)
+		| GetBinding(BINDING::DEVIL_TRIGGER)
+		| GetBinding(BINDING::TAUNT)
+		| GetBinding(BINDING::LOCK_ON);
+	return (static_cast<uint32>(pad.buttons[0]) & actions) != 0;
+}
+
+struct RoomEntryPitch {
+	CameraData* camera = nullptr;
+	float startOffset = 0.0f;
+	float offset = 0.0f;
+	float elapsed = 0.0f;
+	double lastUpdate = 0.0;
+	bool released = false;
+};
+static RoomEntryPitch s_roomEntryPitch;
+
+struct RoomEntryFront {
+	CameraData* camera = nullptr;
+	bool seeded = false;
+};
+static RoomEntryFront s_roomEntryFront;
 
 namespace CrimsonCameraController {
 	uint32 g_currentCameraIndex = 0;
@@ -276,6 +322,9 @@ namespace CrimsonCameraController {
 
 		//if TPS is off, we're either turning the camera off or it's already off.
 		if (!thirdPersonWanted){
+			// TPS disabled, pending entry holds no longer apply.
+			s_roomEntryPitch = {};
+			s_roomEntryFront = {};
 
 			if (!s_cameraEnable) {
 				return CAMERA_UPDATE_TYPE::ON_FIXED;
@@ -391,10 +440,6 @@ static uintptr_t __fastcall sub_140055880(int64_t cameraSwitchArrayDataAddress, 
 	switch (CrimsonCameraController::s_updateStatus) {
 		//vanilla behavior, no changes required.
 		case CrimsonCameraController::CAMERA_UPDATE_TYPE::ON_FIXED:
-			res = trampoline(cameraSwitchArrayDataAddress, a2);
-			break;
-
-		//vanilla behavior, no changes required.
 		case CrimsonCameraController::CAMERA_UPDATE_TYPE::THIRD_PERSON_TO_FIXED:
 			res = trampoline(cameraSwitchArrayDataAddress, a2);
 			break;
@@ -408,13 +453,24 @@ static uintptr_t __fastcall sub_140055880(int64_t cameraSwitchArrayDataAddress, 
 		//if camera was just turned on and there's a valid camera ID we're trying to swap to,
 		case CrimsonCameraController::CAMERA_UPDATE_TYPE::FIXED_TO_THIRD_PERSON:
 			//we make the new camera we're switching to third person.
-			//Note: we already backed up the current camera type to the corresponding global variable, so we don't need to back it up here.
+			{
+				CameraSwitchData* entry = cameraswitchInfo.switches[cameraswitchInfo.currentCamIndex * 4];
+				const uint8 originalType = entry->type;
+				// At room entry vanilla already placed the camera, type 5 keeps its pose.
+				// Pending entry pitch/front also needs the pose kept across a switch.
+				const uintptr_t playerCamera = cameraswitchInfo.playerCamera;
+				const bool entryPending = playerCamera != 0
+					&& (reinterpret_cast<uintptr_t>(s_roomEntryPitch.camera) == playerCamera
+						|| reinterpret_cast<uintptr_t>(s_roomEntryFront.camera) == playerCamera);
+				const bool keepPose = a2 == 0
+					&& playerCamera != 0
+					&& playerCamera == cameraswitchInfo.currentCamera
+					&& (cameraswitchInfo.prevCamIndex == 0xFF || entryPending);
 
-			cameraswitchInfo.switches[cameraswitchInfo.currentCamIndex * 4]->type = CAMERA_TYPE::THIRD_PERSON;
-			//we now finally run the function
-			res = trampoline(cameraSwitchArrayDataAddress, a2);
-			//now that we've run the function, we swap back to the old camera type
-			cameraswitchInfo.switches[cameraswitchInfo.currentCamIndex * 4]->type = CrimsonCameraController::g_currentCameraType;
+				entry->type = keepPose ? CAMERA_TYPE::THIRD_PERSON_KEEP_POSE : CAMERA_TYPE::THIRD_PERSON;
+				res = trampoline(cameraSwitchArrayDataAddress, a2);
+				entry->type = originalType;
+			}
 			break;
 
 		//should literally never call
@@ -534,6 +590,158 @@ static WallPullInState s_wallPullIn[4];
 
 static WallPullInState& WallPullInView() {
 	return s_wallPullIn[(std::clamp)(CrimsonSplitscreen::CameraPlayer(), 0, 3)];
+}
+
+namespace CrimsonCameraController {
+	uintptr_t RoomEntryCameraUpdate(CameraData* cameraData, float yaw, const EventData* eventData) {
+		s_roomEntryPitch = {};
+		s_roomEntryFront = {};
+		if (!activeCrimsonConfig.Camera.thirdPersonCamera || CrimsonSharedCam::NeedsThirdPerson()) {
+			return CrimsonReversedCalls::UpdateCamera_sub_140056F20(cameraData, yaw);
+		}
+
+		constexpr float pi = 3.1415926535f;
+		const auto& session = *reinterpret_cast<const SessionData*>(appBaseAddr + 0xC8F250);
+		const bool missionOneStart = session.mission == 1 && eventData->room == ROOM::DANTES_OFFICE;
+		const bool heavenrise = eventData->room == ROOM::HEAVENRISE_CHAMBER;
+		// Upward spawn pitch, only for these mission openings.
+		const bool introPitch =
+			(session.mission == 3 && eventData->room == ROOM::SLUM_66_AVENUE)
+			|| (session.mission == 4 && eventData->room == ROOM::CHAMBER_OF_ECHOES);
+		const PlayerActorData* actor = GetPlayerActor();
+		yaw += pi;
+		if (actor) {
+			if (heavenrise) {
+				// Native facing angle puts the camera in front.
+				yaw = actor->facingAngle;
+				if (!CrimsonSplitscreen::Enabled()) {
+					s_roomEntryFront.camera = cameraData;
+				}
+			} else {
+				const float actorYaw = actor->rotation * (2.0f * pi / 65536.0f);
+				const bool behind = std::cos(yaw - actorYaw) < 0.0f;
+				if (missionOneStart && !behind) {
+					yaw += pi;
+				}
+			}
+		} else if (missionOneStart || heavenrise) {
+			yaw -= pi;
+		}
+
+		CrimsonPatches::ApplyPlayerCameraDistancePreset(*cameraData);
+		CrimsonPatches::ApplyPlayerCameraTiltPreset(*cameraData);
+		for (auto& state : s_wallPullIn) {
+			state = {};
+		}
+
+		const float baseTilt = cameraData->tilt;
+		if (introPitch && !CrimsonSplitscreen::Enabled()) {
+			constexpr float entryTilt = -0.21f;
+			const float offset = entryTilt - baseTilt;
+			s_roomEntryPitch = { cameraData, offset, offset };
+			cameraData->tilt = entryTilt;
+		}
+
+		const auto result = CrimsonReversedCalls::UpdateCamera_sub_140056F20(cameraData, yaw);
+		cameraData->tilt = baseTilt;
+		return result;
+	}
+
+	// Only checked while the native hold or one of the room entry states is up.
+	bool HasRoomEntryCameraInput(const CameraData& camera) {
+		const bool entryPending = s_roomEntryPitch.camera == &camera || s_roomEntryFront.camera == &camera;
+		if (!camera.holdUntilTargetMoves && !entryPending) {
+			return false;
+		}
+		if (!IsGameplayActive() || CrimsonSplitscreen::Enabled() || CrimsonSharedCam::NeedsThirdPerson()) {
+			return false;
+		}
+		return CrimsonMouseCamera::HasOrbitInput(0);
+	}
+
+	bool ApplyRoomEntryPitch(CameraData& camera, bool cameraInput, bool& holdPose) {
+		auto& pitch = s_roomEntryPitch;
+		if (pitch.camera != &camera) {
+			return false;
+		}
+		if (!activeCrimsonConfig.Camera.thirdPersonCamera || CrimsonSharedCam::NeedsThirdPerson() || CrimsonSplitscreen::Enabled()) {
+			pitch = {};
+			return false;
+		}
+		if (!IsGameplayActive()) {
+			pitch.lastUpdate = 0.0;
+			if (!pitch.released) {
+				holdPose = true;
+			}
+			camera.tilt += pitch.offset;
+			return true;
+		}
+		if (!pitch.released) {
+			PlayerActorData* actor = GetPlayerActor();
+			const bool gameplayInput = actor && HasGameplayInput(*actor);
+			if (!gameplayInput && !cameraInput) {
+				pitch.lastUpdate = 0.0;
+				// Keep the entry tilt up while we wait, even if the native hold clears.
+				holdPose = true;
+				camera.tilt += pitch.offset;
+				return true;
+			}
+			pitch.released = true;
+			// In-place actions do not move the target enough to clear the native hold.
+			camera.holdUntilTargetMoves = false;
+		}
+
+		const double now = CrimsonClock::Time();
+		if (pitch.lastUpdate > 0.0) {
+			pitch.elapsed += static_cast<float>((std::clamp)(now - pitch.lastUpdate, 0.0, 0.1));
+		}
+		pitch.lastUpdate = now;
+		constexpr float duration = 1.2f;
+		const float t = (std::min)(pitch.elapsed / duration, 1.0f);
+		const float offset = pitch.startOffset * (1.0f - t * t * (3.0f - 2.0f * t));
+		CrimsonMouseCamera::PitchEye(camera.data[0], camera.data[1], offset - pitch.offset);
+		camera.tilt += offset;
+		pitch.offset = offset;
+		if (t >= 1.0f) {
+			pitch = {};
+		}
+		return true;
+	}
+
+	void PrepareRoomEntryCamera(CameraData& camera, bool cameraInput) {
+		auto& front = s_roomEntryFront;
+		if (front.camera != &camera) {
+			return;
+		}
+		if (!activeCrimsonConfig.Camera.thirdPersonCamera || CrimsonSharedCam::NeedsThirdPerson() || CrimsonSplitscreen::Enabled()) {
+			front = {};
+			return;
+		}
+		if (!IsGameplayActive()) {
+			return;
+		}
+		PlayerActorData* actor = GetPlayerActor();
+		if (!actor) {
+			return;
+		}
+		const bool input = HasGameplayInput(*actor) || cameraInput;
+		if (front.seeded && input) {
+			front = {};
+			return;
+		}
+		if (front.seeded && std::cos(camera.orbitYaw - actor->facingAngle) > 0.0f) {
+			return;
+		}
+
+		CrimsonPatches::ApplyPlayerCameraDistancePreset(camera);
+		CrimsonPatches::ApplyPlayerCameraTiltPreset(camera);
+		WallPullInView() = {};
+		CrimsonReversedCalls::UpdateCamera_sub_140056F20(&camera, actor->facingAngle);
+		front.seeded = true;
+		if (input) {
+			front = {};
+		}
+	}
 }
 
 static bool SamePoint(const vec4& point, const float* other) {

@@ -26,6 +26,11 @@ bool BeginOrbit(CameraData& camera, int player);
 
 void EndOrbit(CameraData& camera, bool active);
 
+// Non-consuming check for any camera input (mouse or right stick) on this player.
+bool HasOrbitInput(int player);
+
+void PitchEye(vec4& eye, const vec4& lookat, float delta);
+
 // Inside UpdateCameraOrbit_sub_140057520, once the mode has filled camcoords1 / camcoords1b.
 void ApplyYaw(CameraData& camera);
 

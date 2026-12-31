@@ -93,6 +93,8 @@ void AutoCenterPitch(int player, int64_t now, int64_t activity, bool owned, int6
 	lastOrbitTime = now;
 }
 
+} // namespace
+
 // Tilt only moves the target and the game eases the eye toward it, so swing the eye itself by the same delta.
 void PitchEye(vec4& eye, const vec4& lookat, float delta) {
 	const float x = eye.x - lookat.x;
@@ -109,6 +111,8 @@ void PitchEye(vec4& eye, const vec4& lookat, float delta) {
 	eye.y = lookat.y + distance * std::sin(elevation);
 	eye.z = lookat.z + z * scale;
 }
+
+namespace {
 
 float ClampPitchDelta(float base, float delta) {
 	const float from = (std::max)(-MAX_TILT, (std::min)(MAX_TILT, base));
@@ -336,6 +340,29 @@ bool HasFixedCamera() {
 	return metadata.fixedCameraAddr != 0;
 }
 
+// Shared with HasOrbitInput so the pre-orbit checks ask the same gates as BeginOrbit.
+bool MouseOrbitAvailable(int player) {
+	return player == 0
+		&& CrimsonMouse::GameplayAllowed()
+		&& !HasFixedCamera();
+}
+
+bool PadOrbitAvailable(int player) {
+	return OrbitMode(player) == ORBITMODE::FULL_ORBIT
+		&& !g_inGameCutscene
+		&& !g_inGUIPause
+		&& !HasFixedCamera();
+}
+
+bool CameraRotationLocked() {
+	return g_disableCameraRotation || g_weaponWheelCameraLock[0];
+}
+
+bool PadOrbitUnlocked(int player) {
+	return (SharedCamera() || !g_weaponWheelCameraLock[player])
+		&& !(player == 0 && g_disableCameraRotation);
+}
+
 } // namespace
 
 float SensitivityCurve(uint8 level, float low, float high, float highest) {
@@ -413,6 +440,47 @@ void OnFocusLost() {
 	InvalidateSmoothing();
 }
 
+// Non-consuming, reads the same inputs the orbit does so the room entry hold can tell when to let go.
+bool HasOrbitInput(int player) {
+	if (player < 0 || player >= PLAYER_COUNT) {
+		return false;
+	}
+
+	if (MouseOrbitAvailable(player)
+		&& !CameraRotationLocked()
+		&& !g_inGUIPause
+		&& s_captured.load(std::memory_order_relaxed)
+		&& (s_pendingX.load(std::memory_order_relaxed) != 0 || s_pendingY.load(std::memory_order_relaxed) != 0)) {
+		return true;
+	}
+
+	if (PadOrbitAvailable(player) && PadOrbitUnlocked(player)) {
+		float right = 0.0f;
+		float down = 0.0f;
+		bool available = false;
+		if (ReadRightStick(right, down, available)) {
+			return true;
+		}
+	}
+
+	// Ordinary orbit, pad 0 only: native horizontal stick bits and the default camera bind.
+	if (player == 0
+		&& InGame()
+		&& !InCutscene()
+		&& !g_inGameCutscene
+		&& !g_inGUIPause
+		&& !CameraRotationLocked()
+		&& !HasFixedCamera()) {
+		const auto& pad = GetGamepad(0);
+		if ((pad.buttons[0] & GetBinding(BINDING::DEFAULT_CAMERA)) != 0
+			|| (OrbitMode(0) != ORBITMODE::FULL_ORBIT && (pad.rightStickDirection[0] & 0xA000) != 0)) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
 bool BeginOrbit(CameraData& camera, int player) {
 	if (player < 0 || player >= PLAYER_COUNT) {
 		return false;
@@ -422,11 +490,9 @@ bool BeginOrbit(CameraData& camera, int player) {
 		ResetMouseSmoothing();
 	}
 
-	const bool mouseOrbitAvailable = player == 0
-		&& CrimsonMouse::GameplayAllowed()
-		&& !camera.holdUntilTargetMoves
-		&& !HasFixedCamera();
-	s_mouseOrbit = mouseOrbitAvailable && !g_disableCameraRotation && !g_weaponWheelCameraLock[0];
+	const bool mouseOrbitAvailable = MouseOrbitAvailable(player)
+		&& !camera.holdUntilTargetMoves;
+	s_mouseOrbit = mouseOrbitAvailable && !CameraRotationLocked();
 	if (!s_mouseOrbit) {
 		s_validOrbit.store(false, std::memory_order_relaxed);
 		s_lastOrbitTime = 0;
@@ -439,14 +505,9 @@ bool BeginOrbit(CameraData& camera, int player) {
 		ClearPending();
 	}
 
-	const bool padOrbitAvailable = OrbitMode(player) == ORBITMODE::FULL_ORBIT
-		&& !g_inGameCutscene
-		&& !g_inGUIPause
-		&& !camera.holdUntilTargetMoves
-		&& !HasFixedCamera();
-	s_padOrbit = padOrbitAvailable
-		&& (SharedCamera() || !g_weaponWheelCameraLock[player])
-		&& !(player == 0 && g_disableCameraRotation);
+	const bool padOrbitAvailable = PadOrbitAvailable(player)
+		&& !camera.holdUntilTargetMoves;
+	s_padOrbit = padOrbitAvailable && PadOrbitUnlocked(player);
 	if (!s_padOrbit) {
 		s_padPitchPending[player] = 0.0f;
 		s_padFilterRight[player] = 0.0f;

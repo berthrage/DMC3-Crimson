@@ -29,6 +29,7 @@ set(MASM_SRC
     masm/FixBossCam.asm
     masm/FixLockOnCamRelease.asm
     masm/CameraFollowUpSteps.asm
+    masm/RoomEntryCameraUpdate.asm
     masm/FixClothPhysics.asm
     masm/FixCrashArkhamPt2Doppel.asm
     masm/FixCrashArkhamPt2Grab.asm

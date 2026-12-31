@@ -843,6 +843,11 @@ bool g_JudgementCutVFXHookReady = false;
 		std::uint64_t g_CameraRecenterYaw_Call;
 		void CameraRecenterYawDetour();
 
+		// RoomEntryCameraUpdate
+		std::uint64_t g_RoomEntryCameraUpdate_ReturnAddr;
+		std::uint64_t g_RoomEntryCameraUpdate_Call;
+		void RoomEntryCameraUpdateDetour();
+
 		// SkipCutscenes
 		bool g_SkipCutscenes_Enabled;
 		bool g_SkipCutscenes_Active;
@@ -2815,6 +2820,16 @@ void InitDetours() {
 	g_CameraRecenterYaw_Call = (uintptr_t)&CrimsonCameraController::NearestSideRecenterYaw;
 	if (!cameraRecenterYawHook->Toggle(true)) {
 		Log("Camera reset: couldn't hook the recenter yaw");
+	}
+
+	// UpdateInitEvent_sub_14023C3D0, room-entry player camera setup
+	// dmc3.exe+23CD12 - E8 09 A2 E1 FF - call UpdateCamera_sub_140056F20
+	static std::unique_ptr<Utility::Detour_t> roomEntryCameraUpdateHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x23CD12, &RoomEntryCameraUpdateDetour, 5);
+	g_RoomEntryCameraUpdate_ReturnAddr = roomEntryCameraUpdateHook->GetReturnAddress();
+	g_RoomEntryCameraUpdate_Call = (uintptr_t)&CrimsonCameraController::RoomEntryCameraUpdate;
+	if (!roomEntryCameraUpdateHook->Toggle(true)) {
+		Log("Camera: couldn't hook room entry camera update");
 	}
 
 	// Character switch VFX

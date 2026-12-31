@@ -240,6 +240,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x302370, void, byte8*)(drawBlock);
 	}
 
+	uintptr_t UpdateCamera_sub_140056F20(CameraData* cameraData, float yaw) {
+		return GAME_CALL_SAFE(0x56F20, uintptr_t, CameraData*, float)(cameraData, yaw);
+	}
+
 	void CameraSetView_sub_140325810(byte8* camera, byte8* viewMatrix) {
 		GAME_CALL_SAFE(0x325810, void, byte8*, byte8*)(camera, viewMatrix);
 	}

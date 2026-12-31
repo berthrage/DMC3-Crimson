@@ -1082,12 +1082,31 @@ __int64 UpdateCameraForPlayer(UpdateCameraFn original, __int64 camera, bool foll
 
 // UpdateCameraOrbit_sub_140057520: third person camera, includes the lock-on camera mode.
 __int64 __fastcall UpdateCameraOrbitHook(__int64 cameraData) {
+	auto& camera = *reinterpret_cast<CameraData*>(cameraData);
+	const bool cameraInput = CrimsonCameraController::HasRoomEntryCameraInput(camera);
+	CrimsonCameraController::PrepareRoomEntryCamera(camera, cameraInput);
+	if (cameraInput) {
+		camera.holdUntilTargetMoves = false;
+	}
 	const bool restored = CrimsonCameraController::OrbitBegin(cameraData);
-	const bool mouseOrbit = CrimsonMouseCamera::BeginOrbit(*reinterpret_cast<CameraData*>(cameraData), CrimsonSplitscreen::CameraPlayer());
+	const float baseTilt = camera.tilt;
+	bool holdPose = false;
+	const bool entryPitch = CrimsonCameraController::ApplyRoomEntryPitch(camera, cameraInput, holdPose);
+	const bool temporaryHold = holdPose && !camera.holdUntilTargetMoves;
+	if (holdPose) {
+		camera.holdUntilTargetMoves = true;
+	}
+	const bool mouseOrbit = CrimsonMouseCamera::BeginOrbit(camera, CrimsonSplitscreen::CameraPlayer());
 	g_cameraUpdateSteps = (std::max)(1, CrimsonSplitscreen::ViewCount()); // each view only gets an orbit update every N ticks
 	const __int64 result = UpdateCameraForPlayer(s_updateCameraOrbitHook->GetTrampoline<UpdateCameraFn>(), cameraData, true);
 	g_cameraUpdateSteps = 1;
-	CrimsonMouseCamera::EndOrbit(*reinterpret_cast<CameraData*>(cameraData), mouseOrbit);
+	if (temporaryHold) {
+		camera.holdUntilTargetMoves = false;
+	}
+	CrimsonMouseCamera::EndOrbit(camera, mouseOrbit);
+	if (entryPitch) {
+		camera.tilt = baseTilt;
+	}
 	CrimsonCameraController::OrbitEnd(cameraData, restored);
 	return result;
 }

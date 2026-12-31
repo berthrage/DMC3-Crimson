@@ -545,6 +545,26 @@ void HandleDynamicSPCameraDistance(float& cameraDistance, float groundDistance, 
 	}
 }
 
+void ApplyPlayerCameraDistancePreset(CameraData& cameraData) {
+	switch (activeCrimsonConfig.Camera.distance) {
+	case 0: // Far (Vanilla Default)
+		if (cameraData.distanceCam > 800.0f) {
+			cameraData.distanceCam = 430.0f;
+		}
+		break;
+	case 1: // Closer
+		if (cameraData.distanceCam > 350.0f) {
+			cameraData.distanceCam = 350.0f;
+		}
+		break;
+	case 2: // Dynamic
+		HandleDynamicSPCameraDistance(cameraData.distanceCam, 430, 430);
+		break;
+	default:
+		break;
+	}
+}
+
 void CameraDistanceController(CameraControlMetadata& cameraMetadata) {
 	auto pool_4449 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC8FBD0);
 	if (!pool_4449 || !pool_4449[147]) {
@@ -556,26 +576,14 @@ void CameraDistanceController(CameraControlMetadata& cameraMetadata) {
 		return; // Disable distance adjustment when a fixed camera is active
 	}
 
-	if (activeCrimsonConfig.Camera.distance == 0) { // Far (Vanilla Default)
-		if (!CrimsonSharedCam::ApplyDistance(cameraData) && cameraData.distanceCam > 800.0f) {
-			cameraData.distanceCam = 430.0f;
-		}
+	if (activeCrimsonConfig.Camera.distance > 2) {
 		return;
 	}
 
-	if (activeCrimsonConfig.Camera.distance == 1) { // Closer
-		if (!CrimsonSharedCam::ApplyDistance(cameraData) && cameraData.distanceCam > 350.0f) {
-			cameraData.distanceCam = 350.0f;
-		}
+	if (CrimsonSharedCam::ApplyDistance(cameraData)) {
 		return;
 	}
-
-	if (activeCrimsonConfig.Camera.distance == 2) { // Dynamic
-		if (CrimsonSharedCam::ApplyDistance(cameraData)) {
-			return;
-		}
-		HandleDynamicSPCameraDistance(cameraData.distanceCam, 430, 430);
-	}
+	ApplyPlayerCameraDistancePreset(cameraData);
 }
 
 void CameraLockOnDistanceController() {
@@ -605,19 +613,23 @@ void CameraLockOnDistanceController() {
 	CrimsonSharedCam::ApplyLockOnDistance(cameraData);
 }
 
+void ApplyPlayerCameraTiltPreset(CameraData& cameraData) {
+    if (activeCrimsonConfig.Camera.verticalTilt == 0) { // Original (Vanilla Default)
+		cameraData.tilt = 0.253073f;
+    }
+
+    if (activeCrimsonConfig.Camera.verticalTilt == 1) { // Closer to Ground
+        cameraData.tilt = 0.103073f;
+    }
+}
+
 void CameraTiltController(CameraData* cameraData, CameraControlMetadata& cameraMetadata) {
 	// The tilt offset is a spline length on fixed rail cameras.
 	if (cameraMetadata.fixedCameraAddr != 0) {
 		return;
 	}
 
-    if (activeCrimsonConfig.Camera.verticalTilt == 0) { // Original (Vanilla Default)
-		cameraData->tilt = 0.253073f;
-    }
-
-    if (activeCrimsonConfig.Camera.verticalTilt == 1) { // Closer to Ground
-        cameraData->tilt = 0.103073f;
-    }
+	ApplyPlayerCameraTiltPreset(*cameraData);
 }
 
 void DisableScreenShake(bool enable) {

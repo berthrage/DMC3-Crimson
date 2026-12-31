@@ -479,7 +479,7 @@ namespace CAMERA_TYPE {
         TYPE2,
         TYPE3,
         THIRD_PERSON,
-        TYPE5
+        THIRD_PERSON_KEEP_POSE
     };
 };
 
@@ -3114,22 +3114,26 @@ struct CameraSwitchArrayData {
     /// Thus, element 1 is at switches[4], element 2 is at switches[8], etc.
     /// </summary>
     CameraSwitchData* switches[80];
-    _(9177);
-    //_(480);
-    //_(9809);
-    //_(9969);
+    _(384); // 0x498
+    uintptr_t currentCamera; // 0x498
+    uintptr_t playerCamera; // 0x4A0
+    _(8777); // 0x26F1
     /// <summary>
     /// the key used to access the camera in switches the game is currently using.
     /// offset is 0x26F1.
     /// When this value is -1 or 255, the game can't find a camera to swap to. 
     /// We can use this to surpress transitions to fixed cameras for the forced TPS camera option.
     /// </summary>
-    uint8 currentCamIndex;
+    uint8 currentCamIndex; // 0x26F1
+    uint8 prevCamIndex; // 0x26F2
 };
 
 const static int value = offsetof(CameraSwitchArrayData, currentCamIndex);
 static_assert(offsetof(CameraSwitchArrayData, switches) == 0x98);
+static_assert(offsetof(CameraSwitchArrayData, currentCamera) == 0x498);
+static_assert(offsetof(CameraSwitchArrayData, playerCamera) == 0x4A0);
 static_assert(offsetof(CameraSwitchArrayData, currentCamIndex) == 0x26F1);
+static_assert(offsetof(CameraSwitchArrayData, prevCamIndex) == 0x26F2);
 // $CameraDataStart
 
 struct CameraData {
@@ -4111,10 +4115,14 @@ struct ActorDataBase {
     float verticalPull; // 0x94
     _(12);
     float verticalPullMultiplier; // 0xA4
-    _(24);
+    _(12);
+    float facingAngle; // 0xB4
+    _(8);
     uint16 rotation; // 0xC0
     _(6);
 };
+
+static_assert(offsetof(ActorDataBase, facingAngle) == 0xB4);
 
 /*static_assert(offsetof(ActorDataBase, speed) == 0x14);
 static_assert(offsetof(ActorDataBase, speedMultiplier) == 0x18);

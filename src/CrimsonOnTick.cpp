@@ -965,52 +965,6 @@ void ForceThirdPersonCameraController() {
 	}
 }
 
-void FixInitialCameraRotation(EventData& eventData, PlayerActorData& mainActorData, CameraData* cameraData, CameraControlMetadata& cameraControlMetadata, bool& setCamPos) {
-	if (!activeCrimsonConfig.Camera.thirdPersonCamera) {
-		return;
-	}
-	if (!cameraData) {
-		return;
-	}
-	// cameraData is the fixed camera object here, and placing the eye later when the free cam takes over would snap it
-	if (cameraControlMetadata.fixedCameraAddr != 0) {
-		setCamPos = true;
-		return;
-	}
-	if (!setCamPos) {
-		if (!g_inGameCutscene) {
-			constexpr float TWO_PI = 6.283185307f;
-			constexpr float PI = 3.1415926535f;
-			float radius = 5.0f;
-			float radiusZ = 5.0f;
-			float verticalOffset = 140.0f;
-
-			float angle = (mainActorData.rotation / 65535.0f) * TWO_PI;
-			angle += PI;
-
-			// Exceptions to the flip
-			if (eventData.room != ROOM::HEAVENRISE_CHAMBER &&
-				eventData.room != ROOM::HIGH_FLY_ZONE &&
-				eventData.room != ROOM::SUN_MOON_CHAMBER
-				) {
-				angle += PI;
-			}
-
-			vec3 offset;
-			offset.x = -sinf(angle) * radius;
-			offset.z = -cosf(angle) * radiusZ;
-			offset.y = verticalOffset;
-
-			cameraData->data[0].x = mainActorData.position.x + offset.x;
-			cameraData->data[0].y = mainActorData.position.y + offset.y;
-			cameraData->data[0].z = mainActorData.position.z + offset.z;
-			mainActorData.position.x = mainActorData.position.x + 3;
-
-			setCamPos = true;
-		}
-	}
-}
-
 void VajuraBugFix(CameraData* cameraData, EventData& eventData) {
 	static bool wasInCutscene = false;
 	static bool restoreCamData1 = false;
@@ -1041,7 +995,6 @@ void VajuraBugFix(CameraData* cameraData, EventData& eventData) {
 }
 
 void GeneralCameraOptionsController() {
-	static bool setCamPos = false;
 	auto pool_C90E10 = *reinterpret_cast<byte8***>(appBaseAddr + 0xC90E10);
 	if (!pool_C90E10 || !pool_C90E10[5]) {
 		return;
@@ -1056,20 +1009,14 @@ void GeneralCameraOptionsController() {
 	if (!pool_10222 || !pool_10222[3]) {
 		return;
 	}
-	auto& mainActorData = *reinterpret_cast<PlayerActorData*>(pool_10222[3]);
 	if (eventData.event != EVENT::MAIN && eventData.event != EVENT::PAUSE && 
 		eventData.event != EVENT::MESSAGE && eventData.event != EVENT::ITEM && 
 		eventData.event != EVENT::STATUS) {
-		setCamPos = false;
 		return;
-	}
-	if (g_inGameCutscene) {
-		setCamPos = false;
 	}
 
 	g_disableRightStickCenterCamera = (activeCrimsonConfig.Camera.rightStickCameraCentering == RIGHTSTICKCENTERCAM::OFF) ? true : false;
 
-	FixInitialCameraRotation(eventData, mainActorData, cameraData, cameraControlMetadata, setCamPos);
 	VajuraBugFix(cameraData, eventData);
 
 	CrimsonPatches::CameraSensController();

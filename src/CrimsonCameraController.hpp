@@ -2,6 +2,7 @@
 #include "Core/Core.hpp"
 
 struct CameraData;
+struct EventData;
 
 void CameraCtrlInitDetour();
 void CameraSwitchInitDetour();
@@ -21,6 +22,10 @@ namespace CrimsonCameraController{
 	bool OrbitBegin(int64_t camera);
 	void OrbitEnd(int64_t camera, bool restored);
 	float NearestSideRecenterYaw(CameraData* camera, float behindYaw);
+	uintptr_t RoomEntryCameraUpdate(CameraData* cameraData, float yaw, const EventData* eventData);
+	bool HasRoomEntryCameraInput(const CameraData& camera);
+	bool ApplyRoomEntryPitch(CameraData& camera, bool cameraInput, bool& holdPose);
+	void PrepareRoomEntryCamera(CameraData& camera, bool cameraInput);
 	enum CAMERA_UPDATE_TYPE {
 		ON_FIXED,
 		ON_THIRD_PERSON,
