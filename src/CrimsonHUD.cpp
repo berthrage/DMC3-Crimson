@@ -2164,11 +2164,11 @@ void CheatsHUDIndicatorWindow() {
 		"CheatsHUDIndicatorWindow1"
 	);
 
-	// Bottom window: DEBUG, RMS
+	// Bottom window: DEBUG, RMS, IJT
 	CheatIndicatorWindow(
 		ImVec2(367.0f * scaleFactorX, 100.0f * scaleFactorY),
 		ImVec2(g_uiSize.x - (367.0f * scaleFactorX) + placementX, 117.0f * scaleFactorY + placementY),
-		{ CHEATS::DEBUG, CHEATS::RMS },
+		{ CHEATS::DEBUG, CHEATS::RMS, CHEATS::IJT },
 		"CheatsHUDIndicatorWindow2"
 	);
 }

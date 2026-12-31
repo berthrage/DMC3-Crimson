@@ -1436,6 +1436,8 @@ void CrimsonGameModes::TrackCheats() {
 		}
 		};
 
+	bool ijtChanged = activeCheats.Training.increasedEnemyJuggleTime != currentPreset.Cheats.Training.increasedEnemyJuggleTime;
+
 	// === CHEATS::TRAINING ===
 	bool trainingChanged =
 		activeCheats.Training.infiniteHP != currentPreset.Cheats.Training.infiniteHP ||
@@ -1443,7 +1445,7 @@ void CrimsonGameModes::TrackCheats() {
 		activeCheats.Training.disableTimers != currentPreset.Cheats.Training.disableTimers ||
 		activeCheats.Training.infiniteBossLadyBullets != currentPreset.Cheats.Training.infiniteBossLadyBullets ||
 		activeCheats.Training.disableSoulEaterInvis != currentPreset.Cheats.Training.disableSoulEaterInvis ||
-		activeCheats.Training.increasedEnemyJuggleTime != currentPreset.Cheats.Training.increasedEnemyJuggleTime;
+		ijtChanged;
 
 	updateCheatFlag(trainingChanged, CHEATS::TRAINING);
 
@@ -1512,6 +1514,7 @@ void CrimsonGameModes::TrackCheats() {
 
 	bool rmsChanged = activeCrimsonGameplay.Cheats.Misc.resetMotionState != currentPreset.Cheats.Misc.resetMotionState;
 	updateCheatFlag(rmsChanged, CHEATS::RMS);
+	updateCheatFlag(ijtChanged, CHEATS::IJT);
 
 	if (missionData.frameCount > 0) {
 		if (!initializedMission) {

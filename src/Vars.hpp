@@ -6543,6 +6543,7 @@ enum {
 	MOBILITY,
     DEBUG,
     RMS,
+    IJT,
 	COUNT
 };
 }
@@ -6592,6 +6593,7 @@ struct GameModeData {
 		"MOBILITY",
         "DEBUG",
         "RMS",
+        "IJT",
 	};
     std::array<std::string, DIFFICULTY_MODE::COUNT> difficultyModeNames = {
         "Easy",

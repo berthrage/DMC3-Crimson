@@ -5071,7 +5071,7 @@ void RenderMissionResultCheatsUsed() {
 	std::string customModeDisplay;
 	ImU32 gameModeStringColor = 0;
 	auto defaultFontSize = g_UIContext.DefaultFontSize;
-	ImVec2 windowSize = ImVec2(1300.0f * scaleFactorY, 200.0f * scaleFactorY);
+	ImVec2 windowSize = ImVec2(1300.0f * scaleFactorY, 230.0f * scaleFactorY);
 	ImVec2 windowPos = ImVec2(
 		(g_uiSize.x - windowSize.x) * 0.5f + (1200.0f * scaleFactorY),
 		scaleFactorY / 2 + (347.0f * scaleFactorY)
@@ -12374,7 +12374,7 @@ void TrainingSection() {
 				CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
 			}
 			ImGui::SameLine();
-			TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%.");
+			TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%. Changes from the game mode preset are marked IJT on the Red Orb HUD and Mission Results.");
 			
 			if (activeCrimsonGameplay.Cheats.General.legacyDDMKCharacters) {
 				ImGui::TableNextColumn();
@@ -15677,7 +15677,7 @@ void TrainingWindow() {
 					CrimsonPatches::ToggleIncreasedEnemyJuggleTime(activeCrimsonGameplay.Cheats.Training.increasedEnemyJuggleTime);
 				}
 				ImGui::SameLine();
-				TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%.");
+				TooltipHelper("(?)", "Enemies stay in the air longer when juggled, air stagger is increased by 17%. Changes from the game mode preset are marked IJT on the Red Orb HUD and Mission Results.");
 				//GUI_Checkbox("turn on void - debug, variable might be removed", CrimsonTrainingRoom::trainingRoomEnabled);
 				//CrimsonTrainingRoom::DrawShopWidget();
 
