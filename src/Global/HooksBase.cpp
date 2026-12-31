@@ -885,6 +885,7 @@ HRESULT D3D11CreateDeviceAndSwapChain(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE Dr
 	}
 
 	HRESULT result = S_OK;
+	bool fallbackUsed = false;
 
 	// Use DXGI 1.2 SwapChain upgrade strictly for Flip Model scaling support.
 	if (flipModelEnabled && ppSwapChain) {
@@ -903,61 +904,119 @@ HRESULT D3D11CreateDeviceAndSwapChain(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE Dr
 				SDKVersion, nullptr, nullptr, &localDevice, pFeatureLevel, &localContext);
 		}
 
-		if (SUCCEEDED(result)) {
+		HRESULT flipResult = result;
+		bool flipCreated   = false;
+
+		if (SUCCEEDED(flipResult) && localDevice && localContext) {
 			// 2. Extract factories and build DXGI 1.2 chain
 			IDXGIDevice* dxgiDevice = nullptr;
-			localDevice->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxgiDevice);
-			if (dxgiDevice) {
-				IDXGIAdapter* dxgiAdapter = nullptr;
-				dxgiDevice->GetAdapter(&dxgiAdapter);
-				if (dxgiAdapter) {
-					IDXGIFactory2* factory2 = nullptr;
-					dxgiAdapter->GetParent(__uuidof(IDXGIFactory2), (void**)&factory2);
-					if (factory2) {
-						DXGI_SWAP_CHAIN_DESC1 desc1 = {};
-						desc1.Width = modifiedSwapChainDesc.BufferDesc.Width;
-						desc1.Height = modifiedSwapChainDesc.BufferDesc.Height;
-						desc1.Format = modifiedSwapChainDesc.BufferDesc.Format;
-						desc1.SampleDesc = modifiedSwapChainDesc.SampleDesc;
-						desc1.BufferUsage = modifiedSwapChainDesc.BufferUsage;
-						desc1.BufferCount = kFlipModelFrameLatency + 1; // flip model needs BufferCount > MaximumFrameLatency
-						desc1.Scaling = DXGI_SCALING_STRETCH; // Enables decoupled window/render resolution
-						desc1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-						desc1.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED; 
-						desc1.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+			HRESULT hr = localDevice->QueryInterface(__uuidof(IDXGIDevice), (void**)&dxgiDevice);
 
-						DXGI_SWAP_CHAIN_FULLSCREEN_DESC fsDesc = {};
-						fsDesc.Windowed = TRUE;
+			IDXGIAdapter* dxgiAdapter = nullptr;
+			if (SUCCEEDED(hr) && dxgiDevice) {
+				hr = dxgiDevice->GetAdapter(&dxgiAdapter);
+			} else if (SUCCEEDED(hr)) {
+				hr = E_FAIL;
+			}
 
-						IDXGISwapChain1* swapChain1 = nullptr;
-						HRESULT hr = factory2->CreateSwapChainForHwnd(
-							localDevice, pSwapChainDesc->OutputWindow, 
-							&desc1, &fsDesc, nullptr, &swapChain1);
+			IDXGIFactory2* factory2 = nullptr;
+			if (SUCCEEDED(hr) && dxgiAdapter) {
+				hr = dxgiAdapter->GetParent(__uuidof(IDXGIFactory2), (void**)&factory2);
+			} else if (SUCCEEDED(hr)) {
+				hr = E_FAIL;
+			}
 
-						if (SUCCEEDED(hr)) {
-							*ppSwapChain = swapChain1;
-							Log("Successfully created DXGI 1.2 SwapChain with STRETCH scaling.");
-						} else {
-							Log("Failed to create DXGI 1.2 SwapChain: %X", hr);
-						}
-						factory2->Release();
+			if (SUCCEEDED(hr) && factory2) {
+				DXGI_SWAP_CHAIN_DESC1 desc1 = {};
+				desc1.Width = modifiedSwapChainDesc.BufferDesc.Width;
+				desc1.Height = modifiedSwapChainDesc.BufferDesc.Height;
+				desc1.Format = modifiedSwapChainDesc.BufferDesc.Format;
+				desc1.SampleDesc = modifiedSwapChainDesc.SampleDesc;
+				desc1.BufferUsage = modifiedSwapChainDesc.BufferUsage;
+				desc1.BufferCount = kFlipModelFrameLatency + 1; // flip model needs BufferCount > MaximumFrameLatency
+				desc1.Scaling = DXGI_SCALING_STRETCH; // Enables decoupled window/render resolution
+				desc1.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+				desc1.AlphaMode = DXGI_ALPHA_MODE_UNSPECIFIED;
+				desc1.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING | DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+
+				DXGI_SWAP_CHAIN_FULLSCREEN_DESC fsDesc = {};
+				fsDesc.Windowed = TRUE;
+
+				IDXGISwapChain1* swapChain1 = nullptr;
+				hr = factory2->CreateSwapChainForHwnd(
+					localDevice, pSwapChainDesc->OutputWindow,
+					&desc1, &fsDesc, nullptr, &swapChain1);
+
+				if (SUCCEEDED(hr) && swapChain1) {
+					*ppSwapChain = swapChain1;
+					flipCreated = true;
+					Log("Successfully created DXGI 1.2 SwapChain with STRETCH scaling.");
+				} else {
+					if (SUCCEEDED(hr)) {
+						hr = E_FAIL;
 					}
-					dxgiAdapter->Release();
+					if (swapChain1) {
+						swapChain1->Release();
+					}
+					Log("Failed to create DXGI 1.2 SwapChain: %X", hr);
 				}
+			} else if (SUCCEEDED(hr)) {
+				hr = E_FAIL;
+			}
+
+			if (factory2) {
+				factory2->Release();
+			}
+			if (dxgiAdapter) {
+				dxgiAdapter->Release();
+			}
+			if (dxgiDevice) {
 				dxgiDevice->Release();
 			}
+
+			if (!flipCreated) {
+				flipResult = FAILED(hr) ? hr : E_FAIL;
+			}
+		} else if (SUCCEEDED(flipResult)) {
+			flipResult = E_FAIL;
 		}
 
-// 		IDXGIFactory* factory = nullptr;
-// 		if (SUCCEEDED(::DXGI::swapChain->GetParent(IID_PPV_ARGS(&factory)))) {
-// 			// Add DXGI_MWA_NO_WINDOW_CHANGES to prevent DXGI from messing with Alt-Tab focus
-// 			factory->MakeWindowAssociation(appWindow, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
-// 			factory->Release();
-// 			Log("Disabled DXGI Alt+Enter & Window Change handling - using custom borderless fullscreen");
-// 		}
+		if (flipCreated) {
+			if (ppDevice) {
+				*ppDevice = localDevice;
+			} else {
+				localDevice->Release();
+			}
+			if (ppImmediateContext) {
+				*ppImmediateContext = localContext;
+			} else {
+				localContext->Release();
+			}
+		} else {
+			Log("%s flip model creation failed: %X, falling back to the game's swap chain", FUNC_NAME, flipResult);
+			fallbackUsed = true;
 
-		if (ppDevice) *ppDevice = localDevice;
-		if (ppImmediateContext) *ppImmediateContext = localContext;
+			if (localDevice) {
+				localDevice->Release();
+			}
+			if (localContext) {
+				localContext->Release();
+			}
+
+			Log("Enabling Standard D3D11 SwapChain presentation");
+			result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(adapter, driverType, Software, Flags, pFeatureLevels, FeatureLevels,
+				SDKVersion, pSwapChainDesc, ppSwapChain, ppDevice, pFeatureLevel, ppImmediateContext);
+
+			if (FAILED(result) && gpuAdapter) {
+				Log("%s create on the selected GPU failed: %X, retrying on the game's adapter", FUNC_NAME, result);
+				result = ::Base::D3D11::D3D11CreateDeviceAndSwapChain(pAdapter, DriverType, Software, Flags, pFeatureLevels, FeatureLevels,
+					SDKVersion, pSwapChainDesc, ppSwapChain, ppDevice, pFeatureLevel, ppImmediateContext);
+			}
+
+			if (SUCCEEDED(result)) {
+				flipModelEnabled = false;
+			}
+		}
 
 	} else {
 		Log("Enabling Standard D3D11 SwapChain presentation");
@@ -973,9 +1032,20 @@ HRESULT D3D11CreateDeviceAndSwapChain(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE Dr
 
 	if (gpuAdapter) {
 		gpuAdapter->Release();
+		gpuAdapter = nullptr;
 	}
 
 	auto error = GetLastError();
+
+	if (FAILED(result)) {
+		Log("%s %s failed: %X", FUNC_NAME, fallbackUsed ? "legacy fallback swap chain creation" : "swap chain creation", result);
+		return result;
+	}
+
+	if (!ppSwapChain || !*ppSwapChain || !ppDevice || !*ppDevice || !ppImmediateContext || !*ppImmediateContext) {
+		Log("%s swap chain creation returned missing outputs", FUNC_NAME);
+		return E_FAIL;
+	}
 
 	::D3D11::device        = *ppDevice;
 	::D3D11::deviceContext = *ppImmediateContext;
@@ -993,6 +1063,10 @@ HRESULT D3D11CreateDeviceAndSwapChain(IDXGIAdapter* pAdapter, D3D_DRIVER_TYPE Dr
 
 	DXGI_SWAP_CHAIN_DESC swapDesc{};
 	::DXGI::swapChain->GetDesc(&swapDesc);
+
+	if (fallbackUsed) {
+		CrimsonResolution::SyncFallbackSwapChain(swapDesc.Windowed != FALSE);
+	}
 
 	if (!ImGui_ImplWin32_Init(swapDesc.OutputWindow)) {
 		Log("%s Failed to initialize ImGui on D3D11 -> ImGui_ImplWin32_Init.", FUNC_NAME);

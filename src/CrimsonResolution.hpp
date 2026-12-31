@@ -24,6 +24,9 @@ void InitStartup();
 // Moves the window to the selected monitor before the swap chain is created.
 void PlaceWindowAtStartup(HWND window);
 
+// The game's own chain took over because flip model creation failed, sync the display state and config to it.
+void SyncFallbackSwapChain(bool windowed);
+
 // Display settings are applied by the GUI right away, see ApplyDisplayChange.
 // Exclusive Fullscreen changes its display mode with the resolution and does not move a window.
 void ApplyDisplaySettings();

@@ -784,6 +784,20 @@ void PlaceWindowAtStartup(HWND window) {
     ApplyWindowLayout(window);
 }
 
+void SyncFallbackSwapChain(bool windowed) {
+    auto& active = activeCrimsonConfig.System;
+    auto& queued = queuedCrimsonConfig.System;
+
+    active.windowMode       = windowed ? WINDOWMODE::WINDOWED : WINDOWMODE::FULLSCREEN;
+    active.legacyFullscreen = !windowed;
+
+    g_appliedMode = active.Mode();
+    g_flipActive  = false; // the game's chain isn't flip model, even in Windowed
+
+    queued.windowMode       = active.windowMode;
+    queued.legacyFullscreen = active.legacyFullscreen;
+}
+
 void ApplyDisplaySettings() {
     auto mode = activeCrimsonConfig.System.Mode();
 
