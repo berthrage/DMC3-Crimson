@@ -1,6 +1,7 @@
 // UNSTUPIFY(Disclaimer: by 5%)... POOOF
 #include "SwapChainWrapper.hpp"
 #include <dxgi1_4.h>
+#include <mutex>
 #include "HooksBase.hpp"
 #include "../Core/Macros.h"
 #include "../CrimsonHUD.hpp"
@@ -12,6 +13,7 @@
 #include "../CrimsonMouseMenu.hpp"
 #include "../CrimsonButtonPrompts.hpp"
 #include "../CrimsonCollisionDebug.hpp"
+#include "../UI/Texture2DD3D11.hpp"
 
 namespace {
     constexpr double kMaxFpsCap = 500.0;
@@ -183,6 +185,14 @@ void FramePacing_PaceBeforeUpdate() {
 // Present
 
 HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flags) {
+    std::unique_lock<std::mutex> overlayLock(Texture2DD3D11::OverlayMutex());
+
+    // Shutdown already released the overlay textures, keep presenting bare until the game exits
+    if (Texture2DD3D11::IsShutdown()) {
+        overlayLock.unlock();
+        return m_real->Present(SyncInterval, Flags);
+    }
+
     static LARGE_INTEGER s_perfPrevEnd = {};
     LARGE_INTEGER perfEntry, perfAfterPace;
     QueryPerformanceCounter(&perfEntry);
@@ -317,6 +327,7 @@ HRESULT STDMETHODCALLTYPE SwapChainWrapper::Present(UINT SyncInterval, UINT Flag
     m_context->OMSetRenderTargets(1, &::D3D11::renderTargetView, nullptr);
     CrimsonCollisionDebug::DrawPresentOverlay(m_context);
     ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    overlayLock.unlock();
 
     CrimsonEfk::EffekIncFrames();
     CrimsonEfk::EffekRenderOnPresent(m_context);

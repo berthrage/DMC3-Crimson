@@ -6,6 +6,7 @@
 #include <format>
 #include <vector>
 #include <algorithm>
+#include <mutex>
 
 #include "stb_image.h"
 #include "../ThirdParty/stb/stb_image_resize2.h"
@@ -56,13 +57,41 @@ static int FloorPow2(int v)
 	return p;
 }
 
+Texture2DD3D11::~Texture2DD3D11()
+{
+	if (m_prev) {
+		m_prev->m_next = m_next;
+	} else if (s_liveHead == this) {
+		s_liveHead = m_next;
+	}
+	if (m_next) {
+		m_next->m_prev = m_prev;
+	}
+}
+
+static std::mutex s_overlayMutex;
+
+std::mutex& Texture2DD3D11::OverlayMutex()
+{
+	return s_overlayMutex;
+}
+
+void Texture2DD3D11::ReleaseForShutdown()
+{
+	std::lock_guard<std::mutex> lock(s_overlayMutex);
+	s_shutdown = true;
+	for (const Texture2DD3D11* texture = s_liveHead; texture != nullptr; texture = texture->m_next) {
+		texture->m_SRV.Reset();
+	}
+}
+
 Texture2DD3D11::Texture2DD3D11(const char* filename, ID3D11Device* pd3dDevice)
 	: m_pD3DDevice(pd3dDevice)
 {
 	// Load from disk into a raw RGBA buffer
 	m_ImageData = stbi_load(filename, &m_Width, &m_Height, NULL, 4);
 
-	m_IsLoaded = Commit();
+	Commit();
 
 	stbi_image_free(m_ImageData);
 }
@@ -73,7 +102,7 @@ Texture2DD3D11::Texture2DD3D11(const unsigned char* imageData, size_t imageDataS
 	// Load from memory as raw RGBA buffer
 	m_ImageData = stbi_load_from_memory(imageData, imageDataSize, &m_Width, &m_Height, NULL, 4);
 
-	m_IsLoaded = Commit();
+	Commit();
 
 	stbi_image_free(m_ImageData);
 }
@@ -82,11 +111,16 @@ Texture2DD3D11::Texture2DD3D11(unsigned char* imageData, int width, int height, 
 	: m_ImageData(imageData), m_Width(width), m_Height(height), m_pD3DDevice(pd3dDevice)
 {
 	// Upload the RGBA buffer into VRam
-	m_IsLoaded = Commit();
+	Commit();
 }
 
 bool Texture2DD3D11::Commit()
 {
+	if (s_shutdown) {
+		m_LastError = "Shutdown in progress!";
+		return false;
+	}
+
 	if (m_ImageData == nullptr) {
 		m_LastError = "Invalid image data!";
 		return false;
@@ -176,5 +210,11 @@ bool Texture2DD3D11::Commit()
 		return false;
 	}
 
+	m_prev = nullptr;
+	m_next = s_liveHead;
+	if (s_liveHead) {
+		s_liveHead->m_prev = this;
+	}
+	s_liveHead = this;
 	return true;
 }

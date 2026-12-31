@@ -26,6 +26,7 @@
 #include "CrimsonGUI.hpp"
 #include "SoundRelocations.hpp"
 #include "CrimsonTitleScreen.hpp"
+#include "UI/Texture2DD3D11.hpp"
 using namespace Utility;
 namespace CrimsonFastcallDetours{
 
@@ -952,6 +953,36 @@ namespace CrimsonFastcallDetours{
      assert(res);
  }
 
+ static constexpr auto GAME_PLATFORM_SHUTDOWN_OFFSET() { return 0x48010; }
+ static std::unique_ptr<Utility::Detour_t> s_GamePlatformShutdownHook;
+
+ // dmc3.exe+48010 - 40 53 - push rbx
+ // Windows/input/session cleanup ending in SteamAPI_Shutdown, runs before CRT teardown
+ static void __fastcall GamePlatformShutdown_sub_140048010() {
+     typedef void(__fastcall* GamePlatformShutdownTrampoline)();
+     uintptr_t trampoline_raw = s_GamePlatformShutdownHook->GetTrampoline();
+     auto trampoline = reinterpret_cast<GamePlatformShutdownTrampoline>(trampoline_raw);
+
+     static bool logged = false;
+     if (!logged) {
+         logged = true;
+         Log("%s reached, releasing overlay textures", FUNC_NAME);
+     }
+     Texture2DD3D11::ReleaseForShutdown();
+     trampoline();
+ }
+
+ void GamePlatformShutdownDetour() {
+     s_GamePlatformShutdownHook =
+         std::make_unique<Utility::Detour_t>(
+             (uintptr_t)appBaseAddr + GAME_PLATFORM_SHUTDOWN_OFFSET(),
+             reinterpret_cast<uintptr_t>(&GamePlatformShutdown_sub_140048010),
+             NULL, "game_platform_shutdown_detour");
+     if (!s_GamePlatformShutdownHook->Toggle(true)) {
+         Log("GamePlatformShutdown: couldn't hook dmc3.exe+48010");
+     }
+ }
+
  void InitDetours() {
      ModdedTauntDetour();
      ModdedTauntVergilDetour();
@@ -965,6 +996,7 @@ namespace CrimsonFastcallDetours{
      PlayAnimationDetour();
      UpdateActorLightDetour();
      TitleStepDetour();
+     GamePlatformShutdownDetour();
  }
 }
 

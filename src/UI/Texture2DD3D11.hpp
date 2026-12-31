@@ -3,6 +3,7 @@
 #include <d3d11_4.h>
 #include <wrl.h>
 
+#include <mutex>
 #include <string>
 
 #include "imgui.h"
@@ -55,11 +56,18 @@ class Texture2DD3D11
 {
 public:
 	Texture2DD3D11() = default;
+	Texture2DD3D11(const Texture2DD3D11&) = delete;
+	Texture2DD3D11& operator=(const Texture2DD3D11&) = delete;
+	~Texture2DD3D11();
 
 	Texture2DD3D11(const char* filename, ID3D11Device* pd3dDevice);
 	Texture2DD3D11(const unsigned char* imageData, size_t imageDataSize, ID3D11Device* pd3dDevice);
 	Texture2DD3D11(unsigned char* imageData, int width, int height, ID3D11Device* pd3dDevice);
 	static void DownsampleRGBA(const unsigned char* src, int srcW, int srcH, unsigned char* dst, int dstW, int dstH);
+	static void ReleaseForShutdown();
+	static bool IsShutdown() { return s_shutdown; }
+	// Present holds this across the overlay frame, ReleaseForShutdown takes it before resetting the list
+	static std::mutex& OverlayMutex();
 
 	unsigned char* GetImageData() const { return m_ImageData; }
 	ID3D11ShaderResourceView* GetTexture() const { return m_SRV.Get(); }
@@ -75,7 +83,7 @@ public:
 	Vec2<T> GetSizeByWRatio(const T nWidth) const { return Vec2<T>(m_Width, m_Height) * (nWidth / m_Width); }
 	template<typename T = float>
 	Vec2<T> GetSizeByHRatio(const T nHeight) const { return Vec2<T>(m_Width, m_Height) * (nHeight / m_Height); }
-	bool IsValid() const { return m_IsLoaded; }
+	bool IsValid() const { return m_SRV.Get() != nullptr; }
 
 	inline operator void* () { return GetTexture(); }
 	inline operator void* () const { return GetTexture(); }
@@ -91,10 +99,14 @@ private:
 	unsigned char* m_ImageData{ nullptr };
 
 	ID3D11Device* m_pD3DDevice{};
-	Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_SRV{};
+	mutable Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_SRV{};
 	int m_Width{ 0 };
 	int m_Height{ 0 };
 
 	std::string m_LastError{};
-	bool m_IsLoaded{ false };
+	mutable const Texture2DD3D11* m_prev{};
+	mutable const Texture2DD3D11* m_next{};
+
+	inline static constinit const Texture2DD3D11* s_liveHead = nullptr;
+	inline static constinit bool s_shutdown = false;
 };
