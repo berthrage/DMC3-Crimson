@@ -3828,6 +3828,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 	}
 	else {
 		const bool wasChargeInitialized = chargeInitialized[playerIndex][entityIndex];
+		const bool meetsHeight = !wasChargeInitialized || CrimsonAerialTweaks::MeetsExecutionHeight(actorData);
 		if (traceJdc && wasChargeInitialized) {
 			const bool jf = jCut.isJustFrameCharged;
 			const bool late = jCut.isAfterJustFrameCharged;
@@ -3835,8 +3836,8 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 			const bool cap = jCut.consecutiveJdcCount >= jdcLimit;
 			const bool airArchive = actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] == newJudgementCutAir_pl021_00_3;
 			const bool isJdcAction = (actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_1 || actorData.action == YAMATO_JUDGEMENT_CUT_LEVEL_2);
-			const bool jfAccepted = jf && !dead && !cap;
-			const bool lateAccepted = !jfAccepted && late && !isJdcAction && !airArchive && !dead && !cap;
+			const bool jfAccepted = jf && !dead && !cap && meetsHeight;
+			const bool lateAccepted = !jfAccepted && late && !isJdcAction && !airArchive && !dead && !cap && meetsHeight;
 			if (jfAccepted) {
 				traceRelease("accepted-jf", "");
 			} else if (lateAccepted) {
@@ -3853,6 +3854,8 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 					denyReason = "still-jdc-action";
 				} else if (late && airArchive) {
 					denyReason = "air-archive";
+				} else if (!meetsHeight) {
+					denyReason = "height";
 				} else if (jf) {
 					denyReason = "jf-guard";
 				}
@@ -3863,7 +3866,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		chargeInitialized[playerIndex][entityIndex] = false;
 
 		// JUST FRAME RELEASE LOGIC
-		if (wasChargeInitialized && jCut.isJustFrameCharged && jCut.consecutiveJdcCount < jdcLimit && !actorData.dead) {
+		if (wasChargeInitialized && jCut.isJustFrameCharged && jCut.consecutiveJdcCount < jdcLimit && !actorData.dead && meetsHeight) {
 			jCut.consecutiveJdcCount++;
 			pendingJustFrameJDC[playerIndex][entityIndex] = true;
 
@@ -3890,7 +3893,7 @@ void VergilJudgementCutRework(byte8* actorBaseAddr) {
 		else if (wasChargeInitialized && jCut.isAfterJustFrameCharged && actorData.action != YAMATO_JUDGEMENT_CUT_LEVEL_2 &&
 			actorData.action != YAMATO_JUDGEMENT_CUT_LEVEL_1 &&
 			actorData.motionArchives[MOTION_GROUP_VERGIL::YAMATO] != newJudgementCutAir_pl021_00_3 &&
-			jCut.consecutiveJdcCount < jdcLimit && !actorData.dead) {
+			jCut.consecutiveJdcCount < jdcLimit && !actorData.dead && meetsHeight) {
 			jCut.consecutiveJdcCount++;
 			pendingJustFrameJDC[playerIndex][entityIndex] = false;
 

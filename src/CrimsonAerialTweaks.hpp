@@ -61,6 +61,9 @@ void OnLanding(PlayerActorData& actorData);
 void OnTornadoHit(PlayerActorData& attacker, uintptr_t cDamageCalcAddr);
 void OnActorsCleared();
 
+bool MeetsExecutionHeight(const PlayerActorData& actorData);
+bool IsAirRevolverInput(bool lockOn, uint8 tiltDirection);
+
 bool ShouldFireSummonedSwordsDuringAirStinger(PlayerActorData& actorData, const MoveRecord& record);
 TriggerPolicyScope BeginTriggerMoves(byte8* actorBaseAddr);
 void EndTriggerMoves(byte8* actorBaseAddr, const TriggerPolicyScope& scope);

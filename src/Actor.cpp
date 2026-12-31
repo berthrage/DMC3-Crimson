@@ -11033,10 +11033,9 @@ void SetAction(byte8* actorBaseAddr) {
                 { REBELLION_DRIVE_1, REBELLION_DRIVE_2 });
 
         // AIR REVOLVER
-        } else if (activeCrimsonGameplay.Gameplay.General.extramoves && 
-            ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::CERBERUS_REVOLVER_AIR] &&
-            (actorData.action == CERBERUS_SWING) && lockOn &&
-                   (tiltDirection == TILT_DIRECTION::UP)) {
+        } else if (actorData.action == CERBERUS_SWING &&
+            CrimsonAerialTweaks::IsAirRevolverInput(lockOn != 0, tiltDirection) &&
+            CrimsonAerialTweaks::MeetsExecutionHeight(actorData)) {
             actorData.action = CERBERUS_REVOLVER_LEVEL_2;
 
         // NEW VORTEX INPUT

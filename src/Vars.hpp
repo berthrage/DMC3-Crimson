@@ -3794,6 +3794,10 @@ enum {
 	FLAG_FROM_NEUTRAL = 0x100, // can start while the actor is not busy
 	FLAG_CHAIN        = 0x200, // can cancel a busy move
 	FLAG_CONDITION    = 0x400, // runs CPlMoveTriggerCondition_sub_1401E5FB0 with triggerCondition
+	TRIGGER_NONE = 0,
+	TRIGGER_HELM_BREAKER_HEIGHT = 6,
+	TRIGGER_RAVE_HEIGHT = 7,
+	TRIGGER_YAMATO_RAVE_HEIGHT = 0xB,
 	INPUT_COMMAND     = 1,     // command is a bit of the stick-command bitset
 	AIR_GROUND = 1,
 	AIR_AIR    = 2,
@@ -4135,12 +4139,15 @@ public:
 	char pad_0118[480]; //0x0118
 	float rainstormHeightRestriction; //0x02F8
 	float helmBreakerHeightRestriction; //0x02FC
-	char pad_0300[200]; //0x0300
+	char pad_0300[0x2C]; //0x0300
+	float yamatoRaveHeightRestriction; //0x032C
+	char pad_0330[0x98]; //0x0330
 }; //Size: 0x03C8
 
 static_assert(offsetof(CharSettings1, raveHeightRestriction) == 0x114);
 static_assert(offsetof(CharSettings1, rainstormHeightRestriction) == 0x2F8);
 static_assert(offsetof(CharSettings1, helmBreakerHeightRestriction) == 0x2FC);
+static_assert(offsetof(CharSettings1, yamatoRaveHeightRestriction) == 0x32C);
 
 class CharSettings2 {
 public:
@@ -4378,7 +4385,9 @@ struct PlayerActorDataBase : ActorDataBase {
     bool weaponSwitchLocked; // 0x3F19 // set blocks the weapon switch (sub_1401EA8E0 returns early)
     _(6);
     float enemyStepCooldown; // 0x3F20 // native cooldown on a missed enemy step
-    _(128);
+    _(12);
+    float groundHeight; // 0x3F30 // floor Y used by the native height restrictions
+    _(112);
     uint8 action;     // 0x3FA4
     uint8 lastAction; // 0x3FA5
     _(2);
@@ -4554,6 +4563,7 @@ static_assert(offsetof(PlayerActorDataBase, wallHikeCount) == 0x3F13);
 static_assert(offsetof(PlayerActorDataBase, enableAirRaid) == 0x3F14);
 static_assert(offsetof(PlayerActorDataBase, weaponSwitchLocked) == 0x3F19);
 static_assert(offsetof(PlayerActorDataBase, enemyStepCooldown) == 0x3F20);
+static_assert(offsetof(PlayerActorDataBase, groundHeight) == 0x3F30);
 static_assert(offsetof(PlayerActorDataBase, action) == 0x3FA4);
 static_assert(offsetof(PlayerActorDataBase, lastAction) == 0x3FA5);
 static_assert(offsetof(PlayerActorDataBase, bufferedAction) == 0x3FA8);

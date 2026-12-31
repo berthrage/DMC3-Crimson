@@ -135,6 +135,26 @@ constexpr bool LaunchRiseScenarioPasses() {
 }
 static_assert(LaunchRiseScenarioPasses(), "Aerial launch rise defaults and slider changes");
 
+constexpr bool IsAboveHeightCutoff(float actorY, float floorY, float minimum) {
+	return actorY - floorY > minimum;
+}
+
+constexpr float kRaisedFloorY = 16.0f;
+constexpr float kStockHelmBreakerHeight = 120.0f;
+static_assert(!IsAboveHeightCutoff(kRaisedFloorY + 119.0f, kRaisedFloorY, kStockHelmBreakerHeight));
+static_assert(!IsAboveHeightCutoff(kRaisedFloorY + kStockHelmBreakerHeight, kRaisedFloorY, kStockHelmBreakerHeight));
+static_assert(IsAboveHeightCutoff(kRaisedFloorY + 121.0f, kRaisedFloorY, kStockHelmBreakerHeight));
+
+bool MeetsHelmBreakerHeight(const PlayerActorData& actorData) {
+	const auto* settings = reinterpret_cast<const CharSettings1*>(actorData.actionData[3]);
+	if (!settings) {
+		Log("AerialTweaks: actor %llX has no CharSettings1, height gate fails closed.",
+			static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(&actorData)));
+		return false;
+	}
+	return IsAboveHeightCutoff(actorData.position.y, actorData.groundHeight, settings->helmBreakerHeightRestriction);
+}
+
 constexpr float ComputeTornadoEntryPull(float verticalPull, float downwardInertia) {
 	// Tornado only adds downward inertia, so positive inherited pull is dropped first.
 	return (verticalPull > 0.0f ? 0.0f : verticalPull) + downwardInertia;
@@ -740,6 +760,35 @@ bool IsNativeStingerRecord(const PlayerActorData& actorData, const MoveRecord& r
 				record.action == ACTION_VERGIL::YAMATO_FORCE_EDGE_STINGER_LEVEL_2);
 	}
 	return false;
+}
+
+bool IsStandaloneCrimsonAirCandidate(PlayerActorData& actorData, const MoveRecord& record) {
+	if (!(actorData.state & STATE::IN_AIR)) {
+		return false;
+	}
+	if (IsNativeStingerRecord(actorData, record) || IsDirectDragonSourceRecord(actorData, record)) {
+		return true;
+	}
+	if (actorData.character == CHARACTER::VERGIL) {
+		return record.kind == MOVE_RECORD::KIND_COMMAND &&
+			record.weapon == kBeowulfVergilRecordWeapon && record.action == ACTION_VERGIL::BEOWULF_RISING_SUN;
+	}
+	if (actorData.character != CHARACTER::DANTE) {
+		return false;
+	}
+	switch (record.action) {
+	case ACTION_DANTE::CERBERUS_SWING:
+		return record.kind == MOVE_RECORD::KIND_MELEE && record.weapon == WEAPON::CERBERUS &&
+			IsAirRevolverInput((actorData.buttons[0] & GetBinding(BINDING::LOCK_ON)) != 0,
+				GetRelativeTiltDirection(actorData));
+	case ACTION_DANTE::DARKSLAYER_AIR_DIMENSION_SLASH:
+	case ACTION_DANTE::DARKSLAYER_AERIAL_CLEAVE:
+	case ACTION_DANTE::DARKSLAYER_AERIAL_RAVE_PART_1:
+	case ACTION_DANTE::DARKSLAYER_AERIAL_RAVE_PART_2:
+		return record.kind == MOVE_RECORD::KIND_STYLE;
+	default:
+		return false;
+	}
 }
 
 bool IsNativeRecordForMove(const PlayerActorData& actorData, const MoveRecord& record, AerialMove move,
@@ -1471,6 +1520,17 @@ void ClampTuning(AerialMove move) {
 	tuning.repeatFallMultiplier = ClampFinite(tuning.repeatFallMultiplier, kRepeatFallMin, kRepeatFallMax, defaults.repeatFallMultiplier);
 	tuning.riseHeightPercent = ClampFinite(tuning.riseHeightPercent, 0.0f, kRiseHeightMaxPercent, defaults.riseHeightPercent);
 	tuning.repeatRiseDropPercent = ClampFinite(tuning.repeatRiseDropPercent, 0.0f, kRiseHeightMaxPercent, defaults.repeatRiseDropPercent);
+}
+
+bool MeetsExecutionHeight(const PlayerActorData& actorData) {
+	return activeCrimsonGameplay.Gameplay.General.disableHeightRestriction ||
+		!(actorData.state & STATE::IN_AIR) || MeetsHelmBreakerHeight(actorData);
+}
+
+bool IsAirRevolverInput(bool lockOn, uint8 tiltDirection) {
+	return activeCrimsonGameplay.Gameplay.General.extramoves &&
+		ExpConfig::missionExpDataDante.unlocks[UNLOCK_DANTE::CERBERUS_REVOLVER_AIR] &&
+		lockOn && tiltDirection == TILT_DIRECTION::UP;
 }
 
 bool MarkPending(PlayerActorData& actorData, AerialMove move, uint8 targetAction) {
@@ -2247,23 +2307,38 @@ char __fastcall AerialTweaksTryTriggerMoveCallback(uintptr_t actorAddr, const Mo
 		return 0;
 	}
 
-	auto callOriginal = [&](ActorState* state, AerialMove selectedMove, bool groundChain) {
+	auto* actorDataPtr = actorAddr && record ? reinterpret_cast<PlayerActorData*>(actorAddr) : nullptr;
+	auto callOriginal = [&](ActorState* state, AerialMove selectedMove, bool groundChain) -> char {
+		const MoveRecord* candidate = record;
+		MoveRecord adjusted;
+		if (actorDataPtr && !activeCrimsonGameplay.Gameplay.General.disableHeightRestriction &&
+			!groundChain && (selectedMove < AerialMove::Count || IsStandaloneCrimsonAirCandidate(*actorDataPtr, *record))) {
+			if (!MeetsHelmBreakerHeight(*actorDataPtr)) {
+				return 0;
+			}
+			// The selector only keeps action IDs, so we can drop a different height check on this copy
+			if ((record->flags & MOVE_RECORD::FLAG_CONDITION) &&
+				(record->triggerCondition == MOVE_RECORD::TRIGGER_RAVE_HEIGHT ||
+					record->triggerCondition == MOVE_RECORD::TRIGGER_YAMATO_RAVE_HEIGHT)) {
+				adjusted = *record;
+				adjusted.triggerCondition = MOVE_RECORD::TRIGGER_NONE;
+				candidate = &adjusted;
+			}
+		}
 		if (state) {
 			state->selectedAerial.move = selectedMove;
 			state->selectedAerial.applied = false;
 			state->selectedAerial.groundChain = groundChain;
 		}
-		const char result = trampoline(actorAddr, record, chainBuffered);
+		const char result = trampoline(actorAddr, candidate, chainBuffered);
 		if (state) {
 			state->selectedAerial = SelectedAerialMoveState{};
 		}
 		return result;
 	};
 
-	PlayerActorData* actorDataPtr = nullptr;
 	ActorState* state = nullptr;
-	if (actorAddr && record) {
-		actorDataPtr = reinterpret_cast<PlayerActorData*>(actorAddr);
+	if (actorDataPtr) {
 		auto& actorData = *actorDataPtr;
 		state = GetTrackedState(actorData, false);
 		if (state) {
@@ -2334,7 +2409,7 @@ char __fastcall AerialTweaksTryTriggerMoveCallback(uintptr_t actorAddr, const Mo
 		}
 	}
 
-	const char result = trampoline(actorAddr, record, chainBuffered);
+	const char result = callOriginal(nullptr, AerialMove::Count, false);
 	CrimsonDetours::ObserveArtemisShotCandidateResult(actorAddr, recordAddr, result);
 	if (armStockStinger && result != 0 &&
 		actorDataPtr->action == record->action &&

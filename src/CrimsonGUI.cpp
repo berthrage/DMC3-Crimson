@@ -13420,7 +13420,7 @@ void GeneralGameplayOptions() {
 			}
 			ImGui::SameLine();
 			GUI_CCSRequirementButton();
-			TooltipHelper("Unchecked: supported air attacks use their move-specific minimum height. Checked: low-height air attacks are allowed.");
+			TooltipHelper("Unchecked: Crimson air attacks use Helm Breaker's minimum height, and stock attacks keep their original limits. Checked: these height limits are disabled.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();
