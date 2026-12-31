@@ -103,6 +103,7 @@ set(MASM_SRC
     masm/ScreenShakeDetours.asm
     masm/SplitScreenShakeUpdate.asm
     masm/VergilHitDamage.asm
+    masm/AdjudicatorWeaponMatch.asm
     masm/BossHUD2Capture.asm
     masm/MaxNevanShlDistance.asm
     masm/FixShadowDepthCopyQuad.asm

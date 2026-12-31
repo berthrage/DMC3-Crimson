@@ -36,6 +36,7 @@ namespace CrimsonReversedCalls {
 	extern bool CollisionClipSegmentToShapeList_sub_14005BCF0(
 		uintptr_t lists, const float* start, const float* end, float* outHit, int listIndex);
 	extern void CollisionSetLayer_sub_14005EBC0(uintptr_t collision, int layer);
+	extern uint8 CStageSetCombo_IsWeaponMatch_sub_14024F920(const void* statue);
 	extern uintptr_t SetJDCPosition_sub_1401DC1A0(uintptr_t posPtr, uintptr_t matrixPtr, uintptr_t playerActorAddr, uint8 a4);
 	extern uintptr_t SpawnJDCShl_sub_1401DC320(uintptr_t shlAddr);
 	extern uintptr_t SummonedSwordSpawn_sub_1401DA910(uintptr_t playerActorAddr, int formation, int slot, uint8 levelByte);

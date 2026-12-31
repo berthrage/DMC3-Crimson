@@ -2560,6 +2560,25 @@ bool GetEffectAlive(PlayerActorData& actorData, uintptr_t pub, bool& alive) {
     return true;
 }
 
+static bool GetAerialCleaveDamageRow(const PlayerActorData& actorData, const DamageData* damageData, bool& isImpact) {
+    auto dive   = reinterpret_cast<const DamageData*>(appBaseAddr + damageDataOffsets.rebellionHelmBreakerDive);
+    auto impact = reinterpret_cast<const DamageData*>(appBaseAddr + damageDataOffsets.rebellionHelmBreakerImpact);
+    if (damageData == dive) {
+        isImpact = false;
+        return true;
+    }
+    if (damageData == impact) {
+        isImpact = true;
+        return true;
+    }
+    auto table = reinterpret_cast<const DamageData*>(actorData.collisionData.damageTable);
+    if (!table || (damageData != table + kAerialCleaveDiveDamage && damageData != table + kAerialCleaveImpactDamage)) {
+        return false;
+    }
+    isImpact = damageData == table + kAerialCleaveImpactDamage;
+    return true;
+}
+
 // From the damage calculation detour, the Helm Breaker's dive and landing rows are the only ones it touches.
 bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& out) {
     if (!original || actorData.character != CHARACTER::DANTE || actorData.newPlayerIndex >= PLAYER_COUNT) {
@@ -2569,19 +2588,9 @@ bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& 
     if (!state.aerialCleave) {
         return false;
     }
-    auto dive   = reinterpret_cast<DamageData*>(appBaseAddr + damageDataOffsets.rebellionHelmBreakerDive);
-    auto impact = reinterpret_cast<DamageData*>(appBaseAddr + damageDataOffsets.rebellionHelmBreakerImpact);
     bool isImpact;
-    if (original == dive) {
-        isImpact = false;
-    } else if (original == impact) {
-        isImpact = true;
-    } else {
-        auto table = reinterpret_cast<DamageData*>(actorData.collisionData.damageTable);
-        if (!table || (original != table + kAerialCleaveDiveDamage && original != table + kAerialCleaveImpactDamage)) {
-            return false;
-        }
-        isImpact = original == table + kAerialCleaveImpactDamage;
+    if (!GetAerialCleaveDamageRow(actorData, original, isImpact)) {
+        return false;
     }
     auto& cfg = g_darkslayerAerialCleaveDebug;
     out.dmgValue *= cfg.damageScale;
@@ -2592,6 +2601,31 @@ bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& 
         out.knockbackImpact    = cfg.impactKnockbackImpact;
     }
     return true;
+}
+
+bool IsYamatoMeleeHit(PlayerActorData& actorData, const DamageData* damageData) {
+    if (!damageData || !IsDarkslayerActor(actorData)) {
+        return false;
+    }
+    for (uint32 index = 0; index < kYamatoDamageCount; index++) {
+        if (damageData == &s_yamatoDamage[index]) {
+            return true;
+        }
+    }
+    auto& state = GetState(actorData);
+    if (!state.engineMove || actorData.eventData[0].event != ACTOR_EVENT::ATTACK) {
+        return false;
+    }
+    if (!state.aerialCleave) {
+        return actorData.action == ACTION_DANTE::REBELLION_STINGER_LEVEL_1 ||
+            actorData.action == ACTION_DANTE::REBELLION_STINGER_LEVEL_2 ||
+            actorData.action == ACTION_DANTE::REBELLION_STINGER_LEAP;
+    }
+    if (actorData.action != ACTION_DANTE::REBELLION_HELM_BREAKER) {
+        return false;
+    }
+    bool isImpact = false;
+    return GetAerialCleaveDamageRow(actorData, damageData, isImpact);
 }
 
 bool GetVergilEffectAction(PlayerActorData& actorData, uint8& vergilAction) {

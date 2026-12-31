@@ -772,6 +772,11 @@ bool g_JudgementCutVFXHookReady = false;
 		decltype(&CrimsonFastcallDetours::DispatchVergilHitDamage) g_VergilHitDamage_Call;
 		void VergilHitDamageDetour();
 
+		// AdjudicatorWeaponMatch
+		std::uint64_t g_AdjudicatorWeaponMatch_ReturnAddr;
+		decltype(&CrimsonStageInteraction::AdjudicatorWeaponMatch) g_AdjudicatorWeaponMatch_Call;
+		void AdjudicatorWeaponMatchDetour();
+
 		// BossHUD2Capture
 		std::uint64_t g_BossHUD2Capture_ReturnAddr;
 		void* g_BossHUD2Capture_Call;
@@ -2587,6 +2592,15 @@ void InitDetours() {
 	g_VergilHitDamage_Call = &CrimsonFastcallDetours::DispatchVergilHitDamage;
 	if (!vergilHitDamageHook->Toggle(true)) {
 		Log("Vergil damage: couldn't hook collision receiver damage");
+	}
+
+	// dmc3.exe+24FD73 - E8 A8 FB FF FF - call CStageSetCombo_IsWeaponMatch_sub_14024F920
+	static std::unique_ptr<Detour_t> adjudicatorWeaponMatchHook =
+		std::make_unique<Detour_t>((uintptr_t)appBaseAddr + 0x24FD73, &AdjudicatorWeaponMatchDetour, 5);
+	g_AdjudicatorWeaponMatch_ReturnAddr = adjudicatorWeaponMatchHook->GetReturnAddress();
+	g_AdjudicatorWeaponMatch_Call = &CrimsonStageInteraction::AdjudicatorWeaponMatch;
+	if (!adjudicatorWeaponMatchHook->Toggle(true)) {
+		Log("Stage interaction: couldn't hook adjudicator weapon match");
 	}
 
 	// dmc3.exe+27FF75 - E8 06 6D 0A 00 - call dmc3.exe+326C80

@@ -179,6 +179,8 @@ bool GetEffectAlive(PlayerActorData& actorData, uintptr_t pub, bool& alive);
 void InitRaveEffects(CEfcPub_t* pub);
 // From the damage calculation detour, scales and launches the Aerial Cleave's own two hitboxes.
 bool AdjustDamage(PlayerActorData& actorData, DamageData* original, DamageData& out);
+// From the adjudicator weapon match, true for a Darkslayer Yamato melee hit.
+bool IsYamatoMeleeHit(PlayerActorData& actorData, const DamageData* damageData);
 // From the JDC damage pick, snapshots Dante's tuned Dimension Slash row by value.
 DamageData* GetDimensionSlashDamageData(uintptr_t shellBase, const DamageData& stock);
 // From the shared incoming-hit callback, blocks hits during Dimension Slash's sampled windup.

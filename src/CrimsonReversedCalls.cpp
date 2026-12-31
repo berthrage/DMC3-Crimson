@@ -69,6 +69,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x5EBC0, void, uintptr_t, int)(collision, layer);
 	}
 
+	uint8 CStageSetCombo_IsWeaponMatch_sub_14024F920(const void* statue) {
+		return GAME_CALL_SAFE(0x24F920, uint8, const void*)(statue);
+	}
+
 	void ApplyDamageCalc_sub_140088190(
 		uintptr_t CDamageCalcAddr,
 		DamageData* dmgData,

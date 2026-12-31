@@ -12,6 +12,8 @@
 #include "Config.hpp"
 #include "DMC3Input.hpp"
 #include "Vars.hpp"
+#include "CrimsonDarkslayer.hpp"
+#include "CrimsonReversedCalls.hpp"
 
 // The room zone updaters test pool_10222[3] (player 1) against every zone, so only player 1 can walk through a
 // door or trigger an event. For the duration of an updater the zone test checks every player instead and
@@ -41,6 +43,10 @@ constexpr uintptr_t ADJUDICATOR_HIT_OFFSET    = 0x24FCD0;
 
 // The attacker handed to a collision callback is the collision interface embedded in its actor.
 constexpr size_t COLLISION_INTERFACE_OFFSET = 0x60;
+
+constexpr size_t ADJUDICATOR_REQUIRED_WEAPON_OFFSET = 0x8E4;    // CStageSetCombo requiredWeapon byte
+constexpr uint8 ADJUDICATOR_YAMATO_REQUIREMENT      = 0;        // Vergil melee map: Yamato, Beowulf 4, Force Edge 3
+constexpr uintptr_t JDC_SHL_INTERFACE_VTABLE_RVA     = 0x4DF1D8; // CPl021Shl02 collision interface vtable
 
 constexpr size_t ZONE_MGR_BUSY_OFFSET = 0xAA8; // CRoomZoneMgr_t.transitionBusy
 
@@ -391,7 +397,43 @@ void __fastcall AdjudicatorHitHook(void* statueInterface, void* hitInfo, void* a
 	pool[POOL_MAIN_ACTOR] = mainActor;
 }
 
+bool IsDanteDimensionSlashProjectile(void* attackerInterface) {
+	auto vtbl = *reinterpret_cast<uintptr_t**>(attackerInterface);
+	if (!vtbl || reinterpret_cast<uintptr_t>(vtbl) - reinterpret_cast<uintptr_t>(appBaseAddr) != JDC_SHL_INTERFACE_VTABLE_RVA) {
+		return false;
+	}
+	const auto& shl = *reinterpret_cast<const CPl021Shl02Actor*>(
+		reinterpret_cast<uintptr_t>(attackerInterface) - COLLISION_INTERFACE_OFFSET);
+	const auto* owner = reinterpret_cast<const PlayerActorData*>(shl.playerActorAddr);
+	return owner && owner->character == CHARACTER::DANTE;
+}
+
 } // namespace
+
+uint8 AdjudicatorWeaponMatch(void* statue, const DamageData* damageData, void* attacker) {
+	if (!statue) {
+		return 0;
+	}
+	bool yamatoHit = false;
+	if (attacker) {
+		const auto attackerBase = reinterpret_cast<uintptr_t>(attacker) - COLLISION_INTERFACE_OFFSET;
+		auto* pool = *reinterpret_cast<uintptr_t**>(appBaseAddr + PLAYER_POOL_OFFSET);
+		if (pool && pool[POOL_MAIN_ACTOR] == attackerBase) {
+			if (damageData) {
+				auto& actorData = *reinterpret_cast<PlayerActorData*>(attackerBase);
+				yamatoHit = CrimsonDarkslayer::IsYamatoMeleeHit(actorData, damageData);
+			}
+		} else {
+			yamatoHit = IsDanteDimensionSlashProjectile(attacker);
+		}
+	}
+	if (yamatoHit) {
+		const uint8 requiredWeapon = *reinterpret_cast<const uint8*>(
+			reinterpret_cast<uintptr_t>(statue) + ADJUDICATOR_REQUIRED_WEAPON_OFFSET);
+		return static_cast<uint8>(requiredWeapon == ADJUDICATOR_YAMATO_REQUIREMENT);
+	}
+	return CrimsonReversedCalls::CStageSetCombo_IsWeaponMatch_sub_14024F920(statue);
+}
 
 PlayerActorData* SelectLiftPlayer(ActorDataBase* lift, PlayerActorData* mainActor) {
 	if (!lift || !mainActor || !activeConfig.Actor.enable || activeConfig.Actor.playerCount < 2 || mainActor->position.y >= 100.0f) {
