@@ -842,7 +842,7 @@ struct CrimsonConfig {
 		bool antiAliasing = false;
 
 		// Removes the black bars the game draws during cutscenes.
-		bool disableCutsceneLetterbox = true;
+		bool disableCutsceneLetterbox = false;
 
 		bool ultrawideFix = true;
 		bool cullingFix = true;
