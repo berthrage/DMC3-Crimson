@@ -66,6 +66,14 @@ void CopyFiles() {
 	auto root = fs::path(Paths::titlescreens);
 	auto folder = fs::path(Paths::gameMods);
 
+	// Clean installs don't have the loose folder until File_Init runs later
+	std::error_code error;
+	fs::create_directories(folder, error);
+	if (error) {
+		Log("Title screen: couldn't create %s. %s", Paths::gameMods, error.message().c_str());
+		return;
+	}
+
 	CopyFile(root / "crimson" / "id900.pac", folder / CRIMSON_FILE);
 	CopyFile(root / "classic" / "id900.pac", folder / CLASSIC_FILE);
 }
