@@ -138,7 +138,7 @@ struct GameModeCodeUiState {
 	std::string pasteCode;
 	bool openPastePopup = false;
 	bool openNamePopup = false;
-	char nameBuffer[16] = {};
+	char nameBuffer[CrimsonGameModes::MAX_CUSTOM_NAME_LENGTH + 1] = {};
 	std::string nameError;
 	std::string actionError;
 	std::string actionFeedback;
@@ -16247,6 +16247,9 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				ImGui::Text("Base mode: %s", CrimsonGameModeCodes::GetBaseModeName(s_gameModeCodeUi.pasteResult.baseMode));
 			}
 			if (s_gameModeCodeUi.pasteResult.ok) {
+				if (!s_gameModeCodeUi.pasteResult.customName.empty()) {
+					ImGui::Text("Name: %s", s_gameModeCodeUi.pasteResult.customName.c_str());
+				}
 				ImGui::Text("Changed settings: %u", static_cast<unsigned int>(s_gameModeCodeUi.pasteResult.changedCount));
 				if (s_gameModeCodeUi.pasteResult.unknownCount > 0) {
 					ImGui::Text("%u settings not recognized", static_cast<unsigned int>(s_gameModeCodeUi.pasteResult.unknownCount));
@@ -16274,7 +16277,11 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 				s_gameModeCodeUi.savedPreview = s_gameModeCodeUi.pasteResult;
 				s_gameModeCodeUi.nameAction = GameModeNameAction::SavePreview;
 				s_gameModeCodeUi.renameSlot = -1;
-				s_gameModeCodeUi.nameBuffer[0] = '\0';
+				std::snprintf(
+					s_gameModeCodeUi.nameBuffer,
+					sizeof(s_gameModeCodeUi.nameBuffer),
+					"%s",
+					s_gameModeCodeUi.pasteResult.customName.c_str());
 				s_gameModeCodeUi.nameError.clear();
 				s_gameModeCodeUi.openNamePopup = true;
 				ImGui::CloseCurrentPopup();
@@ -16575,8 +16582,18 @@ void DrawMainContent(ID3D11Device* pDevice, UI::UIContext& context) {
 
 				if (GameModeActionButton(copyLabel)) {
 					ClearGameModeActionFeedback();
-					const std::string code = CrimsonGameModeCodes::Encode(activeCrimsonGameplay);
-					ImGui::SetClipboardText(code.c_str());
+					std::string customName;
+					const int activeSlot = CrimsonGameModes::GetActiveCustomSlot();
+					if (activeCrimsonGameplay.GameMode.preset == GAMEMODEPRESETS::CUSTOM && activeSlot >= 0) {
+						customName = CrimsonGameModes::GetSavedCustomModes()[activeSlot].name;
+					}
+					const std::string code = CrimsonGameModeCodes::EncodeForSharing(activeCrimsonGameplay, customName);
+					if (code.empty()) {
+						s_gameModeCodeUi.actionError = "Could not encode mode code.";
+					} else {
+						s_gameModeCodeUi.actionError.clear();
+						ImGui::SetClipboardText(code.c_str());
+					}
 				}
 				ImGui::SameLine();
 				if (GameModeActionButton(pasteLabel)) {

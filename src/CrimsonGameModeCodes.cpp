@@ -45,6 +45,20 @@ uint8 Crc8(const uint8* data, size_t size) {
 	return crc;
 }
 
+bool IsValidCustomName(const std::string& name) {
+	if (name.empty() || name.size() > CrimsonGameModes::MAX_CUSTOM_NAME_LENGTH) {
+		return false;
+	}
+
+	for (unsigned char c : name) {
+		if (c < 0x20 || c == 0x7F) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
 void AppendU32LE(std::vector<uint8>& bytes, uint32 value) {
 	bytes.push_back(static_cast<uint8>(value & 0xFF));
 	bytes.push_back(static_cast<uint8>((value >> 8) & 0xFF));
@@ -457,8 +471,13 @@ std::vector<EncodedEntry> BuildDelta(const WalkedSettings& target, const WalkedS
 	return entries;
 }
 
-std::string EncodeInternal(const CrimsonConfigGameplay& config, int forcedBaseMode, bool actorEnable) {
+std::string EncodeInternal(const CrimsonConfigGameplay& config, int forcedBaseMode, bool actorEnable, const std::string& customName) {
 	if (forcedBaseMode >= 0 && forcedBaseMode > 2) {
+		return {};
+	}
+
+	const bool named = !customName.empty();
+	if (named && !IsValidCustomName(customName)) {
 		return {};
 	}
 
@@ -490,10 +509,17 @@ std::string EncodeInternal(const CrimsonConfigGameplay& config, int forcedBaseMo
 	}
 
 	std::vector<uint8> bytes;
-	bytes.reserve(3 + bestEntries.size() * 4 + 1);
-	bytes.push_back(FORMAT_VERSION);
+	bytes.reserve(3 + (named ? 1 + customName.size() : 0) + bestEntries.size() * 4 + 1);
+	bytes.push_back(named ? FORMAT_VERSION_NAMED : FORMAT_VERSION);
 	bytes.push_back(bestMode);
 	bytes.push_back(actorEnable ? 1u : 0u);
+
+	if (named) {
+		bytes.push_back(static_cast<uint8>(customName.size()));
+		for (char c : customName) {
+			bytes.push_back(static_cast<uint8>(static_cast<unsigned char>(c)));
+		}
+	}
 
 	for (const EncodedEntry& entry : bestEntries) {
 		uint32 header = (static_cast<uint32>(entry.sizeClass) << 22) | (entry.key & KEY_MASK);
@@ -535,9 +561,19 @@ void SelfTest() {
 
 			DecodeResult stockDecoded = Decode(stockCode);
 			assert(stockDecoded.ok);
+			assert(stockDecoded.version == FORMAT_VERSION);
+			assert(stockDecoded.customName.empty());
+			assert(!stockDecoded.actorEnable);
 			assert(stockDecoded.changedCount == 0);
 			assert(stockDecoded.unknownCount == 0);
 			assert(stockDecoded.outOfRangeCount == 0);
+
+			const std::string untitledCode = EncodeForSharing(preset, "");
+			assert(untitledCode == Encode(preset, queuedConfig.Actor.enable));
+			DecodeResult untitledDecoded = Decode(untitledCode);
+			assert(untitledDecoded.ok);
+			assert(untitledDecoded.version == FORMAT_VERSION);
+			assert(untitledDecoded.customName.empty());
 
 			{
 				WalkedSettings presetWalk = WalkSettings(preset);
@@ -583,6 +619,72 @@ void SelfTest() {
 				}
 			}
 		}
+
+		{
+			CrimsonConfigGameplay modified = CrimsonGameModes::GetCurrentPreset(2);
+			WalkedSettings modifiedWalk = WalkSettings(modified);
+			ModifyLeafForTest(modifiedWalk.leaves[0]);
+
+			const std::string customName = "Dante's Caf\xC3\xA9!";
+			assert(customName.size() <= CrimsonGameModes::MAX_CUSTOM_NAME_LENGTH);
+
+			const std::string sharedCode = EncodeForSharing(modified, customName);
+			assert(!sharedCode.empty());
+
+			DecodeResult sharedDecoded = Decode(sharedCode);
+			assert(sharedDecoded.ok);
+			assert(sharedDecoded.version == FORMAT_VERSION_NAMED);
+			assert(sharedDecoded.customName == customName);
+			assert(sharedDecoded.changedCount > 0);
+			assert(sharedDecoded.unknownCount == 0);
+			assert(sharedDecoded.outOfRangeCount == 0);
+			assert(sharedDecoded.actorEnable == queuedConfig.Actor.enable);
+			assert(sharedDecoded.canonicalCode == Encode(modified, queuedConfig.Actor.enable));
+
+			WalkedSettings sharedWalk = WalkSettings(sharedDecoded.config);
+			assert(modifiedWalk.leaves.size() == sharedWalk.leaves.size());
+			for (size_t i = 0; i < modifiedWalk.leaves.size() && i < sharedWalk.leaves.size(); ++i) {
+				assert(LeavesExactEqual(modifiedWalk.leaves[i], sharedWalk.leaves[i]));
+			}
+
+			DecodeResult canonicalDecoded = Decode(sharedDecoded.canonicalCode);
+			assert(canonicalDecoded.ok);
+			assert(canonicalDecoded.version == FORMAT_VERSION);
+			assert(canonicalDecoded.customName.empty());
+
+			assert(EncodeForSharing(modified, "1234567890123456").empty());
+			assert(EncodeForSharing(modified, std::string("Bad\0Name", 8)).empty());
+			assert(EncodeForSharing(modified, std::string("Bad\x7F" "Name")).empty());
+		}
+
+		{
+			auto makeMalformedV2 = [](uint8 titleLength, const std::string& titleBytes) {
+				std::vector<uint8> bytes;
+				bytes.push_back(FORMAT_VERSION_NAMED);
+				bytes.push_back(0);
+				bytes.push_back(0);
+				bytes.push_back(titleLength);
+				for (char c : titleBytes) {
+					bytes.push_back(static_cast<uint8>(static_cast<unsigned char>(c)));
+				}
+				bytes.push_back(Crc8(bytes.data(), bytes.size()));
+				return FormatCode(bytes, 0);
+			};
+			auto expectInvalidTitle = [&](const std::string& code) {
+				DecodeResult decoded = Decode(code);
+				assert(!decoded.ok);
+				assert(decoded.invalidFormat);
+				assert(!decoded.checksumFailed);
+				assert(decoded.customName.empty());
+			};
+
+			expectInvalidTitle(makeMalformedV2(0, ""));
+			expectInvalidTitle(makeMalformedV2(
+				static_cast<uint8>(CrimsonGameModes::MAX_CUSTOM_NAME_LENGTH + 1),
+				std::string(CrimsonGameModes::MAX_CUSTOM_NAME_LENGTH + 1, 'A')));
+			expectInvalidTitle(makeMalformedV2(3, "AB"));
+			expectInvalidTitle(makeMalformedV2(3, std::string("A\x7F" "B")));
+		}
 	}
 }
 
@@ -591,7 +693,7 @@ std::string Encode(const CrimsonConfigGameplay& config) {
 }
 
 std::string Encode(const CrimsonConfigGameplay& config, bool actorEnable) {
-	return EncodeInternal(config, -1, actorEnable);
+	return EncodeInternal(config, -1, actorEnable, {});
 }
 
 std::string EncodeForBaseMode(const CrimsonConfigGameplay& config, uint8 baseMode, bool actorEnable) {
@@ -599,7 +701,11 @@ std::string EncodeForBaseMode(const CrimsonConfigGameplay& config, uint8 baseMod
 		return {};
 	}
 
-	return EncodeInternal(config, static_cast<int>(baseMode), actorEnable);
+	return EncodeInternal(config, static_cast<int>(baseMode), actorEnable, {});
+}
+
+std::string EncodeForSharing(const CrimsonConfigGameplay& config, const std::string& customName) {
+	return EncodeInternal(config, -1, queuedConfig.Actor.enable, customName);
 }
 
 DecodeResult Decode(const std::string& text) {
@@ -620,11 +726,34 @@ DecodeResult Decode(const std::string& text) {
 	if (actualCrc != expectedCrc) {
 		result.checksumFailed = true;
 	}
-	if (result.version != FORMAT_VERSION) {
+	if (result.version != FORMAT_VERSION && result.version != FORMAT_VERSION_NAMED) {
 		result.unknownVersion = true;
 	}
 	if (result.baseMode > 2) {
 		result.invalidFormat = true;
+	}
+
+	const size_t end = bytes.size() - 1;
+	size_t pos = 3;
+	std::string customName;
+
+	if (result.version == FORMAT_VERSION_NAMED) {
+		if (pos >= end) {
+			result.invalidFormat = true;
+		} else {
+			const size_t titleLength = bytes[pos++];
+			if (titleLength == 0
+				|| titleLength > CrimsonGameModes::MAX_CUSTOM_NAME_LENGTH
+				|| end - pos < titleLength) {
+				result.invalidFormat = true;
+			} else {
+				customName.assign(reinterpret_cast<const char*>(bytes.data() + pos), titleLength);
+				if (!IsValidCustomName(customName)) {
+					result.invalidFormat = true;
+				}
+				pos += titleLength;
+			}
+		}
 	}
 
 	if (result.checksumFailed || result.unknownVersion || result.invalidFormat) {
@@ -641,9 +770,6 @@ DecodeResult Decode(const std::string& text) {
 	for (size_t i = 0; i < walk.leaves.size(); ++i) {
 		keyToIndex.emplace(walk.leaves[i].key, i);
 	}
-
-	size_t pos = 3;
-	const size_t end = bytes.size() - 1;
 
 	uint32 appliedCount = 0;
 	uint32 unknownCount = 0;
@@ -703,6 +829,7 @@ DecodeResult Decode(const std::string& text) {
 	result.outOfRangeCount = outOfRangeCount;
 	result.config = config;
 	result.canonicalCode = Encode(config, result.actorEnable);
+	result.customName = customName;
 	return result;
 }
 

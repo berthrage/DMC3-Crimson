@@ -7,6 +7,7 @@
 namespace CrimsonGameModeCodes {
 
 constexpr uint8 FORMAT_VERSION = 1;
+constexpr uint8 FORMAT_VERSION_NAMED = 2;
 constexpr uint32 KEY_MASK = 0x3FFFFF;
 
 namespace SETTINGTYPE {
@@ -47,6 +48,7 @@ struct DecodeResult {
 	uint32 outOfRangeCount = 0;
 	CrimsonConfigGameplay config;
 	std::string canonicalCode;
+	std::string customName;
 };
 
 void SelfTest();
@@ -54,6 +56,7 @@ void SelfTest();
 std::string Encode(const CrimsonConfigGameplay& config);
 std::string Encode(const CrimsonConfigGameplay& config, bool actorEnable);
 std::string EncodeForBaseMode(const CrimsonConfigGameplay& config, uint8 baseMode, bool actorEnable);
+std::string EncodeForSharing(const CrimsonConfigGameplay& config, const std::string& customName);
 DecodeResult Decode(const std::string& text);
 bool Canonicalize(const std::string& text, std::string& outCode, DecodeResult* outResult = nullptr);
 const char* GetBaseModeName(uint8 baseMode);
