@@ -14,6 +14,7 @@
 #include "CrimsonGameplay.hpp"
 #include "CrimsonShootingStar.hpp"
 #include "CrimsonAerialTweaks.hpp"
+#include "CrimsonNevanAirPlay.hpp"
 #include "CrimsonYamato.hpp"
 #include "Internal.hpp"
 #include "Memory.hpp"
@@ -5120,6 +5121,9 @@ template <typename T> bool WeaponSwitchController(byte8* actorBaseAddr) {
     CrimsonGameplay::CharSwitchTeleportController(actorBaseAddr);
     CrimsonGameplay::UpdateCrimsonPlayerData();
     CrimsonGameplay::EcstasyLockController(actorBaseAddr);
+    if (activeCrimsonGameplay.Gameplay.Dante.aerialMovesTweaks) {
+        CrimsonNevanAirPlay::CancelController(actorBaseAddr);
+    }
     CrimsonShootingStar::Update(actorBaseAddr);
     CrimsonAerialTweaks::Update(actorBaseAddr);
     if (actorData.character == CHARACTER::VERGIL && actorData.cloneActorBaseAddr) {
@@ -9968,6 +9972,10 @@ void UpdateActorSpeed(byte8* baseAddr) {
                 if (activeCrimsonGameplay.Gameplay.General.inertia) {
                     CrimsonGameplay::StoreInertia(actorBaseAddr);
                     CrimsonGameplay::InertiaController(actorBaseAddr);
+                }
+
+                if (activeCrimsonGameplay.Gameplay.Dante.aerialMovesTweaks && (baseAddr == actorBaseAddr)) {
+                    CrimsonNevanAirPlay::SteeringController(actorBaseAddr);
                 }
 
                 CrimsonGameplay::DMC4Mobility(actorBaseAddr);

@@ -13561,7 +13561,8 @@ void DanteGameplayOptions() {
 				"Tweaks Aerial Rave Gravity to be similar to DMC4/5, taking weights into account.\n"
 				"Tweaks Air Flicker Gravity, taking weights into account. Initial windup has less gravity than vanilla.\n"
 				"Tweaks E&I Air Shots Gravity slightly, taking weights into account.\n"
-				"Sky Dance Part 3 is now a separate ability executed by Lock On + Forward + Style. Tweaks Sky Dance Gravity, taking weights into account.");
+				"Sky Dance Part 3 is now a separate ability executed by Lock On + Forward + Style. Tweaks Sky Dance Gravity, taking weights into account.\n"
+				"Nevan Air Play can be steered with the Left Stick during travel (control fades as the move goes on), and its travel can be cancelled into other moves.");
 			GUI_PopDisable(!activeConfig.Actor.enable);
 
 			ImGui::TableNextColumn();

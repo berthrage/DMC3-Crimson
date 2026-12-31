@@ -14,6 +14,7 @@
 #include "CrimsonDetours.hpp"
 #include "CrimsonGameplay.hpp"
 #include "CrimsonGUI.hpp"
+#include "CrimsonNevanAirPlay.hpp"
 #include "CrimsonProgression.hpp"
 #include "CrimsonReversedCalls.hpp"
 #include "DMC3Input.hpp"
@@ -2304,6 +2305,9 @@ char __fastcall AerialTweaksTryTriggerMoveCallback(uintptr_t actorAddr, const Mo
 	}
 	const uintptr_t recordAddr = reinterpret_cast<uintptr_t>(record);
 	if (CrimsonDetours::ShouldBlockArtemisShotCandidate(actorAddr, recordAddr)) {
+		return 0;
+	}
+	if (record && CrimsonNevanAirPlay::ShouldBlockMoveRecord(actorAddr, record->action)) {
 		return 0;
 	}
 

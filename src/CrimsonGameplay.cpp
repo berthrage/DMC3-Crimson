@@ -4982,11 +4982,6 @@ void InertiaController(byte8* actorBaseAddr) {
                 actorData.horizontalPull = (i->airSlash.cachedPull / 1.5f) * 1.0f;
             }
 
-            // Air Play
-            else if (action == NEVAN_AIR_PLAY) {
-                actorData.horizontalPullMultiplier = 0.2f;
-            }
-
             // The Hammer
             else if (action == BEOWULF_THE_HAMMER) {
                    actorData.horizontalPull = 0;  // Having inertia on Hammer makes it hard to use with the new input (lock on + back + style)

@@ -266,6 +266,8 @@ file(GLOB MAIN_SRC
     CrimsonShootingStar.hpp
     CrimsonAerialTweaks.cpp
     CrimsonAerialTweaks.hpp
+    CrimsonNevanAirPlay.cpp
+    CrimsonNevanAirPlay.hpp
     CrimsonButtonPrompts.cpp
     CrimsonButtonPrompts.hpp
     CrimsonTitleScreen.cpp
