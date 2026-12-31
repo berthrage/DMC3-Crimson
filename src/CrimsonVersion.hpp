@@ -8,7 +8,7 @@ namespace CrimsonVersion {
 constexpr uint32_t major = 0;
 constexpr uint32_t minor = 6;
 constexpr char patchLetter = '\0';
-constexpr uint32_t previewNumber = 2; // 0 is a release build, preview suffix takes precedence over patchLetter.
+constexpr uint32_t previewNumber = 3; // 0 is a release build, preview suffix takes precedence over patchLetter.
 
 inline const char* Text() {
     static const std::array<char, 48> text = [] {
