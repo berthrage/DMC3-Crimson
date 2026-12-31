@@ -29,7 +29,24 @@ struct SceneScreenShakeLayout {
 };
 static_assert(offsetof(SceneScreenShakeLayout, shake) == 0x230);
 
-struct ResourceRequest_t;
+struct ResourceRequest_t {
+	uint32 unk_00;
+	uint32 state;                    // 0 free/failed, 3 loaded, anything else loading
+	uint16 flags;                    // 0x08
+	byte8 unk_0A[6];
+	void* userData;                  // 0x10
+	const uint16* entry;             // 0x18 GetResourceFileEntry result, first word is the archive/type indicator
+	byte8* data;                     // 0x20
+	byte8 heapHandle[0x20];          // 0x28 CKernelHeapHandle_t
+};
+static_assert(offsetof(ResourceRequest_t, state) == 0x4);
+static_assert(offsetof(ResourceRequest_t, flags) == 0x8);
+static_assert(offsetof(ResourceRequest_t, userData) == 0x10);
+static_assert(offsetof(ResourceRequest_t, entry) == 0x18);
+static_assert(offsetof(ResourceRequest_t, data) == 0x20);
+static_assert(offsetof(ResourceRequest_t, heapHandle) == 0x28);
+static_assert(sizeof(ResourceRequest_t) == 0x48);
+
 struct CSceneStartMenuTitleStep {
 	std::uint8_t pad00[0x18];
 	std::uint32_t step;              // 0 = waiting on the load, 1 = create, 2 = running

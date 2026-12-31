@@ -14765,24 +14765,26 @@ void RenderMainMenuInfo(IDXGISwapChain* pSwapChain) {
 	ImVec2 logoWindowPos = ImVec2((g_uiSize.x - (logoWidth)) * 0.5f, 310.0 * scaleFactorY);
 	auto logoSize = ImVec2(logoWindowPos.x + logoWidth, logoWindowPos.y + logoHeight);
 
-	ImGui::SetNextWindowPos(logoWindowPos);
-	ImGui::SetNextWindowSize(logoWindowSize);
+	if (!CrimsonTitleScreen::IsQuitPromptOpen()) {
+		ImGui::SetNextWindowPos(logoWindowPos);
+		ImGui::SetNextWindowSize(logoWindowSize);
 
-	ImGui::Begin("LogoWindow", nullptr, windowFlags);
+		ImGui::Begin("LogoWindow", nullptr, windowFlags);
 
-	// Fade from white to normal color
-	ImVec4 tintColor = ImLerp(ImVec4(1, 1, 1, 1), ImVec4(1, 1, 1, 1), fadeProgress); // default is white
-	tintColor = ImVec4(1, 1, 1, fadeProgress);
-	tintColor = LerpScreenFade(tintColor);
-	ImGui::GetWindowDrawList()->AddImage(
-		shownLogo,
-		logoWindowPos,
-		logoSize,
-		ImVec2(0, 0), ImVec2(1, 1),
-		ImGui::ColorConvertFloat4ToU32(tintColor)
-	);
+		// Fade from white to normal color
+		ImVec4 tintColor = ImLerp(ImVec4(1, 1, 1, 1), ImVec4(1, 1, 1, 1), fadeProgress); // default is white
+		tintColor = ImVec4(1, 1, 1, fadeProgress);
+		tintColor = LerpScreenFade(tintColor);
+		ImGui::GetWindowDrawList()->AddImage(
+			shownLogo,
+			logoWindowPos,
+			logoSize,
+			ImVec2(0, 0), ImVec2(1, 1),
+			ImGui::ColorConvertFloat4ToU32(tintColor)
+		);
 
-	ImGui::End();
+		ImGui::End();
+	}
 
 	//// C•Team 'A Berthrage Project' window
 	//float cTeamBerthrageFontSize = 30.0f;

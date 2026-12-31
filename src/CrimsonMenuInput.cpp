@@ -13,6 +13,7 @@
 #include "Vars.hpp"
 #include "CrimsonMouseMenu.hpp"
 #include "CrimsonGameplay.hpp"
+#include "CrimsonTitleScreen.hpp"
 
 // Every UI reader asks the pad block for pad 0 (GetPad* accessors at dmc3.exe+32CC10..32CCF0, ENGINE_GAMEPAD
 // array at PadInputHandle_140D54A10+0x550, 0x2C each). For callers outside gameplay code the accessors answer
@@ -47,6 +48,10 @@ constexpr uint64_t PAD_DOWN = 0x4000;
 // CSceneBoot_LoadGameData_sub_1402386C0 calls GetPadPressedCombined_sub_14032CCD0 for pad 0 at +23871F
 // (return 0x238724) and tests the result against the live confirm mask.
 constexpr uintptr_t BOOT_PROMPT_CONFIRM_RETURN = 0x238724;
+
+// UpdateYesNoPrompt_sub_14004FED0 reads cancel with GetPadButtonsPressed_sub_14032CC90 at +4FFAF (return 0x4FFB4)
+constexpr uintptr_t YESNO_PROMPT_CANCEL_RETURN = 0x4FFB4;
+constexpr uintptr_t CANCEL_MASK_RVA = 0x55303C;
 
 // CSceneOpening_Update_sub_1402416F0 calls GetPadButtonsPressed_sub_14032CC90 for pad 0 at +241757
 // (return 0x24175C) and tests START (0x800).
@@ -282,6 +287,10 @@ template <Accessor A> uint64_t __fastcall WordHook(uintptr_t pads, int pad) {
 		if (rva == OPENING_VIDEO_SKIP_RETURN && pad == 0 && CrimsonMouseMenu::MenuInputAllowed()
 			&& CrimsonMouseMenu::ConfirmPressed()) {
 			result |= PAD_START;
+		}
+		if (pad == 0 && rva == YESNO_PROMPT_CANCEL_RETURN && CrimsonTitleScreen::ShouldSuppressQuitPromptBack()) {
+			const uint64_t cancelMask = *reinterpret_cast<const uint32_t*>(appBaseAddr + CANCEL_MASK_RVA);
+			result &= ~static_cast<uint64_t>(cancelMask);
 		}
 	}
 

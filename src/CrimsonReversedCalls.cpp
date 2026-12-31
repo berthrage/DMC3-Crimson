@@ -35,6 +35,14 @@ namespace CrimsonReversedCalls {
 		return GAME_CALL_SAFE(0x32CFE0, int16, uintptr_t, int, unsigned int)(inputAddr, playerIndex, a3);
 	}
 
+	uint16 GetPadButtonsHeld_sub_14032CC70(uintptr_t padHandle, int32 pad) {
+		return GAME_CALL_SAFE(0x32CC70, uint16, uintptr_t, int32)(padHandle, pad);
+	}
+
+	uint16 GetPadButtonsPressed_sub_14032CC90(uintptr_t padHandle, int32 pad) {
+		return GAME_CALL_SAFE(0x32CC90, uint16, uintptr_t, int32)(padHandle, pad);
+	}
+
 	uintptr_t SpawnCollision_sub_14005C320(uintptr_t collisionDataStruct, uint8 a2) {
 		return GAME_CALL_SAFE(0x5C320, uintptr_t, uintptr_t, uint8)(collisionDataStruct, a2);
 	}
@@ -344,6 +352,10 @@ namespace CrimsonReversedCalls {
 		GAME_CALL_SAFE(0x2F66C0, void, CDrawEffectBlock*)(block);
 	}
 
+	void ModelHideAllJoints_sub_1402F73A0(uintptr_t modelAddr) {
+		GAME_CALL_SAFE(0x2F73A0, void, uintptr_t)(modelAddr);
+	}
+
 	void ModelShowJoint_sub_1402F74E0(uintptr_t modelAddr, uint32 joint) {
 		GAME_CALL_SAFE(0x2F74E0, void, uintptr_t, uint32)(modelAddr, joint);
 	}
@@ -537,6 +549,38 @@ namespace CrimsonReversedCalls {
 
 	byte8* CreateCUIDTitle_sub_1402BB720(ResourceRequest_t* request) {
 		return GAME_CALL_SAFE(0x2BB720, Byte8Ptr, ResourceRequest_t*)(request);
+	}
+
+	void OpenYesNoPrompt_sub_1400500F0(uintptr_t session, int32 x, int32 y, uint32 textId) {
+		GAME_CALL_SAFE(0x500F0, void, uintptr_t, int32, int32, uint32)(session, x, y, textId);
+	}
+
+	int32 UpdateYesNoPrompt_sub_14004FED0(uintptr_t session) {
+		return GAME_CALL_SAFE(0x4FED0, int32, uintptr_t)(session);
+	}
+
+	uint32 MeasureMenuText_sub_1402F1020(uintptr_t textCtx, const char* str, int32 a3) {
+		return GAME_CALL_SAFE(0x2F1020, uint32, uintptr_t, const char*, int32)(textCtx, str, a3);
+	}
+
+	int64 DrawMenuText_sub_1402F0B20(uintptr_t textCtx, const char* str, int32 x, int32 y, uint32 color,
+		uint32 fontSize, uint32 shadow, char flag) {
+		return GAME_CALL_SAFE(0x2F0B20, int64, uintptr_t, const char*, int32, int32, uint32, uint32, uint32, char)(
+			textCtx, str, x, y, color, fontSize, shadow, flag);
+	}
+
+	int64 DrawMenuPanel_sub_1402E1140(uintptr_t list, int16 x, int16 y, int32 z, int16 width, int16 height,
+		uint32 tint, uintptr_t textureHandle) {
+		return GAME_CALL_SAFE(0x2E1140, int64, uintptr_t, int16, int16, int32, int16, int16, uint32, uintptr_t)(
+			list, x, y, z, width, height, tint, textureHandle);
+	}
+
+	uintptr_t CreateTexturesFromTm2_sub_1403369A0(const byte8* data) {
+		return GAME_CALL_SAFE(0x3369A0, uintptr_t, const byte8*)(data);
+	}
+
+	void ReleaseTextureHandle_sub_140331420(uintptr_t textureTable, uintptr_t handle) {
+		GAME_CALL_SAFE(0x331420, void, uintptr_t, uintptr_t)(textureTable, handle);
 	}
 
 	uintptr_t GetSavePayload_sub_14033D740(uint32 slot) {

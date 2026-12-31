@@ -18,6 +18,7 @@
 #include "CrimsonButtonPrompts.hpp"
 #include "CrimsonMenuInput.hpp"
 #include "CrimsonMouse.hpp"
+#include "CrimsonTitleScreen.hpp"
 #include "Vars.hpp"
 #include "CrimsonConfig.hpp"
 #include "CrimsonUltrawide.hpp"
@@ -3286,10 +3287,12 @@ int64 __fastcall McYesNoInputHook(void* object) {
 
 void __fastcall TitleUpdateHook(void* object) {
 	const bool previous = s_blockConfirm;
-	const bool block = UpdateScreenSelection(MENU_SCREEN_TITLE, object);
+	const bool block = !CrimsonTitleScreen::IsQuitPromptOpen() && UpdateScreenSelection(MENU_SCREEN_TITLE, object);
 	s_blockConfirm = block;
 	const int previousScreen = BeginUpdateScreen(MENU_SCREEN_TITLE);
-	s_titleHook->GetTrampoline<ScreenUpdateFn>()(object);
+	if (!CrimsonTitleScreen::OnTitleMenuUpdate(static_cast<byte8*>(object))) {
+		s_titleHook->GetTrampoline<ScreenUpdateFn>()(object);
+	}
 	EndDirectionPulse();
 	EndUpdateScreen(previousScreen);
 	s_blockConfirm = previous;

@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "Core/DataTypes.hpp"
+
 namespace CrimsonTitleScreen {
 
 // The entries of the title screen combo
@@ -16,5 +18,14 @@ bool Apply(const std::string& name);
 
 // True when the original title step has to be skipped this frame
 bool OnTitleStep(void* titleStep);
+
+// True while the quit prompt is up, the title mouse selection has to stay out of the way
+bool IsQuitPromptOpen();
+
+// True during the quit prompt's native update while its Back latch is still waiting for release
+bool ShouldSuppressQuitPromptBack();
+
+// True when the original title menu update has to be skipped this frame
+bool OnTitleMenuUpdate(byte8* title);
 
 }

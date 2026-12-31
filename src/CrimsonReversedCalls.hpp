@@ -25,6 +25,8 @@ namespace CrimsonReversedCalls {
 	extern void StyleAwardMoveKey_sub_140279D30(uintptr_t styleData, uint64 key, float keyTime, float points);
 	extern void CPlAddDTGauge_sub_1401EC2E0(uintptr_t playerActorAddr, float value);
 	extern int16 InputsUpdate_sub_14032CFE0(uintptr_t inputAddr, int playerIndex, unsigned int a3);
+	extern uint16 GetPadButtonsHeld_sub_14032CC70(uintptr_t padHandle, int32 pad);
+	extern uint16 GetPadButtonsPressed_sub_14032CC90(uintptr_t padHandle, int32 pad);
 	extern uintptr_t SpawnCollision_sub_14005C320(uintptr_t collisionDataStruct, uint8 a2);
 	// Returns the slot's metadata, 0 when there's no free slot. lifetime -1 holds it until we expire it ourselves.
 	extern uintptr_t CollisionSpawnSlotJoints_sub_14005C630(uintptr_t collisionDataStruct, int record, int lifetime, uintptr_t joints);
@@ -122,12 +124,28 @@ namespace CrimsonReversedCalls {
 	// language 8 = the current one
 	extern ResourceRequest_t* RequestMenuResource_sub_1401B8EA0(uintptr_t table, uint32 resourceId, uint8 flag, uint32 language);
 	extern byte8* CreateCUIDTitle_sub_1402BB720(ResourceRequest_t* request);
+	// textId 0 leaves the question to the caller. x/y is where Yes goes, No sits at x+0x32, No selected by default.
+	extern void OpenYesNoPrompt_sub_1400500F0(uintptr_t session, int32 x, int32 y, uint32 textId);
+	// 0 still open, 1 Yes, 2 No, -1 cancel
+	extern int32 UpdateYesNoPrompt_sub_14004FED0(uintptr_t session);
+	// Returns (width << 16) | height
+	extern uint32 MeasureMenuText_sub_1402F1020(uintptr_t textCtx, const char* str, int32 a3);
+	extern int64 DrawMenuText_sub_1402F0B20(uintptr_t textCtx, const char* str, int32 x, int32 y, uint32 color,
+		uint32 fontSize, uint32 shadow, char flag);
+	// Sizes a decorated panel around x/y/width/height, textureHandle must be non-zero
+	extern int64 DrawMenuPanel_sub_1402E1140(uintptr_t list, int16 x, int16 y, int32 z, int16 width, int16 height,
+		uint32 tint, uintptr_t textureHandle);
+	// Builds the texture entries from a tm2 image, returns the first handle
+	extern uintptr_t CreateTexturesFromTm2_sub_1403369A0(const byte8* data);
+	// textureTable is dmc3.exe+0xD5FB70
+	extern void ReleaseTextureHandle_sub_140331420(uintptr_t textureTable, uintptr_t handle);
 
 	extern uintptr_t CDraw_GetInternal_sub_140089DE0(uintptr_t drawAddr);
 	extern uint64 CPlSetModelEffectMode_sub_1401FCB10(byte8* actor, uint32 mode, int32 color, float param);
 	extern void ModelEffect_SetOverlayColor_sub_1402F6730(CDrawEffectBlock* block, uint32 rgba, float step);
 	extern void ModelEffect_CommitOverlay_sub_1402F6DA0(CDrawEffectBlock* block);
 	extern void ModelEffect_Clear_sub_1402F66C0(CDrawEffectBlock* block);
+	extern void ModelHideAllJoints_sub_1402F73A0(uintptr_t modelAddr);
 	extern void ModelShowJoint_sub_1402F74E0(uintptr_t modelAddr, uint32 joint);
 	extern void ModelHideJoint_sub_1402F7350(uintptr_t modelAddr, uint32 joint);
 
