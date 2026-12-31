@@ -373,8 +373,10 @@ void Update() {
 	auto& nextEventData = *reinterpret_cast<NextEventData*>(pool_events[12]);
 	auto& sessionData = *reinterpret_cast<SessionData*>(appBaseAddr + 0xC8F250);
 
-	// Arkham pt2 / M20 credits transitions break on a custom target, room 227 has fixed cameras.
-	if (mainActorData.mode == ACTOR_MODE::MISSION_18 || mainActorData.mode == ACTOR_MODE::MISSION_19 ||
+	// M18 / M20 credits transitions break on a custom target, room 227 has fixed cameras.
+	// Arkham pt2 only runs with single player Shared, Vergil is Dante's clone there.
+	const bool arkhamPt2Shared = activeConfig.Actor.playerCount <= 1 && activeCrimsonConfig.Camera.singlePlayerSharedCamera;
+	if (mainActorData.mode == ACTOR_MODE::MISSION_18 || (mainActorData.mode == ACTOR_MODE::MISSION_19 && !arkhamPt2Shared) ||
 		(sessionData.mission == 20 && nextEventData.room == 12) ||
 		(eventData.room == ROOM::ROUNDED_PATHWAY_4 && activeConfig.Actor.playerCount <= 1)) {
 		Reset();
