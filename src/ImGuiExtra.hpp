@@ -198,7 +198,8 @@ namespace UI {
 			"Johnny",
 			"Matt",
 			"Che",
-			"WaifuRuns"
+			"WaifuRuns",
+			"Nero Weight to the Death"
 		};
 	};
 
